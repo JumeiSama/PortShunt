@@ -554,6 +554,10 @@ fn extract_core(name: &str) -> Result<String, String> {
     }
     #[cfg(not(all(target_os = "macos", feature = "signed-helpers")))]
     {
+        // 首次同时启动两套入口时，不能同时写同一份程序。Windows 会拒绝运行
+        // 仍在写入的 EXE，故先串行检查，最后才用已关闭写句柄的文件原子替换。
+        static EXTRACTION: Mutex<()> = Mutex::new(());
+        let _guard = EXTRACTION.lock().map_err(|_| "内核解压锁不可用")?;
         let version = entry
             .get("version")
             .and_then(Value::as_str)
@@ -589,13 +593,18 @@ fn extract_core(name: &str) -> Result<String, String> {
         if digest(&bytes) != expected_hash {
             return Err(format!("{name} 内核校验失败，请重新安装应用"));
         }
-        fs::write(&path, bytes).map_err(|e| format!("保存 {name} 内核失败：{e}"))?;
+        let tmp = path.with_extension(format!("{}.tmp", crate::state::new_id()));
+        fs::write(&tmp, bytes).map_err(|e| format!("保存 {name} 内核失败：{e}"))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o700))
                 .map_err(|e| format!("设置 {name} 内核权限失败：{e}"))?;
         }
+        fs::rename(&tmp, &path).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("安装 {name} 内核失败：{e}")
+        })?;
         Ok(path.to_string_lossy().into_owned())
     }
 }
