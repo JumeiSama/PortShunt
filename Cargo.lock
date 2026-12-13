@@ -2334,14 +2334,16 @@ dependencies = [
 
 [[package]]
 name = "portweaver-rust"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "core-foundation",
  "dirs 6.0.0",
  "flate2",
  "mime_guess",
+ "plist",
  "reqwest 0.12.28",
  "rust-embed",
  "semver",

@@ -84,12 +84,16 @@ pub struct StateStore {
     pub data: RwLock<AppState>,
     logs: Mutex<VecDeque<String>>,
     file: PathBuf,
+    /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
+    writes: Mutex<()>,
 }
 
 impl StateStore {
     pub fn load() -> Arc<Self> {
-        let directory = dirs_path().join("PortWeaver-Rust");
-        let file = directory.join("state.json");
+        Self::from_file(app_dir().join("state.json"))
+    }
+
+    pub(crate) fn from_file(file: PathBuf) -> Arc<Self> {
         let initial = fs::read(&file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<AppState>(&bytes).ok())
@@ -98,6 +102,7 @@ impl StateStore {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
             file,
+            writes: Mutex::new(()),
         })
     }
 
@@ -106,11 +111,35 @@ impl StateStore {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let snapshot = self.snapshot();
+        let _guard = self.writes.lock().expect("save lock poisoned");
+        self.write_snapshot(&self.snapshot())
+    }
+
+    pub fn rename_subscription(&self, id: &str, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+            return Err("请输入 1 至 80 个字符的单行订阅名称".into());
+        }
+        let _guard = self.writes.lock().expect("save lock poisoned");
+        let mut state = self.data.write().expect("state lock poisoned");
+        // 新名称落盘成功后才替换内存中的名字。订阅 ID、链接、更新时间和各节点都不动。
+        let mut next = state.clone();
+        let sub = next
+            .subscriptions
+            .iter_mut()
+            .find(|sub| sub.id == id)
+            .ok_or("订阅已不存在，请刷新后重试")?;
+        sub.name = name.to_owned();
+        self.write_snapshot(&next)?;
+        *state = next;
+        Ok(())
+    }
+
+    fn write_snapshot(&self, snapshot: &AppState) -> Result<(), String> {
         let parent = self.file.parent().ok_or("无法确定应用数据目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败：{e}"))?;
         let bytes =
-            serde_json::to_vec_pretty(&snapshot).map_err(|e| format!("序列化配置失败：{e}"))?;
+            serde_json::to_vec_pretty(snapshot).map_err(|e| format!("序列化配置失败：{e}"))?;
         let temporary = self
             .file
             .with_extension(format!("{}.tmp", std::process::id()));
@@ -148,6 +177,54 @@ pub fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
-fn dirs_path() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir)
+pub fn app_dir() -> PathBuf {
+    // 保持早期版本的目录名，升级后已有订阅、端口和主题可以原地沿用。
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("PortWeaver-Rust")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rename_one_of_two_same_host_subscriptions_and_reload() {
+        let path = std::env::temp_dir().join(format!("{}.json", new_id()));
+        let store = StateStore::from_file(path.clone());
+        let mut state = store.data.write().unwrap();
+        for id in ["first", "second"] {
+            state.subscriptions.push(Subscription {
+                id: id.into(),
+                name: "example.org".into(),
+                url: format!("https://example.org/{id}"),
+                node_ids: vec![format!("node-{id}")],
+                updated_at: Some("2026-12-13".into()),
+            });
+        }
+        state.nodes.push(ProxyNode {
+            id: "node-second".into(),
+            name: "Test".into(),
+            protocol: "ss".into(),
+            server: "localhost".into(),
+            remote_port: 80,
+            local_port: 20002,
+            enabled: true,
+            subscription_id: Some("second".into()),
+            proxy: Value::Null,
+            xray_outbound: None,
+            delay_ms: Some(23),
+        });
+        let mut expected = state.clone();
+        drop(state);
+        assert!(store.rename_subscription("second", "   ").is_err());
+        assert!(store.rename_subscription("missing", "测试").is_err());
+        store.rename_subscription("second", "  家用线路 ").unwrap();
+        expected.subscriptions[1].name = "家用线路".into();
+        let loaded = StateStore::from_file(path.clone()).snapshot();
+        assert_eq!(
+            serde_json::to_value(loaded).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        fs::remove_file(path).unwrap();
+    }
 }

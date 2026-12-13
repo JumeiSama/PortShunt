@@ -13,7 +13,7 @@ function escapeHtml(value) {
 async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json" },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-Yunlume-UI": "1" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -103,13 +103,24 @@ function renderSubscriptions() {
   const target = $("subscriptionCards");
   target.innerHTML = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
-    const url = escapeHtml(subscription.url);
-    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>最近更新：${escapeHtml(subscription.updatedAt || "尚未更新")}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div></article>`;
+    const url = escapeHtml(subscription.host || "本地订阅");
+    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>最近更新：${escapeHtml(subscription.updatedAt || "尚未更新")}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="rename" data-sub-id="${escapeHtml(subscription.id)}">重命名</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div></article>`;
   }).join("");
   $("emptySubscriptions").textContent = appState.subscriptions.length ? "" : "尚未添加订阅。";
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
   target.querySelectorAll("[data-sub-action]").forEach((button) => button.addEventListener("click", async () => {
     const action = button.dataset.subAction;
+    if (action === "rename") {
+      const sub = appState.subscriptions.find((entry) => entry.id === button.dataset.subId);
+      if (!sub) return;
+      // 弹窗独立于列表，五秒一次的后台刷新不会覆盖用户正在编辑的文字。
+      $("renameForm").dataset.id = sub.id;
+      $("renameInput").value = sub.name;
+      $("renameError").textContent = "";
+      $("renameDialog").showModal();
+      $("renameInput").select();
+      return;
+    }
     try {
       if (action === "refresh") {
         const result = await api("/subscriptions/refresh", { method: "POST", body: { id: button.dataset.subId } });
@@ -122,6 +133,80 @@ function renderSubscriptions() {
     } catch (error) { notify(error.message); }
   }));
 }
+
+$("renameInput").addEventListener("input", () => { $("renameError").textContent = ""; });
+$("renameCancel").addEventListener("click", () => $("renameDialog").close());
+$("renameForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = $("renameInput").value.trim();
+  const id = $("renameForm").dataset.id;
+  if (!name) {
+    $("renameError").textContent = "请输入订阅名称";
+    return $("renameInput").focus();
+  }
+  $("renameSave").disabled = true;
+  try {
+    await api("/subscriptions/rename", { method: "POST", body: { id, name } });
+    $("renameDialog").close();
+    await refresh();
+    notify("订阅名称已修改");
+  } catch (error) { $("renameError").textContent = error.message; }
+  finally { $("renameSave").disabled = false; }
+});
+
+let systemBusy = false;
+let preferredNode = "";
+function renderSystemProxy() {
+  const status = appState.systemProxy || {};
+  const active = Boolean(status.nodeId);
+  const select = $("systemNode");
+  const candidates = appState.nodes.filter(node => node.enabled && node.localPort && node.listening);
+  const labels = new Map(appState.subscriptions.map(sub => [sub.id, sub.name]));
+  const choices = candidates.map(node => [node.id, `${node.name} · ${labels.get(node.subscriptionId) || "手动导入"} · ${node.localPort}`]);
+  if (!choices.length) choices.push(["", appState.running ? "暂无运行中的节点" : "请先启动服务"]);
+  // 轮询只在候选列表变动时重建选项，避免用户选择到一半被自动切回。
+  const signature = JSON.stringify(choices);
+  if (select.dataset.choices !== signature) {
+    select.replaceChildren(...choices.map(([id, label]) => new Option(label, id)));
+    select.dataset.choices = signature;
+  }
+  const chosen = [preferredNode, status.nodeId, select.value].find(id => candidates.some(node => node.id === id));
+  if (chosen) select.value = chosen;
+  const switching = active && select.value !== status.nodeId && Boolean(select.value);
+  const problem = status.message || (active && !candidates.some(n => n.id === status.nodeId) && "当前节点配置已变化，请关闭系统代理后重启服务");
+  $("systemState").textContent = status.pending ? "待恢复" : active ? (problem ? "需检查" : "已开启") : "已关闭";
+  $("systemState").classList.toggle("connected", active && !problem);
+  $("systemNetwork").textContent = [status.network, active ? `127.0.0.1:${status.port}` : "HTTP / HTTPS / SOCKS"].filter(Boolean).join("  ·  ");
+  select.disabled = !candidates.length || systemBusy || status.pending;
+  $("systemEnable").hidden = status.pending || (active && !switching);
+  $("systemEnable").textContent = switching ? "切换节点" : "开启系统代理";
+  $("systemEnable").disabled = systemBusy || !select.value || Boolean(problem);
+  $("systemDisable").hidden = !active && !status.pending;
+  $("systemDisable").textContent = status.pending ? "恢复原设置" : "关闭系统代理";
+  $("systemDisable").disabled = systemBusy;
+  let hint = "仅影响遵循 macOS 代理设置的应用。关闭时恢复原设置。";
+  if (!candidates.length) hint = appState.running ? "节点有变化，请先停止再启动服务。" : "启用节点并分配端口，启动服务后即可选择系统代理。";
+  if (active) hint = `当前使用 ${appState.nodes.find(n => n.id === status.nodeId)?.name || "本地代理"}，其他节点的独立端口仍可使用。`;
+  $("systemHint").textContent = systemBusy ? "正在更新网络设置，请留意 macOS 授权提示…" : problem || hint;
+  $("systemHint").classList.toggle("warning", Boolean(problem));
+}
+$("systemNode").addEventListener("change", event => {
+  preferredNode = event.target.value;
+  renderSystemProxy();
+});
+async function changeSystemProxy(enable) {
+  const id = $("systemNode").value;
+  if (systemBusy || (enable && !id)) return;
+  systemBusy = true;
+  renderSystemProxy();
+  try {
+    await api("/system-proxy", { method: "POST", body: enable ? { action: "enable", id } : { action: "disable" } });
+    notify(enable ? "系统代理已更新" : "已关闭系统代理并恢复原设置");
+  } catch (error) { notify(error.message); }
+  finally { systemBusy = false; await refresh(); renderSystemProxy(); }
+}
+$("systemEnable").addEventListener("click", () => changeSystemProxy(true));
+$("systemDisable").addEventListener("click", () => changeSystemProxy(false));
 
 function renderState() {
   const badge = $("serviceBadge");
@@ -140,13 +225,21 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  $("currentVersion").textContent = appState.version || "0.1.0";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.2.0";
   renderNodes();
   renderSubscriptions();
+  renderSystemProxy();
 }
 
+let refreshSequence = 0;
 async function refresh() {
-  try { appState = await api("/state"); renderState(); }
+  const sequence = ++refreshSequence;
+  try {
+    const next = await api("/state");
+    if (sequence !== refreshSequence) return;
+    appState = next;
+    renderState();
+  }
   catch (error) { notify(error.message); }
 }
 
@@ -200,7 +293,8 @@ $("selectAll").addEventListener("change", (event) => {
 $("searchNodes").addEventListener("input", renderNodes);
 
 $("testButton").addEventListener("click", async (event) => {
-  event.currentTarget.disabled = true;
+  const button = event.currentTarget;
+  button.disabled = true;
   try {
     const result = await api("/test", { method: "POST", body: {} });
     const failed = result.results.filter((item) => !item.success).length;
@@ -209,7 +303,7 @@ $("testButton").addEventListener("click", async (event) => {
     notify(firstFailure?.error ? `${summary}。${firstFailure.error}` : summary);
     await refresh();
   } catch (error) { notify(error.message); }
-  finally { event.currentTarget.disabled = false; }
+  finally { button.disabled = false; }
 });
 
 $("addSubscription").addEventListener("click", async (event) => {
@@ -264,7 +358,7 @@ $("checkUpdate").addEventListener("click", async (event) => {
     const info = await api("/update");
     if (info.update_available) {
       result.innerHTML = `发现新版本 <b>${escapeHtml(info.latest_version)}</b>。<a class="link-button" target="_blank" rel="noreferrer" href="${escapeHtml(info.release_url)}">前往下载 →</a>`;
-      notify(`发现 PortWeaver ${info.latest_version}`);
+      notify(`发现 Yunlume Proxy ${info.latest_version}`);
     } else {
       result.innerHTML = `当前已是最新版本 <b>${escapeHtml(info.current_version)}</b>`;
       notify("当前已是最新版本");

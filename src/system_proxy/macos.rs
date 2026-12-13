@@ -1,0 +1,211 @@
+//! 对 SystemConfiguration 的最小封装。所有授权句柄和 CF 对象都在创建它们的线程释放。
+//! 直接读写代理字典，避免解析本地化的命令输出，也不会分三次修改不同的协议。
+use super::{Backend, Network};
+use core_foundation::{
+    base::{CFType, TCFType},
+    data::CFData,
+    propertylist,
+    string::CFString,
+};
+use plist::{Dictionary, Value};
+use std::{
+    ffi::c_void,
+    io::Cursor,
+    ptr::{null, null_mut},
+};
+
+type Ref = *const c_void;
+type Auth = *mut c_void;
+
+#[link(name = "SystemConfiguration", kind = "framework")]
+unsafe extern "C" {
+    fn SCDynamicStoreCopyValue(store: Ref, key: Ref) -> Ref;
+    fn SCPreferencesCreate(allocator: Ref, name: Ref, id: Ref) -> Ref;
+    fn SCPreferencesCreateWithAuthorization(allocator: Ref, name: Ref, id: Ref, auth: Auth) -> Ref;
+    fn SCPreferencesLock(prefs: Ref, wait: u8) -> u8;
+    fn SCPreferencesUnlock(prefs: Ref) -> u8;
+    fn SCPreferencesCommitChanges(prefs: Ref) -> u8;
+    fn SCPreferencesApplyChanges(prefs: Ref) -> u8;
+    fn SCNetworkServiceCopy(prefs: Ref, id: Ref) -> Ref;
+    fn SCNetworkServiceGetName(service: Ref) -> Ref;
+    fn SCNetworkServiceCopyProtocol(service: Ref, kind: Ref) -> Ref;
+    fn SCNetworkProtocolGetConfiguration(protocol: Ref) -> Ref;
+    fn SCNetworkProtocolGetEnabled(protocol: Ref) -> u8;
+    fn SCNetworkProtocolSetConfiguration(protocol: Ref, config: Ref) -> u8;
+    fn SCError() -> i32;
+}
+#[link(name = "Security", kind = "framework")]
+unsafe extern "C" {
+    fn AuthorizationCreate(rights: Ref, environment: Ref, flags: u32, auth: *mut Auth) -> i32;
+    fn AuthorizationFree(auth: Auth, flags: u32) -> i32;
+}
+
+// 只包装名称中含 Create/Copy 的返回值。Get 返回的借用对象始终在父对象释放前读取。
+unsafe fn owned(value: Ref, message: &str) -> Result<CFType, String> {
+    if value.is_null() {
+        return Err(format!("{message}（系统错误 {}）", unsafe {
+            SCError()
+        }));
+    }
+    Ok(unsafe { CFType::wrap_under_create_rule(value) })
+}
+struct Authorization(Auth);
+impl Drop for Authorization {
+    fn drop(&mut self) {
+        unsafe {
+            AuthorizationFree(self.0, 0);
+        }
+    }
+}
+struct Lock<'a>(&'a CFType);
+impl Drop for Lock<'_> {
+    fn drop(&mut self) {
+        unsafe {
+            SCPreferencesUnlock(self.0.as_CFTypeRef());
+        }
+    }
+}
+fn decode(value: Ref) -> Result<Dictionary, String> {
+    let data = propertylist::create_data(value, propertylist::kCFPropertyListBinaryFormat_v1_0)
+        .map_err(|_| "无法读取网络设置")?;
+    Value::from_reader(Cursor::new(data.bytes()))
+        .ok()
+        .and_then(Value::into_dictionary)
+        .ok_or_else(|| "系统代理配置格式异常".into())
+}
+fn encode(value: &Dictionary) -> Result<CFType, String> {
+    let mut bytes = Vec::new();
+    Value::Dictionary(value.clone())
+        .to_writer_binary(&mut bytes)
+        .map_err(|_| "无法编码系统代理配置")?;
+    let (obj, _) = propertylist::create_with_data(CFData::from_buffer(&bytes), 0)
+        .map_err(|_| "无法转换系统代理配置")?;
+    unsafe { owned(obj, "代理字典为空") }
+}
+fn protocol(prefs: &CFType, id: &str) -> Result<(CFType, String, Dictionary), String> {
+    unsafe {
+        let service = owned(
+            SCNetworkServiceCopy(prefs.as_CFTypeRef(), CFString::new(id).as_CFTypeRef()),
+            "网络服务已不可用",
+        )?;
+        let name = SCNetworkServiceGetName(service.as_CFTypeRef());
+        let label = if name.is_null() {
+            "当前网络".into()
+        } else {
+            CFString::wrap_under_get_rule(name.cast()).to_string()
+        };
+        let proto = owned(
+            SCNetworkServiceCopyProtocol(
+                service.as_CFTypeRef(),
+                CFString::new("Proxies").as_CFTypeRef(),
+            ),
+            "该网络不支持代理",
+        )?;
+        if SCNetworkProtocolGetEnabled(proto.as_CFTypeRef()) == 0 {
+            return Err("此网络已禁用代理配置，请检查系统设置".into());
+        }
+        let obj = SCNetworkProtocolGetConfiguration(proto.as_CFTypeRef());
+        let dict = if obj.is_null() {
+            Dictionary::new()
+        } else {
+            decode(obj)?
+        };
+        Ok((proto, label, dict))
+    }
+}
+
+pub struct Mac;
+impl Backend for Mac {
+    fn primary(&self) -> Result<Network, String> {
+        // 按系统的默认路由查服务 UUID，可处理重命名的 Wi-Fi、有线网络及仅 IPv6 的环境。
+        for family in ["IPv4", "IPv6"] {
+            let key = CFString::new(&format!("State:/Network/Global/{family}"));
+            let Ok(global) = (unsafe {
+                owned(
+                    SCDynamicStoreCopyValue(null(), key.as_CFTypeRef()),
+                    "没有活动网络",
+                )
+            }) else {
+                continue;
+            };
+            let info = decode(global.as_CFTypeRef())?;
+            if let Some(id) = info.get("PrimaryService").and_then(Value::as_string) {
+                let (name, _) = self.read(id)?;
+                return Ok(Network {
+                    id: id.to_string(),
+                    name,
+                });
+            }
+        }
+        Err("没有可用的默认网络，请连接 Wi-Fi 或有线网络后重试".into())
+    }
+    fn read(&self, id: &str) -> Result<(String, Dictionary), String> {
+        let prefs = unsafe {
+            owned(
+                SCPreferencesCreate(
+                    null(),
+                    CFString::new("Yunlume Proxy").as_CFTypeRef(),
+                    null(),
+                ),
+                "无法读取网络服务",
+            )?
+        };
+        let (_, name, dict) = protocol(&prefs, id)?;
+        Ok((name, dict))
+    }
+    fn replace(&self, id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String> {
+        let data = encode(next)?;
+        unsafe {
+            // 请求由 macOS 管理的权限。应用不接触密码，也不以管理员身份启动整个代理程序。
+            let mut raw = null_mut();
+            if AuthorizationCreate(null(), null(), 0, &mut raw) != 0 || raw.is_null() {
+                return Err("未获得网络设置授权".into());
+            }
+            let auth = Authorization(raw);
+            let prefs = owned(
+                SCPreferencesCreateWithAuthorization(
+                    null(),
+                    CFString::new("Yunlume Proxy").as_CFTypeRef(),
+                    null(),
+                    auth.0,
+                ),
+                "无法访问网络偏好设置",
+            )?;
+            let p = prefs.as_CFTypeRef();
+            if SCPreferencesLock(p, 0) == 0 {
+                return Err(format!("网络设置正忙或授权被取消，请重试（{}）", SCError()));
+            }
+            let _lock = Lock(&prefs);
+            // 授权弹窗可能停留很久。持锁后重读，避免覆盖另一款工具刚写进去的设置。
+            let (proto, _, current) = protocol(&prefs, id)?;
+            if current != *expected {
+                return Err("网络配置已发生变化，请重试".into());
+            }
+            if SCNetworkProtocolSetConfiguration(proto.as_CFTypeRef(), data.as_CFTypeRef()) == 0
+                || SCPreferencesCommitChanges(p) == 0
+            {
+                return Err(format!(
+                    "无法保存系统代理，请检查网络设置权限（{}）",
+                    SCError()
+                ));
+            }
+            if SCPreferencesApplyChanges(p) == 0 {
+                return Err(format!("网络设置未生效，请重试恢复（{}）", SCError()));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "需要联网的 macOS，仅做只读检查"]
+    fn current_preferences_roundtrip_without_writing() {
+        let network = Mac.primary().unwrap();
+        let (_, dict) = Mac.read(&network.id).unwrap();
+        let copy = encode(&dict).unwrap();
+        assert_eq!(decode(copy.as_CFTypeRef()).unwrap(), dict);
+    }
+}

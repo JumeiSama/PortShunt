@@ -1,0 +1,441 @@
+//! 只在用户明确开启时接管当前网络服务。每次变更前保存原值，关闭时按协议恢复，
+//! 避免覆盖用户或其他应用后来写入的代理、例外地址及无关的网络偏好。
+use plist::{Dictionary, Value};
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf};
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::Mac as Platform;
+#[cfg(not(target_os = "macos"))]
+pub struct Platform;
+#[cfg(not(target_os = "macos"))]
+impl Backend for Platform {
+    fn primary(&self) -> Result<Network, String> {
+        Err("系统代理目前仅支持 macOS".into())
+    }
+    fn read(&self, _: &str) -> Result<(String, Dictionary), String> {
+        Err("当前平台不支持".into())
+    }
+    fn replace(&self, _: &str, _: &Dictionary, _: &Dictionary) -> Result<(), String> {
+        Err("当前平台不支持".into())
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Network {
+    pub id: String,
+    pub name: String,
+}
+pub trait Backend {
+    fn primary(&self) -> Result<Network, String>;
+    fn read(&self, id: &str) -> Result<(String, Dictionary), String>;
+    fn replace(&self, id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String>;
+}
+
+#[derive(Serialize, Deserialize)]
+struct Backup {
+    network: Network,
+    original: Dictionary,
+    port: u16,
+    // 切换节点时记录上一个端口。即使写入系统之前掉电，也能识别当时生效的是哪份配置。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous_port: Option<u16>,
+}
+
+// 同一协议的开关、地址、端口和用户名一起比较，不能把另一个工具的新地址配到旧端口上。
+const GROUPS: &[&[&str]] = &[
+    &["HTTPEnable", "HTTPProxy", "HTTPPort", "HTTPUser"],
+    &["HTTPSEnable", "HTTPSProxy", "HTTPSPort", "HTTPSUser"],
+    &["SOCKSEnable", "SOCKSProxy", "SOCKSPort", "SOCKSUser"],
+    &[
+        "ProxyAutoConfigEnable",
+        "ProxyAutoConfigURLString",
+        "ProxyAutoConfigJavaScript",
+    ],
+    &["ProxyAutoDiscoveryEnable"],
+];
+fn managed(original: &Dictionary, port: u16) -> Dictionary {
+    let mut next = original.clone();
+    for group in &GROUPS[..3] {
+        next.insert(group[0].into(), 1.into());
+        next.insert(group[1].into(), "127.0.0.1".into());
+        next.insert(group[2].into(), i64::from(port).into());
+        next.remove(group[3]);
+    }
+    for group in &GROUPS[3..] {
+        if original.contains_key(group[0]) {
+            next.insert(group[0].into(), 0.into());
+        }
+    }
+    // 界面也通过回环地址加载。排除本机访问，避免系统代理把控制台请求转发给远端。
+    let mut bypass = original
+        .get("ExceptionsList")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for host in ["localhost", "127.0.0.1", "::1"] {
+        if !bypass.iter().any(|v| v.as_string() == Some(host)) {
+            bypass.push(host.into());
+        }
+    }
+    next.insert("ExceptionsList".into(), Value::Array(bypass));
+    next
+}
+fn restore_values(backup: &Backup, current: &Dictionary) -> Dictionary {
+    let expected = managed(&backup.original, backup.port);
+    let previous = backup
+        .previous_port
+        .map(|port| managed(&backup.original, port));
+    let mut next = current.clone();
+    for group in GROUPS {
+        let matches =
+            |target: &Dictionary| group.iter().all(|key| current.get(key) == target.get(key));
+        if matches(&expected) || previous.as_ref().is_some_and(matches) {
+            for &key in *group {
+                match backup.original.get(key) {
+                    Some(value) => {
+                        next.insert(key.into(), value.clone());
+                    }
+                    None => {
+                        next.remove(key);
+                    }
+                }
+            }
+        }
+    }
+    // 仅撤销本软件追加的本机例外。例外列表被外部修改时保持其当前内容。
+    if current.get("ExceptionsList") == expected.get("ExceptionsList") {
+        match backup.original.get("ExceptionsList") {
+            Some(value) => {
+                next.insert("ExceptionsList".into(), value.clone());
+            }
+            None => {
+                next.remove("ExceptionsList");
+            }
+        }
+    }
+    next
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub node_id: Option<String>,
+    pub port: Option<u16>,
+    pub network: Option<String>,
+    pub pending: bool,
+    pub message: Option<String>,
+}
+
+pub struct Controller<B = Platform> {
+    backend: B,
+    file: PathBuf,
+    active: Option<(String, Backup)>,
+}
+impl<B: Backend> Controller<B> {
+    pub fn new(backend: B, file: PathBuf) -> Self {
+        Self {
+            backend,
+            file,
+            active: None,
+        }
+    }
+    pub fn active_id(&self) -> Option<&str> {
+        self.active.as_ref().map(|(id, _)| id.as_str())
+    }
+    pub fn status(&self) -> Status {
+        if let Some((id, backup)) = &self.active {
+            let message = match self.backend.primary() {
+                Ok(current) if current.id != backup.network.id => {
+                    Some("默认网络已切换，请先关闭，再为新网络开启系统代理".to_string())
+                }
+                Err(e) => Some(e),
+                _ => self.verify(backup).err(),
+            };
+            Status {
+                node_id: Some(id.clone()),
+                port: Some(backup.port),
+                network: Some(backup.network.name.clone()),
+                message,
+                pending: false,
+            }
+        } else {
+            let pending = self.file.exists();
+            let mut status = Status {
+                pending,
+                ..Status::default()
+            };
+            if pending {
+                status.message = Some("上次的系统设置尚未恢复，请重试恢复".into());
+            } else {
+                match self.backend.primary() {
+                    Ok(network) => status.network = Some(network.name),
+                    Err(e) => status.message = Some(e),
+                }
+            }
+            status
+        }
+    }
+    fn verify(&self, backup: &Backup) -> Result<(), String> {
+        let (_, current) = self.backend.read(&backup.network.id)?;
+        let expected = managed(&backup.original, backup.port);
+        if GROUPS
+            .iter()
+            .flat_map(|g| g.iter())
+            .any(|k| current.get(k) != expected.get(k))
+        {
+            return Err("系统代理已被其他程序更改，请关闭后重新开启".into());
+        }
+        Ok(())
+    }
+    fn persist(&self, backup: &Backup) -> Result<(), String> {
+        fs::create_dir_all(self.file.parent().ok_or("缺少代理备份目录")?)
+            .map_err(|e| e.to_string())?;
+        let temp = self.file.with_extension("tmp");
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp)
+            .map_err(|e| format!("无法创建系统代理备份：{e}"))?;
+        plist::to_writer_binary(&mut file, backup).map_err(|e| format!("无法备份原代理：{e}"))?;
+        file.sync_all()
+            .and_then(|_| fs::rename(temp, &self.file))
+            .map_err(|e| format!("保存系统代理备份失败：{e}"))
+    }
+    pub fn enable(&mut self, id: String, port: u16) -> Result<(), String> {
+        let network = self.backend.primary()?;
+        let (_, current) = self.backend.read(&network.id)?;
+        let (original, previous_port) = if let Some((_, old)) = &self.active {
+            if old.network.id != network.id {
+                return Err("网络已切换，请先关闭原网络的系统代理".into());
+            }
+            self.verify(old)?;
+            if old.port == port {
+                return Ok(());
+            }
+            (old.original.clone(), Some(old.port))
+        } else {
+            if self.file.try_exists().map_err(|e| e.to_string())? {
+                return Err("请先恢复上次的系统设置".into());
+            }
+            (current.clone(), None)
+        };
+        let backup = Backup {
+            network,
+            original,
+            port,
+            previous_port,
+        };
+        // 用一次系统提交同时切换三种协议，中间不会短暂关闭代理或恢复旧的 PAC。
+        let mut next = managed(&current, port);
+        if previous_port.is_some()
+            && current.get("ExceptionsList")
+                != managed(&backup.original, port).get("ExceptionsList")
+        {
+            next.remove("ExceptionsList");
+            if let Some(list) = current.get("ExceptionsList") {
+                next.insert("ExceptionsList".into(), list.clone());
+            }
+        }
+        self.persist(&backup)?;
+        let result = self
+            .backend
+            .replace(&backup.network.id, &current, &next)
+            .and_then(|()| self.verify(&backup));
+        if let Err(error) = result {
+            // 被取消的切换没有改变系统，保留旧线路。已经部分提交的变更由新恢复记录处理。
+            if let Some((_, old)) = &self.active
+                && self.verify(old).is_ok()
+            {
+                self.persist(old)?;
+                return Err(error);
+            }
+            self.active = None;
+            return match self.restore() {
+                Ok(()) => Err(error),
+                Err(reason) => Err(format!("{error}。自动恢复失败：{reason}")),
+            };
+        }
+        self.active = Some((id, backup));
+        Ok(())
+    }
+    pub fn restore(&mut self) -> Result<(), String> {
+        let saved: Backup;
+        let backup = match &self.active {
+            Some((_, backup)) => backup,
+            None if !self.file.try_exists().map_err(|e| e.to_string())? => return Ok(()),
+            None => {
+                saved = plist::from_file(&self.file)
+                    .map_err(|_| "无法读取原代理备份，请检查系统网络设置")?;
+                &saved
+            }
+        };
+        let (_, current) = self.backend.read(&backup.network.id)?;
+        let next = restore_values(backup, &current);
+        if next != current {
+            self.backend.replace(&backup.network.id, &current, &next)?;
+            if self.backend.read(&backup.network.id)?.1 != next {
+                return Err("系统代理恢复结果与备份不一致，请重试".into());
+            }
+        }
+        self.active = None;
+        if let Err(e) = fs::remove_file(&self.file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!("清理系统代理备份失败：{e}"));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+    #[derive(Clone, Default)]
+    struct Fake {
+        config: Rc<RefCell<Dictionary>>,
+        fail_after_commit: Rc<Cell<bool>>,
+        cancelled: Rc<Cell<bool>>,
+    }
+    impl Backend for Fake {
+        fn primary(&self) -> Result<Network, String> {
+            Ok(Network {
+                id: "wifi".into(),
+                name: "Wi-Fi".into(),
+            })
+        }
+        fn read(&self, id: &str) -> Result<(String, Dictionary), String> {
+            assert_eq!(id, "wifi");
+            Ok(("Wi-Fi".into(), self.config.borrow().clone()))
+        }
+        fn replace(
+            &self,
+            id: &str,
+            expected: &Dictionary,
+            next: &Dictionary,
+        ) -> Result<(), String> {
+            assert_eq!(id, "wifi");
+            assert_eq!(&*self.config.borrow(), expected);
+            if self.cancelled.get() {
+                return Err("用户取消".into());
+            }
+            *self.config.borrow_mut() = next.clone();
+            if self.fail_after_commit.replace(false) {
+                return Err("模拟提交后应用失败".into());
+            }
+            Ok(())
+        }
+    }
+    fn fixture() -> (Controller<Fake>, Fake, Dictionary) {
+        let backend = Fake::default();
+        let mut initial = Dictionary::new();
+        initial.insert("ProxyAutoConfigEnable".into(), 1.into());
+        initial.insert(
+            "ProxyAutoConfigURLString".into(),
+            "https://example.org/test.pac".into(),
+        );
+        initial.insert("HTTPEnable".into(), 0.into());
+        initial.insert("HTTPProxy".into(), "old.local".into());
+        initial.insert("HTTPPort".into(), 8080.into());
+        initial.insert(
+            "ExceptionsList".into(),
+            Value::Array(vec!["*.local".into()]),
+        );
+        *backend.config.borrow_mut() = initial.clone();
+        let path = std::env::temp_dir().join(format!("{}.plist", crate::state::new_id()));
+        (Controller::new(backend.clone(), path), backend, initial)
+    }
+    #[test]
+    fn switch_and_recover_after_process_loss() {
+        let (mut controller, backend, initial) = fixture();
+        controller.enable("first".into(), 20001).unwrap();
+        assert_eq!(
+            backend.config.borrow()["ProxyAutoConfigEnable"].as_signed_integer(),
+            Some(0)
+        );
+        controller.enable("second".into(), 20002).unwrap();
+        for port in ["HTTPPort", "HTTPSPort", "SOCKSPort"] {
+            assert_eq!(
+                backend.config.borrow()[port].as_signed_integer(),
+                Some(20002)
+            );
+        }
+        let file = controller.file.clone();
+        drop(controller);
+        let mut recovered = Controller::new(backend.clone(), file);
+        assert!(recovered.status().pending);
+        recovered.restore().unwrap();
+        assert_eq!(*backend.config.borrow(), initial);
+        assert!(!recovered.file.exists());
+    }
+    #[test]
+    fn preserve_other_programs_edits() {
+        let (mut controller, backend, initial) = fixture();
+        controller.enable("node".into(), 20001).unwrap();
+        backend
+            .config
+            .borrow_mut()
+            .insert("HTTPSPort".into(), 9999.into());
+        backend
+            .config
+            .borrow_mut()
+            .insert("FTPPassive".into(), 1.into());
+        assert!(controller.status().message.is_some());
+        controller.restore().unwrap();
+        let cfg = backend.config.borrow();
+        assert_eq!(cfg["HTTPSPort"].as_signed_integer(), Some(9999));
+        assert_eq!(cfg["FTPPassive"].as_signed_integer(), Some(1));
+        assert_eq!(cfg["HTTPPort"], initial["HTTPPort"]);
+        assert!(!cfg.contains_key("SOCKSProxy"));
+    }
+    #[test]
+    fn cancelled_or_failed_apply_does_not_leave_partial_settings() {
+        let (mut controller, backend, initial) = fixture();
+        backend.cancelled.set(true);
+        assert!(controller.enable("node".into(), 20001).is_err());
+        assert_eq!(*backend.config.borrow(), initial);
+        backend.cancelled.set(false);
+        backend.fail_after_commit.set(true);
+        assert!(controller.enable("node".into(), 20001).is_err());
+        assert_eq!(*backend.config.borrow(), initial);
+        assert!(!controller.file.exists());
+    }
+    #[test]
+    fn failed_restore_can_be_retried() {
+        let (mut controller, backend, initial) = fixture();
+        controller.enable("node".into(), 20001).unwrap();
+        backend.cancelled.set(true);
+        assert!(controller.restore().is_err());
+        assert!(controller.file.exists());
+        backend.cancelled.set(false);
+        controller.restore().unwrap();
+        assert_eq!(*backend.config.borrow(), initial);
+    }
+
+    #[test]
+    fn cancelled_switch_keeps_the_running_proxy() {
+        let (mut controller, backend, initial) = fixture();
+        controller.enable("first".into(), 20001).unwrap();
+        backend.cancelled.set(true);
+        assert!(controller.enable("second".into(), 20002).is_err());
+        assert_eq!(controller.active_id(), Some("first"));
+        assert_eq!(
+            backend.config.borrow()["HTTPPort"].as_signed_integer(),
+            Some(20001)
+        );
+        backend.cancelled.set(false);
+        controller.restore().unwrap();
+        assert_eq!(*backend.config.borrow(), initial);
+    }
+}

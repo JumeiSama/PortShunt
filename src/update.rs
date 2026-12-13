@@ -27,7 +27,7 @@ pub async fn check_update() -> Result<UpdateInfo, String> {
         "https://api.github.com/repos/JumeiSama/PortWeaver-Rust/releases/latest".into()
     });
     let client = reqwest::Client::builder()
-        .user_agent(concat!("PortWeaver/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("YunlumeProxy/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| format!("创建更新检查请求失败：{e}"))?;

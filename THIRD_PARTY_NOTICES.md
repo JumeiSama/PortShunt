@@ -1,6 +1,6 @@
 # Third-party components
 
-PortWeaver is an independent Rust application. The proxy engines below are
+Yunlume Proxy is an independent Rust application. The proxy engines below are
 separate executable programs included in supported builds. Their source and
 license terms remain with their respective projects.
 

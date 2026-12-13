@@ -2,6 +2,7 @@ mod api;
 mod core;
 mod parser;
 mod state;
+mod system_proxy;
 mod update;
 
 use api::{AppContext, bind_local_server, router};
@@ -10,16 +11,27 @@ use state::StateStore;
 use tauri::Manager;
 
 fn main() {
+    // 只有一个进程可以管理同一份恢复记录，避免第二个窗口误还原第一个窗口的系统代理。
+    let directory = state::app_dir();
+    std::fs::create_dir_all(&directory).expect("无法创建应用目录");
+    let instance = std::fs::File::create(directory.join("instance.lock")).expect("无法创建运行锁");
+    if instance.try_lock().is_err() {
+        eprintln!("Yunlume Proxy 已在运行或无法锁定配置目录");
+        return;
+    }
     let store = StateStore::load();
     // 一个新进程不继承磁盘里的运行状态，防止崩溃重启后界面误报代理仍在运行。
     store.data.write().expect("state lock poisoned").running = false;
     let cores = CoreManager::new(store.clone());
-    let (listener, address) = bind_local_server().expect("无法启动 PortWeaver 本地接口");
+    if let Err(e) = cores.set_system_proxy(None) {
+        store.log(format!("[系统代理] 上次设置未能恢复：{e}"));
+    }
+    let (listener, address) = bind_local_server().expect("无法启动 Yunlume Proxy 本地接口");
     let context = AppContext {
         store: store.clone(),
         cores: cores.clone(),
     };
-    let api_router = router(context.clone());
+    let api_router = router(context.clone(), address);
     let url = format!("http://{address}");
 
     let app = tauri::Builder::default()
@@ -31,12 +43,12 @@ fn main() {
                 let listener = match tokio::net::TcpListener::from_std(listener) {
                     Ok(listener) => listener,
                     Err(error) => {
-                        eprintln!("无法创建 PortWeaver 本地接口：{error}");
+                        eprintln!("无法创建 Yunlume Proxy 本地接口：{error}");
                         return;
                     }
                 };
                 if let Err(error) = axum::serve(listener, api_router).await {
-                    eprintln!("PortWeaver API stopped: {error}");
+                    eprintln!("Yunlume Proxy API stopped: {error}");
                 }
             });
             // Rust API 与静态界面由同一回环服务提供，因此前端请求不需要跨域桥接或远程页面权限。
@@ -45,7 +57,7 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::External(url.parse().expect("local URL is valid")),
             )
-            .title("PortWeaver")
+            .title("Yunlume Proxy")
             .inner_size(1280.0, 840.0)
             .min_inner_size(920.0, 640.0)
             .resizable(true)
@@ -53,11 +65,19 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("构建 PortWeaver 桌面窗口失败");
+        .expect("构建 Yunlume Proxy 桌面窗口失败");
 
     app.run(move |_handle, event| {
-        if matches!(event, tauri::RunEvent::Exit) {
-            cores.stop();
+        if let tauri::RunEvent::ExitRequested { api, .. } = event {
+            // 用户取消系统弹窗后保留窗口和本地监听，避免退出后系统代理失去可用端口。
+            if let Err(error) = cores.stop() {
+                api.prevent_exit();
+                store.log(format!("[系统代理] 请恢复原设置后再退出：{error}"));
+            }
+        } else if matches!(event, tauri::RunEvent::Exit)
+            && let Err(e) = cores.stop()
+        {
+            eprintln!("退出时未能恢复系统代理：{e}");
         }
     });
 }

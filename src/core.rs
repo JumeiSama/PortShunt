@@ -1,8 +1,12 @@
-use crate::state::{AppState, StateStore};
+use crate::{
+    state::{AppState, StateStore, app_dir},
+    system_proxy::{Controller, Platform, Status},
+};
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
     io::{BufRead, Read},
     path::PathBuf,
@@ -33,6 +37,9 @@ pub struct CoreManager {
     /// 让旧的健康监控线程在服务重启后自动退出。
     generation: AtomicU64,
     store: Arc<StateStore>,
+    system: Mutex<Controller>,
+    /// 只允许选择本次成功启动时实际监听的节点，防止配置改动后指向无关端口。
+    listeners: Mutex<HashMap<String, u16>>,
 }
 
 impl CoreManager {
@@ -42,17 +49,33 @@ impl CoreManager {
             lifecycle: Mutex::new(()),
             generation: AtomicU64::new(0),
             store,
+            system: Mutex::new(Controller::new(
+                Platform,
+                app_dir().join("system-proxy.plist"),
+            )),
+            listeners: Mutex::new(HashMap::new()),
         })
     }
 
     pub fn start(self: &Arc<Self>) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        self.restore_proxy()?;
         self.stop_processes();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let state = self.store.snapshot();
         let (mihomo_config, xray_config, has_xray) = generate_configs(&state)?;
 
-        let runtime = data_directory().join("PortWeaver-Rust").join("runtime");
+        // 在启动之前先排除已有监听者，避免连到其他进程的端口并误判为启动成功。
+        for node in state.nodes.iter().filter(|node| node.enabled) {
+            let bind = if state.settings.allow_lan {
+                "0.0.0.0"
+            } else {
+                "127.0.0.1"
+            };
+            std::net::TcpListener::bind((bind, node.local_port))
+                .map_err(|_| format!("本地端口 {} 已占用，请先释放端口", node.local_port))?;
+        }
+        let runtime = app_dir().join("runtime");
         fs::create_dir_all(&runtime).map_err(|e| format!("创建运行目录失败：{e}"))?;
         let mihomo_config_path = runtime.join("mihomo.yaml");
         fs::write(&mihomo_config_path, mihomo_config)
@@ -134,6 +157,12 @@ impl CoreManager {
             thread::sleep(Duration::from_millis(100));
         }
 
+        *self.listeners.lock().expect("listener lock poisoned") = state
+            .nodes
+            .iter()
+            .filter(|n| n.enabled)
+            .map(|n| (n.id.clone(), n.local_port))
+            .collect();
         self.store
             .data
             .write()
@@ -144,13 +173,101 @@ impl CoreManager {
         Ok(())
     }
 
-    pub fn stop(&self) {
+    pub fn stop(&self) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        // 授权取消时保留正在监听的端口，避免系统设置指向已停止的代理。
+        self.restore_proxy()?;
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.stop_processes();
+        Ok(())
+    }
+
+    /// 与开启/切换系统代理共用生命周期锁。先在副本上应用节点变化，再确认系统出口仍有效。
+    /// 这样只限制实际影响正在使用的节点的操作，重命名订阅、刷新其他节点均可照常进行。
+    pub fn edit_nodes<T>(
+        &self,
+        edit: impl FnOnce(&mut AppState) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        let active = self
+            .system
+            .lock()
+            .expect("proxy lock poisoned")
+            .active_id()
+            .map(str::to_owned);
+        let mut state = self.store.data.write().expect("state lock poisoned");
+        let mut next = state.clone();
+        let result = edit(&mut next)?;
+        if let Some(id) = active {
+            let old = state.nodes.iter().find(|n| n.id == id);
+            let new = next.nodes.iter().find(|n| n.id == id);
+            if !matches!((old,new),(Some(a),Some(b)) if b.enabled && a.local_port==b.local_port && a.proxy==b.proxy && a.xray_outbound==b.xray_outbound)
+            {
+                return Err("该节点正用于系统代理。请先在控制台切换节点或关闭系统代理".into());
+            }
+        }
+        *state = next;
+        Ok(result)
+    }
+
+    fn restore_proxy(&self) -> Result<(), String> {
+        self.system
+            .lock()
+            .expect("proxy lock poisoned")
+            .restore()
+            .inspect_err(|error| self.store.log(format!("[系统代理] 恢复失败：{error}")))
+    }
+
+    pub fn system_status(&self) -> (Status, HashMap<String, u16>) {
+        let status = self.system.lock().expect("proxy lock poisoned").status();
+        (
+            status,
+            self.listeners
+                .lock()
+                .expect("listener lock poisoned")
+                .clone(),
+        )
+    }
+
+    pub fn set_system_proxy(&self, id: Option<String>) -> Result<(), String> {
+        let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        let Some(id) = id else {
+            return self.restore_proxy();
+        };
+        let port = *self
+            .listeners
+            .lock()
+            .expect("listener lock poisoned")
+            .get(&id)
+            .ok_or("请先启用节点、分配端口并启动或重启代理服务")?;
+        let state = self.store.snapshot();
+        if !state.running
+            || !state
+                .nodes
+                .iter()
+                .any(|n| n.id == id && n.enabled && n.local_port == port)
+            || self.exited_child().is_some()
+        {
+            return Err("所选节点不在运行，请重新启动服务".into());
+        }
+        std::net::TcpStream::connect_timeout(
+            &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            Duration::from_millis(800),
+        )
+        .map_err(|_| "本地代理没有响应，请重启服务")?;
+        self.system
+            .lock()
+            .expect("proxy lock poisoned")
+            .enable(id, port)?;
+        self.store.log(format!("[系统代理] 已使用本地端口 {port}"));
+        Ok(())
     }
 
     fn stop_processes(&self) {
+        self.listeners
+            .lock()
+            .expect("listener lock poisoned")
+            .clear();
         let children = std::mem::take(&mut *self.children.lock().expect("child lock poisoned"));
         for child in &children {
             terminate(child);
@@ -229,6 +346,7 @@ impl CoreManager {
                             .store
                             .log(format!("[错误] {name} 内核意外退出，退出状态：{status}"));
                         manager.generation.fetch_add(1, Ordering::SeqCst);
+                        let _ = manager.restore_proxy();
                         manager.stop_processes();
                     }
                     return;
@@ -378,11 +496,7 @@ fn extract_core(name: &str) -> Result<String, String> {
         .and_then(Value::as_str)
         .unwrap_or("unknown");
     let expected_hash = entry.get("sha256").and_then(Value::as_str).unwrap_or("");
-    let directory = data_directory()
-        .join("PortWeaver-Rust")
-        .join("cores")
-        .join(target)
-        .join(version);
+    let directory = app_dir().join("cores").join(target).join(version);
     fs::create_dir_all(&directory).map_err(|e| format!("创建内核目录失败：{e}"))?;
     let executable = if cfg!(target_os = "windows") {
         format!("{name}.exe")
@@ -432,10 +546,6 @@ fn current_target() -> &'static str {
         ("windows", "x86_64") => "windows-amd64",
         _ => "unsupported",
     }
-}
-
-fn data_directory() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir)
 }
 
 #[cfg(test)]

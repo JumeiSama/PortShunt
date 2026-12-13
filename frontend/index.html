@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>PortWeaver · 多端口代理</title>
+  <title>Yunlume Proxy · 多端口代理</title>
   <link rel="stylesheet" href="/style.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
@@ -19,9 +19,9 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#dashboard" aria-label="PortWeaver 控制台">
+      <a class="brand" href="#dashboard" aria-label="Yunlume Proxy 控制台">
         <span class="brand-mark"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M9 13h10c7 0 7 18 14 18h3M9 31h7c7 0 7-18 14-18h6"/><circle cx="8" cy="13" r="3"/><circle cx="36" cy="31" r="3"/><circle cx="8" cy="31" r="3"/><circle cx="36" cy="13" r="3"/></svg></span>
-        <span><strong>PortWeaver</strong><small>一个节点，一个端口</small></span>
+        <span><strong>Yunlume <em>Proxy</em></strong><small>一个节点，一个端口</small></span>
       </a>
       <div class="side-label">工作空间</div>
       <nav class="nav-list" aria-label="主菜单">
@@ -39,7 +39,7 @@
 
     <main class="main-area">
       <header class="topbar">
-        <div class="crumb"><span>PortWeaver</span><span class="slash">/</span><b id="viewName">控制台</b></div>
+        <div class="crumb"><span>Yunlume Proxy</span><span class="slash">/</span><b id="viewName">控制台</b></div>
         <div class="top-actions">
           <span id="serviceBadge" class="service-badge"><i></i><span>服务已停止</span></span>
           <button id="serviceButton" class="button button-primary">▶ 启动服务</button>
@@ -49,7 +49,7 @@
       <section class="view active" id="view-dashboard">
         <div class="hero-row">
           <div><p class="eyebrow">YOUR CONNECTIONS, ORGANIZED</p><h1>代理控制台</h1><p class="subtitle">为每个浏览器环境配置独立代理端口，连接管理清楚直观。</p></div>
-          <div class="hero-orbit" aria-hidden="true"><span class="orbit-center">PW</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div>
+          <div class="hero-orbit" aria-hidden="true"><span class="orbit-center">YL</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div>
         </div>
         <div class="metric-grid">
           <article class="metric-card"><div class="metric-top"><span>全部节点</span><span class="metric-icon indigo">⇄</span></div><div class="metric-value" id="metricNodes">0</div><div class="metric-foot">你的独立代理连接</div></article>
@@ -57,6 +57,19 @@
           <article class="metric-card"><div class="metric-top"><span>连通节点</span><span class="metric-icon mint">⌁</span></div><div class="metric-value"><span id="metricHealthy">0</span><small class="metric-total"> / <span id="metricTotal">0</span></small></div><div class="metric-foot">启动后可测试连接质量</div></article>
           <article class="metric-card"><div class="metric-top"><span>内核状态</span><span class="metric-icon amber">◇</span></div><div class="metric-value metric-state" id="metricCore">已就绪</div><div class="metric-foot">mihomo + Xray · 随应用提供</div></article>
         </div>
+        <section class="panel system-panel" aria-labelledby="systemHeading">
+          <div class="system-main">
+            <div class="system-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></div>
+            <div class="system-info">
+              <h2 id="systemHeading">系统代理 <span id="systemState">已关闭</span></h2>
+              <p id="systemNetwork">正在读取网络设置…</p>
+            </div>
+            <select id="systemNode" aria-label="系统代理节点"></select>
+            <button class="button button-primary" id="systemEnable" disabled>开启系统代理</button>
+            <button class="button" id="systemDisable" hidden>关闭系统代理</button>
+          </div>
+          <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="nodes">管理节点 ↗</button></div>
+        </section>
         <section class="panel node-panel">
           <div class="panel-heading"><div><h2>代理节点</h2><p>每个本地端口同时支持 HTTP 与 SOCKS5</p></div><div class="button-row"><button class="button" data-goto="subscriptions">添加订阅</button><button class="button button-primary" data-goto="nodes">＋ 导入节点</button></div></div>
           <div class="table-wrap"><table><thead><tr><th>状态</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="dashboardRows"></tbody></table></div>
@@ -80,7 +93,7 @@
         <div class="page-heading"><div><p class="eyebrow">SUBSCRIPTION SOURCES</p><h1>订阅管理</h1><p class="subtitle">从多个订阅中选择节点，混合使用互不影响。</p></div></div>
         <section class="panel">
           <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div></div>
-          <div class="subscription-form"><label>订阅名称<input id="subscriptionName" placeholder="例如：工作线路"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
+          <div class="subscription-form"><label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
         </section>
         <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div></div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
       </section>
@@ -101,13 +114,22 @@
             <div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
           </form>
         </section>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortWeaver 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.1.0</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 Yunlume Proxy 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.2.0</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 
-      <footer class="footer"><span>PortWeaver <i>/</i> 为有序的连接而设计</span><span>HTTP & SOCKS5</span></footer>
+      <footer class="footer"><span>Yunlume Proxy <i>/</i> 为有序的连接而设计</span><span>HTTP & SOCKS5</span></footer>
     </main>
   </div>
+  <dialog id="renameDialog" aria-labelledby="renameHeading">
+    <form id="renameForm">
+      <h2 id="renameHeading">重命名订阅</h2>
+      <p>仅修改显示名称，已选节点和端口会保留。</p>
+      <label class="setting-field">订阅名称<input id="renameInput" required maxlength="80" autocomplete="off" autofocus></label>
+      <span id="renameError" role="alert"></span>
+      <div class="button-row"><button id="renameCancel" class="button" type="button">取消</button><button class="button button-primary" id="renameSave" type="submit">保存名称</button></div>
+    </form>
+  </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="/app.js" defer></script>
 </body>

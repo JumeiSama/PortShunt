@@ -7,8 +7,9 @@ use crate::{
 use axum::{
     Json, Router,
     body::Body,
-    extract::State,
+    extract::{Request, State},
     http::{StatusCode, Uri, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -28,7 +29,7 @@ pub struct AppContext {
     pub cores: Arc<CoreManager>,
 }
 
-pub fn router(context: AppContext) -> Router {
+pub fn router(context: AppContext, address: SocketAddr) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/state", get(get_state))
@@ -39,26 +40,82 @@ pub fn router(context: AppContext) -> Router {
         .route("/api/nodes/delete", post(delete_nodes))
         .route("/api/start", post(start_service))
         .route("/api/stop", post(stop_service))
+        .route("/api/system-proxy", post(set_system_proxy))
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
         .route("/api/update", get(check_update))
         .route("/api/subscriptions/add", post(add_subscription))
+        .route("/api/subscriptions/rename", post(rename_subscription))
         .route("/api/subscriptions/refresh", post(refresh_subscription))
         .route("/api/subscriptions/delete", post(delete_subscription))
         .fallback(get(static_file))
+        .layer(middleware::from_fn_with_state(address, local_request))
         .with_state(context)
 }
 
+// 接口会改动 macOS 网络设置。只接受桌面界面自身的写请求，拒绝外部网页提交的表单。
+async fn local_request(
+    State(address): State<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let headers = request.headers();
+    let host = address.to_string();
+    if headers.get(header::HOST).is_none_or(|h| h != host.as_str())
+        || (request.method() == axum::http::Method::POST
+            && (headers
+                .get(header::ORIGIN)
+                .is_none_or(|v| v != format!("http://{address}").as_str())
+                || headers.get("x-yunlume-ui").is_none_or(|h| h != "1")))
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        header::X_FRAME_OPTIONS,
+        header::HeaderValue::from_static("DENY"),
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
 async fn health() -> Json<Value> {
-    Json(json!({"name":"PortWeaver","version":env!("CARGO_PKG_VERSION")}))
+    Json(json!({"name":"Yunlume Proxy","version":env!("CARGO_PKG_VERSION")}))
 }
 
 async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let snapshot: AppState = context.store.snapshot();
+    let (system_proxy, listeners) = context.cores.system_status();
+    // 界面只展示来源域名，订阅令牌和内核连接参数无需传给 WebView。
+    let subscriptions: Vec<_> = snapshot
+        .subscriptions
+        .iter()
+        .map(|sub| {
+            json!({
+                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,
+                "host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
+            })
+        })
+        .collect();
+    let nodes: Vec<_> = snapshot
+        .nodes
+        .iter()
+        .map(|node| {
+            json!({
+                "id":node.id,"name":node.name,"protocol":node.protocol,"server":node.server,
+                "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
+                "subscriptionId":node.subscription_id,"delayMs":node.delay_ms,
+                "listening":listeners.get(&node.id)==Some(&node.local_port)
+            })
+        })
+        .collect();
     let core_status = serde_json::from_str(include_str!("../resources/cores/manifest.json"))
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"settings":snapshot.settings,"nodes":snapshot.nodes,"subscriptions":snapshot.subscriptions,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -128,15 +185,17 @@ async fn set_nodes_enabled(
     Json(payload): Json<ToggleRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let ids: std::collections::HashSet<String> = payload.ids.into_iter().collect();
-    let changed = {
-        let mut state = context.store.data.write().expect("state lock poisoned");
-        let mut changed = 0;
-        for node in state.nodes.iter_mut().filter(|node| ids.contains(&node.id)) {
-            node.enabled = payload.enabled;
-            changed += 1;
-        }
-        changed
-    };
+    let changed = context
+        .cores
+        .edit_nodes(|state| {
+            let mut changed = 0;
+            for node in state.nodes.iter_mut().filter(|node| ids.contains(&node.id)) {
+                node.enabled = payload.enabled;
+                changed += 1;
+            }
+            Ok(changed)
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"changed":changed})))
 }
@@ -151,15 +210,17 @@ async fn delete_nodes(
     Json(payload): Json<DeleteRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let ids: std::collections::HashSet<String> = payload.ids.into_iter().collect();
-    let deleted = {
-        let mut state = context.store.data.write().expect("state lock poisoned");
-        let before = state.nodes.len();
-        state.nodes.retain(|node| !ids.contains(&node.id));
-        for subscription in &mut state.subscriptions {
-            subscription.node_ids.retain(|id| !ids.contains(id));
-        }
-        before - state.nodes.len()
-    };
+    let deleted = context
+        .cores
+        .edit_nodes(|state| {
+            let before = state.nodes.len();
+            state.nodes.retain(|node| !ids.contains(&node.id));
+            for subscription in &mut state.subscriptions {
+                subscription.node_ids.retain(|id| !ids.contains(id));
+            }
+            Ok(before - state.nodes.len())
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"deleted":deleted})))
 }
@@ -181,9 +242,36 @@ async fn start_service(State(context): State<AppContext>) -> Result<Json<Value>,
 }
 
 async fn stop_service(State(context): State<AppContext>) -> Result<Json<Value>, ApiError> {
-    context.cores.stop();
+    let manager = context.cores.clone();
+    let result = tokio::task::spawn_blocking(move || manager.stop())
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
     context.store.save().map_err(ApiError::internal)?;
+    result.map_err(ApiError::bad_request)?;
     Ok(Json(json!({"running":false})))
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+enum SystemRequest {
+    Enable { id: String },
+    Disable,
+}
+
+async fn set_system_proxy(
+    State(context): State<AppContext>,
+    Json(request): Json<SystemRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let id = match request {
+        SystemRequest::Enable { id } => Some(id),
+        SystemRequest::Disable => None,
+    };
+    // 系统授权可能等待用户操作，不能堵住前端其它请求的异步工作线程。
+    tokio::task::spawn_blocking(move || context.cores.set_system_proxy(id))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"saved":true})))
 }
 
 async fn test_connections(State(context): State<AppContext>) -> Json<Value> {
@@ -379,8 +467,25 @@ async fn add_subscription(
     }
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(
-        json!({"subscription":subscription,"imported":subscription.node_ids.len()}),
+        json!({"id":subscription.id,"imported":subscription.node_ids.len()}),
     ))
+}
+
+#[derive(Deserialize)]
+struct RenameRequest {
+    id: String,
+    name: String,
+}
+
+async fn rename_subscription(
+    State(context): State<AppContext>,
+    Json(payload): Json<RenameRequest>,
+) -> Result<Json<Value>, ApiError> {
+    context
+        .store
+        .rename_subscription(&payload.id, &payload.name)
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"saved":true})))
 }
 
 async fn refresh_subscription(
@@ -414,36 +519,44 @@ async fn refresh_subscription(
         .await
         .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{e}")))?;
     let mut fresh = parse_import(&body, Some(id.clone())).map_err(ApiError::bad_request)?;
-    let mut state = context.store.data.write().expect("state lock poisoned");
-    let previous: Vec<ProxyNode> = state
-        .nodes
-        .iter()
-        .filter(|node| node.subscription_id.as_deref() == Some(&id))
-        .cloned()
-        .collect();
-    for node in &mut fresh {
-        if let Some(existing) = previous.iter().find(|old| {
-            old.server == node.server
-                && old.remote_port == node.remote_port
-                && old.protocol == node.protocol
-                && old.name == node.name
-        }) {
-            node.id = existing.id.clone();
-            node.enabled = existing.enabled;
-            node.local_port = existing.local_port;
-        }
-    }
-    let count = fresh.len();
-    state
-        .nodes
-        .retain(|node| node.subscription_id.as_deref() != Some(&id));
-    let node_ids = fresh.iter().map(|node| node.id.clone()).collect();
-    state.nodes.extend(fresh);
-    if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
-        subscription.node_ids = node_ids;
-        subscription.updated_at = Some(chrono_now());
-    }
-    drop(state);
+    let count = context
+        .cores
+        .edit_nodes(|state| {
+            // 等待网络响应时用户可能已经删除订阅，不能把它的节点重新写入。
+            if !state.subscriptions.iter().any(|sub| sub.id == id) {
+                return Err("该订阅已删除".into());
+            }
+            let previous: Vec<ProxyNode> = state
+                .nodes
+                .iter()
+                .filter(|node| node.subscription_id.as_deref() == Some(&id))
+                .cloned()
+                .collect();
+            for node in &mut fresh {
+                if let Some(existing) = previous.iter().find(|old| {
+                    old.server == node.server
+                        && old.remote_port == node.remote_port
+                        && old.protocol == node.protocol
+                        && old.name == node.name
+                }) {
+                    node.id = existing.id.clone();
+                    node.enabled = existing.enabled;
+                    node.local_port = existing.local_port;
+                }
+            }
+            let count = fresh.len();
+            state
+                .nodes
+                .retain(|node| node.subscription_id.as_deref() != Some(&id));
+            let node_ids = fresh.iter().map(|node| node.id.clone()).collect();
+            state.nodes.extend(fresh);
+            if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
+                subscription.node_ids = node_ids;
+                subscription.updated_at = Some(chrono_now());
+            }
+            Ok(count)
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"updated":count})))
 }
@@ -455,22 +568,25 @@ async fn delete_subscription(
     let id = payload
         .id
         .ok_or_else(|| ApiError::bad_request("订阅 ID 缺失"))?;
-    {
-        let mut state = context.store.data.write().expect("state lock poisoned");
-        state
-            .subscriptions
-            .retain(|subscription| subscription.id != id);
-        state
-            .nodes
-            .retain(|node| node.subscription_id.as_deref() != Some(&id));
-    }
+    context
+        .cores
+        .edit_nodes(|state| {
+            state
+                .subscriptions
+                .retain(|subscription| subscription.id != id);
+            state
+                .nodes
+                .retain(|node| node.subscription_id.as_deref() != Some(&id));
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"deleted":true})))
 }
 
 fn subscription_client() -> Result<reqwest::Client, ApiError> {
     reqwest::Client::builder()
-        .user_agent("PortWeaver/2.0")
+        .user_agent(concat!("YunlumeProxy/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| ApiError::internal(e.to_string()))
@@ -543,4 +659,92 @@ pub fn bind_local_server() -> Result<(std::net::TcpListener, SocketAddr), String
         }
     }
     Err("应用本地端口 23456–23465 都已被占用".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // 用临时文件和本机订阅源走一遍完整接口，确认改名无需重新下载，刷新后还能留住名称及端口。
+    #[tokio::test]
+    async fn unnamed_import_rename_refresh_and_restart() {
+        let file = std::env::temp_dir().join(format!("{}.json", new_id()));
+        let store = StateStore::from_file(file.clone());
+        let cores = CoreManager::new(store.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app=router(AppContext{store,cores},addr).route("/fixture",get(||async {
+            "proxies:\n  - {name: Sample, type: ss, server: localhost, port: 8443, cipher: aes-128-gcm, password: fixture}\n"
+        }));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let origin = format!("http://{addr}");
+        let post = |path: &str, body: Value| {
+            client
+                .post(format!("{origin}/api/{path}"))
+                .header("Origin", &origin)
+                .header("X-Yunlume-UI", "1")
+                .json(&body)
+                .send()
+        };
+        let imported = post(
+            "subscriptions/add",
+            json!({"url":format!("{origin}/fixture?example=private")}),
+        )
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+        let id = &imported["id"];
+        let initial = StateStore::from_file(file.clone()).snapshot();
+        assert_eq!(initial.subscriptions[0].name, "127.0.0.1");
+        let node = &initial.nodes[0].id;
+        post("assign", json!({}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        post("nodes/enabled", json!({"ids":[node],"enabled":true}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        post("subscriptions/rename", json!({"id":id,"name":" 家庭网络 "}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        post("subscriptions/refresh", json!({"id":id}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let view = client
+            .get(format!("{origin}/api/state"))
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap();
+        assert_eq!(view["subscriptions"][0]["name"], "家庭网络");
+        assert!(!view.to_string().contains("example=private"));
+        assert!(view["nodes"][0].get("proxy").is_none());
+        assert_eq!(
+            post("system-proxy", json!({"action":"enable","id":node}))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let saved = StateStore::from_file(file.clone()).snapshot();
+        assert_eq!(saved.subscriptions[0].name, "家庭网络");
+        assert_eq!(&saved.nodes[0].id, node);
+        assert!(saved.nodes[0].enabled);
+        assert_eq!(saved.nodes[0].local_port, 20001);
+        server.abort();
+        std::fs::remove_file(file).unwrap();
+    }
 }
