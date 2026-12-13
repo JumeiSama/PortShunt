@@ -10,7 +10,7 @@ license terms remain with their respective projects.
 | Xray-core | v26.11.9 | MPL-2.0 | [XTLS/Xray-core](https://github.com/XTLS/Xray-core/tree/v26.11.9) |
 
 The corresponding license texts are included in `resources/cores/`. The
-compressed executables are upstream release builds. Packaging verifies the original hashes and re-signs each bundled helper for macOS. The
+compressed executables are upstream release builds. Packaging verifies the original hashes and re-signs each bundled helper for macOS. Windows builds verify the pinned archive checksums in `scripts/prepare-windows.py` before embedding the executables. The
 source corresponding to each bundled engine version is available at the tagged
 source links above.
 
