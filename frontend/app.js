@@ -13,7 +13,7 @@ function escapeHtml(value) {
 async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-Yunlume-UI": "1" },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": "1" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -33,21 +33,23 @@ function applyTheme(mode) {
   const effective = mode === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "black" : "white") : mode;
   document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.theme = effective;
-  localStorage.setItem("portweaver-theme", mode);
+  localStorage.setItem("portshunt-theme", mode);
   if ($("themeMode")) $("themeMode").value = mode;
 }
 
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 systemTheme.addEventListener?.("change", () => {
-  if ((localStorage.getItem("portweaver-theme") || "system") === "system") applyTheme("system");
+  if ((localStorage.getItem("portshunt-theme") || "system") === "system") applyTheme("system");
 });
 
-const viewTitles = { system: "系统代理", routing: "系统规则", dashboard: "控制台", nodes: "分流端口", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
+const viewTitles = { connections:"实时连接",resources:"订阅资源", system: "系统代理", routing: "系统规则", dashboard: "控制台", nodes: "分流端口", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
 function navigate(view) {
   document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element.id === `view-${view}`));
   document.querySelectorAll(".nav-item").forEach((element) => element.classList.toggle("active", element.dataset.view === view));
   $("viewName").textContent = viewTitles[view] || viewTitles.dashboard;
   window.scrollTo(0, 0);
+  if(view==="connections") pollConnections();
+  if(view==="routing") loadRules();
 }
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
@@ -155,7 +157,7 @@ function renderSubscriptions() {
     try {
       if (action === "refresh") {
         const result = await api("/subscriptions/refresh", { method: "POST", body: { id: button.dataset.subId } });
-        notify(`订阅已更新，获取 ${result.updated} 个节点`);
+        notify(result.stale?`${result.stale} 个集合更新失败，已使用缓存`:`订阅已更新，获取 ${result.updated} 个节点`);
       } else {
         await api("/subscriptions/delete", { method: "POST", body: { id: button.dataset.subId } });
         notify("订阅及其节点已删除");
@@ -191,8 +193,10 @@ function renderState() {
   badge.querySelector("span").textContent = appState.running ? "端口运行中" : "端口已停止";
   $("serviceButton").textContent = appState.running ? "停止端口" : "启动端口";
   $("metricCore").textContent = "已就绪";
-  renderWorkspace();
+  renderWorkspace();renderResources();
   if (!settingsDirty) {
+    $("dns").value=appState.settings.network?.dns||"";
+    networkFields.forEach(k=>$(k).checked=!!appState.settings.network?.[k]);
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
     $("testMinutes").value = String(appState.settings.testMinutes || 0);
     $("hideOnClose").checked = !!appState.settings.hideOnClose;
@@ -206,7 +210,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.4.0-preview.1";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.5.0-preview.1";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
@@ -304,7 +308,7 @@ $("settingsForm").addEventListener("submit", async (event) => {
   const theme = $("themeMode").value;
   applyTheme(theme);
   try {
-    await api("/settings", { method: "POST", body: { ...appState.settings, refreshMinutes: Number($("refreshMinutes").value), testMinutes: Number($("testMinutes").value), hideOnClose: $("hideOnClose").checked, allowLan: $("allowLan").checked, basePort: Number($("basePort").value), theme } });
+    await api("/settings", { method: "POST", body: { ...appState.settings, network:{dns:$("dns").value.trim(),...Object.fromEntries(networkFields.map(k=>[k,$(k).checked]))},refreshMinutes: Number($("refreshMinutes").value), testMinutes: Number($("testMinutes").value), hideOnClose: $("hideOnClose").checked, allowLan: $("allowLan").checked, basePort: Number($("basePort").value), theme } });
     settingsDirty = false;
     $("settingsNotice").textContent = "设置已保存";
     setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
@@ -336,7 +340,7 @@ $("checkUpdate").addEventListener("click", async (event) => {
     const info = await api("/update");
     if (info.update_available) {
       result.innerHTML = `发现新版本 <b>${escapeHtml(info.latest_version)}</b>。<a class="link-button" target="_blank" rel="noreferrer" href="${escapeHtml(info.release_url)}">前往下载 →</a>`;
-      notify(`发现 Yunlume Proxy ${info.latest_version}`);
+      notify(`发现 PortShunt ${info.latest_version}`);
     } else {
       result.innerHTML = `当前已是最新版本 <b>${escapeHtml(info.current_version)}</b>`;
       notify("当前已是最新版本");

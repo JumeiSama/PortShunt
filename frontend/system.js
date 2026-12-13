@@ -73,13 +73,16 @@ function renderSystemProxy() {
   const groups=new Map(menu.groups.map(g=>[g.id,g]));
   for(const group of menu.groups)labels.set(group.id,group.name);
   const describe=id=>labels.get(id)||'未选择';
+  const runtime=active&&liveGroups.source===menu.source?liveGroups:{};
+  const delays=runtime.delays||{};
+  const sorted=$('sortDelay').checked;
   function chain(group) {
     const path=[], seen=new Set();
     while (group && !seen.has(group.id)) {
       seen.add(group.id);
-      if (group.kind!=='select') {path.push(kindNames[group.kind]);break;}
-      path.push(describe(group.selected));
-      group=groups.get(group.selected);
+      const choice=group.kind==='select'?group.selected:runtime.groups?.[group.id];
+      if(!choice){path.push(kindNames[group.kind]);break;}
+      path.push(describe(choice));group=groups.get(choice);
     }
     return path.join('  →  ') || '尚未选择线路';
   }
@@ -87,7 +90,7 @@ function renderSystemProxy() {
   if(menu.source!==previousSource){expanded.clear();previousSource=menu.source;$('groupSearch').value='';}
   $('groupCount').textContent=menu.groups.length;
   const query=$('groupSearch').value.trim().toLowerCase();
-  const key=JSON.stringify([menu,[...labels],query,[...expanded],systemBusy]);
+  const key=JSON.stringify([runtime,sorted,menu,[...labels],query,[...expanded],systemBusy]);
   if(key===renderedGroups)return;
   renderedGroups=key;
   // 只绘制展开组，几百个节点被多个分组引用时仍然可以轻量浏览。
@@ -102,10 +105,11 @@ function renderSystemProxy() {
     if (!members.length) return '';
     const open=!!query||expanded.has(group.id), manual=group.kind==='select';
     const id=escapeHtml(group.id);
+    if(sorted)members.sort((a,b)=>(delays[a]||Infinity)-(delays[b]||Infinity));
     const items=open?members.map(item=>{
-      const selected=manual&&group.selected===item;
+      const selected=(manual?group.selected:runtime.groups?.[group.id])===item;
       const type=nodes.get(item)?.protocol.toUpperCase() || (groups.has(item)?'代理组':'内置策略');
-      return `<button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${escapeHtml(describe(item))}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>`;
+      return `<button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${escapeHtml(describe(item))}</b><small>${escapeHtml(type)}${delays[item]==null?'':delays[item]>0?` · ${Number(delays[item])} ms`:' · 超时'}</small>${selected?'<i>✓</i>':''}</button>`;
     }).join(''):'';
     return `<article class="panel group"><button class="group-summary" data-expand="${id}" aria-expanded="${open}"><span><b>${escapeHtml(group.name)}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(chain(group))}</small></span><span class="member-count">${group.members.length}</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>${open?`<div class="members">${items}</div>`:''}</article>`;
   }).join('') || '<div class="panel empty-state">没有匹配的代理组或节点</div>';
@@ -142,7 +146,7 @@ function syncPlatform(){
   document.body.classList.add('windows');
   const control=async action=>{
     try {
-      const response=await fetch(`/window?${action}`,{method:'POST',headers:{'X-Yunlume-UI':'1'}});
+      const response=await fetch(`/window?${action}`,{method:'POST',headers:{'X-PortShunt-UI':'1'}});
       if(!response.ok)throw Error('未能更新窗口状态');
       const {maximized,fullscreen}=await response.json();
       for(const [key,label,value] of [['maximize',maximized?'还原':'最大化',maximized],['fullscreen',fullscreen?'退出全屏':'全屏',fullscreen]]) {

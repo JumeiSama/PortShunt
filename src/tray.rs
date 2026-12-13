@@ -16,36 +16,54 @@ pub fn show(app: &AppHandle) {
 
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let open = item("yl-open", "打开 Yunlume Proxy")?;
-    let service = item("yl-toggle", "启动服务")?;
-    let test = item("yl-test", "测试节点延迟")?;
-    let restore = item("yl-restore", "关闭系统代理")?;
-    let quit = item("yl-exit", "退出 Yunlume Proxy")?;
+    let open = item("ps-open", "打开 PortShunt")?;
+    let service = item("ps-toggle", "启动服务")?;
+    let test = item("ps-test", "测试节点延迟")?;
+    let restore = item("ps-restore", "关闭系统代理")?;
+    let rule = item("ps-rule", "规则模式")?;
+    let global = item("ps-global", "全局模式")?;
+    let direct = item("ps-direct", "直连模式")?;
+    let quit = item("ps-exit", "退出 PortShunt")?;
     let line = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &service, &test, &restore, &line, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open, &service, &test, &restore, &rule, &global, &direct, &line, &quit,
+        ],
+    )?;
     let image = tauri::image::Image::new(include_bytes!("../icons/tray.rgba"), 36, 36);
-    TrayIconBuilder::with_id("yunlume")
+    TrayIconBuilder::with_id("portshunt")
         .menu(&menu)
-        .icon_templated(image)
-        .tooltip("Yunlume Proxy")
+        .icon(image)
+        .tooltip("PortShunt")
         .on_menu_event(|handle, event| {
             let id = event.id().as_ref().to_string();
             match id.as_str() {
-                "yl-open" => return show(handle),
-                "yl-exit" => return handle.exit(0),
-                "yl-toggle" | "yl-test" | "yl-restore" => (),
+                "ps-open" => return show(handle),
+                "ps-exit" => return handle.exit(0),
+                "ps-toggle" | "ps-test" | "ps-restore" | "ps-rule" | "ps-global" | "ps-direct" => {}
                 _ => return,
             }
             let context = handle.state::<AppContext>().inner().clone();
             let handle = handle.clone();
             tauri::async_runtime::spawn(async move {
-                let result = if id == "yl-test" {
+                let result = if id == "ps-test" {
                     crate::jobs::test(&context).await.map(|_| ())
                 } else {
                     let manager = context.cores.clone();
                     let running = context.store.data.read().unwrap().running;
                     tauri::async_runtime::spawn_blocking(move || match id.as_str() {
-                        "yl-restore" => manager.disable_system(),
+                        "ps-restore" if manager.has_system_proxy() => manager.disable_system(),
+                        "ps-restore" => manager.apply_system(crate::api::SystemRequest::Enable),
+                        "ps-rule" | "ps-global" | "ps-direct" => {
+                            manager.apply_system(crate::api::SystemRequest::Mode {
+                                mode: match id.as_str() {
+                                    "ps-direct" => crate::profile::Mode::Direct,
+                                    "ps-global" => crate::profile::Mode::Global,
+                                    _ => crate::profile::Mode::Rule,
+                                },
+                            })
+                        }
                         _ if running => manager.stop(),
                         _ => manager.start(),
                     })
@@ -76,7 +94,11 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                     "启动服务"
                 });
                 let _ = test.set_enabled(running);
-                let _ = restore.set_enabled(owned);
+                let _ = restore.set_text(if owned {
+                    "关闭系统代理"
+                } else {
+                    "开启系统代理"
+                });
                 previous = Some((running, owned));
             }
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;

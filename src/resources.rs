@@ -1,0 +1,856 @@
+//! 远程配置只能提供数据，不能控制本机文件路径、管理接口或监听地址。
+//! 先将候选资源写入以内容摘要命名的缓存，确认整份配置可用才提交对它的引用。
+//! 这样旧内核运行期间即使刷新失败，也不会读到半份新数据或覆盖用户的旧规则。
+use crate::{
+    parser,
+    profile::{Profile, Quota},
+    state::{AppState, ProxyNode, new_id},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+pub const GEO: [(&str, &str); 3] = [
+    ("GEOIP", "geoip.dat"),
+    ("GEOSITE", "geosite.dat"),
+    ("IP-ASN", "GeoLite2-ASN.mmdb"),
+];
+const MIB: usize = 1024 * 1024;
+pub fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+fn hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Asset {
+    pub name: String,
+    pub category: String,
+    pub kind: String,
+    pub behavior: String,
+    pub format: String,
+    pub sha: String,
+    pub updated: i64,
+    pub interval: i64,
+    pub size: usize,
+    pub count: usize,
+    pub quota: Quota,
+    // 规则集和代理集允许同名。只在相同来源、相同定义下复用缓存。
+    pub definition: String,
+    pub members: Vec<String>,
+    pub stale: bool,
+}
+impl Asset {
+    pub fn due(&self) -> bool {
+        self.interval > 0 && now().saturating_sub(self.updated) >= self.interval
+    }
+    pub fn view(&self) -> Value {
+        json!({"name":self.name,"category":self.category,"kind":self.kind,"behavior":self.behavior,"format":self.format,"updated":self.updated,"interval":self.interval,"size":self.size,"count":self.count,"quota":self.quota,"stale":self.stale})
+    }
+    fn path(&self, root: &Path) -> Result<PathBuf, String> {
+        if self.sha.len() != 64 || !self.sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err("缓存标识无效".into());
+        }
+        Ok(root.join("assets").join(&self.sha))
+    }
+    fn read(&self, root: &Path) -> Result<Vec<u8>, String> {
+        let data = fs::read(self.path(root)?)
+            .map_err(|_| format!("{} 缓存缺失，请更新资源", self.name))?;
+        if hash(&data) != self.sha {
+            return Err(format!("{} 缓存校验失败，请重新更新", self.name));
+        }
+        Ok(data)
+    }
+    fn save(&mut self, root: &Path, data: &[u8]) -> Result<(), String> {
+        self.sha = hash(data);
+        self.updated = now();
+        self.size = data.len();
+        let path = self.path(root)?;
+        let tmp = path.with_extension(new_id());
+        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::write(&tmp, data)
+            .and_then(|_| fs::rename(&tmp, &path))
+            .map_err(|e| {
+                let _ = fs::remove_file(tmp);
+                e.to_string()
+            })
+    }
+}
+pub type Databases = BTreeMap<String, Asset>;
+
+// 逐块限制解码前的字节数。服务端不返回 Content-Length 时也不能无限消耗内存。
+pub async fn bounded(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+    if !response.status().is_success() {
+        return Err(format!("服务器返回 {}", response.status()));
+    }
+    let mut data = vec![];
+    while let Some(chunk) = response.chunk().await.map_err(|_| "资源读取中断")? {
+        if data.len() + chunk.len() > limit {
+            return Err("资源超过大小限制".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    if data.is_empty() {
+        return Err("服务器返回空文件".into());
+    }
+    Ok(data)
+}
+async fn download(raw: &str, definition: &Value, limit: usize) -> Result<(Vec<u8>, Quota), String> {
+    let mut url = url::Url::parse(raw).map_err(|_| "资源 URL 无效")?;
+    let initial = url.origin();
+    for _ in 0..6 {
+        if !matches!(url.scheme(), "http" | "https")
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Err("资源只允许使用 HTTP(S) 地址".into());
+        }
+        let host = url.host_str().ok_or("缺少资源主机")?;
+        // 远程订阅不能借由二次请求读取本机服务。固定本次解析结果并逐跳复核重定向。
+        let ips = tokio::time::timeout(
+            Duration::from_secs(8),
+            tokio::net::lookup_host((
+                host.trim_matches(['[', ']']),
+                url.port_or_known_default().unwrap(),
+            )),
+        )
+        .await
+        .map_err(|_| "域名解析超时")?
+        .map_err(|_| "资源域名解析失败")?
+        .collect::<Vec<_>>();
+        if ips.is_empty()
+            || ips.iter().any(|addr| {
+                let ip = addr.ip().to_canonical();
+                if cfg!(test) && ip.is_loopback() {
+                    return false;
+                }
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_multicast()
+                    || match ip {
+                        std::net::IpAddr::V4(ip) => {
+                            ip.is_private()
+                                || ip.is_link_local()
+                                || ip.is_broadcast()
+                                || ip.octets()[0] == 0
+                                || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]))
+                        }
+                        std::net::IpAddr::V6(ip) => {
+                            ip.is_unique_local() || ip.is_unicast_link_local()
+                        }
+                    }
+            })
+        {
+            return Err("外部资源需要公网地址，本地集合请使用文件导入".into());
+        }
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .resolve_to_addrs(host, &ips)
+            .timeout(Duration::from_secs(60))
+            .user_agent(concat!("clash.meta PortShunt/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|_| "无法创建下载请求")?;
+        let mut req = client.get(url.clone());
+        if url.origin() == initial
+            && let Some(headers) = definition["header"].as_object()
+        {
+            for (key, val) in headers {
+                if matches!(
+                    key.to_ascii_lowercase().as_str(),
+                    "host"
+                        | "connection"
+                        | "content-length"
+                        | "transfer-encoding"
+                        | "proxy-authorization"
+                        | "accept-encoding"
+                ) {
+                    continue;
+                }
+                for v in val
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or(std::slice::from_ref(val))
+                {
+                    req = req.header(key, v.as_str().ok_or("请求头格式错误")?);
+                }
+            }
+        }
+        let res = req
+            .send()
+            .await
+            .map_err(|e| format!("请求失败 {}", e.without_url()))?;
+        if res.status().is_redirection() {
+            let next = url
+                .join(
+                    res.headers()
+                        .get("location")
+                        .and_then(|v| v.to_str().ok())
+                        .ok_or("资源重定向无效")?,
+                )
+                .map_err(|_| "资源重定向无效")?;
+            if url.scheme() == "https" && next.scheme() != "https" {
+                return Err("资源重定向降级".into());
+            }
+            url = next;
+            continue;
+        }
+        let quota = Quota::parse(res.headers());
+        return Ok((bounded(res, limit).await?, quota));
+    }
+    Err("资源重定向次数过多".into())
+}
+
+// 只下载实际引用的库。仓库发布的摘要与文件需完全匹配，发布切换期间不混用两个版本。
+pub async fn geo(
+    root: &Path,
+    previous: &Databases,
+    rules: &[String],
+    force: bool,
+) -> Result<Databases, String> {
+    let mut next = previous.clone();
+    for (kind, file) in GEO {
+        if !rules.iter().any(|s| s.contains(&format!("{kind},"))) {
+            continue;
+        }
+        if !force && next.get(kind).is_some_and(|a| a.read(root).is_ok()) {
+            continue;
+        }
+        let url =
+            format!("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/{file}");
+        let check_url = format!("{url}.sha256sum");
+        let (digest, data) = tokio::try_join!(
+            download(&check_url, &Value::Null, 4096),
+            download(&url, &Value::Null, 128 * MIB)
+        )
+        .map_err(|e| format!("{kind} 更新失败，{e}"))?;
+        if String::from_utf8_lossy(&digest.0).split_whitespace().next()
+            != Some(hash(&data.0).as_str())
+        {
+            return Err(format!("{kind} SHA-256 不一致，请稍后重试"));
+        }
+        let mut asset = Asset {
+            name: kind.into(),
+            category: "geo".into(),
+            format: file.into(),
+            kind: "http".into(),
+            interval: 86400,
+            ..Default::default()
+        };
+        asset.save(root, &data.0)?;
+        next.insert(kind.into(), asset);
+    }
+    Ok(next)
+}
+
+// 文件类型只从用户主动选入的附件中取值。远程 YAML 的 path 永远不解释为操作系统路径。
+pub type Files = BTreeMap<String, String>;
+fn content(a: &Asset, d: &Value, files: &Files) -> Result<Vec<u8>, String> {
+    if a.kind == "file"
+        && let Some(path) = d["path"].as_str()
+    {
+        use base64::Engine;
+        if let Some(bytes) = files
+            .get(path)
+            .or_else(|| files.get(path.trim_start_matches("./")))
+            .or_else(|| files.get(path.rsplit(['/', '\\']).next()?))
+        {
+            return base64::engine::general_purpose::STANDARD
+                .decode(bytes)
+                .map_err(|_| "文件编码无效".into());
+        }
+    }
+    let payload = d["payload"]
+        .as_array()
+        .ok_or("缺少本地附件或备用 payload")?;
+    if a.format == "text" {
+        return Ok(payload
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .into_bytes());
+    }
+    let key = if a.category == "proxy" {
+        "proxies"
+    } else {
+        "payload"
+    };
+    serde_yaml::to_string(&json!({(key):payload}))
+        .map(String::into_bytes)
+        .map_err(|_| "内联数据无效".into())
+}
+fn parse_data(a: &mut Asset, d: &Value, bytes: &[u8], id: &str) -> Result<Vec<ProxyNode>, String> {
+    if a.category == "rule" {
+        a.count = match a.format.as_str() {
+            "yaml" => serde_yaml::from_slice::<serde_yaml::Value>(bytes)
+                .ok()
+                .and_then(|v| v.get("payload")?.as_sequence().map(Vec::len))
+                .unwrap_or(0),
+            "text" => std::str::from_utf8(bytes)
+                .map_err(|_| "规则文本编码无效")?
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.starts_with(['#', '<']))
+                .count(),
+            "mrs" if bytes.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) && a.behavior != "classical" => {
+                return Ok(vec![]);
+            }
+            _ => return Err("规则格式无效，MRS 仅支持 domain 和 ipcidr".into()),
+        };
+        if a.count == 0 {
+            return Err("规则集为空或格式不符".into());
+        }
+        return Ok(vec![]);
+    }
+    let mut nodes = parser::parse_import(
+        std::str::from_utf8(bytes).map_err(|_| "节点内容编码无效")?,
+        Some(id.into()),
+    )?;
+    filter(&mut nodes, d)?;
+    let opts = &d["override"];
+    for node in &mut nodes {
+        for op in opts["proxy-name"].as_array().into_iter().flatten() {
+            let pattern = regex::Regex::new(op["pattern"].as_str().ok_or("缺少重命名表达式")?)
+                .map_err(|_| "重命名表达式有误")?;
+            node.name = pattern
+                .replace_all(&node.name, op["target"].as_str().unwrap_or(""))
+                .into_owned();
+        }
+        node.name = format!(
+            "{}{}{}",
+            opts["additional-prefix"].as_str().unwrap_or(""),
+            node.name,
+            opts["additional-suffix"].as_str().unwrap_or("")
+        );
+        for k in [
+            "udp",
+            "tfo",
+            "mptcp",
+            "up",
+            "down",
+            "udp-over-tcp",
+            "skip-cert-verify",
+            "ip-version",
+            "name-cert-verify",
+        ] {
+            if !opts[k].is_null() {
+                node.proxy[k] = opts[k].clone()
+            }
+        }
+    }
+    a.count = nodes.len();
+    Ok(nodes)
+}
+fn filter(nodes: &mut Vec<ProxyNode>, d: &Value) -> Result<(), String> {
+    let regex = |key: &str| {
+        d[key]
+            .as_str()
+            .filter(|p| !p.is_empty())
+            .map(|p| regex::Regex::new(&p.replace('`', "|")))
+            .transpose()
+            .map_err(|_| format!("{key} 正则表达式无效"))
+    };
+    let include = regex("filter")?;
+    let exclude = regex("exclude-filter")?;
+    let skip = d["exclude-type"]
+        .as_str()
+        .unwrap_or("")
+        .split('|')
+        .collect::<HashSet<_>>();
+    nodes.retain(|n| {
+        !skip.contains(n.protocol.as_str())
+            && include.as_ref().is_none_or(|r| r.is_match(&n.name))
+            && exclude.as_ref().is_none_or(|r| !r.is_match(&n.name))
+    });
+    Ok(())
+}
+struct Loader<'a> {
+    root: &'a Path,
+    id: &'a str,
+    old: &'a [Asset],
+    files: &'a Files,
+    force: bool,
+}
+impl Loader<'_> {
+    async fn one(
+        &self,
+        cat: &str,
+        name: &str,
+        d: &Value,
+    ) -> Result<(Asset, Vec<ProxyNode>), String> {
+        let kind = d["type"].as_str().unwrap_or("http");
+        if !matches!(kind, "http" | "inline" | "file") {
+            return Err("未知集合类型".into());
+        }
+        let mut a = Asset {
+            name: name.into(),
+            category: cat.into(),
+            kind: kind.into(),
+            definition: hash(d.to_string().as_bytes()),
+            ..Default::default()
+        };
+        if cat == "rule" {
+            a.behavior = d["behavior"].as_str().unwrap_or("classical").into();
+            a.format = d["format"].as_str().unwrap_or("yaml").into();
+            if !matches!(a.behavior.as_str(), "domain" | "ipcidr" | "classical") {
+                return Err("不支持的规则类型".into());
+            }
+        }
+        if kind == "http" {
+            let s = d["interval"].as_i64().unwrap_or(0);
+            if s > 0 {
+                a.interval = s.max(60)
+            }
+        }
+        let old = self
+            .old
+            .iter()
+            .find(|o| o.name == name && o.category == cat && o.definition == a.definition);
+        let restore = |old: &Asset, stale: bool| -> Result<_, String> {
+            let mut old = old.clone();
+            old.members.clear();
+            old.stale = stale;
+            let bytes = old.read(self.root)?;
+            let nodes = parse_data(&mut old, d, &bytes, self.id)?;
+            Ok((old, nodes))
+        };
+        if let Some(o) = old
+            && ((kind == "file" && self.files.is_empty()) || (!self.force && !o.due() && !o.stale))
+            && let Ok(pair) = restore(o, o.stale)
+        {
+            return Ok(pair);
+        }
+        let load = async {
+            let limit = d["size-limit"]
+                .as_u64()
+                .filter(|s| *s > 0)
+                .unwrap_or(u64::MAX)
+                .min((if cat == "rule" { 32 } else { 8 }) * MIB as u64)
+                as usize;
+            let bytes = if kind == "http" {
+                let (bytes, quota) =
+                    download(d["url"].as_str().ok_or("缺少资源网址")?, d, limit).await?;
+                a.quota = quota;
+                bytes
+            } else {
+                content(&a, d, self.files)?
+            };
+            if bytes.len() > limit {
+                return Err(String::from("资源过大"));
+            }
+            let nodes = parse_data(&mut a, d, &bytes, self.id)?;
+            a.save(self.root, &bytes)?;
+            Ok(nodes)
+        }
+        .await;
+        match load {
+            Ok(nodes) => Ok((a, nodes)),
+            Err(e) => {
+                if let Some(o) = old
+                    && let Ok(pair) = restore(o, true)
+                {
+                    return Ok(pair);
+                }
+                if kind == "http"
+                    && let Ok(bytes) = content(&a, d, self.files)
+                {
+                    let nodes = parse_data(&mut a, d, &bytes, self.id)?;
+                    a.stale = true;
+                    a.save(self.root, &bytes)?;
+                    return Ok((a, nodes));
+                }
+                Err(e)
+            }
+        }
+    }
+}
+
+pub struct Import<'a> {
+    pub root: &'a Path,
+    pub id: &'a str,
+    pub state: &'a AppState,
+    pub files: &'a Files,
+    pub force: bool,
+}
+impl Import<'_> {
+    pub async fn load(&self, body: &str) -> Result<(Vec<ProxyNode>, Profile, Databases), String> {
+        let text = parser::decode_subscription(body.trim());
+        let mut yaml = serde_yaml::from_str::<serde_yaml::Value>(&text).unwrap_or_default();
+        yaml.apply_merge().map_err(|_| "YAML 合并字段无效")?;
+        let mut doc = serde_json::to_value(&yaml).unwrap_or_default();
+        let old = self
+            .state
+            .subscriptions
+            .iter()
+            .find(|s| s.id == self.id)
+            .map(|s| s.profile.assets.as_slice())
+            .unwrap_or_default();
+        let loader = Loader {
+            root: self.root,
+            id: self.id,
+            files: self.files,
+            force: self.force,
+            old,
+        };
+        let mut nodes = match parser::parse_import(&text, Some(self.id.into())) {
+            Ok(n) => n,
+            Err(_) if doc["proxy-providers"].is_object() => vec![],
+            Err(e) => return Err(e),
+        };
+        let inline = nodes.len();
+        let mut names = nodes.iter().map(|n| n.name.clone()).collect::<HashSet<_>>();
+        let mut assets = vec![];
+        // 保留 YAML 声明顺序。即使网络请求乱序完成，界面首选项也不能漂移。
+        for cat in ["proxy", "rule"] {
+            let key = format!("{cat}-providers");
+            if let Some(map) = yaml.get(&key).and_then(|v| v.as_mapping()) {
+                if map.len() > 256 {
+                    return Err("单份配置的同类集合超过 256 个".into());
+                }
+                for raw in map.keys() {
+                    let name = raw.as_str().ok_or("集合名称需为字符串")?;
+                    if name.is_empty() || name.contains([',', '\n', '\r']) {
+                        return Err("集合名称无效".into());
+                    }
+                    let (mut a, mut values) = loader
+                        .one(cat, name, &doc[&key][name])
+                        .await
+                        .map_err(|e| format!("集合 {name} 加载失败，{e}"))?;
+                    for n in &mut values {
+                        let original = n.name.clone();
+                        let mut seq = 1;
+                        while !names.insert(n.name.clone()) {
+                            n.name = format!("{original} · {name} {seq}");
+                            seq += 1;
+                        }
+                        n.proxy["name"] = json!(n.name);
+                        a.members.push(n.name.clone());
+                    }
+                    nodes.extend(values);
+                    assets.push(a);
+                }
+            }
+        }
+        if nodes.is_empty() {
+            return Err("订阅和代理集合中没有可用节点".into());
+        }
+        if let Some(groups) = doc.get_mut("proxy-groups").and_then(Value::as_array_mut) {
+            for g in groups {
+                if !g.is_object() {
+                    continue;
+                }
+                let mut members = g["proxies"].as_array().cloned().unwrap_or_default();
+                let all = g["include-all"] == true;
+                let mut included = if all || g["include-all-proxies"] == true {
+                    nodes[..inline].to_vec()
+                } else {
+                    vec![]
+                };
+                let uses = if all || g["include-all-providers"] == true {
+                    assets
+                        .iter()
+                        .filter(|a| a.category == "proxy")
+                        .map(|a| a.name.as_str())
+                        .collect::<Vec<_>>()
+                } else {
+                    g["use"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .collect()
+                };
+                for provider in uses {
+                    let a = assets
+                        .iter()
+                        .find(|a| a.category == "proxy" && a.name == provider)
+                        .ok_or_else(|| format!("缺少代理集合 {provider}"))?;
+                    let set = a.members.iter().collect::<HashSet<_>>();
+                    included.extend(
+                        nodes[inline..]
+                            .iter()
+                            .filter(|n| set.contains(&n.name))
+                            .cloned(),
+                    );
+                }
+                filter(&mut included, g)?;
+                members.extend(included.iter().map(|n| json!(n.name)));
+                let mut seen = HashSet::new();
+                members.retain(|m| seen.insert(m.clone()));
+                if let Some(default) = g["default-selected"].as_str() {
+                    members.sort_by_key(|m| m != default);
+                }
+                g["proxies"] = json!(members);
+                g["include-all"] = json!(false);
+                g["include-all-proxies"] = json!(false);
+            }
+        }
+        let mut profile = Profile::parse(&doc.to_string(), &nodes);
+        profile.assets = assets;
+        if !profile.assets.is_empty()
+            || self
+                .state
+                .subscriptions
+                .iter()
+                .any(|s| s.id == self.id && s.url.is_empty())
+        {
+            profile.template = text;
+        }
+        for rule in &profile.rules {
+            let mut parts = rule.split(',').map(str::trim);
+            if parts.next() == Some("RULE-SET")
+                && let Some(name) = parts.next()
+                && !profile
+                    .assets
+                    .iter()
+                    .any(|a| a.category == "rule" && a.name == name)
+            {
+                return Err(format!("规则引用的集合 {name} 不存在"));
+            }
+        }
+        let databases = geo(self.root, &self.state.databases, &profile.rules, false).await?;
+        Ok((nodes, profile, databases))
+    }
+}
+
+// 只给系统内核安装规则集。内核的工作目录是一次性的，缓存和分流端口不能被它改写。
+pub fn configure(
+    state: &AppState,
+    source: &str,
+    cfg: &mut Value,
+    paths: Option<(&Path, &Path)>,
+) -> Result<(), String> {
+    let mut resources = json!({});
+    let mut put = |a: &Asset, file: &str| -> Result<(), String> {
+        if let Some((root, dir)) = paths {
+            fs::write(dir.join(file), a.read(root)?).map_err(|e| e.to_string())?;
+        }
+        resources[file] = json!(a.sha);
+        Ok(())
+    };
+    if let Some(sub) = state.subscriptions.iter().find(|s| s.id == source) {
+        for a in sub.profile.assets.iter().filter(|a| a.category == "rule") {
+            let file = format!("rule-{}.{}", a.sha, a.format);
+            put(a, &file)?;
+            cfg["rule-providers"][&a.name] = json!({"type":"file","behavior":a.behavior,"format":a.format,"path":format!("./{file}")});
+        }
+    }
+    cfg["geodata-mode"] = json!(true);
+    cfg["geo-auto-update"] = json!(false);
+    for (kind, file) in GEO {
+        if cfg["rules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|r| r.as_str().is_some_and(|s| s.contains(&format!("{kind},"))))
+        {
+            put(
+                state
+                    .databases
+                    .get(kind)
+                    .ok_or_else(|| format!("缺少 {kind}，请先更新地理库"))?,
+                file,
+            )?;
+        }
+    }
+    // 仅用来比较两份配置是否等价，绝不向内核或 WebView 传递缓存索引。
+    if paths.is_none() {
+        cfg["asset-revisions"] = resources
+    }
+    Ok(())
+}
+
+#[derive(Default, Serialize, Deserialize, Clone)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Network {
+    pub dns: String,
+    pub ipv6: bool,
+    pub tcp_concurrent: bool,
+    pub unified_delay: bool,
+    pub sniff: bool,
+    pub geo_auto: bool,
+}
+impl Network {
+    pub fn apply(&self, cfg: &mut Value) -> Result<(), String> {
+        let servers = self
+            .dns
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>();
+        if !servers.is_empty() {
+            if servers.len() > 12
+                || servers.iter().any(|s| {
+                    s.parse::<std::net::IpAddr>().is_err()
+                        && !url::Url::parse(s).is_ok_and(|u| {
+                            matches!(u.scheme(), "https" | "tls" | "quic" | "tcp" | "udp")
+                                && u.has_host()
+                                && u.username().is_empty()
+                                && u.password().is_none()
+                                && u.query().is_none()
+                                && u.fragment().is_none()
+                        })
+                })
+            {
+                return Err("请每行填写一个 DNS IP 或 DNS 服务网址，不含账户和查询参数".into());
+            }
+            cfg["dns"] = json!({"enable":true,"ipv6":self.ipv6,"enhanced-mode":"redir-host","nameserver":servers});
+        }
+        cfg["ipv6"] = json!(self.ipv6);
+        cfg["tcp-concurrent"] = json!(self.tcp_concurrent);
+        cfg["unified-delay"] = json!(self.unified_delay);
+        if self.sniff {
+            cfg["sniffer"] = json!({"enable":true,"override-destination":false,"sniff":{"HTTP":{"ports":[80,"8080-8880"]},"TLS":{"ports":[443,8443]},"QUIC":{"ports":[443,8443]}}})
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        core::CoreManager,
+        profile::Catalog,
+        state::{StateStore, Subscription},
+    };
+    use axum::{Router, routing::get};
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn provider_only_real_route_and_offline_refresh() {
+        let dir = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(dir.join("state.json"));
+        let manager = CoreManager::new(store);
+        let app=Router::new().route("/nodes",get(||async{([("subscription-userinfo","upload=1;download=2;total=100")],"proxies:\n - {name: HK1, type: http, server: 127.0.0.1, port: 9901}\n - {name: US1, type: http, server: 127.0.0.1, port: 9902}")})).route("/domains",get(||async{"payload:\n - '+.example.org'\n"})).route("/ok",get(||async{"direct route"}));
+        let listen = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listen.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listen, app).await.unwrap() });
+        let text = format!(
+            r#"proxy-providers:
+  remote: {{type: http, url: 'http://{addr}/nodes?private=hidden', interval: 3600, filter: HK, path: ../ignored}}
+  archive: {{type: inline, payload: [{{name: HK1, type: http, server: localhost, port: 9903}}]}}
+proxy-groups:
+ - {{name: Main, type: select, use: [archive]}}
+ - {{name: All, type: select, include-all-providers: true}}
+rule-providers:
+  domains: {{type: http, url: 'http://{addr}/domains', behavior: domain}}
+  local: {{type: file, path: ./lists/local.txt, behavior: ipcidr, format: text}}
+rules:
+ - RULE-SET,local,DIRECT,no-resolve
+ - RULE-SET,domains,REJECT
+ - MATCH,Main"#
+        );
+        use base64::Engine;
+        let files = Files::from([(
+            "lists/local.txt".into(),
+            base64::engine::general_purpose::STANDARD.encode("127.0.0.0/8"),
+        )]);
+        let mut state = AppState::default();
+        let (nodes, profile, _) = Import {
+            root: &dir,
+            id: "a",
+            state: &state,
+            files: &files,
+            force: true,
+        }
+        .load(&text)
+        .await
+        .unwrap();
+        assert_eq!(nodes.len(), 2);
+        assert_ne!(nodes[0].name, nodes[1].name);
+        assert!(nodes.iter().all(|n| !n.enabled && n.local_port == 0));
+        assert_eq!(profile.assets[0].quota.total, Some(100));
+        assert!(!profile.assets[0].view().to_string().contains("hidden"));
+        state.nodes = nodes;
+        state.subscriptions.push(Subscription {
+            id: "a".into(),
+            name: "demo".into(),
+            url: String::new(),
+            node_ids: vec![],
+            updated_at: None,
+            profile,
+            quota: Default::default(),
+        });
+        let catalog = Catalog::new(&state);
+        assert_eq!(catalog.rules, 3);
+        assert_eq!(catalog.groups[1].members, vec![state.nodes[1].id.clone()]);
+        assert_eq!(catalog.groups[2].members.len(), 2);
+        let run = manager.prepare_system(&state).unwrap();
+        let client = reqwest::Client::builder()
+            .proxy(reqwest::Proxy::http(format!("http://127.0.0.1:{}", run.port)).unwrap())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        assert_eq!(
+            client
+                .get(format!("http://{addr}/ok"))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap(),
+            "direct route"
+        );
+        drop(run);
+        task.abort();
+        let _ = task.await;
+        let (nodes, profile, _) = Import {
+            root: &dir,
+            id: "a",
+            state: &state,
+            files: &Files::new(),
+            force: true,
+        }
+        .load(&text)
+        .await
+        .unwrap();
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(profile.assets.iter().filter(|a| a.stale).count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "需要联网下载真实数据库和 MRS，仅发布前运行"]
+    async fn upstream_databases_and_mrs() {
+        let dir = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(dir.join("state.json"));
+        let manager = CoreManager::new(store.clone());
+        let yaml = "proxies: [{name: A,type: http,server: localhost,port: 9099}]\nrule-providers:\n  google: {type: http, behavior: domain, format: mrs, url: 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs'}\nrules:\n - RULE-SET,google,REJECT\n - GEOIP,CN,DIRECT,no-resolve\n - GEOSITE,cn,DIRECT\n - IP-ASN,13335,DIRECT,no-resolve\n - MATCH,A";
+        let mut state = AppState::default();
+        let (nodes, profile, db) = Import {
+            root: &dir,
+            id: "test",
+            state: &state,
+            files: &Files::new(),
+            force: true,
+        }
+        .load(yaml)
+        .await
+        .unwrap();
+        assert_eq!(db.len(), 3);
+        state.nodes = nodes;
+        state.databases = db;
+        state.subscriptions.push(Subscription {
+            id: "test".into(),
+            name: "test".into(),
+            url: String::new(),
+            node_ids: vec![],
+            updated_at: None,
+            profile,
+            quota: Default::default(),
+        });
+        assert_eq!(Catalog::new(&state).rules, 5);
+        let engine = manager
+            .prepare_system(&state)
+            .unwrap_or_else(|e| panic!("{e} {:?}", store.logs()));
+        drop(engine);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

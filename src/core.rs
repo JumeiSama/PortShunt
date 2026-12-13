@@ -466,7 +466,7 @@ fn generate_configs(
             return Err(format!("节点「{}」的代理配置无效", node.name));
         }
         // 使用已验证唯一的本地端口作内部标识，订阅中的重名、逗号及保留字不会影响规则。
-        let name = format!("yl-{}", node.local_port);
+        let name = format!("ps-{}", node.local_port);
         proxy["name"] = json!(name);
 
         if let Some(outbound) = node.xray_outbound.as_ref() {
@@ -503,7 +503,7 @@ fn generate_configs(
     // 固定入口只按自身编号路由。即使系统模式为直连或订阅中有 MATCH，也没有共享的规则表。
     let mut routes = ports
         .iter()
-        .map(|p| format!("IN-NAME,listener-{p},yl-{p}"))
+        .map(|p| format!("IN-NAME,listener-{p},ps-{p}"))
         .collect::<Vec<_>>();
     routes.push("MATCH,REJECT".into());
     let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});

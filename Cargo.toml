@@ -1,6 +1,6 @@
 [package]
-name = "portweaver-rust"
-version = "0.4.0-preview.1"
+name = "portshunt"
+version = "0.5.0-preview.1"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"

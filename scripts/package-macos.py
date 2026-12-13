@@ -64,7 +64,7 @@ def main():
     directory = BUNDLE / 'dmg'
     directory.mkdir(exist_ok=True)
     suffix = '' if args.identity else '_adhoc'
-    output = directory / f'Yunlume-Proxy_{VERSION}_arm64{suffix}.dmg'
+    output = directory / f'PortShunt_{VERSION}_arm64{suffix}.dmg'
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         stage = Path(tmp) / 'install'
         stage.mkdir()

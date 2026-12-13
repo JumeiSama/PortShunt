@@ -142,11 +142,7 @@ impl Backend for Mac {
     fn read(&self, id: &str) -> Result<(String, Dictionary), String> {
         let prefs = unsafe {
             owned(
-                SCPreferencesCreate(
-                    null(),
-                    CFString::new("Yunlume Proxy").as_CFTypeRef(),
-                    null(),
-                ),
+                SCPreferencesCreate(null(), CFString::new("PortShunt").as_CFTypeRef(), null()),
                 "无法读取网络服务",
             )?
         };
@@ -165,7 +161,7 @@ impl Backend for Mac {
             let prefs = owned(
                 SCPreferencesCreateWithAuthorization(
                     null(),
-                    CFString::new("Yunlume Proxy").as_CFTypeRef(),
+                    CFString::new("PortShunt").as_CFTypeRef(),
                     null(),
                     auth.0,
                 ),
@@ -224,7 +220,7 @@ mod isolated_preferences {
                 owned(
                     SCPreferencesCreate(
                         null(),
-                        CFString::new("Yunlume-test").as_CFTypeRef(),
+                        CFString::new("PortShunt-test").as_CFTypeRef(),
                         path.as_CFTypeRef(),
                     ),
                     "无法打开临时配置",

@@ -26,6 +26,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub hide_on_close: bool,
     #[serde(default)]
+    pub network: crate::resources::Network,
+    #[serde(default)]
     pub rules: Vec<crate::routing::Rule>,
 }
 
@@ -38,6 +40,7 @@ impl Default for AppSettings {
             refresh_minutes: 0,
             test_minutes: 0,
             hide_on_close: false,
+            network: Default::default(),
             rules: vec![],
         }
     }
@@ -87,6 +90,8 @@ pub struct AppState {
     pub nodes: Vec<ProxyNode>,
     pub subscriptions: Vec<Subscription>,
     pub running: bool,
+    #[serde(default)]
+    pub databases: crate::resources::Databases,
     #[serde(default)]
     pub selection: crate::profile::Selection,
 }
@@ -233,9 +238,14 @@ pub fn new_id() -> String {
 
 pub fn app_dir() -> PathBuf {
     // 保持早期版本的目录名，升级后已有订阅、端口和主题可以原地沿用。
-    dirs::data_local_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("PortWeaver-Rust")
+    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    let previous = base.join("PortWeaver-Rust");
+    // 旧客户端和新版必须共用运行锁与系统代理恢复记录。新安装只创建 PortShunt。
+    if previous.is_dir() {
+        previous
+    } else {
+        base.join("PortShunt")
+    }
 }
 
 #[cfg(test)]

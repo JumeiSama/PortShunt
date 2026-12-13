@@ -49,8 +49,9 @@ impl Relay {
         })
     }
 }
-pub(super) struct SystemEngine {
-    pub(super) port: u16,
+pub(crate) struct SystemEngine {
+    pub(crate) port: u16,
+    channel: crate::traffic::Channel,
     dir: std::path::PathBuf,
     children: Vec<ManagedChild>,
 }
@@ -66,7 +67,14 @@ fn spare() -> Result<TcpListener, String> {
     TcpListener::bind("127.0.0.1:0").map_err(|e| format!("无法为系统代理分配回环地址：{e}"))
 }
 impl CoreManager {
-    pub(super) fn prepare_system(&self, state: &AppState) -> Result<SystemEngine, String> {
+    pub fn system_endpoint(&self) -> Option<crate::traffic::Endpoint> {
+        self.system_run
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|r| r.engine.channel.0.clone())
+    }
+    pub(crate) fn prepare_system(&self, state: &AppState) -> Result<SystemEngine, String> {
         let catalog = Catalog::new(state);
         let reserved = spare()?;
         let port = reserved.local_addr().map_err(|e| e.to_string())?.port();
@@ -80,27 +88,58 @@ impl CoreManager {
             port,
             dir,
             children: vec![],
+            channel: crate::traffic::Channel::new()?,
         };
         let mut bridges = HashMap::new();
-        // 分享链接中的 XHTTP 节点没有原生订阅分组。仅为当前选中的 XHTTP 启动内部桥接。
-        if catalog.mode != Mode::Direct
-            && let Some(root) = catalog.groups.first()
-            && let Some(node) = state.nodes.iter().find(|n| n.id == root.selected)
-            && let Some(outbound) = &node.xray_outbound
-        {
+        // 同一个 Xray 进程负责当前来源中的 XHTTP 成员。按入站标签映射出站，
+        // 这样嵌套组、自动切换和测速都能访问它们，桥接端口仅在回环地址临时存在。
+        let mut held = vec![];
+        let mut inputs = vec![];
+        let mut outputs = vec![];
+        let mut rules = vec![];
+        for node in state.nodes.iter().filter(|n| {
+            catalog.mode != Mode::Direct
+                && n.subscription_id.as_deref().unwrap_or("manual") == catalog.source
+        }) {
+            let Some(mut out) = node.xray_outbound.clone() else {
+                continue;
+            };
             let bridge = spare()?;
             let internal = bridge.local_addr().map_err(|e| e.to_string())?.port();
+            held.push(bridge);
+            let tag = format!("system-{internal}");
+            inputs.push(json!({"tag":tag,"listen":"127.0.0.1","port":internal,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
+            out["tag"] = json!(tag);
+            outputs.push(out);
+            rules.push(json!({"type":"field","inboundTag":[tag],"outboundTag":tag}));
+            bridges.insert(node.id.clone(), internal);
+        }
+        if !bridges.is_empty() {
             let cfg = engine.dir.join("xray.json");
-            fs::write(&cfg,json!({"inbounds":[{"listen":"127.0.0.1","port":internal,"protocol":"socks","settings":{"auth":"noauth","udp":true}}],"outbounds":[outbound]}).to_string()).map_err(|e|e.to_string())?;
-            drop(bridge);
+            fs::write(
+                &cfg,
+                json!({"inbounds":inputs,"outbounds":outputs,"routing":{"rules":rules}})
+                    .to_string(),
+            )
+            .map_err(|e| e.to_string())?;
+            drop(held);
             engine.children.push(self.spawn(
                 "系统 Xray",
                 &extract_core("xray")?,
                 ["run", "-c", cfg.to_str().ok_or("路径无效")?],
             )?);
-            bridges.insert(node.id.clone(), internal);
         }
-        let config = catalog.config(state, port, &bridges)?;
+        let mut config = catalog.config(state, port, &bridges)?;
+        if catalog.mode == Mode::Rule {
+            config.as_object_mut().unwrap().remove("asset-revisions");
+            crate::resources::configure(
+                state,
+                &catalog.source,
+                &mut config,
+                Some((self.store.directory(), &engine.dir)),
+            )?;
+        }
+        engine.channel.0.configure(&mut config);
         let cfg = engine.dir.join("system.yaml");
         fs::write(
             &cfg,

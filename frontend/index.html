@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Yunlume Proxy · 多端口代理</title>
+  <title>PortShunt · 多端口代理</title>
   <link rel="stylesheet" href="/style.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
-      const mode = localStorage.getItem("portweaver-theme") || "system";
+      const mode = localStorage.getItem("portshunt-theme") || "system";
       const dark = matchMedia("(prefers-color-scheme: dark)").matches;
       document.documentElement.dataset.theme = mode === "system" ? (dark ? "black" : "white") : mode;
       document.documentElement.dataset.themeMode = mode;
@@ -18,7 +18,7 @@
 </head>
 <body>
   <div id="titlebar" hidden>
-    <div id="dragZone"><img src="/mark.svg" alt=""> Yunlume Proxy</div>
+    <div id="dragZone"><img src="/mark.svg" alt=""> PortShunt</div>
     <div class="caption-buttons">
       <button data-window="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 16 16"><path d="M3 11h10"/></svg></button>
       <button data-window="maximize" title="最大化" aria-label="最大化"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 3V1.5h8.5V10H13"/></svg></button>
@@ -28,9 +28,9 @@
   </div>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="Yunlume Proxy 控制台">
+      <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="PortShunt 控制台">
         <img class="brand-mark" src="/mark.svg" alt="">
-        <span><strong>Yunlume <em>Proxy</em></strong><small>一个节点，一个端口</small></span>
+        <span><strong>Port<em>Shunt</em></strong><small>一个节点，一个端口</small></span>
       </a>
       <div class="side-label">工作空间</div>
       <nav class="nav-list" aria-label="主菜单">
@@ -39,6 +39,8 @@
         <button class="nav-item" data-view="nodes"><span class="nav-symbol">⇄</span>分流端口<span id="nodeCountNav" class="nav-count">0</span></button>
         <button class="nav-item" data-view="subscriptions"><span class="nav-symbol">◉</span>订阅管理<span id="subscriptionCountNav" class="nav-count">0</span></button>
         <button class="nav-item" data-view="routing"><span class="nav-symbol">⑂</span>系统规则<span class="nav-count" id="ruleCount">0</span></button>
+        <button class="nav-item" data-view="resources"><span class="nav-symbol">◈</span>订阅资源</button>
+        <button class="nav-item" data-view="connections"><span class="nav-symbol">⌁</span>实时连接</button>
         <button class="nav-item" data-view="logs"><span class="nav-symbol">≡</span>运行日志</button>
         <button class="nav-item" data-view="settings"><span class="nav-symbol">⚙</span>应用设置</button>
       </nav>
@@ -50,7 +52,7 @@
 
     <main class="main-area">
       <header class="topbar">
-        <div class="crumb"><span>Yunlume Proxy</span><span class="slash">/</span><b id="viewName">控制台</b></div>
+        <div class="crumb"><span>PortShunt</span><span class="slash">/</span><b id="viewName">控制台</b></div>
         <div class="top-actions">
           <span id="serviceBadge" class="service-badge"><i></i><span>服务已停止</span></span>
           <button id="serviceButton" class="button button-primary">▶ 启动服务</button>
@@ -61,7 +63,7 @@
       <section class="view active" id="view-dashboard">
         <div class="hero-row">
           <div><p class="eyebrow">YOUR CONNECTIONS, ORGANIZED</p><h1>代理控制台</h1><p class="subtitle">为每个浏览器环境配置独立代理端口，连接管理清楚直观。</p></div>
-          <div class="hero-orbit" aria-hidden="true"><span class="orbit-center">YL</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div>
+          <div class="hero-orbit" aria-hidden="true"><span class="orbit-center">PS</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div>
         </div>
         <div class="metric-grid">
           <article class="metric-card"><div class="metric-top"><span>全部节点</span><span class="metric-icon indigo">⇄</span></div><div class="metric-value" id="metricNodes">0</div><div class="metric-foot">你的独立代理连接</div></article>
@@ -104,6 +106,7 @@
           <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="routing">编辑系统规则 ↗</button></div>
         </section>
         <div class="group-head"><h2>代理组 <span id="groupCount"></span></h2><input class="search-input" id="groupSearch" placeholder="搜索代理组或节点…" aria-label="搜索代理组或节点"></div>
+        <div class="action-strip"><button id="groupTest" class="link-button">测试可见节点</button><label><input type="checkbox" id="sortDelay"> 按延迟排序</label><span id="testState" role="status"></span></div>
         <div id="groupList"></div>
       </section>
       <section class="view" id="view-nodes">
@@ -125,7 +128,7 @@
         <div class="page-heading"><div><p class="eyebrow">SUBSCRIPTION SOURCES</p><h1>订阅管理</h1><p class="subtitle">从多个订阅中选择节点，混合使用互不影响。</p></div></div>
         <section class="panel">
           <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div></div>
-          <div class="subscription-form"><label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
+          <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details><div class="subscription-form"><label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
         </section>
         <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div></div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
       </section>
@@ -137,8 +140,19 @@
           <div id="ruleRows"></div>
           <div class="panel-foot"><span id="ruleNotice" role="status">保存后自动应用到系统代理</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
+        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2>当前订阅的原始规则</h2><p id="importedCount"></p></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
       </section>
 
+        <section class="view" id="view-resources">
+          <div class="page-heading"><div><p class="eyebrow">RESOURCES</p><h1>订阅资源</h1><p class="subtitle">管理代理集合、规则集与本地地理数据库。</p></div><select id="assetSource" aria-label="订阅资源来源"></select></div>
+          <section class="panel assets"><div class="panel-heading compact"><div><h2>代理与规则集合</h2><p>按订阅指定的间隔刷新，更新失败时保留缓存。</p></div><button class="button" id="refreshAssets">更新集合</button></div><div id="assetRows"></div></section>
+          <section class="panel assets"><div class="panel-heading compact"><div><h2>地理数据库</h2><p>首次使用时下载并校验，可在应用设置中开启每日更新。</p></div></div><div id="geoRows"></div></section>
+          <p id="resourceStatus" role="status" class="subtitle"></p>
+        </section>
+        <section class="view" id="view-connections">
+          <div class="page-heading"><div><p class="eyebrow">LIVE CONNECTIONS</p><h1>实时连接</h1><p class="subtitle">查看当前请求命中的规则、线路和传输量。</p></div><div class="segments" id="connectionScopes"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">分流端口</button></div></div>
+          <section class="panel assets"><div id="liveStats" aria-live="polite"></div><div class="panel-heading compact"><input type="search" class="search-input" id="connectionFilter" placeholder="搜索目标、规则或线路…" aria-label="搜索连接"><div class="button-row"><button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button></div></div><div id="connectionRows"></div></section>
+        </section>
       <section class="view" id="view-logs">
         <div class="page-heading"><div><p class="eyebrow">RUNTIME</p><h1>运行日志</h1><p class="subtitle">查看应用与代理内核输出。</p></div><button id="refreshLogs" class="button">刷新日志</button></div>
         <section class="panel log-panel"><pre id="logOutput">等待日志…</pre></section>
@@ -155,14 +169,14 @@
             <label class="setting-field">定时刷新订阅<select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></label>
             <label class="setting-field">自动测速<select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select><small>启动服务后定时检测各端口访问 Google 204 的延迟。</small></label>
             <label class="setting-toggle close-mode"><span><b>关闭窗口后留在菜单栏或托盘</b><small>服务和定时任务继续运行，可从菜单栏或托盘退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
-            <div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
+            <label class="setting-field">系统代理 DNS<textarea id="dns" rows="3" placeholder="每行一个 IP 或 DoH / DoT 地址"></textarea><small>留空使用内核默认解析。</small></label><label class="setting-toggle"><span><b>IPv6</b><small>允许系统代理解析和使用 IPv6。</small></span><input type="checkbox" id="ipv6"><i></i></label><label class="setting-toggle"><span><b>TCP 并发连接</b><small>尝试多个解析地址，采用首先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label><label class="setting-toggle"><span><b>统一延迟</b><small>减少不同协议握手对测速结果的影响。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label><label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label><label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label><div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
           </form>
         </section>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 Yunlume Proxy 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.4.0-preview.1</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.5.0-preview.1</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 
-      <footer class="footer"><span>Yunlume Proxy <i>/</i> 为有序的连接而设计</span><span>HTTP & SOCKS5</span></footer>
+      <footer class="footer"><span>PortShunt <i>/</i> 为有序的连接而设计</span><span>HTTP & SOCKS5</span></footer>
     </main>
   </div>
   <dialog id="renameDialog" aria-labelledby="renameHeading">
@@ -177,6 +191,7 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="/app.js" defer></script>
   <script src="/system.js" defer></script>
+  <script src="/resources.js" defer></script>
   <script src="/workspace.js" defer></script>
 </body>
 </html>

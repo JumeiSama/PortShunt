@@ -17,8 +17,8 @@ function renderRules() {
   const options = (choices, value) => Object.entries(choices).map(([key,text]) => `<option value="${key}" ${key===value?'selected':''}>${text}</option>`).join('');
   $("ruleRows").innerHTML = ruleDraft.map(({kind, value, action}, i) => `<div class="rule-row" data-index="${i}">
     <span>${String(i+1).padStart(2,'0')}</span>
-    <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段'},kind)}</select>
-    <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${kind==='cidr'?'192.168.0.0/16':'example.org'}">
+    <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段',geoip:'GEOIP',geosite:'GEOSITE',asn:'IP-ASN',keyword:'域名关键词',process:'进程名',port:'目标端口',network:'网络协议'},kind)}</select>
+    <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${ruleExample(kind)}">
     <select aria-label="动作" data-field="action">${options({direct:'直连',reject:'拒绝',proxy:'默认出口'},action)}</select>
     <button type="button" data-move="-1" aria-label="上移" ${i===0?'disabled':''}>↑</button>
     <button type="button" data-move="1" aria-label="下移" ${i===ruleDraft.length-1?'disabled':''}>↓</button>
@@ -33,7 +33,7 @@ $("addRule").onclick = () => {
 $("ruleRows").oninput = ({target}) => {
   const row = target.closest('.rule-row');
   ruleDraft[Number(row.dataset.index)][target.dataset.field]=target.value;
-  if(target.dataset.field==='kind') row.querySelector('input').placeholder=target.value==='cidr'?'192.168.0.0/16':'example.org';
+  if(target.dataset.field==='kind') row.querySelector('input').placeholder=ruleExample(target.value);
   markDirty();
 };
 $("ruleRows").onclick = ({target}) => {
@@ -97,3 +97,5 @@ refresh().then(refreshTraffic);
 setInterval(refreshTraffic,1000);
 setInterval(() => { if (!document.hidden) refresh(); },5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().then(refreshTraffic);});
+
+function ruleExample(kind){return ({cidr:'192.168.0.0/16',geoip:'CN',geosite:'category-ads-all',asn:'13335',keyword:'example',process:'Safari',port:'443',network:'tcp'})[kind]||'example.org';}

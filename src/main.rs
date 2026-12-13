@@ -4,6 +4,7 @@ mod core;
 mod jobs;
 mod parser;
 mod profile;
+mod resources;
 mod routing;
 mod state;
 mod system_proxy;
@@ -22,7 +23,7 @@ fn main() {
     std::fs::create_dir_all(&directory).expect("无法创建应用目录");
     let instance = std::fs::File::create(directory.join("instance.lock")).expect("无法创建运行锁");
     if instance.try_lock().is_err() {
-        eprintln!("Yunlume Proxy 已在运行或无法锁定配置目录");
+        eprintln!("PortShunt 已在运行或无法锁定配置目录");
         return;
     }
     let store = StateStore::load();
@@ -32,7 +33,7 @@ fn main() {
     if let Err(e) = cores.disable_system() {
         store.log(format!("[系统代理] 上次设置未能恢复：{e}"));
     }
-    let (listener, address) = bind_local_server().expect("无法启动 Yunlume Proxy 本地接口");
+    let (listener, address) = bind_local_server().expect("无法启动 PortShunt 本地接口");
     let context = AppContext {
         store: store.clone(),
         cores: cores.clone(),
@@ -62,12 +63,12 @@ fn main() {
                 let listener = match tokio::net::TcpListener::from_std(listener) {
                     Ok(listener) => listener,
                     Err(error) => {
-                        eprintln!("无法创建 Yunlume Proxy 本地接口：{error}");
+                        eprintln!("无法创建 PortShunt 本地接口：{error}");
                         return;
                     }
                 };
                 if let Err(error) = axum::serve(listener, api_router).await {
-                    eprintln!("Yunlume Proxy API stopped: {error}");
+                    eprintln!("PortShunt API stopped: {error}");
                 }
             });
             // Rust API 与静态界面由同一回环服务提供，因此前端请求不需要跨域桥接或远程页面权限。
@@ -76,7 +77,7 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::External(url.parse().expect("local URL is valid")),
             )
-            .title("Yunlume Proxy")
+            .title("PortShunt")
             .decorations(!cfg!(windows))
             .inner_size(1280.0, 840.0)
             .min_inner_size(920.0, 640.0)
@@ -85,7 +86,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("构建 Yunlume Proxy 桌面窗口失败");
+        .expect("构建 PortShunt 桌面窗口失败");
 
     app.run(move |handle, event| {
         #[cfg(target_os = "macos")]
@@ -137,7 +138,7 @@ async fn window_action(
         || headers
             .get("origin")
             .is_none_or(|h| h != format!("http://{address}").as_str())
-        || headers.get("x-yunlume-ui").is_none_or(|h| h != "1")
+        || headers.get("x-portshunt-ui").is_none_or(|h| h != "1")
     {
         return StatusCode::FORBIDDEN.into_response();
     }

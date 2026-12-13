@@ -1,6 +1,7 @@
 use crate::{
     core::CoreManager,
     parser::parse_import,
+    resources,
     state::{AppSettings, AppState, ProxyNode, StateStore, Subscription, new_id},
     update,
 };
@@ -34,6 +35,13 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/state", get(get_state))
         .route("/api/logs", get(get_logs))
         .route("/api/import", post(import_nodes))
+        .route("/api/geo", post(update_geo))
+        .route("/api/monitor", post(monitor))
+        .route("/api/rules", post(rule_list))
+        .route(
+            "/api/subscriptions/local",
+            post(add_subscription).layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
         .route("/api/assign", post(assign_ports))
         .route("/api/nodes/enabled", post(set_nodes_enabled))
         .route("/api/nodes/favorite", post(favorite))
@@ -67,7 +75,7 @@ async fn local_request(
             && (headers
                 .get(header::ORIGIN)
                 .is_none_or(|v| v != format!("http://{address}").as_str())
-                || headers.get("x-yunlume-ui").is_none_or(|h| h != "1")))
+                || headers.get("x-portshunt-ui").is_none_or(|h| h != "1")))
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -84,7 +92,7 @@ async fn local_request(
 }
 
 async fn health() -> Json<Value> {
-    Json(json!({"name":"Yunlume Proxy","version":env!("CARGO_PKG_VERSION")}))
+    Json(json!({"name":"PortShunt","version":env!("CARGO_PKG_VERSION")}))
 }
 
 async fn get_state(State(context): State<AppContext>) -> Json<Value> {
@@ -97,7 +105,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
         .map(|sub| {
             json!({
                 "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),
-                "host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
+                "assets":sub.profile.assets.iter().map(resources::Asset::view).collect::<Vec<_>>(),"local":sub.url.is_empty(),"host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
             })
         })
         .collect();
@@ -116,7 +124,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -318,10 +326,25 @@ async fn save_settings(
     {
         return Err(ApiError::bad_request("请选择有效的时间间隔"));
     }
-    crate::routing::compile(&payload.rules, "default").map_err(ApiError::bad_request)?;
+    payload
+        .network
+        .apply(&mut json!({}))
+        .map_err(ApiError::bad_request)?;
+    let rules =
+        crate::routing::compile(&payload.rules, "default").map_err(ApiError::bad_request)?;
+    let _guard = context.cores.refreshing.lock().await;
+    let db = resources::geo(
+        context.store.directory(),
+        &context.store.snapshot().databases,
+        &rules,
+        false,
+    )
+    .await
+    .map_err(ApiError::bad_request)?;
     context
         .cores
         .edit_nodes(|state| {
+            state.databases = db;
             state.settings = payload;
             Ok(())
         })
@@ -342,9 +365,13 @@ async fn check_update() -> Result<Json<Value>, ApiError> {
         .map_err(ApiError::bad_request)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct SubscriptionRequest {
+    text: Option<String>,
+    files: resources::Files,
+    resources_only: bool,
+    scheduled: bool,
     id: Option<String>,
     name: Option<String>,
     url: Option<String>,
@@ -354,32 +381,27 @@ async fn add_subscription(
     State(context): State<AppContext>,
     Json(payload): Json<SubscriptionRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let url = payload
-        .url
-        .filter(|url| !url.trim().is_empty())
-        .ok_or_else(|| ApiError::bad_request("请填写订阅链接"))?;
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err(ApiError::bad_request("订阅链接需要使用 HTTP 或 HTTPS"));
-    }
-    let client = subscription_client()?;
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| ApiError::bad_request(format!("获取订阅失败：{}", e.without_url())))?;
-    if !response.status().is_success() {
-        return Err(ApiError::bad_request(format!(
-            "订阅服务器返回 {}",
-            response.status()
-        )));
-    }
-    let quota = crate::profile::Quota::parse(response.headers());
-    let body = response
-        .text()
-        .await
-        .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{}", e.without_url())))?;
+    let _guard = context.cores.refreshing.lock().await;
+    let url = payload.url.unwrap_or_default();
+    let (body, quota) = if let Some(text) = payload.text.filter(|_| url.is_empty()) {
+        (text, Default::default())
+    } else {
+        fetch_subscription(&url).await?
+    };
     let id = new_id();
-    let mut nodes = parse_import(&body, Some(id.clone())).map_err(ApiError::bad_request)?;
+    let (mut nodes, mut profile, db) = resources::Import {
+        root: context.store.directory(),
+        id: &id,
+        state: &context.store.snapshot(),
+        files: &payload.files,
+        force: true,
+    }
+    .load(&body)
+    .await
+    .map_err(ApiError::bad_request)?;
+    if url.is_empty() {
+        profile.template = body;
+    }
     let node_ids = nodes.iter().map(|node| node.id.clone()).collect::<Vec<_>>();
     let name = payload
         .name
@@ -397,12 +419,13 @@ async fn add_subscription(
         node_ids,
         updated_at: Some(chrono_now()),
         quota,
-        profile: crate::profile::Profile::parse(&body, &nodes),
+        profile,
     };
     context
         .cores
         .edit_nodes(|state| {
             state.nodes.append(&mut nodes);
+            state.databases = db;
             state.subscriptions.push(subscription.clone());
             Ok(())
         })
@@ -446,23 +469,23 @@ async fn refresh_subscription(
         .into_iter()
         .find(|sub| sub.id == id)
         .ok_or_else(|| ApiError::bad_request("找不到该订阅"))?;
-    let response = subscription_client()?
-        .get(&old.url)
-        .send()
-        .await
-        .map_err(|e| ApiError::bad_request(format!("更新订阅失败：{}", e.without_url())))?;
-    if !response.status().is_success() {
-        return Err(ApiError::bad_request(format!(
-            "订阅服务器返回 {}",
-            response.status()
-        )));
+    let partial = payload.resources_only || old.url.is_empty();
+    let (body, quota) = if partial {
+        (old.profile.template.clone(), old.quota.clone())
+    } else {
+        fetch_subscription(&old.url).await?
+    };
+    let (mut fresh, profile, db) = resources::Import {
+        root: context.store.directory(),
+        id: &id,
+        state: &context.store.snapshot(),
+        files: &payload.files,
+        force: !payload.scheduled,
     }
-    let quota = crate::profile::Quota::parse(response.headers());
-    let body = response
-        .text()
-        .await
-        .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{}", e.without_url())))?;
-    let mut fresh = parse_import(&body, Some(id.clone())).map_err(ApiError::bad_request)?;
+    .load(&body)
+    .await
+    .map_err(ApiError::bad_request)?;
+    let stale = profile.assets.iter().filter(|a| a.stale).count();
     let count = context
         .cores
         .edit_nodes(|state| {
@@ -500,19 +523,21 @@ async fn refresh_subscription(
                 .nodes
                 .retain(|node| node.subscription_id.as_deref() != Some(&id));
             let node_ids = fresh.iter().map(|node| node.id.clone()).collect();
-            let profile = crate::profile::Profile::parse(&body, &fresh);
+            state.databases = db;
             state.nodes.extend(fresh);
             if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
                 subscription.node_ids = node_ids;
                 subscription.profile = profile;
                 subscription.quota = quota;
-                subscription.updated_at = Some(chrono_now());
+                if !payload.resources_only {
+                    subscription.updated_at = Some(chrono_now());
+                }
             }
             Ok(count)
         })
         .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
-    Ok(Json(json!({"updated":count})))
+    Ok(Json(json!({"updated":count,"stale":stale})))
 }
 
 async fn delete_subscription(
@@ -539,12 +564,57 @@ async fn delete_subscription(
     Ok(Json(json!({"deleted":true})))
 }
 
+async fn fetch_subscription(url: &str) -> Result<(String, crate::profile::Quota), ApiError> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err(ApiError::bad_request("订阅链接需使用 HTTP(S)"));
+    }
+    let response = subscription_client()?
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| ApiError::bad_request(format!("获取订阅失败，{}", e.without_url())))?;
+    let quota = crate::profile::Quota::parse(response.headers());
+    let data = resources::bounded(response, 8 * 1024 * 1024)
+        .await
+        .map_err(ApiError::bad_request)?;
+    Ok((
+        String::from_utf8(data).map_err(|_| ApiError::bad_request("订阅文本编码无效"))?,
+        quota,
+    ))
+}
+#[derive(Deserialize)]
+struct GeoRequest {
+    kind: String,
+}
+async fn update_geo(
+    State(context): State<AppContext>,
+    Json(req): Json<GeoRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let _guard = context.cores.refreshing.lock().await;
+    if !resources::GEO.iter().any(|(k, _)| *k == req.kind) {
+        return Err(ApiError::bad_request("未知数据库"));
+    }
+    let db = resources::geo(
+        context.store.directory(),
+        &context.store.snapshot().databases,
+        &[format!("{},", req.kind)],
+        true,
+    )
+    .await
+    .map_err(ApiError::bad_request)?;
+    context
+        .cores
+        .edit_nodes(|s| {
+            s.databases = db;
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
+    context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"updated":true})))
+}
 fn subscription_client() -> Result<reqwest::Client, ApiError> {
     reqwest::Client::builder()
-        .user_agent(concat!(
-            "clash.meta YunlumeProxy/",
-            env!("CARGO_PKG_VERSION")
-        ))
+        .user_agent(concat!("clash.meta PortShunt/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| ApiError::internal(e.to_string()))
@@ -628,12 +698,68 @@ pub async fn schedule_refresh(context: AppContext) {
             let s = context.store.data.read().unwrap();
             (s.settings.refresh_minutes, s.subscriptions.clone())
         };
+        // 集合有独立的秒级更新周期，不依赖整份订阅的刷新开关。失败时限制重试频率。
+        let now = chrono::Utc::now();
+        for sub in &subscriptions {
+            let key = format!("assets-{}", sub.id);
+            if sub.profile.assets.iter().any(resources::Asset::due)
+                && !attempts
+                    .get(&key)
+                    .is_some_and(|at| (now - *at).num_seconds() < 60)
+            {
+                attempts.insert(key, now);
+                let request = SubscriptionRequest {
+                    id: Some(sub.id.clone()),
+                    resources_only: true,
+                    scheduled: true,
+                    ..Default::default()
+                };
+                if refresh_subscription(State(context.clone()), Json(request))
+                    .await
+                    .is_err()
+                {
+                    context.store.log("[集合更新] 更新失败，已保留原配置");
+                }
+            }
+        }
+        let snap = context.store.snapshot();
+        if snap.settings.network.geo_auto {
+            for a in snap.databases.values().filter(|a| a.due()) {
+                if attempts
+                    .get(&a.name)
+                    .is_some_and(|at| (now - *at).num_minutes() < 60)
+                {
+                    continue;
+                }
+                attempts.insert(a.name.clone(), now);
+                if update_geo(
+                    State(context.clone()),
+                    Json(GeoRequest {
+                        kind: a.name.clone(),
+                    }),
+                )
+                .await
+                .is_err()
+                {
+                    context
+                        .store
+                        .log(format!("[地理库] {} 更新失败，已保留原库", a.name));
+                }
+            }
+        }
         if interval == 0 {
-            attempts.clear();
+            attempts.retain(|k, _| {
+                k.starts_with("assets-") || resources::GEO.iter().any(|(kind, _)| k == kind)
+            });
             continue;
         }
-        attempts.retain(|id, _| subscriptions.iter().any(|s| s.id == *id));
-        for sub in subscriptions {
+        attempts.retain(|id, _| {
+            resources::GEO.iter().any(|(kind, _)| kind == id)
+                || subscriptions
+                    .iter()
+                    .any(|s| s.id == id.trim_start_matches("assets-"))
+        });
+        for sub in subscriptions.into_iter().filter(|s| !s.url.is_empty()) {
             if context.store.data.read().unwrap().settings.refresh_minutes != interval {
                 break;
             }
@@ -653,6 +779,8 @@ pub async fn schedule_refresh(context: AppContext) {
                 id: Some(sub.id),
                 name: None,
                 url: None,
+                scheduled: true,
+                ..Default::default()
             };
             let result = refresh_subscription(State(context.clone()), Json(request)).await;
             // 只记录订阅显示名。服务端错误可能包含令牌和节点原文，不能整段拼入日志。
@@ -665,6 +793,146 @@ pub async fn schedule_refresh(context: AppContext) {
             }
         }
     }
+}
+
+// 单独按需查询，避免几万条域名规则跟随普通界面轮询重复传输。
+async fn rule_list(State(context): State<AppContext>) -> Json<Value> {
+    let state = context.store.snapshot();
+    let catalog = crate::profile::Catalog::new(&state);
+    let sub = state.subscriptions.iter().find(|s| s.id == catalog.source);
+    Json(json!({"source":catalog.source,"rules":sub.map(|s|&s.profile.rules)}))
+}
+// 控制接口只暴露明确的操作，页面无法自定义内核路径、目标 URL 或读取原始配置。
+#[derive(Deserialize)]
+struct MonitorRequest {
+    action: String,
+    scope: String,
+    id: Option<String>,
+}
+async fn monitor(
+    State(context): State<AppContext>,
+    Json(req): Json<MonitorRequest>,
+) -> Result<Json<Value>, ApiError> {
+    use crate::profile::{Catalog, alias};
+    let endpoint = match req.scope.as_str() {
+        "system" => context.cores.system_endpoint(),
+        "ports" => context
+            .cores
+            .traffic
+            .lock()
+            .unwrap()
+            .channel
+            .as_ref()
+            .map(|c| c.0.clone()),
+        _ => return Err(ApiError::bad_request("未知入口")),
+    };
+    let Some(ep) = endpoint else {
+        return Ok(Json(json!({"active":false})));
+    };
+    let builder = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(12));
+    #[cfg(unix)]
+    let builder = builder.unix_socket(ep.path.clone());
+    let client = builder
+        .build()
+        .map_err(|_| ApiError::internal("无法创建内核连接"))?;
+    let base = if ep.secret.is_empty() {
+        "http://localhost".to_owned()
+    } else {
+        format!("http://{}", ep.path.display())
+    };
+    let state = context.store.snapshot();
+    let catalog = Catalog::new(&state);
+    let (method, path) = match req.action.as_str() {
+        "list" => (reqwest::Method::GET, "connections".into()),
+        "groups" if req.scope == "system" => (reqwest::Method::GET, "proxies".into()),
+        "test" if req.scope == "system" => {
+            let id = req.id.as_deref().unwrap_or("");
+            if !catalog
+                .groups
+                .iter()
+                .any(|g| g.members.iter().any(|n| n == id))
+                || !state.nodes.iter().any(|n| n.id == id)
+            {
+                return Err(ApiError::bad_request("节点已变更"));
+            }
+            (
+                reqwest::Method::GET,
+                format!(
+                    "proxies/{}/delay?timeout=7000&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204",
+                    alias(id)
+                ),
+            )
+        }
+        "close" => {
+            let id = req
+                .id
+                .as_deref()
+                .and_then(|v| uuid::Uuid::parse_str(v).ok())
+                .ok_or_else(|| ApiError::bad_request("连接编号无效"))?;
+            (reqwest::Method::DELETE, format!("connections/{id}"))
+        }
+        "clear" => (reqwest::Method::DELETE, "connections".into()),
+        _ => return Err(ApiError::bad_request("未知操作")),
+    };
+    let mut request = client.request(method, format!("{base}/{path}"));
+    if !ep.secret.is_empty() {
+        request = request.bearer_auth(ep.secret)
+    }
+    let response = request
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|_| ApiError::bad_request("内核未响应或节点测试失败"))?;
+    if matches!(req.action.as_str(), "clear" | "close") {
+        return Ok(Json(json!({"active":true})));
+    }
+    let data = response
+        .json::<Value>()
+        .await
+        .map_err(|_| ApiError::internal("内核返回无效数据"))?;
+    if req.action == "test" {
+        return Ok(Json(json!({"active":true,"delay":data["delay"]})));
+    }
+    let mut labels = state
+        .nodes
+        .iter()
+        .map(|n| (alias(&n.id), (&n.id, &n.name)))
+        .chain(
+            catalog
+                .groups
+                .iter()
+                .map(|g| (alias(&g.id), (&g.id, &g.name))),
+        )
+        .collect::<std::collections::HashMap<_, _>>();
+    for n in state.nodes.iter().filter(|n| n.enabled) {
+        labels.insert(format!("ps-{}", n.local_port), (&n.id, &n.name));
+    }
+    if req.action == "groups" {
+        let mut groups = json!({});
+        let mut delays = json!({});
+        for (key, (id, _)) in &labels {
+            let node = &data["proxies"][key];
+            if let Some(now) = node["now"].as_str() {
+                groups[id.as_str()] = json!(labels.get(now).map_or(now, |(id, _)| id.as_str()))
+            }
+            if let Some(last) = node["history"].as_array().and_then(|h| h.last()) {
+                delays[id.as_str()] = last["delay"].clone();
+            }
+        }
+        return Ok(Json(
+            json!({"active":true,"source":catalog.source,"groups":groups,"delays":delays}),
+        ));
+    }
+    let connections=data["connections"].as_array().into_iter().flatten().map(|c|{
+        let m=&c["metadata"];
+        let route=c["chains"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|v|labels.get(v).map_or(v,|(_,name)|name.as_str())).collect::<Vec<_>>();
+        json!({"id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],"network":m["network"],"rule":c["rule"],"route":route,"upload":c["upload"],"download":c["download"],"start":c["start"]})
+    }).collect::<Vec<_>>();
+    Ok(Json(
+        json!({"active":true,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":data["memory"]}),
+    ))
 }
 
 #[cfg(test)]
@@ -688,7 +956,7 @@ mod tests {
             client
                 .post(format!("{origin}/api/{path}"))
                 .header("Origin", &origin)
-                .header("X-Yunlume-UI", "1")
+                .header("X-PortShunt-UI", "1")
                 .json(&body)
                 .send()
         };

@@ -50,6 +50,10 @@ impl Quota {
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Profile {
+    #[serde(default)]
+    pub assets: Vec<crate::resources::Asset>,
+    #[serde(default)]
+    pub template: String,
     pub groups: Vec<Group>,
     pub rules: Vec<String>,
     #[serde(default)]
@@ -194,7 +198,7 @@ pub struct Catalog {
 fn group_id(name: &str) -> String {
     format!("group:{name}")
 }
-fn alias(id: &str) -> String {
+pub(crate) fn alias(id: &str) -> String {
     // 不把订阅名称直接拼进规则。组名可含逗号、空格、emoji，内核只看到无歧义的内部标识。
     use base64::Engine;
     match id {
@@ -385,24 +389,63 @@ impl Catalog {
         } else {
             rules.push("MATCH,DIRECT".into());
         }
-        Ok(
-            json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies,"proxy-groups":groups,"rules":rules}),
-        )
+        let mut cfg = json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies,"proxy-groups":groups,"rules":rules});
+        state.settings.network.apply(&mut cfg)?;
+        if self.mode == Mode::Rule {
+            crate::resources::configure(state, &self.source, &mut cfg, None)?;
+        }
+        Ok(cfg)
     }
 }
 
 fn compile_rule(rule: &str, names: &HashMap<String, String>) -> Option<String> {
-    let parts = rule.split(',').map(str::trim).collect::<Vec<_>>();
+    // 逻辑条件的括号内也有逗号，只有最外层逗号才分隔目标和 no-resolve。
+    let mut level = 0i32;
+    let mut start = 0;
+    let mut parts = Vec::new();
+    for (i, c) in rule.char_indices() {
+        match c {
+            '(' => level += 1,
+            ')' => level -= 1,
+            ',' if level == 0 => {
+                parts.push(rule[start..i].trim());
+                start = i + 1;
+            }
+            _ => (),
+        }
+    }
+    parts.push(rule[start..].trim());
     let (kind, value, dest, flag) = match parts.as_slice() {
         ["MATCH" | "FINAL", dest] => return Some(format!("MATCH,{}", alias(names.get(*dest)?))),
         [kind, value, dest] => (*kind, *value, *dest, ""),
+        [kind, value, dest, "src"] => (*kind, *value, *dest, ",src"),
+        [kind, value, dest, "src", "no-resolve"] => (*kind, *value, *dest, ",src,no-resolve"),
         [kind, value, dest, "no-resolve"] => (*kind, *value, *dest, ",no-resolve"),
         _ => return None,
     };
-    // 不让远程规则创建本地文件、控制器或额外下载。无法内联的规则在界面列出数量。
+    // 此处只编译匹配条件。资源由独立加载器验证后写入本次运行目录。
     if !matches!(
         kind,
-        "DOMAIN"
+        "AND"
+            | "OR"
+            | "NOT"
+            | "PROCESS-PATH-WILDCARD"
+            | "PROCESS-NAME-WILDCARD"
+            | "IN-NAME"
+            | "IN-USER"
+            | "GEOIP"
+            | "GEOSITE"
+            | "IP-ASN"
+            | "SRC-GEOIP"
+            | "SRC-IP-ASN"
+            | "RULE-SET"
+            | "PROCESS-NAME-REGEX"
+            | "PROCESS-PATH-REGEX"
+            | "IN-TYPE"
+            | "IN-PORT"
+            | "DSCP"
+            | "SRC-IP-SUFFIX"
+            | "DOMAIN"
             | "DOMAIN-SUFFIX"
             | "DOMAIN-KEYWORD"
             | "DOMAIN-REGEX"

@@ -15,6 +15,13 @@ pub enum Kind {
     Domain,
     Suffix,
     Cidr,
+    Geoip,
+    Geosite,
+    Asn,
+    Keyword,
+    Process,
+    Port,
+    Network,
 }
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -32,13 +39,34 @@ pub fn compile(rules: &[Rule], default: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for (i, rule) in rules.iter().enumerate() {
         let v = rule.value.trim();
-        let invalid = || {
-            format!(
-                "第 {} 条规则格式有误，请填写纯域名或带掩码的 IP 网段",
-                i + 1
-            )
-        };
+        let invalid = || format!("第 {} 条规则格式有误，请检查匹配类型和内容", i + 1);
         let (kind, target, flag) = match rule.kind {
+            Kind::Geoip
+            | Kind::Geosite
+            | Kind::Asn
+            | Kind::Keyword
+            | Kind::Process
+            | Kind::Port
+            | Kind::Network => {
+                if v.is_empty()
+                    || v.len() > 254
+                    || v.contains(',')
+                    || v.chars().any(char::is_control)
+                {
+                    return Err(invalid());
+                }
+                let key = match rule.kind {
+                    Kind::Geoip => "GEOIP",
+                    Kind::Geosite => "GEOSITE",
+                    Kind::Asn if v.parse::<u32>().is_ok() => "IP-ASN",
+                    Kind::Keyword => "DOMAIN-KEYWORD",
+                    Kind::Process => "PROCESS-NAME",
+                    Kind::Port if v.parse::<u16>().is_ok_and(|n| n > 0) => "DST-PORT",
+                    Kind::Network if matches!(v, "tcp" | "udp") => "NETWORK",
+                    _ => return Err(invalid()),
+                };
+                (key, v.to_owned(), "")
+            }
             Kind::Cidr => {
                 let (ip, bits) = v.split_once('/').ok_or_else(invalid)?;
                 let ip = ip.parse::<IpAddr>().map_err(|_| invalid())?;

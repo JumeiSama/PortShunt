@@ -25,8 +25,8 @@ pub async fn check_update() -> Result<UpdateInfo, String> {
     // 环境变量便于后续将发行仓库迁到全新项目，而无需改动更新检查逻辑。
     let current_text = env!("CARGO_PKG_VERSION");
     let current = Version::parse(current_text).map_err(|e| e.to_string())?;
-    let releases = "https://api.github.com/repos/JumeiSama/PortWeaver-Rust/releases";
-    let endpoint = std::env::var("PORTWEAVER_RELEASES_API").unwrap_or_else(|_| {
+    let releases = "https://api.github.com/repos/JumeiSama/PortShunt/releases";
+    let endpoint = std::env::var("PORTSHUNT_RELEASES_API").unwrap_or_else(|_| {
         if current.pre.is_empty() {
             format!("{releases}/latest")
         } else {
@@ -34,7 +34,7 @@ pub async fn check_update() -> Result<UpdateInfo, String> {
         }
     });
     let client = reqwest::Client::builder()
-        .user_agent(concat!("YunlumeProxy/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| format!("创建更新检查请求失败：{e}"))?;

@@ -2,7 +2,7 @@ name: Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/yunlume-proxy-0.4]
+    branches: [main, codex/portshunt-0.5]
     paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/smoke-windows.ps1', '.github/workflows/windows.yml']
 permissions:
   contents: read
@@ -26,13 +26,13 @@ jobs:
         shell: pwsh
         run: |
           $installer = Get-ChildItem 'target/release/bundle/nsis/*setup.exe' | Select-Object -First 1
-          $dest = Join-Path $env:RUNNER_TEMP 'YunlumeTest'
+          $dest = Join-Path $env:RUNNER_TEMP 'PortShuntTest'
           $proc = Start-Process $installer.FullName -ArgumentList '/S',"/D=$dest" -Wait -PassThru
-          if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest/portweaver-rust.exe")) { throw 'Silent install failed' }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest/portshunt.exe")) { throw 'Silent install failed' }
           $expected = (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version
-          $installed = Join-Path $dest 'portweaver-rust.exe'
-          Get-FileHash $installed, 'target/release/portweaver-rust.exe'
-          python scripts/check-windows.py $installed 'target/release/portweaver-rust.exe'
+          $installed = Join-Path $dest 'portshunt.exe'
+          Get-FileHash $installed, 'target/release/portshunt.exe'
+          python scripts/check-windows.py $installed 'target/release/portshunt.exe'
           if ($LASTEXITCODE) { throw 'Installed program mismatch' }
           $app = Start-Process $installed -PassThru
           try {
@@ -47,12 +47,12 @@ jobs:
             ./scripts/smoke-windows.ps1
             if (!$app.WaitForExit(5000)) { throw 'Window close failed' }
           } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }
-          $name = 'Yunlume-Proxy_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
+          $name = 'PortShunt_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
           Copy-Item $installer.FullName "dist/$name"
           ((Get-FileHash "dist/$name").Hash.ToLower() + '  ' + $name) | Set-Content "dist/$name.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: Yunlume-Windows-x64
+          name: PortShunt-Windows-x64
           path: dist/*
           if-no-files-found: error
