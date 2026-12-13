@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "portweaver-rust"
-version = "0.3.0-preview.1"
+version = "0.4.0-preview.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2344,6 +2344,7 @@ dependencies = [
  "flate2",
  "mime_guess",
  "plist",
+ "regex",
  "reqwest 0.12.28",
  "rust-embed",
  "semver",

@@ -113,7 +113,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
             })
         })
         .collect();
-    let core_status = serde_json::from_str(include_str!("../resources/cores/manifest.json"))
+    let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
         json!({"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),

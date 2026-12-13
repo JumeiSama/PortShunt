@@ -234,7 +234,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.3.0-preview.1";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.4.0-preview.1";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();

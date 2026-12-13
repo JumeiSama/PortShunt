@@ -22,11 +22,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
+#[cfg(not(windows))]
+pub const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
 #[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
+#[cfg(not(windows))]
 const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
 #[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
+#[cfg(not(windows))]
 const XRAY_GZIP: &[u8] = include_bytes!("../resources/cores/xray.gz");
+#[cfg(windows)]
+pub const MANIFEST: &str = include_str!("../resources/cores/windows-amd64/manifest.json");
+#[cfg(windows)]
+const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/windows-amd64/mihomo.gz");
+#[cfg(windows)]
+const XRAY_GZIP: &[u8] = include_bytes!("../resources/cores/windows-amd64/xray.gz");
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
@@ -336,6 +345,12 @@ impl CoreManager {
         args: [&str; N],
     ) -> Result<ManagedChild, String> {
         let mut command = Command::new(path);
+        #[cfg(windows)]
+        {
+            // 内核只通过管道输出日志，避免启动时在桌面闪出两个命令行窗口。
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
         command
             .args(args)
             .stdin(Stdio::null())

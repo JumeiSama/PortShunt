@@ -1,0 +1,39 @@
+name: Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/yunlume-proxy-0.4]
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/prepare-windows.py', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Prepare verified Windows engines
+        run: python scripts/prepare-windows.py
+      - name: Test with embedded engines
+        run: cargo test --locked
+      - name: Build installer
+        run: npx --yes @tauri-apps/cli@2 build --ci --bundles nsis -- --locked
+      - name: Verify installer payload
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'target/release/bundle/nsis/*setup.exe' | Select-Object -First 1
+          $dest = Join-Path $env:RUNNER_TEMP 'YunlumeTest'
+          $proc = Start-Process $installer.FullName -ArgumentList '/S',"/D=$dest" -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest/portweaver-rust.exe")) { throw 'Silent install failed' }
+          if ((Get-FileHash "$dest/portweaver-rust.exe").Hash -ne (Get-FileHash 'target/release/portweaver-rust.exe').Hash) { throw 'Installed program mismatch' }
+          $name = 'Yunlume-Proxy_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Copy-Item $installer.FullName "dist/$name"
+          ((Get-FileHash "dist/$name").Hash.ToLower() + '  ' + $name) | Set-Content "dist/$name.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yunlume-Windows-x64
+          path: dist/*
+          if-no-files-found: error

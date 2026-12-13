@@ -2,3 +2,5 @@
 /dist
 .DS_Store
 *.log
+
+/resources/cores/windows-amd64/
