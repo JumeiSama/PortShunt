@@ -1,10 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
- <defs>
-  <linearGradient id="night" x2=".9" y2="1"><stop stop-color="#344eca"/><stop offset="1" stop-color="#0c1840"/></linearGradient>
-  <linearGradient id="light" x1="0" x2=".75" y2="1"><stop stop-color="#f4ffff"/><stop offset="1" stop-color="#46e9bb"/></linearGradient>
- </defs>
- <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#night)"/>
- <path d="M34 37 58 64Q64 71 70 64L94 37M64 69V96" fill="none" stroke="url(#light)" stroke-linecap="round" stroke-linejoin="round" stroke-width="13"/>
- <circle cx="34" cy="37" r="10" fill="#e1fff9"/><circle cx="94" cy="37" r="10" fill="#e1fff9"/><circle cx="64" cy="96" r="10" fill="#54eac7"/>
- <path d="M64 20Q66 34 77 36Q66 38 64 51Q62 38 51 36Q62 34 64 20" fill="#b1fcf3"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+ <defs><linearGradient id="base" x1="0" x2=".75" y2="1"><stop stop-color="#3447ef"/><stop offset="1" stop-color="#152278"/></linearGradient></defs>
+ <rect width="120" height="120" x="4" y="4" rx="30" fill="url(#base)"/>
+ <g fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M36 96V33h40a19 19 0 1 1 0 38H61" stroke="#fff"/><path d="M36 96h8c20 0 15-25 37-25h12" stroke="#53f5be"/></g>
+ <circle cx="94" cy="71" r="10" fill="#53f5be"/><circle cx="36" cy="96" r="9" fill="#fff"/>
 </svg>

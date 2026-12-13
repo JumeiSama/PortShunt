@@ -50,7 +50,9 @@ jobs:
           $name = 'PortShunt_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
           Copy-Item $installer.FullName "dist/$name"
-          ((Get-FileHash "dist/$name").Hash.ToLower() + '  ' + $name) | Set-Content "dist/$name.sha256" -Encoding ascii
+          # 使用 LF 换行，避免 macOS 校验工具把回车字符当作文件名的一部分。
+          $digest = (Get-FileHash "dist/$name").Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$digest  $name`n", [Text.Encoding]::ASCII)
       - uses: actions/upload-artifact@v4
         with:
           name: PortShunt-Windows-x64

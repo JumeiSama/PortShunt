@@ -17,3 +17,7 @@ source links above.
 The application uses Rust crates including Axum (MIT), Tauri (Apache-2.0/MIT),
 Serde (Apache-2.0/MIT), Reqwest (Apache-2.0/MIT), and related transitive
 components. Their licenses are supplied by the Rust package registry.
+
+Geographic data is fetched on demand from [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat).
+The application verifies the published SHA-256 digests of `geoip.dat`, `geosite.dat`, and `GeoLite2-ASN.mmdb`.
+The installers do not bundle these databases. Refer to the upstream repository for data sources and attribution.

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clash 外部集合与 GEOIP、GEOSITE 分流配置指南 | PortShunt</title>
+<meta name="description" content="在 PortShunt 导入含 proxy-providers、rule-providers 的 Clash YAML，配置 RULE-SET、GEOIP、GEOSITE 和 IP-ASN，检查缓存回退、规则优先级及实际出口。">
+<link rel="canonical" href="https://jumeisama.github.io/PortShunt/providers/">
+<meta property="og:title" content="PortShunt · 外部集合与地理规则指南"><meta property="og:url" content="https://jumeisama.github.io/PortShunt/providers/"><meta property="og:type" content="article"><meta property="og:image" content="https://jumeisama.github.io/PortShunt/assets/resources.png">
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<header><nav class="wrap"><a class="logo" href="../"><img src="../assets/mark.svg" width="40" height="40" alt="">PortShunt</a><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a></nav></header>
+<main class="guide-page">
+<div class="kicker">PORTSHUNT / 配置指南</div>
+<h1>导入 Clash 外部集合<span>按地理规则分流</span></h1>
+<p>有些订阅打开后只有几个链接，没有节点列表。节点可能保存在 <code>proxy-providers</code> 指向的文件里，域名和 IP 网段则由 <code>rule-providers</code> 提供。PortShunt 可以读取这些集合，也可以把其中的单个节点加入固定端口。</p>
+<h2>先导入，再检查配置</h2>
+<ol><li>打开「订阅管理」。使用远程订阅时粘贴链接。使用本地 YAML 时，展开「导入本地配置及附件」，把 <code>type: file</code> 引用的文件一起选入，附件名要与配置一致。</li>
+<li>在「订阅资源」选择来源，检查各集合的更新时间和状态。打开「检查配置」可让内置 mihomo 检查生成的规则模式配置，无需占用固定端口。</li>
+<li>进入「系统代理」，选中同一订阅和「规则」模式。展开代理组选择出口，开启系统代理，再到「实时连接」查看请求命中的规则和线路。</li></ol>
+<figure><img src="../assets/resources.png" width="1300" height="880" alt="订阅资源页面，展示代理集合、规则集、更新和配置检查按钮"><figcaption>订阅资源 · 示例数据</figcaption></figure>
+<h2>看懂一份带集合的 YAML</h2>
+<p>这份示例把远程节点加入「工作线路」组。办公域名通过该组连接，匹配中国域名或 IP 的请求直接连接，其他请求由工作线路处理。使用前请把两处示例网址换成自己的资源地址。</p>
+<pre><code>proxy-providers:
+  office:
+    type: http
+    url: https://example.org/nodes.yaml
+    interval: 3600
+proxy-groups:
+  - name: 工作线路
+    type: select
+    use: [office]
+rule-providers:
+  office-domains:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://example.org/domains.yaml
+    interval: 86400
+rules:
+  - RULE-SET,office-domains,工作线路
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,工作线路</code></pre>
+<p>上面的 <code>domains.yaml</code> 需要包含 <code>payload</code> 列表，例如 <code>payload: ['+.example.org']</code>。纯文本列表请选择 <code>text</code>。二进制 MRS 支持 <code>domain</code> 和 <code>ipcidr</code>，组合规则请使用 <code>classical</code> 的 YAML 或文本格式。</p>
+<h2>什么时候需要下载地理库？</h2>
+<p><strong>GEOSITE</strong> 匹配域名分类，<strong>GEOIP</strong> 匹配 IP 所属国家或地区，<strong>IP-ASN</strong> 匹配网络的自治系统编号。应用在首次用到对应规则时下载并校验数据库。已有缓存时可以离线加载。需要定期更新可在「应用设置」开启「每日更新地理库」。</p>
+<h2>规则没生效时，先检查这三处</h2>
+<ol><li><strong>入口。</strong> 固定端口始终走选中的单个节点。只有系统代理的规则模式会应用上面的规则。</li>
+<li><strong>顺序。</strong> 系统自定义规则优先，然后是当前订阅覆写，最后是订阅原始规则。第一条匹配的规则决定出口，<code>MATCH</code> 通常放在最后。</li>
+<li><strong>资源。</strong> 显示「更新失败 · 使用缓存」表示当前仍在使用上次可用版本。单独更新该集合，核对地址、格式和附件后，再运行配置检查。检查通过后还需测试节点连通性。</li></ol>
+<p><a href="../#guide">了解固定端口设置</a>　<a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">查看完整功能与限制</a></p>
+</main>
+</body></html>
