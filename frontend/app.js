@@ -42,11 +42,12 @@ systemTheme.addEventListener?.("change", () => {
   if ((localStorage.getItem("portweaver-theme") || "system") === "system") applyTheme("system");
 });
 
-const viewTitles = { dashboard: "控制台", nodes: "代理节点", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
+const viewTitles = { routing: "规则分流", dashboard: "控制台", nodes: "代理节点", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
 function navigate(view) {
   document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element.id === `view-${view}`));
   document.querySelectorAll(".nav-item").forEach((element) => element.classList.toggle("active", element.dataset.view === view));
   $("viewName").textContent = viewTitles[view] || viewTitles.dashboard;
+  window.scrollTo(0, 0);
 }
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
@@ -60,9 +61,9 @@ function nodeRow(node, selectable) {
   const delayClass = node.delayMs == null ? "" : node.delayMs < 0 ? "delay-bad" : "delay-good";
   const source = node.subscriptionId ? appState.subscriptions.find((sub) => sub.id === node.subscriptionId)?.name || "订阅" : "手动导入";
   return `<tr data-node="${id}">
-    ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot"></span></td>`}
+    ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" ${node.enabled ? "checked" : ""} aria-label="启用 ${escapeHtml(node.name)}"></td>` : ""}
-    <td><div class="node-name">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}</div></td>
+    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}</div></td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span></td>
     <td class="server-cell" title="${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.server)}:${escapeHtml(node.remotePort)}</td>
     ${selectable ? `<td>${node.localPort ? `<span class="port-input">${escapeHtml(node.localPort)}</span>` : `<span class="muted">待分配</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
@@ -72,11 +73,15 @@ function nodeRow(node, selectable) {
 
 function renderNodes() {
   const query = ($("searchNodes")?.value || "").trim().toLowerCase();
-  const visible = appState.nodes.filter((node) => [node.name, node.server, node.protocol, node.localPort].join(" ").toLowerCase().includes(query));
+  const favorites = $("favoritesOnly").getAttribute("aria-pressed") === "true";
+  const sorted = [...appState.nodes].sort((a,b) => Number(!!b.favorite) - Number(!!a.favorite));
+  const visible = sorted.filter(node => (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort].join(" ").toLowerCase().includes(query));
+  for (const id of picked) if (!appState.nodes.some(node => node.id === id)) picked.delete(id);
+  $("selectAll").checked = visible.length > 0 && visible.every(node => picked.has(node.id));
   $("nodeRows").innerHTML = visible.map((node) => nodeRow(node, true)).join("");
-  $("dashboardRows").innerHTML = appState.nodes.slice(0, 4).map((node) => nodeRow(node, false)).join("");
-  $("emptyNodes").textContent = appState.nodes.length ? "" : "还没有节点。粘贴分享链接或添加订阅开始。";
-  $("nodesCount").textContent = `${appState.nodes.length} 个节点`;
+  $("dashboardRows").innerHTML = sorted.slice(0, 4).map((node) => nodeRow(node, false)).join("");
+  $("emptyNodes").textContent = visible.length ? "" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
+  $("nodesCount").textContent = `显示 ${visible.length} / ${appState.nodes.length} 个节点`;
   $("dashboardCount").textContent = `显示 ${Math.min(4, appState.nodes.length)} / ${appState.nodes.length} 个节点`;
   const enabled = appState.nodes.filter((node) => node.enabled).length;
   $("enabledCount").textContent = `已启用 ${enabled} 个`;
@@ -214,7 +219,11 @@ function renderState() {
   badge.querySelector("span").textContent = appState.running ? "服务运行中" : "服务已停止";
   $("serviceButton").textContent = appState.running ? "■ 停止服务" : "▶ 启动服务";
   $("metricCore").textContent = "已就绪";
+  renderWorkspace();
   if (!settingsDirty) {
+    $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
+    $("testMinutes").value = String(appState.settings.testMinutes || 0);
+    $("hideOnClose").checked = !!appState.settings.hideOnClose;
     $("basePort").value = appState.settings.basePort || 20001;
     $("allowLan").checked = Boolean(appState.settings.allowLan);
     $("themeMode").value = appState.settings.theme || "system";
@@ -225,7 +234,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.2.0";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.3.0-preview.1";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
@@ -290,7 +299,7 @@ $("selectAll").addEventListener("change", (event) => {
     event.target.checked ? picked.add(checkbox.value) : picked.delete(checkbox.value);
   });
 });
-$("searchNodes").addEventListener("input", renderNodes);
+$("searchNodes").addEventListener("input", () => { picked.clear(); renderNodes(); });
 
 $("testButton").addEventListener("click", async (event) => {
   const button = event.currentTarget;
@@ -326,7 +335,7 @@ $("settingsForm").addEventListener("submit", async (event) => {
   const theme = $("themeMode").value;
   applyTheme(theme);
   try {
-    await api("/settings", { method: "POST", body: { allowLan: $("allowLan").checked, basePort: Number($("basePort").value), theme } });
+    await api("/settings", { method: "POST", body: { ...appState.settings, refreshMinutes: Number($("refreshMinutes").value), testMinutes: Number($("testMinutes").value), hideOnClose: $("hideOnClose").checked, allowLan: $("allowLan").checked, basePort: Number($("basePort").value), theme } });
     settingsDirty = false;
     $("settingsNotice").textContent = "设置已保存";
     setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
@@ -373,6 +382,3 @@ async function refreshLogs() {
 }
 $("refreshLogs").addEventListener("click", refreshLogs);
 document.querySelector('[data-view="logs"]').addEventListener("click", refreshLogs);
-
-refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 5000);

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yunlume Proxy · macOS 多端口代理，多个浏览器环境独立配置 HTTP 和 SOCKS5</title>
+<meta name="description" content="在 Apple Silicon Mac 上同时使用多个代理节点。导入 Clash、V2Ray 订阅，给浏览器环境分配独立的本地 HTTP 和 SOCKS5 端口，查看实时流量并设置域名分流。">
+<link rel="canonical" href="https://jumeisama.github.io/PortWeaver-Rust/">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<meta property="og:title" content="Yunlume Proxy · 一个节点，一个端口">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://jumeisama.github.io/PortWeaver-Rust/">
+<meta property="og:image" content="https://jumeisama.github.io/PortWeaver-Rust/assets/dashboard.png">
+<meta property="og:description" content="在一台 Mac 上为不同浏览器环境分配独立的代理端口。">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Yunlume Proxy","operatingSystem":"macOS (Apple Silicon)","applicationCategory":"UtilitiesApplication","softwareVersion":"0.3.0-preview.1","url":"https://jumeisama.github.io/PortWeaver-Rust/","downloadUrl":"https://github.com/JumeiSama/PortWeaver-Rust/releases/tag/v0.3.0-preview.1","image":"https://jumeisama.github.io/PortWeaver-Rust/assets/dashboard.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head>
+<body>
+<header><a class="brand" href="./"><img src="assets/mark.svg" width="37" height="37" alt="">Yunlume <span>Proxy</span></a><nav><a href="#start">配置指南</a><a href="#rules">规则分流</a><a href="https://github.com/JumeiSama/PortWeaver-Rust">GitHub ↗</a></nav></header>
+<main>
+<section class="hero"><div><p class="tag">macOS &nbsp; / &nbsp; APPLE SILICON</p>
+<h1>多个浏览器环境，<br><span>各走自己的端口。</span></h1>
+<p>把不同订阅里的节点同时用起来。给每个浏览器环境填一次本地代理地址，切换窗口时就不用再来回切换系统代理。</p>
+<a class="cta" href="https://github.com/JumeiSama/PortWeaver-Rust/releases/tag/v0.3.0-preview.1">下载 Mac 预览版 <span>↓</span></a>
+<small>v0.3.0-preview.1 · 本地签名，尚未通过 Apple 公证</small></div>
+<div class="paths"><div class="caption"><b>端口分配示例</b><span>HTTP + SOCKS5</span></div>
+<div class="line"><b>环境 A</b><span>127.0.0.1:20001</span><strong>东京</strong></div>
+<div class="line"><b>环境 B</b><span>127.0.0.1:20002</span><strong>新加坡</strong></div>
+<div class="line"><b>环境 C</b><span>127.0.0.1:20003</span><strong>法兰克福</strong></div>
+<p>每个端口都对应一个已启用的节点。实际出口 IP 取决于节点服务商。</p></div></section>
+<section class="start" id="start"><p class="tag">QUICK START</p><h2>如何在 Mac 上同时使用多个代理节点？</h2>
+<p>只设置一组系统代理时，使用系统设置的浏览器通常会共用同一条线路。若要给不同的浏览器配置文件或指纹浏览器环境指定线路，在各自的代理设置里填写不同端口即可。</p>
+<ol><li><b>导入订阅</b>在「订阅管理」添加 Clash 或 V2Ray 订阅。也可手动粘贴分享链接。需要自备可用节点。</li><li><b>分配端口</b>在「代理节点」选择要使用的线路，启用并分配端口。启动服务后，点击地址即可复制。</li><li><b>填入浏览器</b>选择 HTTP 或 SOCKS5，主机填 127.0.0.1，端口填所选节点对应的数字。按需开启系统代理。</li></ol>
+<figure><img width="1340" height="936" src="assets/dashboard.png" loading="lazy" alt="Yunlume Proxy 控制台显示独立端口、实时上传下载及 macOS 系统代理选择器"><figcaption>控制台 · 示例节点与模拟流量</figcaption></figure></section>
+<section id="rules" class="split"><div><p class="tag">ROUTING</p><h2>给不同的目标选路</h2><p>比如让公司内网域名直连，其他地址继续使用原节点。在「规则分流」添加精确域名、域名后缀或 IP 网段，按从上到下的顺序匹配。保存后重启服务。</p><p>经常使用的节点可以点星收藏。应用设置中还能开启订阅定时刷新、自动测速和关闭窗口后留在菜单栏。</p></div><figure><img src="assets/rules.png" width="920" height="640" alt="黑色主题下按域名后缀设置拒绝访问和直连规则" loading="lazy"><figcaption>规则分流 · 深色主题</figcaption></figure></section>
+<section class="help"><h2>常见问题</h2>
+<details><summary>能把两个订阅里的节点一起使用吗？</summary><p>可以。分别添加订阅后，启用所需节点并分配端口即可。刷新时按来源、名称、协议、服务器和远端端口匹配，保留对应的本地端口、收藏和启用状态。</p></details>
+<details><summary>需要另外安装代理内核吗？</summary><p>安装包已经包含 mihomo 和 Xray。当前预览版支持 Apple Silicon Mac，尚未提供 Intel Mac 和 Windows 安装包。</p></details>
+<details><summary>连接测试失败时应该先看哪里？</summary><p>先确认服务正在运行，端口已分配，规则变更已生效。测速通过各端口访问 Google 的 204 检测地址，失败时请结合运行日志和实际需要访问的网站判断。</p></details>
+</section></main>
+<footer>Yunlume Proxy · macOS 多端口代理<a href="https://github.com/JumeiSama/PortWeaver-Rust/issues">反馈问题 ↗</a></footer>
+</body></html>

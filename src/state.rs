@@ -18,6 +18,15 @@ pub struct AppSettings {
     pub base_port: u16,
     /// "system" 由前端监听系统深浅色，白/黑/绿则固定使用对应色板。
     pub theme: String,
+    // 旧版没有这些字段。使用零值关闭后台请求，升级不会自动花费订阅流量。
+    #[serde(default)]
+    pub refresh_minutes: u32,
+    #[serde(default)]
+    pub test_minutes: u32,
+    #[serde(default)]
+    pub hide_on_close: bool,
+    #[serde(default)]
+    pub rules: Vec<crate::routing::Rule>,
 }
 
 impl Default for AppSettings {
@@ -26,6 +35,10 @@ impl Default for AppSettings {
             allow_lan: false,
             base_port: 20_001,
             theme: "system".into(),
+            refresh_minutes: 0,
+            test_minutes: 0,
+            hide_on_close: false,
+            rules: vec![],
         }
     }
 }
@@ -40,6 +53,8 @@ pub struct ProxyNode {
     pub remote_port: u16,
     pub local_port: u16,
     pub enabled: bool,
+    #[serde(default)]
+    pub favorite: bool,
     pub subscription_id: Option<String>,
     /// 保存 mihomo 原生节点配置，避免订阅里不常见的传输字段在保存时丢失。
     pub proxy: Value,
@@ -62,22 +77,12 @@ pub struct Subscription {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct AppState {
     pub settings: AppSettings,
     pub nodes: Vec<ProxyNode>,
     pub subscriptions: Vec<Subscription>,
     pub running: bool,
-}
-
-impl Default for AppState {
-    fn default() -> Self {
-        Self {
-            settings: AppSettings::default(),
-            nodes: Vec::new(),
-            subscriptions: Vec::new(),
-            running: false,
-        }
-    }
 }
 
 pub struct StateStore {
@@ -104,6 +109,10 @@ impl StateStore {
             file,
             writes: Mutex::new(()),
         })
+    }
+
+    pub fn directory(&self) -> &std::path::Path {
+        self.file.parent().expect("应用配置必须具有父目录")
     }
 
     pub fn snapshot(&self) -> AppState {
@@ -212,6 +221,7 @@ mod tests {
             subscription_id: Some("second".into()),
             proxy: Value::Null,
             xray_outbound: None,
+            favorite: false,
             delay_ms: Some(23),
         });
         let mut expected = state.clone();

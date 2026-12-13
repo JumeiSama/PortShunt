@@ -209,3 +209,78 @@ mod tests {
         assert_eq!(decode(copy.as_CFTypeRef()).unwrap(), dict);
     }
 }
+
+#[cfg(test)]
+mod isolated_preferences {
+    use super::*;
+    use crate::system_proxy::Controller;
+    use std::path::PathBuf;
+    // 在独立的 macOS 偏好会话中使用真实的网络协议读写接口，无需向系统提交或激活测试网络。
+    struct Fixture(CFType);
+    impl Fixture {
+        fn open(file: PathBuf) -> Result<CFType, String> {
+            let path = CFString::new(file.to_str().unwrap());
+            unsafe {
+                owned(
+                    SCPreferencesCreate(
+                        null(),
+                        CFString::new("Yunlume-test").as_CFTypeRef(),
+                        path.as_CFTypeRef(),
+                    ),
+                    "无法打开临时配置",
+                )
+            }
+        }
+    }
+    impl Backend for Fixture {
+        fn primary(&self) -> Result<Network, String> {
+            Ok(Network {
+                id: "fixture".into(),
+                name: "Test network".into(),
+            })
+        }
+        fn read(&self, id: &str) -> Result<(String, Dictionary), String> {
+            let (_, name, dict) = protocol(&self.0, id)?;
+            Ok((name, dict))
+        }
+        fn replace(
+            &self,
+            id: &str,
+            expected: &Dictionary,
+            next: &Dictionary,
+        ) -> Result<(), String> {
+            let prefs = &self.0;
+            let (proto, _, current) = protocol(prefs, id)?;
+            assert_eq!(&current, expected);
+            let data = encode(next)?;
+            unsafe {
+                assert_ne!(
+                    SCNetworkProtocolSetConfiguration(proto.as_CFTypeRef(), data.as_CFTypeRef()),
+                    0
+                );
+            }
+            Ok(())
+        }
+    }
+    #[test]
+    fn write_switch_restore_in_isolated_macos_preferences() {
+        let dir = std::env::temp_dir().join(crate::state::new_id());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("network.plist");
+        let initial = serde_json::json!({"NetworkServices":{"fixture":{"UserDefinedName":"Test network","Interface":{"DeviceName":"en0","Hardware":"Ethernet","Type":"Ethernet"},"Proxies":{"HTTPEnable":0,"HTTPProxy":"local.invalid","HTTPPort":8888}}}});
+        plist::to_file_xml(&path, &initial).unwrap();
+        let reader = Fixture(Fixture::open(path.clone()).unwrap());
+        let original = reader.read("fixture").unwrap().1;
+        let mut controller = Controller::new(Fixture(reader.0.clone()), dir.join("backup.plist"));
+        for port in [21001, 21002] {
+            controller.enable(format!("id-{port}"), port).unwrap();
+            let active = reader.read("fixture").unwrap().1;
+            for key in ["HTTPPort", "HTTPSPort", "SOCKSPort"] {
+                assert_eq!(active[key].as_signed_integer(), Some(port.into()));
+            }
+        }
+        controller.restore().unwrap();
+        assert_eq!(reader.read("fixture").unwrap().1, original);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

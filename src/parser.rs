@@ -12,10 +12,10 @@ pub fn parse_import(
     let content = decode_subscription(input.trim());
     let trimmed = content.trim_start_matches('\u{feff}').trim();
     // 先根据 YAML 结构识别 Clash 完整配置，可正确处理注释、常见顶层选项和文档标记。
-    if let Ok(yaml) = serde_yaml::from_str::<serde_yaml::Value>(trimmed) {
-        if yaml.get("proxies").is_some() {
-            return parse_clash(trimmed, subscription_id);
-        }
+    if let Ok(yaml) = serde_yaml::from_str::<serde_yaml::Value>(trimmed)
+        && yaml.get("proxies").is_some()
+    {
+        return parse_clash(trimmed, subscription_id);
     }
     if trimmed.starts_with("proxies:") || trimmed.starts_with("---") && trimmed.contains("proxies:")
     {
@@ -52,12 +52,11 @@ fn decode_subscription(input: &str) -> String {
         &general_purpose::STANDARD_NO_PAD,
         &general_purpose::URL_SAFE_NO_PAD,
     ] {
-        if let Ok(bytes) = engine.decode(&compact) {
-            if let Ok(text) = String::from_utf8(bytes) {
-                if text.contains("://") || text.contains("proxies:") {
-                    return text;
-                }
-            }
+        if let Ok(bytes) = engine.decode(&compact)
+            && let Ok(text) = String::from_utf8(bytes)
+            && (text.contains("://") || text.contains("proxies:"))
+        {
+            return text;
         }
     }
     input.to_string()
@@ -111,6 +110,7 @@ fn parse_clash(text: &str, subscription_id: Option<String>) -> Result<Vec<ProxyN
             subscription_id: subscription_id.clone(),
             proxy,
             xray_outbound: None,
+            favorite: false,
             delay_ms: None,
         });
     }
@@ -161,7 +161,7 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
             proxy.insert("type".into(), json!("vless"));
             proxy.insert("uuid".into(), json!(parsed.username()));
             proxy.insert("udp".into(), json!(true));
-            if query.get("encryption").is_some() {
+            if query.contains_key("encryption") {
                 proxy.insert("flow".into(), json!(query.get("flow")));
             }
             set_transport(&mut proxy, &query);
@@ -231,6 +231,7 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
         subscription_id,
         proxy: Value::Object(proxy),
         xray_outbound,
+        favorite: false,
         delay_ms: None,
     })
 }
@@ -336,7 +337,6 @@ fn parse_vmess(link: &str, subscription_id: Option<String>) -> Result<ProxyNode,
     if network == "ws" {
         proxy["ws-opts"] = json!({"path":value.get("path"),"headers":{"Host":value.get("host")}});
     }
-    let mut proxy = proxy;
     let obj = proxy.as_object_mut().expect("vmess config object");
     obj.retain(|_, value| !value.is_null());
     Ok(ProxyNode {
@@ -350,6 +350,7 @@ fn parse_vmess(link: &str, subscription_id: Option<String>) -> Result<ProxyNode,
         subscription_id,
         proxy,
         xray_outbound: None,
+        favorite: false,
         delay_ms: None,
     })
 }
@@ -393,6 +394,7 @@ fn parse_shadowsocks(link: &str, subscription_id: Option<String>) -> Result<Prox
         subscription_id,
         proxy,
         xray_outbound: None,
+        favorite: false,
         delay_ms: None,
     })
 }
@@ -404,10 +406,10 @@ fn decode_ss_auth(input: &str) -> Result<String, String> {
         &general_purpose::STANDARD_NO_PAD,
         &general_purpose::URL_SAFE_NO_PAD,
     ] {
-        if let Ok(bytes) = engine.decode(input) {
-            if let Ok(text) = String::from_utf8(bytes) {
-                return Ok(text);
-            }
+        if let Ok(bytes) = engine.decode(input)
+            && let Ok(text) = String::from_utf8(bytes)
+        {
+            return Ok(text);
         }
     }
     Ok(input.to_string())

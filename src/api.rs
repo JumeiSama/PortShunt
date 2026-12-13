@@ -17,7 +17,6 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
-use tokio::time::timeout;
 
 #[derive(RustEmbed)]
 #[folder = "frontend/"]
@@ -37,6 +36,8 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/import", post(import_nodes))
         .route("/api/assign", post(assign_ports))
         .route("/api/nodes/enabled", post(set_nodes_enabled))
+        .route("/api/nodes/favorite", post(favorite))
+        .route("/api/traffic", get(traffic))
         .route("/api/nodes/delete", post(delete_nodes))
         .route("/api/start", post(start_service))
         .route("/api/stop", post(stop_service))
@@ -107,7 +108,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
             json!({
                 "id":node.id,"name":node.name,"protocol":node.protocol,"server":node.server,
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
-                "subscriptionId":node.subscription_id,"delayMs":node.delay_ms,
+                "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
                 "listening":listeners.get(&node.id)==Some(&node.local_port)
             })
         })
@@ -115,7 +116,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(include_str!("../resources/cores/manifest.json"))
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -274,102 +275,43 @@ async fn set_system_proxy(
     Ok(Json(json!({"saved":true})))
 }
 
-async fn test_connections(State(context): State<AppContext>) -> Json<Value> {
-    let snapshot = context.store.snapshot();
-    let nodes = snapshot.nodes;
-    let mut outcomes = Vec::new();
-    // 未运行时不能把本地端口上其他程序的响应误判成代理连通。
-    if !snapshot.running {
-        for node in nodes
-            .into_iter()
-            .filter(|node| node.enabled && node.local_port > 0)
-        {
-            if let Some(target) = context
-                .store
-                .data
-                .write()
-                .expect("state lock poisoned")
+async fn traffic(State(context): State<AppContext>) -> Json<crate::traffic::Traffic> {
+    Json(context.cores.traffic.lock().unwrap().snapshot())
+}
+#[derive(Deserialize)]
+struct FavoriteRequest {
+    id: String,
+    favorite: bool,
+}
+async fn favorite(
+    State(context): State<AppContext>,
+    Json(payload): Json<FavoriteRequest>,
+) -> Result<Json<Value>, ApiError> {
+    context
+        .cores
+        .edit_nodes(|state| {
+            let node = state
                 .nodes
                 .iter_mut()
-                .find(|candidate| candidate.id == node.id)
-            {
-                target.delay_ms = Some(-1);
-            }
-            outcomes.push(json!({
-                "id": node.id,
-                "name": node.name,
-                "success": false,
-                "delayMs": -1,
-                "error": "代理服务未启动，请先启动服务后再测试连接"
-            }));
-        }
-        let _ = context.store.save();
-        return Json(json!({"results":outcomes}));
-    }
-    for node in nodes
-        .into_iter()
-        .filter(|node| node.enabled && node.local_port > 0)
-    {
-        let started = std::time::Instant::now();
-        let result = async {
-            let proxy = reqwest::Proxy::http(format!("http://127.0.0.1:{}", node.local_port))
-                .map_err(|e| e.to_string())?;
-            let client = reqwest::Client::builder()
-                .no_proxy()
-                .proxy(proxy)
-                .timeout(Duration::from_secs(8))
-                .build()
-                .map_err(|e| e.to_string())?;
-            let response = client
-                .get("https://www.gstatic.com/generate_204")
-                .send()
-                .await
-                .map_err(|e| e.to_string())?;
-            if response.status().is_success() || response.status().as_u16() == 204 {
-                Ok(())
-            } else {
-                Err(format!("HTTP {}", response.status()))
-            }
-        };
-        let (success, delay, error) = match timeout(Duration::from_secs(9), result).await {
-            Ok(Ok(())) => (
-                true,
-                Some(started.elapsed().as_millis().min(i64::MAX as u128) as i64),
-                None,
-            ),
-            Ok(Err(error)) => (false, Some(-1), Some(error)),
-            Err(_) => (false, Some(-1), Some("连接测试超时（9 秒）".to_string())),
-        };
-        if let Some(target) = context
-            .store
-            .data
-            .write()
-            .expect("state lock poisoned")
-            .nodes
-            .iter_mut()
-            .find(|candidate| candidate.id == node.id)
-        {
-            target.delay_ms = delay;
-        }
-        outcomes.push(
-            json!({"id":node.id,"name":node.name,"success":success,"delayMs":delay,"error":error}),
-        );
-    }
-    let _ = context.store.save();
-    Json(json!({"results":outcomes}))
+                .find(|n| n.id == payload.id)
+                .ok_or("节点已不存在")?;
+            node.favorite = payload.favorite;
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
+    context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"saved":true})))
 }
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SettingsRequest {
-    allow_lan: bool,
-    base_port: u16,
-    theme: String,
+async fn test_connections(State(context): State<AppContext>) -> Result<Json<Value>, ApiError> {
+    let results = crate::jobs::test(&context)
+        .await
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"results":results})))
 }
 
 async fn save_settings(
     State(context): State<AppContext>,
-    Json(payload): Json<SettingsRequest>,
+    Json(payload): Json<AppSettings>,
 ) -> Result<Json<Value>, ApiError> {
     if !(1024..=60_000).contains(&payload.base_port) {
         return Err(ApiError::bad_request("起始端口需在 1024 到 60000 之间"));
@@ -380,16 +322,15 @@ async fn save_settings(
     ) {
         return Err(ApiError::bad_request("界面主题无效"));
     }
-    context
-        .store
-        .data
-        .write()
-        .expect("state lock poisoned")
-        .settings = AppSettings {
-        allow_lan: payload.allow_lan,
-        base_port: payload.base_port,
-        theme: payload.theme,
-    };
+    if !matches!(
+        payload.refresh_minutes,
+        0 | 15 | 30 | 60 | 180 | 360 | 720 | 1440
+    ) || !matches!(payload.test_minutes, 0 | 5 | 15 | 30 | 60 | 180)
+    {
+        return Err(ApiError::bad_request("请选择有效的时间间隔"));
+    }
+    crate::routing::compile(&payload.rules, &[]).map_err(ApiError::bad_request)?;
+    context.store.data.write().unwrap().settings = payload;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
 }
@@ -430,7 +371,7 @@ async fn add_subscription(
         .get(&url)
         .send()
         .await
-        .map_err(|e| ApiError::bad_request(format!("获取订阅失败：{e}")))?;
+        .map_err(|e| ApiError::bad_request(format!("获取订阅失败：{}", e.without_url())))?;
     if !response.status().is_success() {
         return Err(ApiError::bad_request(format!(
             "订阅服务器返回 {}",
@@ -440,7 +381,7 @@ async fn add_subscription(
     let body = response
         .text()
         .await
-        .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{e}")))?;
+        .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{}", e.without_url())))?;
     let id = new_id();
     let mut nodes = parse_import(&body, Some(id.clone())).map_err(ApiError::bad_request)?;
     let node_ids = nodes.iter().map(|node| node.id.clone()).collect::<Vec<_>>();
@@ -496,6 +437,7 @@ async fn refresh_subscription(
         .id
         .filter(|id| !id.is_empty())
         .ok_or_else(|| ApiError::bad_request("订阅 ID 缺失"))?;
+    let _refresh = context.cores.refreshing.lock().await;
     let old = context
         .store
         .snapshot()
@@ -507,7 +449,7 @@ async fn refresh_subscription(
         .get(&old.url)
         .send()
         .await
-        .map_err(|e| ApiError::bad_request(format!("更新订阅失败：{e}")))?;
+        .map_err(|e| ApiError::bad_request(format!("更新订阅失败：{}", e.without_url())))?;
     if !response.status().is_success() {
         return Err(ApiError::bad_request(format!(
             "订阅服务器返回 {}",
@@ -517,7 +459,7 @@ async fn refresh_subscription(
     let body = response
         .text()
         .await
-        .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{e}")))?;
+        .map_err(|e| ApiError::bad_request(format!("读取订阅失败：{}", e.without_url())))?;
     let mut fresh = parse_import(&body, Some(id.clone())).map_err(ApiError::bad_request)?;
     let count = context
         .cores
@@ -526,19 +468,26 @@ async fn refresh_subscription(
             if !state.subscriptions.iter().any(|sub| sub.id == id) {
                 return Err("该订阅已删除".into());
             }
-            let previous: Vec<ProxyNode> = state
+            let mut previous: Vec<ProxyNode> = state
                 .nodes
                 .iter()
                 .filter(|node| node.subscription_id.as_deref() == Some(&id))
                 .cloned()
                 .collect();
             for node in &mut fresh {
-                if let Some(existing) = previous.iter().find(|old| {
+                if let Some(index) = previous.iter().position(|old| {
                     old.server == node.server
                         && old.remote_port == node.remote_port
                         && old.protocol == node.protocol
                         && old.name == node.name
                 }) {
+                    // 一条旧记录只复用一次，同名的重复节点不能共享同一个 ID 和端口。
+                    let existing = previous.remove(index);
+                    node.favorite = existing.favorite;
+                    if existing.proxy == node.proxy && existing.xray_outbound == node.xray_outbound
+                    {
+                        node.delay_ms = existing.delay_ms;
+                    }
                     node.id = existing.id.clone();
                     node.enabled = existing.enabled;
                     node.local_port = existing.local_port;
@@ -661,6 +610,54 @@ pub fn bind_local_server() -> Result<(std::net::TcpListener, SocketAddr), String
     Err("应用本地端口 23456–23465 都已被占用".into())
 }
 
+/// 用每个订阅上一次成功时间来安排刷新。启动和唤醒时只补一次过期请求，失败也不会每秒重试。
+pub async fn schedule_refresh(context: AppContext) {
+    let mut attempts = std::collections::HashMap::<String, chrono::DateTime<chrono::Utc>>::new();
+    loop {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        let (interval, subscriptions) = {
+            let s = context.store.data.read().unwrap();
+            (s.settings.refresh_minutes, s.subscriptions.clone())
+        };
+        if interval == 0 {
+            attempts.clear();
+            continue;
+        }
+        attempts.retain(|id, _| subscriptions.iter().any(|s| s.id == *id));
+        for sub in subscriptions {
+            if context.store.data.read().unwrap().settings.refresh_minutes != interval {
+                break;
+            }
+            let last = sub
+                .updated_at
+                .as_deref()
+                .and_then(|s| s.parse::<chrono::DateTime<chrono::Utc>>().ok())
+                .max(attempts.get(&sub.id).copied());
+            let now = chrono::Utc::now();
+            if last
+                .is_some_and(|time| time <= now && (now - time).num_minutes() < i64::from(interval))
+            {
+                continue;
+            }
+            attempts.insert(sub.id.clone(), now);
+            let request = SubscriptionRequest {
+                id: Some(sub.id),
+                name: None,
+                url: None,
+            };
+            let result = refresh_subscription(State(context.clone()), Json(request)).await;
+            // 只记录订阅显示名。服务端错误可能包含令牌和节点原文，不能整段拼入日志。
+            match result {
+                Ok(_) => context.store.log(format!("[自动刷新] {} 已更新", sub.name)),
+                Err(_) => context.store.log(format!(
+                    "[自动刷新] {} 更新失败，已保留上次数据，请尝试手动刷新",
+                    sub.name
+                )),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -711,6 +708,11 @@ mod tests {
             .unwrap()
             .error_for_status()
             .unwrap();
+        post("nodes/favorite", json!({"id":node,"favorite":true}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
         post("subscriptions/rename", json!({"id":id,"name":" 家庭网络 "}))
             .await
             .unwrap()
@@ -742,7 +744,7 @@ mod tests {
         let saved = StateStore::from_file(file.clone()).snapshot();
         assert_eq!(saved.subscriptions[0].name, "家庭网络");
         assert_eq!(&saved.nodes[0].id, node);
-        assert!(saved.nodes[0].enabled);
+        assert!(saved.nodes[0].enabled && saved.nodes[0].favorite);
         assert_eq!(saved.nodes[0].local_port, 20001);
         server.abort();
         std::fs::remove_file(file).unwrap();

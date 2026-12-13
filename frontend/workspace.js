@@ -1,0 +1,99 @@
+"use strict";
+// 规则与普通偏好分别保存。轮询只刷新未在编辑的部分，避免覆盖尚未提交的输入。
+let rulesDirty = false;
+let ruleDraft = [];
+function renderWorkspace() {
+  $("pending").hidden = !appState.pendingRestart;
+  $("restart").disabled = !!appState.systemProxy?.nodeId;
+  $("restart").title = $("restart").disabled ? "请先关闭系统代理" : "";
+  $("ruleCount").textContent = (appState.settings.rules || []).length;
+  if (!rulesDirty) {
+    ruleDraft = (appState.settings.rules || []).map(rule => ({...rule}));
+    renderRules();
+  }
+  if (!appState.running) showTraffic({});
+}
+function renderRules() {
+  const options = (choices, value) => Object.entries(choices).map(([key,text]) => `<option value="${key}" ${key===value?'selected':''}>${text}</option>`).join('');
+  $("ruleRows").innerHTML = ruleDraft.map(({kind, value, action}, i) => `<div class="rule-row" data-index="${i}">
+    <span>${String(i+1).padStart(2,'0')}</span>
+    <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段'},kind)}</select>
+    <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${kind==='cidr'?'192.168.0.0/16':'example.org'}">
+    <select aria-label="动作" data-field="action">${options({direct:'直连',reject:'拒绝',proxy:'原节点'},action)}</select>
+    <button type="button" data-move="-1" aria-label="上移" ${i===0?'disabled':''}>↑</button>
+    <button type="button" data-move="1" aria-label="下移" ${i===ruleDraft.length-1?'disabled':''}>↓</button>
+    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || '<p class="empty-state">还没有规则，所有请求按原端口转发。</p>';
+}
+function markDirty() { rulesDirty = true; $("ruleNotice").textContent = '有未保存的修改'; }
+$("addRule").onclick = () => {
+  if (ruleDraft.length >= 128) return notify('最多添加 128 条规则');
+  ruleDraft.push({kind:'suffix',value:'',action:'proxy'}); markDirty(); renderRules();
+  $("ruleRows").lastElementChild.querySelector('input').focus();
+};
+$("ruleRows").oninput = ({target}) => {
+  const row = target.closest('.rule-row');
+  ruleDraft[Number(row.dataset.index)][target.dataset.field]=target.value;
+  if(target.dataset.field==='kind') row.querySelector('input').placeholder=target.value==='cidr'?'192.168.0.0/16':'example.org';
+  markDirty();
+};
+$("ruleRows").onclick = ({target}) => {
+  if (!target.matches('button[data-move]')) return;
+  const index = Number(target.closest('.rule-row').dataset.index), offset = Number(target.dataset.move);
+  const [rule] = ruleDraft.splice(index,1);
+  if (offset) ruleDraft.splice(index+offset,0,rule);
+  markDirty(); renderRules();
+};
+$("rulesForm").onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await api('/settings',{method:'POST',body:{...appState.settings,rules:ruleDraft}});
+    rulesDirty=false; await refresh();
+    $("ruleNotice").textContent=appState.pendingRestart?'已保存，重启服务后生效':'已保存';
+  } catch(error){ $("ruleNotice").textContent=error.message; }
+};
+$("restart").onclick = async () => {
+  $("restart").disabled=true;
+  try { await api('/start',{method:'POST',body:{}}); notify('已应用新的端口和规则'); }
+  catch(error){notify(error.message);} finally {await refresh();}
+};
+$("favoritesOnly").onclick = event => {
+  const button = event.currentTarget, on = button.getAttribute('aria-pressed')!=='true';
+  button.setAttribute('aria-pressed',String(on));button.textContent=on?'★ 仅收藏':'☆ 仅收藏';picked.clear();renderNodes();
+};
+$("nodeRows").addEventListener('click',async event=>{
+  const button=event.target.closest('[data-star]');if(!button)return;
+  button.disabled=true;
+  try {await api('/nodes/favorite',{method:'POST',body:{id:button.dataset.star,favorite:button.getAttribute('aria-pressed')!=='true'}}); await refresh();}
+  catch(error){notify(error.message);button.disabled=false;}
+});
+
+const historyPoints = [];
+function bytes(n) {
+  const u=['B','KB','MB','GB','TB']; let i=0;
+  while(n>=1024 && i<u.length-1){n/=1024;i++;}
+  return `${n.toFixed(i && n<100 ? 1 : 0)} ${u[i]}`;
+}
+function showTraffic(data) {
+  const valid=appState.running && data.available;
+  if(!valid) historyPoints.length=0;
+  else {
+    historyPoints.push(data); if(historyPoints.length>60)historyPoints.shift();
+  }
+  const peak=Math.max(1,...historyPoints.map(p=>Math.max(p.up,p.down)));
+  for(const key of ['up','down']) {
+    $(`${key}loadRate`).textContent=valid?`${bytes(data[key])}/s`:'—';
+    $(`${key}loadTotal`).textContent=valid?`累计 ${bytes(data[key+'loadTotal'])}`:'累计 —';
+    $(`${key}Line`).setAttribute('points',historyPoints.map((p,i)=>`${(60-historyPoints.length+i)*320/59},${50-45*p[key]/peak}`).join(' '));
+  }
+  $("trafficNote").textContent=valid?'本次运行 · 最近 60 次采样':appState.running?'正在读取流量…':'启动服务后显示实时流量';
+}
+let sampling=false;
+async function refreshTraffic() {
+  if (sampling || document.hidden || !appState.running || !$("view-dashboard").classList.contains('active')) return;
+  sampling=true;
+  try { showTraffic(await api('/traffic')); } catch {showTraffic({});} finally {sampling=false;}
+}
+refresh().then(refreshTraffic);
+setInterval(refreshTraffic,1000);
+setInterval(() => { if (!document.hidden) refresh(); },5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().then(refreshTraffic);});

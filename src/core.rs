@@ -1,15 +1,18 @@
 use crate::{
-    state::{AppState, StateStore, app_dir},
+    state::{AppState, StateStore},
     system_proxy::{Controller, Platform, Status},
 };
+#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
+#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 use sha2::{Digest, Sha256};
+#[cfg(not(all(target_os = "macos", feature = "signed-helpers")))]
+use std::path::PathBuf;
 use std::{
     collections::HashMap,
     fs,
     io::{BufRead, Read},
-    path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex,
@@ -20,7 +23,9 @@ use std::{
 };
 
 const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
+#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
+#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 const XRAY_GZIP: &[u8] = include_bytes!("../resources/cores/xray.gz");
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -35,7 +40,11 @@ pub struct CoreManager {
     /// 序列化启动/停止，避免快速点击时旧服务与新服务交叠。
     lifecycle: Mutex<()>,
     /// 让旧的健康监控线程在服务重启后自动退出。
-    generation: AtomicU64,
+    pub(crate) generation: AtomicU64,
+    pub traffic: Mutex<crate::traffic::Meter>,
+    pub testing: tokio::sync::Mutex<()>,
+    pub refreshing: tokio::sync::Mutex<()>,
+    applied: Mutex<Option<AppState>>,
     store: Arc<StateStore>,
     system: Mutex<Controller>,
     /// 只允许选择本次成功启动时实际监听的节点，防止配置改动后指向无关端口。
@@ -48,10 +57,14 @@ impl CoreManager {
             children: Mutex::new(Vec::new()),
             lifecycle: Mutex::new(()),
             generation: AtomicU64::new(0),
-            store,
+            traffic: Mutex::default(),
+            testing: Default::default(),
+            refreshing: Default::default(),
+            applied: Mutex::default(),
+            store: store.clone(),
             system: Mutex::new(Controller::new(
                 Platform,
-                app_dir().join("system-proxy.plist"),
+                store.directory().join("system-proxy.plist"),
             )),
             listeners: Mutex::new(HashMap::new()),
         })
@@ -63,7 +76,8 @@ impl CoreManager {
         self.stop_processes();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let state = self.store.snapshot();
-        let (mihomo_config, xray_config, has_xray) = generate_configs(&state)?;
+        let channel = crate::traffic::Channel::new()?;
+        let (mihomo_config, xray_config, has_xray) = generate_configs(&state, &channel.0)?;
 
         // 在启动之前先排除已有监听者，避免连到其他进程的端口并误判为启动成功。
         for node in state.nodes.iter().filter(|node| node.enabled) {
@@ -75,7 +89,7 @@ impl CoreManager {
             std::net::TcpListener::bind((bind, node.local_port))
                 .map_err(|_| format!("本地端口 {} 已占用，请先释放端口", node.local_port))?;
         }
-        let runtime = app_dir().join("runtime");
+        let runtime = self.store.directory().join("runtime");
         fs::create_dir_all(&runtime).map_err(|e| format!("创建运行目录失败：{e}"))?;
         let mihomo_config_path = runtime.join("mihomo.yaml");
         fs::write(&mihomo_config_path, mihomo_config)
@@ -88,17 +102,17 @@ impl CoreManager {
             fs::write(&xray_config_path, xray_config.ok_or("Xray 配置缺失")?)
                 .map_err(|e| format!("写入 Xray 配置失败：{e}"))?;
             let xray_path = extract_core("xray")?;
-            match self.spawn(
-                "Xray",
-                &xray_path,
-                [
-                    "run",
-                    "-c",
-                    xray_config_path.to_str().ok_or("Xray 配置路径无效")?,
-                ],
-            ) {
-                Ok(child) => spawned.push(child),
-                Err(error) => return Err(error),
+            {
+                let child = self.spawn(
+                    "Xray",
+                    &xray_path,
+                    [
+                        "run",
+                        "-c",
+                        xray_config_path.to_str().ok_or("Xray 配置路径无效")?,
+                    ],
+                )?;
+                spawned.push(child)
             }
         }
 
@@ -168,6 +182,8 @@ impl CoreManager {
             .write()
             .expect("state lock poisoned")
             .running = true;
+        self.traffic.lock().unwrap().channel = Some(channel);
+        *self.applied.lock().unwrap() = Some(state);
         self.store.log("[应用] 代理服务已启动");
         Self::monitor(Arc::clone(self), generation);
         Ok(())
@@ -218,6 +234,10 @@ impl CoreManager {
             .inspect_err(|error| self.store.log(format!("[系统代理] 恢复失败：{error}")))
     }
 
+    pub fn has_system_proxy(&self) -> bool {
+        self.system.lock().unwrap().active_id().is_some()
+    }
+
     pub fn system_status(&self) -> (Status, HashMap<String, u16>) {
         let status = self.system.lock().expect("proxy lock poisoned").status();
         (
@@ -263,7 +283,33 @@ impl CoreManager {
         Ok(())
     }
 
+    // 自动刷新可修改节点参数，但不能静默断开正在工作的端口。对照启动时的配置提示用户重启。
+    pub fn pending_restart(&self, state: &AppState) -> bool {
+        let active = self.applied.lock().unwrap();
+        let Some(previous) = active.as_ref() else {
+            return false;
+        };
+        let old: HashMap<_, _> = previous
+            .nodes
+            .iter()
+            .filter(|n| n.enabled)
+            .map(|n| (&n.id, n))
+            .collect();
+        previous.settings.rules != state.settings.rules
+            || previous.settings.allow_lan != state.settings.allow_lan
+            || old.len() != state.nodes.iter().filter(|n| n.enabled).count()
+            || state.nodes.iter().filter(|n| n.enabled).any(|n| {
+                old.get(&n.id).is_none_or(|o| {
+                    o.local_port != n.local_port
+                        || o.proxy != n.proxy
+                        || o.xray_outbound != n.xray_outbound
+                })
+            })
+    }
+
     fn stop_processes(&self) {
+        *self.applied.lock().unwrap() = None;
+        *self.traffic.lock().unwrap() = Default::default();
         self.listeners
             .lock()
             .expect("listener lock poisoned")
@@ -383,7 +429,10 @@ fn terminate(child: &ManagedChild) {
     let _ = process.wait();
 }
 
-fn generate_configs(state: &AppState) -> Result<(String, Option<String>, bool), String> {
+fn generate_configs(
+    state: &AppState,
+    socket: &std::path::Path,
+) -> Result<(String, Option<String>, bool), String> {
     let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
     if enabled_nodes.is_empty() {
         return Err("请先启用至少一个代理节点".into());
@@ -404,7 +453,10 @@ fn generate_configs(state: &AppState) -> Result<(String, Option<String>, bool), 
     let mut inbounds = Vec::<Value>::new();
     let mut outbounds = Vec::<Value>::new();
     let mut rules = Vec::<Value>::new();
-    let mut names = std::collections::HashSet::new();
+    let ports = enabled_nodes
+        .iter()
+        .map(|n| n.local_port)
+        .collect::<Vec<_>>();
     let mut has_xray = false;
     let bind = if state.settings.allow_lan {
         "0.0.0.0"
@@ -418,17 +470,8 @@ fn generate_configs(state: &AppState) -> Result<(String, Option<String>, bool), 
         if !proxy.is_object() {
             return Err(format!("节点「{}」的代理配置无效", node.name));
         }
-        let raw_name = proxy
-            .get("name")
-            .and_then(Value::as_str)
-            .filter(|name| !name.is_empty())
-            .unwrap_or(&node.name);
-        let mut name = raw_name.to_string();
-        let mut suffix = 2;
-        while !names.insert(name.clone()) {
-            name = format!("{raw_name} #{suffix}");
-            suffix += 1;
-        }
+        // 使用已验证唯一的本地端口作内部标识，订阅中的重名、逗号及保留字不会影响规则。
+        let name = format!("yl-{}", node.local_port);
         proxy["name"] = json!(name);
 
         if let Some(outbound) = node.xray_outbound.as_ref() {
@@ -459,10 +502,10 @@ fn generate_configs(state: &AppState) -> Result<(String, Option<String>, bool), 
         }
 
         proxies.push(proxy);
-        listeners.push(json!({"name":format!("listener-{}",node.local_port),"type":"mixed","listen":bind,"port":node.local_port,"proxy":name}));
+        listeners.push(json!({"name":format!("listener-{}",node.local_port),"type":"mixed","listen":bind,"port":node.local_port}));
     }
 
-    let mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners});
+    let mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":crate::routing::compile(&state.settings.rules,&ports)?,"external-controller-unix":socket});
     let yaml = serde_yaml::to_string(&mihomo).map_err(|e| format!("生成 mihomo 配置失败：{e}"))?;
     let xray = if has_xray {
         Some(
@@ -491,48 +534,71 @@ fn extract_core(name: &str) -> Result<String, String> {
                 .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
         })
         .ok_or_else(|| format!("内置内核清单中没有 {name}"))?;
-    let version = entry
-        .get("version")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown");
-    let expected_hash = entry.get("sha256").and_then(Value::as_str).unwrap_or("");
-    let directory = app_dir().join("cores").join(target).join(version);
-    fs::create_dir_all(&directory).map_err(|e| format!("创建内核目录失败：{e}"))?;
-    let executable = if cfg!(target_os = "windows") {
-        format!("{name}.exe")
-    } else {
-        name.to_string()
-    };
-    let path: PathBuf = directory.join(executable);
-    if let Ok(bytes) = fs::read(&path) {
-        if digest(&bytes) == expected_hash {
+    // 正式安装包使用由打包脚本校验并签名的辅助程序，调试构建仍可自解压启动。
+    #[cfg(all(target_os = "macos", feature = "signed-helpers"))]
+    {
+        let _ = entry;
+        let app = std::env::current_exe().map_err(|e| e.to_string())?;
+        let helper = app
+            .parent()
+            .and_then(|v| v.parent())
+            .ok_or("找不到应用目录")?
+            .join("Helpers")
+            .join(name);
+        if !helper.is_file() {
+            return Err(format!("缺少已签名的 {name}，请重新安装"));
+        }
+        Ok(helper.to_string_lossy().into_owned())
+    }
+    #[cfg(not(all(target_os = "macos", feature = "signed-helpers")))]
+    {
+        let version = entry
+            .get("version")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        let expected_hash = entry.get("sha256").and_then(Value::as_str).unwrap_or("");
+        let directory = crate::state::app_dir()
+            .join("cores")
+            .join(target)
+            .join(version);
+        fs::create_dir_all(&directory).map_err(|e| format!("创建内核目录失败：{e}"))?;
+        let executable = if cfg!(target_os = "windows") {
+            format!("{name}.exe")
+        } else {
+            name.to_string()
+        };
+        let path: PathBuf = directory.join(executable);
+        if let Ok(bytes) = fs::read(&path)
+            && digest(&bytes) == expected_hash
+        {
             return Ok(path.to_string_lossy().into_owned());
         }
+        let compressed = match name {
+            "mihomo" => MIHOMO_GZIP,
+            "xray" => XRAY_GZIP,
+            _ => return Err("未知内核".into()),
+        };
+        let decoder = GzDecoder::new(compressed);
+        let mut bytes = Vec::new();
+        decoder
+            .take(256 * 1024 * 1024)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("解压 {name} 内核失败：{e}"))?;
+        if digest(&bytes) != expected_hash {
+            return Err(format!("{name} 内核校验失败，请重新安装应用"));
+        }
+        fs::write(&path, bytes).map_err(|e| format!("保存 {name} 内核失败：{e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
+                .map_err(|e| format!("设置 {name} 内核权限失败：{e}"))?;
+        }
+        Ok(path.to_string_lossy().into_owned())
     }
-    let compressed = match name {
-        "mihomo" => MIHOMO_GZIP,
-        "xray" => XRAY_GZIP,
-        _ => return Err("未知内核".into()),
-    };
-    let decoder = GzDecoder::new(compressed);
-    let mut bytes = Vec::new();
-    decoder
-        .take(256 * 1024 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("解压 {name} 内核失败：{e}"))?;
-    if digest(&bytes) != expected_hash {
-        return Err(format!("{name} 内核校验失败，请重新安装应用"));
-    }
-    fs::write(&path, bytes).map_err(|e| format!("保存 {name} 内核失败：{e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("设置 {name} 内核权限失败：{e}"))?;
-    }
-    Ok(path.to_string_lossy().into_owned())
 }
 
+#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
@@ -551,7 +617,7 @@ fn current_target() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{AppSettings, ProxyNode};
+    use crate::state::ProxyNode;
 
     fn test_node(local_port: u16, xray: bool) -> ProxyNode {
         ProxyNode {
@@ -565,15 +631,18 @@ mod tests {
             subscription_id: None,
             proxy: json!({"name":format!("Node {local_port}"),"type":"ss","server":"proxy.example","port":443,"cipher":"chacha20-poly1305","password":"secret"}),
             xray_outbound: xray.then(|| json!({"protocol":"vless","settings":{}})),
+            favorite: false,
             delay_ms: None,
         }
     }
 
     #[test]
     fn rejects_duplicate_local_ports() {
-        let mut state = AppState::default();
-        state.nodes = vec![test_node(20_001, false), test_node(20_001, false)];
-        let error = generate_configs(&state).unwrap_err();
+        let state = AppState {
+            nodes: vec![test_node(20_001, false), test_node(20_001, false)],
+            ..Default::default()
+        };
+        let error = generate_configs(&state, std::path::Path::new("/tmp/test.sock")).unwrap_err();
         assert!(error.contains("多个已启用节点"));
     }
 
@@ -603,13 +672,164 @@ mod tests {
 
     #[test]
     fn xray_bridge_avoids_user_listener_ports() {
-        let mut state = AppState::default();
-        state.settings = AppSettings::default();
-        state.nodes = vec![test_node(50_001, true)];
-        let (_, config, has_xray) = generate_configs(&state).unwrap();
+        let state = AppState {
+            nodes: vec![test_node(50_001, true)],
+            ..Default::default()
+        };
+        let (_, config, has_xray) =
+            generate_configs(&state, std::path::Path::new("/tmp/test.sock")).unwrap();
         let config: Value = serde_json::from_str(config.as_deref().unwrap()).unwrap();
         let internal_port = config["inbounds"][0]["port"].as_u64().unwrap();
         assert!(has_xray);
         assert_ne!(internal_port, 50_001);
+    }
+}
+
+#[cfg(all(
+    test,
+    target_os = "macos",
+    target_arch = "aarch64",
+    not(feature = "signed-helpers")
+))]
+mod engine_tests {
+    use super::*;
+    use crate::routing::{Action, Kind, Rule};
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    // 给两个本地 HTTP 测试出口不同的正文。这样可直接检验实际内核的走向，不依赖外网、
+    // 订阅服务或用户设置，也可发现端口之间串线、规则优先级颠倒和统计失效。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn separate_ports_and_rules_in_real_mihomo() {
+        let root = std::env::temp_dir().join(crate::state::new_id());
+        let store = StateStore::from_file(root.join("state.json"));
+        let manager = CoreManager::new(store.clone());
+        struct Cleanup(Arc<CoreManager>, PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = self.0.stop();
+                let _ = fs::remove_dir_all(&self.1);
+            }
+        }
+        let _cleanup = Cleanup(manager.clone(), root);
+        let mut ports = Vec::new();
+        for label in ["first", "second", "direct"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let upstream = listener.local_addr().unwrap().port();
+            let listener = tokio::net::TcpListener::from_std({
+                listener.set_nonblocking(true).unwrap();
+                listener
+            })
+            .unwrap();
+            tokio::spawn(async move {
+                while let Ok((stream, _)) = listener.accept().await {
+                    let mut stream = stream.into_std().unwrap();
+                    stream.set_nonblocking(false).unwrap();
+                    tokio::task::spawn_blocking(move || {
+                        stream
+                            .set_read_timeout(Some(Duration::from_secs(2)))
+                            .unwrap();
+                        let mut reader = BufReader::new(stream.try_clone().unwrap());
+                        // HTTP 上游先接收 CONNECT 隧道请求，再在同一连接上接收真正的 GET。
+                        for _ in 0..2 {
+                            let mut first = String::new();
+                            if !matches!(reader.read_line(&mut first),Ok(n) if n>0) {
+                                return;
+                            }
+                            loop {
+                                let mut line = String::new();
+                                if !matches!(reader.read_line(&mut line),Ok(n) if n>0) {
+                                    return;
+                                }
+                                if line == "\r\n" {
+                                    break;
+                                }
+                            }
+                            if first.starts_with("CONNECT ") {
+                                stream
+                                    .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                                    .unwrap();
+                                continue;
+                            }
+                            write!(stream,"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",label.len(),label).unwrap();
+                            return;
+                        }
+                    });
+                }
+            });
+            if label == "direct" {
+                ports.push(upstream);
+                break;
+            }
+            let bind = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = bind.local_addr().unwrap().port();
+            let config = format!(
+                "proxies:\n  - {{name: 'duplicate, name', type: http, server: 127.0.0.1, port: {upstream}}}"
+            );
+            let mut node = crate::parser::parse_import(&config, None)
+                .unwrap()
+                .remove(0);
+            node.enabled = true;
+            node.local_port = port;
+            store.data.write().unwrap().nodes.push(node);
+            ports.push(port);
+        }
+        store.data.write().unwrap().settings.rules = vec![
+            Rule {
+                kind: Kind::Domain,
+                value: "keep.example".into(),
+                action: Action::Proxy,
+            },
+            Rule {
+                kind: Kind::Suffix,
+                value: "example".into(),
+                action: Action::Reject,
+            },
+            Rule {
+                kind: Kind::Cidr,
+                value: "192.0.2.0/24".into(),
+                action: Action::Proxy,
+            },
+            Rule {
+                kind: Kind::Cidr,
+                value: "127.0.0.0/8".into(),
+                action: Action::Direct,
+            },
+        ];
+        let started = manager.start();
+        assert!(started.is_ok(), "{started:?} {:?}", store.logs());
+        let sample = tokio::spawn(crate::traffic::sample(manager.clone()));
+        for (i, label) in ["first", "second"].iter().enumerate() {
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{}", ports[i])).unwrap())
+                .timeout(Duration::from_secs(2))
+                .build()
+                .unwrap();
+            for (target, want) in [
+                ("http://route.invalid".into(), *label),
+                ("http://keep.example".into(), *label),
+                (format!("http://127.0.0.1:{}", ports[2]), "direct"),
+            ] {
+                let response = client.get(&target).send().await;
+                assert!(
+                    response.is_ok(),
+                    "{target}: {response:?} {:?}",
+                    store.logs()
+                );
+                assert_eq!(
+                    response.unwrap().text().await.unwrap(),
+                    want,
+                    "{:?}",
+                    store.logs()
+                );
+            }
+            if let Ok(response) = client.get("http://block.example").send().await {
+                assert!(!response.status().is_success());
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(1300)).await;
+        let traffic = serde_json::to_value(manager.traffic.lock().unwrap().snapshot()).unwrap();
+        assert!(traffic["downloadTotal"].as_u64().unwrap() > 0, "{traffic}");
+        sample.abort();
     }
 }

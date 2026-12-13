@@ -4,6 +4,20 @@ Yunlume Proxy 是一款独立的 Rust 桌面应用，用于把代理节点整理
 
 当前 macOS Apple Silicon 版本内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
+[下载 macOS 预览版](https://github.com/JumeiSama/PortWeaver-Rust/releases/tag/v0.3.0-preview.1) · [配置指南](https://jumeisama.github.io/PortWeaver-Rust/)
+
+v0.3.0-preview.1 适用于 Apple Silicon Mac。本次预览包使用本地临时签名，尚未通过 Apple 公证，macOS 可能阻止打开。已有 Rust 版的用户请先退出旧应用。保留原应用标识和数据目录，首次升级默认关闭定时任务和后台驻留。
+
+![控制台与模拟流量示例](docs/assets/dashboard.png)
+
+## 本次新增
+
+- 从 macOS 菜单栏打开主窗口、启停服务、测试节点延迟、关闭系统代理或退出。可在应用设置开启「关闭窗口后留在菜单栏」。
+- 在「规则分流」按顺序添加精确域名、域名后缀及 IPv4 / IPv6 网段。可选直连、拒绝和原节点，第一条命中即生效。IP 网段仅匹配 IP，不额外解析域名。规则作用于所有端口，未命中则走原节点。保存后重启服务。
+- 控制台显示本次运行累计上传和下载流量以及最近 60 次采样的曲线。服务重启后计数归零。
+- 在「应用设置」配置每 15 分钟至 24 小时刷新订阅、每 5 分钟至 3 小时自动测延迟。定时任务在应用运行期间生效。自动测速在启用后首次启动服务时即执行，最多并发 6 个请求。目标是 Google 204，因此结果也会受到分流规则和目标可达性影响。
+- 点击星标收藏节点，收藏项优先展示。刷新会保留同一订阅下名称、协议、服务器、远端端口一致的节点的启用状态、端口和收藏。变更正在使用的系统代理节点时会阻止更新并保留旧订阅。
+
 ## 功能
 
 - 为启用的代理节点提供独立 HTTP 与 SOCKS5 本地端口。
@@ -45,24 +59,25 @@ cargo tauri dev
 
 ## 构建 macOS 安装包
 
-在 Apple Silicon Mac 上运行以下命令。Tauri 会生成 `.app` 与 `.dmg` 安装包。
+在 Apple Silicon Mac 上运行 `python3 scripts/package-macos.py`。此脚本校验内核清单，把内核放入 `Contents/Helpers`，逐层签名，生成并验证 DMG 及其 SHA-256 文件。输出位于 `target/release/bundle/dmg/`。
+
+正式分发时，安装带私钥的 Developer ID Application 证书，用 `xcrun notarytool store-credentials Yunlume` 在本机钥匙串保存公证配置，再运行以下命令，将证书名称替换为本机实际名称。
 
 ```sh
-rustup target add aarch64-apple-darwin
-cargo tauri build --target aarch64-apple-darwin --bundles app,dmg
+python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEAMID)' --profile Yunlume
 ```
 
-打包产物位于 `target/aarch64-apple-darwin/release/bundle/`。正式分发时，应使用自己的 Apple Developer ID 完成签名和公证。
+正式模式等待 Apple 接受公证后附加并验证票据，检查磁盘镜像。不要将证书、专用密码或私钥提交到仓库。
 
 ## 版本更新检查
 
-应用访问 `JumeiSama/PortWeaver-Rust` 的 GitHub Releases API 查询最新稳定版本。发布版本时，Release 标签使用语义版本格式，例如 `v0.2.0`。检查功能只负责发现新版本并打开下载页面，不会自动替用户安装更新。
+稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.3.0-preview.1`。
 
 若发行仓库需要迁移，设置环境变量 `PORTWEAVER_RELEASES_API` 可覆盖 Releases API 地址。构建完成后，这个地址会从进程环境读取，适用于为指定发行渠道配置独立更新源。
 
 ## 内置内核
 
-内核压缩文件在编译时嵌入应用。首次启动代理服务时，程序会解压到应用数据目录、核对 SHA-256，再赋予执行权限。`resources/cores/manifest.json` 记录目标架构、版本与摘要。
+通过脚本打包的安装版直接运行应用包中的辅助程序。默认本地开发构建则在首次启动服务时解压内核并核对 SHA-256。`resources/cores/manifest.json` 记录目标架构、版本与摘要。
 
 - mihomo：GPL-3.0，许可证见 `resources/cores/mihomo-LICENSE.txt`
 - Xray-core：MPL-2.0，许可证见 `resources/cores/xray-LICENSE.txt`

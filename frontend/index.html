@@ -19,8 +19,8 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#dashboard" aria-label="Yunlume Proxy 控制台">
-        <span class="brand-mark"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M9 13h10c7 0 7 18 14 18h3M9 31h7c7 0 7-18 14-18h6"/><circle cx="8" cy="13" r="3"/><circle cx="36" cy="31" r="3"/><circle cx="8" cy="31" r="3"/><circle cx="36" cy="13" r="3"/></svg></span>
+      <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="Yunlume Proxy 控制台">
+        <img class="brand-mark" src="/mark.svg" alt="">
         <span><strong>Yunlume <em>Proxy</em></strong><small>一个节点，一个端口</small></span>
       </a>
       <div class="side-label">工作空间</div>
@@ -28,6 +28,7 @@
         <button class="nav-item active" data-view="dashboard"><span class="nav-symbol">◫</span>控制台</button>
         <button class="nav-item" data-view="nodes"><span class="nav-symbol">⇄</span>代理节点<span id="nodeCountNav" class="nav-count">0</span></button>
         <button class="nav-item" data-view="subscriptions"><span class="nav-symbol">◉</span>订阅管理<span id="subscriptionCountNav" class="nav-count">0</span></button>
+        <button class="nav-item" data-view="routing"><span class="nav-symbol">⑂</span>规则分流<span class="nav-count" id="ruleCount">0</span></button>
         <button class="nav-item" data-view="logs"><span class="nav-symbol">≡</span>运行日志</button>
         <button class="nav-item" data-view="settings"><span class="nav-symbol">⚙</span>应用设置</button>
       </nav>
@@ -46,6 +47,7 @@
         </div>
       </header>
 
+      <div class="pending" id="pending" hidden>端口或规则有变化，重启服务后生效。<button class="link-button" id="restart">重启服务</button></div>
       <section class="view active" id="view-dashboard">
         <div class="hero-row">
           <div><p class="eyebrow">YOUR CONNECTIONS, ORGANIZED</p><h1>代理控制台</h1><p class="subtitle">为每个浏览器环境配置独立代理端口，连接管理清楚直观。</p></div>
@@ -57,6 +59,11 @@
           <article class="metric-card"><div class="metric-top"><span>连通节点</span><span class="metric-icon mint">⌁</span></div><div class="metric-value"><span id="metricHealthy">0</span><small class="metric-total"> / <span id="metricTotal">0</span></small></div><div class="metric-foot">启动后可测试连接质量</div></article>
           <article class="metric-card"><div class="metric-top"><span>内核状态</span><span class="metric-icon amber">◇</span></div><div class="metric-value metric-state" id="metricCore">已就绪</div><div class="metric-foot">mihomo + Xray · 随应用提供</div></article>
         </div>
+        <section class="panel traffic" aria-label="本次服务流量">
+          <div><span>↓ 下载</span><strong id="downloadRate">—</strong><small id="downloadTotal">累计 —</small></div>
+          <div><span>↑ 上传</span><strong id="uploadRate">—</strong><small id="uploadTotal">累计 —</small></div>
+          <div class="timeline"><span id="trafficNote">启动服务后显示实时流量</span><svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15H320M0 32H320M0 50H320"/><polyline id="downLine"/><polyline id="upLine"/></svg></div>
+        </section>
         <section class="panel system-panel" aria-labelledby="systemHeading">
           <div class="system-main">
             <div class="system-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></div>
@@ -75,7 +82,7 @@
           <div class="table-wrap"><table><thead><tr><th>状态</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="dashboardRows"></tbody></table></div>
           <div class="panel-foot"><span id="dashboardCount">显示 0 个节点</span><button class="link-button" data-goto="nodes">管理全部节点 →</button></div>
         </section>
-        <section class="update-banner"><div class="sparkle">✦</div><div><b>内核已准备，连接只需一步</b><p>无需安装其他代理工具。导入节点、分配端口，然后启动服务。</p></div><button class="link-button" data-goto="settings">查看设置 ↗</button></section>
+        <section class="update-banner"><div class="sparkle">✦</div><div><b>常用节点，随手收藏</b><p>在节点名称旁点亮星标，刷新订阅后仍能快速找到常用线路。</p></div><button class="link-button" data-goto="nodes">查看节点 ↗</button></section>
       </section>
 
       <section class="view" id="view-nodes">
@@ -83,7 +90,7 @@
         <section class="panel">
           <div class="panel-heading compact"><div><h2>节点列表</h2><p>手动导入分享链接，或从订阅管理添加来源。</p></div><button class="button" data-goto="subscriptions">管理订阅</button></div>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>新导入的节点默认关闭，可按需启用。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
-          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button id="enableSelected" class="button button-small">启用所选</button><button id="disableSelected" class="button button-small">停用所选</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
+          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">启用所选</button><button id="disableSelected" class="button button-small">停用所选</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选"></th><th>启用</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
@@ -96,6 +103,15 @@
           <div class="subscription-form"><label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
         </section>
         <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div></div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
+      </section>
+
+      <section class="view" id="view-routing">
+        <div class="page-heading"><div><p class="eyebrow">ROUTING</p><h1>规则分流</h1><p class="subtitle">按从上到下的顺序匹配。没有命中时，继续使用每个端口对应的节点。</p></div></div>
+        <form id="rulesForm" class="panel rules">
+          <div class="panel-heading compact"><div><h2>所有端口的访问规则</h2><p>直连会使用本机网络，域名后缀同时匹配主域名与子域名。网段匹配 IP 地址。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
+          <div id="ruleRows"></div>
+          <div class="panel-foot"><span id="ruleNotice" role="status">保存后重启服务生效</span><button class="button button-primary" type="submit">保存规则</button></div>
+        </form>
       </section>
 
       <section class="view" id="view-logs">
@@ -111,10 +127,13 @@
             <label class="setting-toggle"><span><b>允许局域网访问</b><small>同一网络中的设备可以通过本机 IP 使用这些端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
             <label class="setting-field theme-field">界面主题<select id="themeMode"><option value="system">跟随系统（深色系统使用黑色界面）</option><option value="white">白色</option><option value="black">黑色</option><option value="green">绿色</option></select><small>系统外观变化时会自动切换黑色或白色界面。</small></label>
             <div class="theme-swatches" aria-label="主题预览"><button type="button" data-pick-theme="white"><span class="swatch white-swatch"></span><span>白</span></button><button type="button" data-pick-theme="black"><span class="swatch black-swatch"></span><span>黑</span></button><button type="button" data-pick-theme="green"><span class="swatch green-swatch"></span><span>绿</span></button></div>
+            <label class="setting-field">定时刷新订阅<select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></label>
+            <label class="setting-field">自动测速<select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select><small>启动服务后定时检测各端口访问 Google 204 的延迟。</small></label>
+            <label class="setting-toggle close-mode"><span><b>关闭窗口后留在菜单栏</b><small>服务和定时任务继续运行，可从菜单栏退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
             <div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
           </form>
         </section>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 Yunlume Proxy 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.2.0</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 Yunlume Proxy 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.3.0-preview.1</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 
@@ -132,5 +151,6 @@
   </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="/app.js" defer></script>
+  <script src="/workspace.js" defer></script>
 </body>
 </html>
