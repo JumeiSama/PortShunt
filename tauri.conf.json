@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PortWeaver",
+  "version": "0.1.0",
+  "identifier": "io.jumeisama.portweaver.rust",
+  "build": {
+    "frontendDist": "frontend"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self' http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:* https://api.github.com https://github.com; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "Utility",
+    "targets": ["app", "dmg"],
+    "shortDescription": "每个代理节点独立端口",
+    "longDescription": "独立 Rust 桌面应用，内置 mihomo 与 Xray 内核。",
+    "resources": [
+      "resources/cores/mihomo-LICENSE.txt",
+      "resources/cores/xray-LICENSE.txt"
+    ],
+    "icon": ["icons/icon.png", "icons/icon.icns"]
+  }
+}

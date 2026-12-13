@@ -1,0 +1,505 @@
+use crate::state::{AppState, StateStore};
+use flate2::read::GzDecoder;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{BufRead, Read},
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
+const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
+const XRAY_GZIP: &[u8] = include_bytes!("../resources/cores/xray.gz");
+const START_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
+struct ManagedChild {
+    name: String,
+    process: Arc<Mutex<Child>>,
+}
+
+pub struct CoreManager {
+    children: Mutex<Vec<ManagedChild>>,
+    /// 序列化启动/停止，避免快速点击时旧服务与新服务交叠。
+    lifecycle: Mutex<()>,
+    /// 让旧的健康监控线程在服务重启后自动退出。
+    generation: AtomicU64,
+    store: Arc<StateStore>,
+}
+
+impl CoreManager {
+    pub fn new(store: Arc<StateStore>) -> Arc<Self> {
+        Arc::new(Self {
+            children: Mutex::new(Vec::new()),
+            lifecycle: Mutex::new(()),
+            generation: AtomicU64::new(0),
+            store,
+        })
+    }
+
+    pub fn start(self: &Arc<Self>) -> Result<(), String> {
+        let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        self.stop_processes();
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let state = self.store.snapshot();
+        let (mihomo_config, xray_config, has_xray) = generate_configs(&state)?;
+
+        let runtime = data_directory().join("PortWeaver-Rust").join("runtime");
+        fs::create_dir_all(&runtime).map_err(|e| format!("创建运行目录失败：{e}"))?;
+        let mihomo_config_path = runtime.join("mihomo.yaml");
+        fs::write(&mihomo_config_path, mihomo_config)
+            .map_err(|e| format!("写入 mihomo 配置失败：{e}"))?;
+        let mihomo_path = extract_core("mihomo")?;
+        let mut spawned = Vec::new();
+
+        if has_xray {
+            let xray_config_path = runtime.join("xray.json");
+            fs::write(&xray_config_path, xray_config.ok_or("Xray 配置缺失")?)
+                .map_err(|e| format!("写入 Xray 配置失败：{e}"))?;
+            let xray_path = extract_core("xray")?;
+            match self.spawn(
+                "Xray",
+                &xray_path,
+                [
+                    "run",
+                    "-c",
+                    xray_config_path.to_str().ok_or("Xray 配置路径无效")?,
+                ],
+            ) {
+                Ok(child) => spawned.push(child),
+                Err(error) => return Err(error),
+            }
+        }
+
+        match self.spawn(
+            "mihomo",
+            &mihomo_path,
+            [
+                "-d",
+                runtime.to_str().ok_or("运行目录路径无效")?,
+                "-f",
+                mihomo_config_path.to_str().ok_or("mihomo 配置路径无效")?,
+            ],
+        ) {
+            Ok(child) => spawned.push(child),
+            Err(error) => {
+                for child in &spawned {
+                    terminate(child);
+                }
+                return Err(error);
+            }
+        }
+        *self.children.lock().expect("child lock poisoned") = spawned;
+
+        let listeners: Vec<u16> = state
+            .nodes
+            .iter()
+            .filter(|node| node.enabled)
+            .map(|node| node.local_port)
+            .collect();
+        let started = Instant::now();
+        loop {
+            if let Some((name, status)) = self.exited_child() {
+                self.stop_processes();
+                return Err(format!("{name} 内核启动后退出，退出状态：{status}"));
+            }
+
+            let unavailable: Vec<u16> = listeners
+                .iter()
+                .copied()
+                .filter(|port| std::net::TcpStream::connect(("127.0.0.1", *port)).is_err())
+                .collect();
+            if unavailable.is_empty() {
+                break;
+            }
+            if started.elapsed() >= START_TIMEOUT {
+                self.stop_processes();
+                return Err(format!(
+                    "代理内核未能监听本地端口 {}，请检查端口是否被占用或查看运行日志",
+                    unavailable
+                        .iter()
+                        .map(u16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+
+        self.store
+            .data
+            .write()
+            .expect("state lock poisoned")
+            .running = true;
+        self.store.log("[应用] 代理服务已启动");
+        Self::monitor(Arc::clone(self), generation);
+        Ok(())
+    }
+
+    pub fn stop(&self) {
+        let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.stop_processes();
+    }
+
+    fn stop_processes(&self) {
+        let children = std::mem::take(&mut *self.children.lock().expect("child lock poisoned"));
+        for child in &children {
+            terminate(child);
+        }
+        let was_running = {
+            let mut state = self.store.data.write().expect("state lock poisoned");
+            let was_running = state.running;
+            state.running = false;
+            was_running
+        };
+        if was_running {
+            self.store.log("[应用] 代理服务已停止");
+        }
+    }
+
+    fn spawn<const N: usize>(
+        &self,
+        name: &str,
+        path: &str,
+        args: [&str; N],
+    ) -> Result<ManagedChild, String> {
+        let mut command = Command::new(path);
+        command
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command
+            .spawn()
+            .map_err(|e| format!("启动 {name} 失败：{e}"))?;
+
+        // stdout 与 stderr 是不同的标准库类型，分别转发可避免合并时丢失类型安全。
+        if let Some(stdout) = child.stdout.take() {
+            forward_output(name, stdout, self.store.clone());
+        }
+        if let Some(stderr) = child.stderr.take() {
+            forward_output(name, stderr, self.store.clone());
+        }
+
+        self.store.log(format!("[应用] {name} 内核已启动"));
+        Ok(ManagedChild {
+            name: name.to_string(),
+            process: Arc::new(Mutex::new(child)),
+        })
+    }
+
+    fn exited_child(&self) -> Option<(String, String)> {
+        let children = self.children.lock().expect("child lock poisoned");
+        for child in children.iter() {
+            match child
+                .process
+                .lock()
+                .expect("child lock poisoned")
+                .try_wait()
+            {
+                Ok(Some(status)) => return Some((child.name.clone(), status.to_string())),
+                Ok(None) => {}
+                Err(error) => return Some((child.name.clone(), error.to_string())),
+            }
+        }
+        None
+    }
+
+    fn monitor(manager: Arc<Self>, generation: u64) {
+        thread::spawn(move || {
+            loop {
+                thread::sleep(Duration::from_secs(1));
+                if manager.generation.load(Ordering::SeqCst) != generation {
+                    return;
+                }
+                if let Some((name, status)) = manager.exited_child() {
+                    let _lifecycle = manager.lifecycle.lock().expect("lifecycle lock poisoned");
+                    // 等待锁后再次校验，避免旧监控误停刚启动的新一代服务。
+                    if manager.generation.load(Ordering::SeqCst) == generation {
+                        manager
+                            .store
+                            .log(format!("[错误] {name} 内核意外退出，退出状态：{status}"));
+                        manager.generation.fetch_add(1, Ordering::SeqCst);
+                        manager.stop_processes();
+                    }
+                    return;
+                }
+            }
+        });
+    }
+}
+
+fn forward_output<R>(name: &str, stream: R, store: Arc<StateStore>)
+where
+    R: Read + Send + 'static,
+{
+    let label = name.to_string();
+    thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(stream);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            match reader.read_until(b'\n', &mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => store.log(format!(
+                    "[{label}] {}",
+                    String::from_utf8_lossy(&line).trim()
+                )),
+            }
+        }
+    });
+}
+
+fn terminate(child: &ManagedChild) {
+    let mut process = child.process.lock().expect("child lock poisoned");
+    let _ = process.kill();
+    let _ = process.wait();
+}
+
+fn generate_configs(state: &AppState) -> Result<(String, Option<String>, bool), String> {
+    let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
+    if enabled_nodes.is_empty() {
+        return Err("请先启用至少一个代理节点".into());
+    }
+
+    let mut occupied_ports = std::collections::HashSet::new();
+    for node in &enabled_nodes {
+        if node.local_port == 0 {
+            return Err(format!("节点「{}」尚未分配本地端口", node.name));
+        }
+        if !occupied_ports.insert(node.local_port) {
+            return Err(format!("多个已启用节点使用了本地端口 {}", node.local_port));
+        }
+    }
+
+    let mut proxies = Vec::<Value>::new();
+    let mut listeners = Vec::<Value>::new();
+    let mut inbounds = Vec::<Value>::new();
+    let mut outbounds = Vec::<Value>::new();
+    let mut rules = Vec::<Value>::new();
+    let mut names = std::collections::HashSet::new();
+    let mut has_xray = false;
+    let bind = if state.settings.allow_lan {
+        "0.0.0.0"
+    } else {
+        "127.0.0.1"
+    };
+    let mut next_xray_port = 50_001_u16;
+
+    for node in enabled_nodes {
+        let mut proxy = node.proxy.clone();
+        if !proxy.is_object() {
+            return Err(format!("节点「{}」的代理配置无效", node.name));
+        }
+        let raw_name = proxy
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(&node.name);
+        let mut name = raw_name.to_string();
+        let mut suffix = 2;
+        while !names.insert(name.clone()) {
+            name = format!("{raw_name} #{suffix}");
+            suffix += 1;
+        }
+        proxy["name"] = json!(name);
+
+        if let Some(outbound) = node.xray_outbound.as_ref() {
+            has_xray = true;
+            while occupied_ports.contains(&next_xray_port) {
+                next_xray_port = next_xray_port
+                    .checked_add(1)
+                    .ok_or("没有可用的 Xray 内部端口")?;
+            }
+            let internal_port = next_xray_port;
+            next_xray_port = next_xray_port
+                .checked_add(1)
+                .ok_or("没有可用的 Xray 内部端口")?;
+            occupied_ports.insert(internal_port);
+
+            let inbound_tag = format!("in-{internal_port}");
+            let outbound_tag = format!("out-{internal_port}");
+            proxy["type"] = json!("socks5");
+            proxy["server"] = json!("127.0.0.1");
+            proxy["port"] = json!(internal_port);
+            inbounds.push(json!({"tag":inbound_tag,"listen":"127.0.0.1","port":internal_port,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
+            let mut outbound = outbound.clone();
+            outbound["tag"] = json!(outbound_tag);
+            outbounds.push(outbound);
+            rules.push(
+                json!({"type":"field","inboundTag":[inbound_tag],"outboundTag":outbound_tag}),
+            );
+        }
+
+        proxies.push(proxy);
+        listeners.push(json!({"name":format!("listener-{}",node.local_port),"type":"mixed","listen":bind,"port":node.local_port,"proxy":name}));
+    }
+
+    let mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners});
+    let yaml = serde_yaml::to_string(&mihomo).map_err(|e| format!("生成 mihomo 配置失败：{e}"))?;
+    let xray = if has_xray {
+        Some(
+            serde_json::to_string_pretty(&json!({"log":{"loglevel":"warning"},"inbounds":inbounds,"outbounds":outbounds,"routing":{"rules":rules}}))
+                .map_err(|e| format!("生成 Xray 配置失败：{e}"))?,
+        )
+    } else {
+        None
+    };
+    Ok((yaml, xray, has_xray))
+}
+
+fn extract_core(name: &str) -> Result<String, String> {
+    let manifest: Value =
+        serde_json::from_str(MANIFEST).map_err(|e| format!("内核清单无效：{e}"))?;
+    let target = current_target();
+    let declared = manifest.get("target").and_then(Value::as_str).unwrap_or("");
+    if declared != target {
+        return Err(format!("此安装包包含 {declared} 内核，当前设备为 {target}"));
+    }
+    let entry = manifest
+        .get("cores")
+        .and_then(Value::as_array)
+        .and_then(|list| {
+            list.iter()
+                .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
+        })
+        .ok_or_else(|| format!("内置内核清单中没有 {name}"))?;
+    let version = entry
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let expected_hash = entry.get("sha256").and_then(Value::as_str).unwrap_or("");
+    let directory = data_directory()
+        .join("PortWeaver-Rust")
+        .join("cores")
+        .join(target)
+        .join(version);
+    fs::create_dir_all(&directory).map_err(|e| format!("创建内核目录失败：{e}"))?;
+    let executable = if cfg!(target_os = "windows") {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
+    let path: PathBuf = directory.join(executable);
+    if let Ok(bytes) = fs::read(&path) {
+        if digest(&bytes) == expected_hash {
+            return Ok(path.to_string_lossy().into_owned());
+        }
+    }
+    let compressed = match name {
+        "mihomo" => MIHOMO_GZIP,
+        "xray" => XRAY_GZIP,
+        _ => return Err("未知内核".into()),
+    };
+    let decoder = GzDecoder::new(compressed);
+    let mut bytes = Vec::new();
+    decoder
+        .take(256 * 1024 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("解压 {name} 内核失败：{e}"))?;
+    if digest(&bytes) != expected_hash {
+        return Err(format!("{name} 内核校验失败，请重新安装应用"));
+    }
+    fs::write(&path, bytes).map_err(|e| format!("保存 {name} 内核失败：{e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("设置 {name} 内核权限失败：{e}"))?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn current_target() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "darwin-arm64",
+        ("windows", "x86_64") => "windows-amd64",
+        _ => "unsupported",
+    }
+}
+
+fn data_directory() -> PathBuf {
+    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{AppSettings, ProxyNode};
+
+    fn test_node(local_port: u16, xray: bool) -> ProxyNode {
+        ProxyNode {
+            id: format!("node-{local_port}"),
+            name: format!("Node {local_port}"),
+            protocol: if xray { "vless-xhttp" } else { "ss" }.into(),
+            server: "proxy.example".into(),
+            remote_port: 443,
+            local_port,
+            enabled: true,
+            subscription_id: None,
+            proxy: json!({"name":format!("Node {local_port}"),"type":"ss","server":"proxy.example","port":443,"cipher":"chacha20-poly1305","password":"secret"}),
+            xray_outbound: xray.then(|| json!({"protocol":"vless","settings":{}})),
+            delay_ms: None,
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_local_ports() {
+        let mut state = AppState::default();
+        state.nodes = vec![test_node(20_001, false), test_node(20_001, false)];
+        let error = generate_configs(&state).unwrap_err();
+        assert!(error.contains("多个已启用节点"));
+    }
+
+    #[test]
+    fn embedded_core_payloads_match_the_manifest_hashes() {
+        // Catch stale or accidentally replaced engine archives before they reach a release build.
+        let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+        for (name, compressed) in [("mihomo", MIHOMO_GZIP), ("xray", XRAY_GZIP)] {
+            let expected = manifest["cores"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["name"] == name)
+                .and_then(|entry| entry["sha256"].as_str())
+                .unwrap();
+            let mut decoded = Vec::new();
+            GzDecoder::new(compressed)
+                .read_to_end(&mut decoded)
+                .unwrap();
+            assert_eq!(
+                digest(&decoded),
+                expected,
+                "{name} hash differs from manifest"
+            );
+        }
+    }
+
+    #[test]
+    fn xray_bridge_avoids_user_listener_ports() {
+        let mut state = AppState::default();
+        state.settings = AppSettings::default();
+        state.nodes = vec![test_node(50_001, true)];
+        let (_, config, has_xray) = generate_configs(&state).unwrap();
+        let config: Value = serde_json::from_str(config.as_deref().unwrap()).unwrap();
+        let internal_port = config["inbounds"][0]["port"].as_u64().unwrap();
+        assert!(has_xray);
+        assert_ne!(internal_port, 50_001);
+    }
+}

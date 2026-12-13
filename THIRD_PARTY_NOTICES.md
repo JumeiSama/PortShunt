@@ -1,0 +1,19 @@
+# Third-party components
+
+PortWeaver is an independent Rust application. The proxy engines below are
+separate executable programs included in supported builds. Their source and
+license terms remain with their respective projects.
+
+| Component | Version | License | Project |
+| --- | --- | --- | --- |
+| mihomo | v1.19.34 | GPL-3.0 | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.34) |
+| Xray-core | v26.11.9 | MPL-2.0 | [XTLS/Xray-core](https://github.com/XTLS/Xray-core/tree/v26.11.9) |
+
+The corresponding license texts are included in `resources/cores/`. The
+compressed executables are unchanged from their upstream release builds. The
+source corresponding to each bundled engine version is available at the tagged
+source links above.
+
+The application uses Rust crates including Axum (MIT), Tauri (Apache-2.0/MIT),
+Serde (Apache-2.0/MIT), Reqwest (Apache-2.0/MIT), and related transitive
+components. Their licenses are supplied by the Rust package registry.
