@@ -17,6 +17,15 @@
   </script>
 </head>
 <body>
+  <div id="titlebar" hidden>
+    <div id="dragZone"><img src="/mark.svg" alt=""> Yunlume Proxy</div>
+    <div class="caption-buttons">
+      <button data-window="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 16 16"><path d="M3 11h10"/></svg></button>
+      <button data-window="maximize" title="最大化" aria-label="最大化"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 3V1.5h8.5V10H13"/></svg></button>
+      <button data-window="fullscreen" title="全屏 · F11" aria-label="全屏"><svg viewBox="0 0 16 16"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
+      <button data-window="close" title="关闭" aria-label="关闭"><svg viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
+    </div>
+  </div>
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="Yunlume Proxy 控制台">
@@ -26,15 +35,16 @@
       <div class="side-label">工作空间</div>
       <nav class="nav-list" aria-label="主菜单">
         <button class="nav-item active" data-view="dashboard"><span class="nav-symbol">◫</span>控制台</button>
-        <button class="nav-item" data-view="nodes"><span class="nav-symbol">⇄</span>代理节点<span id="nodeCountNav" class="nav-count">0</span></button>
+        <button class="nav-item" data-view="system"><span class="nav-symbol">◎</span>系统代理<span id="systemDot" hidden></span></button>
+        <button class="nav-item" data-view="nodes"><span class="nav-symbol">⇄</span>分流端口<span id="nodeCountNav" class="nav-count">0</span></button>
         <button class="nav-item" data-view="subscriptions"><span class="nav-symbol">◉</span>订阅管理<span id="subscriptionCountNav" class="nav-count">0</span></button>
-        <button class="nav-item" data-view="routing"><span class="nav-symbol">⑂</span>规则分流<span class="nav-count" id="ruleCount">0</span></button>
+        <button class="nav-item" data-view="routing"><span class="nav-symbol">⑂</span>系统规则<span class="nav-count" id="ruleCount">0</span></button>
         <button class="nav-item" data-view="logs"><span class="nav-symbol">≡</span>运行日志</button>
         <button class="nav-item" data-view="settings"><span class="nav-symbol">⚙</span>应用设置</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="engine-chip"><span class="status-dot"></span><div><b>双内核已内置</b><small>mihomo + Xray</small></div></div>
-        <div class="side-meta"><span>macOS · Apple Silicon</span><span>本地运行</span></div>
+        <div class="side-meta"><span id="platformLabel">macOS · Apple Silicon</span><span>本地运行</span></div>
       </div>
     </aside>
 
@@ -47,7 +57,7 @@
         </div>
       </header>
 
-      <div class="pending" id="pending" hidden>端口或规则有变化，重启服务后生效。<button class="link-button" id="restart">重启服务</button></div>
+      <div class="pending" id="pending" hidden>固定端口设置有变化，重启端口服务后生效。<button class="link-button" id="restart">重启端口</button></div>
       <section class="view active" id="view-dashboard">
         <div class="hero-row">
           <div><p class="eyebrow">YOUR CONNECTIONS, ORGANIZED</p><h1>代理控制台</h1><p class="subtitle">为每个浏览器环境配置独立代理端口，连接管理清楚直观。</p></div>
@@ -64,6 +74,22 @@
           <div><span>↑ 上传</span><strong id="uploadRate">—</strong><small id="uploadTotal">累计 —</small></div>
           <div class="timeline"><span id="trafficNote">启动服务后显示实时流量</span><svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15H320M0 32H320M0 50H320"/><polyline id="downLine"/><polyline id="upLine"/></svg></div>
         </section>
+        <div class="overview-pair">
+          <section class="panel quick-panel"><div><h2>当前订阅</h2><button class="link-button" data-goto="subscriptions">管理订阅 ↗</button></div><div id="quotaOverview"></div></section>
+          <section class="panel quick-panel"><div><h2>系统代理</h2><button class="link-button" data-goto="system">切换线路 ↗</button></div><div id="systemOverview"></div></section>
+        </div>
+        <section class="panel node-panel">
+          <div class="panel-heading"><div><h2>已选端口</h2><p>每个本地端口同时支持 HTTP 与 SOCKS5</p></div><div class="button-row"><button class="button" data-goto="subscriptions">添加订阅</button><button class="button button-primary" data-goto="nodes" data-tab="all">＋ 选择节点</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th>状态</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="dashboardRows"></tbody></table></div>
+          <div class="panel-foot"><span id="dashboardCount">显示 0 个节点</span><button class="link-button" data-goto="nodes">管理分流端口 →</button></div>
+        </section>
+        <section class="update-banner"><div class="sparkle">✦</div><div><b>常用节点，随手收藏</b><p>在节点名称旁点亮星标，刷新订阅后仍能快速找到常用线路。</p></div><button class="link-button" data-goto="nodes">查看节点 ↗</button></section>
+      </section>
+
+      <section class="view" id="view-system">
+        <div class="page-heading"><div><p class="eyebrow">SYSTEM PROXY</p><h1>系统代理</h1><p class="subtitle">为使用系统网络设置的应用选择线路。独立端口始终使用各自的节点。</p></div>
+          <div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
+        </div>
         <section class="panel system-panel" aria-labelledby="systemHeading">
           <div class="system-main">
             <div class="system-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></div>
@@ -71,27 +97,26 @@
               <h2 id="systemHeading">系统代理 <span id="systemState">已关闭</span></h2>
               <p id="systemNetwork">正在读取网络设置…</p>
             </div>
-            <select id="systemNode" aria-label="系统代理节点"></select>
+            <select id="systemSource" aria-label="系统代理来源"></select>
             <button class="button button-primary" id="systemEnable" disabled>开启系统代理</button>
             <button class="button" id="systemDisable" hidden>关闭系统代理</button>
           </div>
-          <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="nodes">管理节点 ↗</button></div>
+          <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="routing">编辑系统规则 ↗</button></div>
         </section>
-        <section class="panel node-panel">
-          <div class="panel-heading"><div><h2>代理节点</h2><p>每个本地端口同时支持 HTTP 与 SOCKS5</p></div><div class="button-row"><button class="button" data-goto="subscriptions">添加订阅</button><button class="button button-primary" data-goto="nodes">＋ 导入节点</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th>状态</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="dashboardRows"></tbody></table></div>
-          <div class="panel-foot"><span id="dashboardCount">显示 0 个节点</span><button class="link-button" data-goto="nodes">管理全部节点 →</button></div>
-        </section>
-        <section class="update-banner"><div class="sparkle">✦</div><div><b>常用节点，随手收藏</b><p>在节点名称旁点亮星标，刷新订阅后仍能快速找到常用线路。</p></div><button class="link-button" data-goto="nodes">查看节点 ↗</button></section>
+        <div class="group-head"><h2>代理组 <span id="groupCount"></span></h2><input class="search-input" id="groupSearch" placeholder="搜索代理组或节点…" aria-label="搜索代理组或节点"></div>
+        <div id="groupList"></div>
       </section>
-
       <section class="view" id="view-nodes">
-        <div class="page-heading"><div><p class="eyebrow">NODE WORKSPACE</p><h1>代理节点</h1><p class="subtitle">启用需要使用的节点，每个节点都能独立连接。</p></div><button id="assignButton" class="button button-primary">分配端口</button></div>
+        <div class="page-heading"><div><p class="eyebrow">FIXED PORTS</p><h1>分流端口</h1><p class="subtitle">每个端口固定连接一个节点。选中时分配，移出时释放。</p></div><button class="button" data-goto="subscriptions">管理订阅 ↗</button></div>
         <section class="panel">
-          <div class="panel-heading compact"><div><h2>节点列表</h2><p>手动导入分享链接，或从订阅管理添加来源。</p></div><button class="button" data-goto="subscriptions">管理订阅</button></div>
-          <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>新导入的节点默认关闭，可按需启用。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
-          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">启用所选</button><button id="disableSelected" class="button button-small">停用所选</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选"></th><th>启用</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
+          <div class="port-head"><div class="segments" id="nodeTabs"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
+            <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option></select>
+          </div>
+          <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
+          <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
+          </details>
+          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选"></th><th>已选</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
       </section>
@@ -106,11 +131,11 @@
       </section>
 
       <section class="view" id="view-routing">
-        <div class="page-heading"><div><p class="eyebrow">ROUTING</p><h1>规则分流</h1><p class="subtitle">按从上到下的顺序匹配。没有命中时，继续使用每个端口对应的节点。</p></div></div>
+        <div class="page-heading"><div><p class="eyebrow">ROUTING</p><h1>系统规则</h1><p class="subtitle">仅在系统代理的规则模式生效。按顺序匹配，优先于订阅规则。</p></div></div>
         <form id="rulesForm" class="panel rules">
-          <div class="panel-heading compact"><div><h2>所有端口的访问规则</h2><p>直连会使用本机网络，域名后缀同时匹配主域名与子域名。网段匹配 IP 地址。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
+          <div class="panel-heading compact"><div><h2>系统代理的自定义规则</h2><p>直连会使用本机网络，域名后缀同时匹配主域名与子域名。网段匹配 IP 地址。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
           <div id="ruleRows"></div>
-          <div class="panel-foot"><span id="ruleNotice" role="status">保存后重启服务生效</span><button class="button button-primary" type="submit">保存规则</button></div>
+          <div class="panel-foot"><span id="ruleNotice" role="status">保存后自动应用到系统代理</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
       </section>
 
@@ -123,13 +148,13 @@
         <div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>应用设置</h1><p class="subtitle">调整端口范围、网络访问和界面外观。</p></div></div>
         <section class="panel settings-panel"><div class="panel-heading compact"><div><h2>网络设置</h2><p>修改后重启代理服务即可应用。</p></div></div>
           <form id="settingsForm" class="settings-grid">
-            <label class="setting-field">端口起始值<input id="basePort" type="number" min="1024" max="60000" value="20001"><small>为尚未分配端口的节点从这里开始依次分配。</small></label>
+            <label class="setting-field">端口起始值<input id="basePort" type="number" min="1024" max="60000" value="20001"><small>仅在新选节点时使用，已有端口保持不变。</small></label>
             <label class="setting-toggle"><span><b>允许局域网访问</b><small>同一网络中的设备可以通过本机 IP 使用这些端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
             <label class="setting-field theme-field">界面主题<select id="themeMode"><option value="system">跟随系统（深色系统使用黑色界面）</option><option value="white">白色</option><option value="black">黑色</option><option value="green">绿色</option></select><small>系统外观变化时会自动切换黑色或白色界面。</small></label>
             <div class="theme-swatches" aria-label="主题预览"><button type="button" data-pick-theme="white"><span class="swatch white-swatch"></span><span>白</span></button><button type="button" data-pick-theme="black"><span class="swatch black-swatch"></span><span>黑</span></button><button type="button" data-pick-theme="green"><span class="swatch green-swatch"></span><span>绿</span></button></div>
             <label class="setting-field">定时刷新订阅<select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></label>
             <label class="setting-field">自动测速<select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select><small>启动服务后定时检测各端口访问 Google 204 的延迟。</small></label>
-            <label class="setting-toggle close-mode"><span><b>关闭窗口后留在菜单栏</b><small>服务和定时任务继续运行，可从菜单栏退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
+            <label class="setting-toggle close-mode"><span><b>关闭窗口后留在菜单栏或托盘</b><small>服务和定时任务继续运行，可从菜单栏或托盘退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
             <div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
           </form>
         </section>
@@ -151,6 +176,7 @@
   </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="/app.js" defer></script>
+  <script src="/system.js" defer></script>
   <script src="/workspace.js" defer></script>
 </body>
 </html>

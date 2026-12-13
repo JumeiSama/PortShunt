@@ -4,8 +4,8 @@ let rulesDirty = false;
 let ruleDraft = [];
 function renderWorkspace() {
   $("pending").hidden = !appState.pendingRestart;
-  $("restart").disabled = !!appState.systemProxy?.nodeId;
-  $("restart").title = $("restart").disabled ? "请先关闭系统代理" : "";
+  $("restart").disabled = false;
+
   $("ruleCount").textContent = (appState.settings.rules || []).length;
   if (!rulesDirty) {
     ruleDraft = (appState.settings.rules || []).map(rule => ({...rule}));
@@ -19,10 +19,10 @@ function renderRules() {
     <span>${String(i+1).padStart(2,'0')}</span>
     <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段'},kind)}</select>
     <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${kind==='cidr'?'192.168.0.0/16':'example.org'}">
-    <select aria-label="动作" data-field="action">${options({direct:'直连',reject:'拒绝',proxy:'原节点'},action)}</select>
+    <select aria-label="动作" data-field="action">${options({direct:'直连',reject:'拒绝',proxy:'默认出口'},action)}</select>
     <button type="button" data-move="-1" aria-label="上移" ${i===0?'disabled':''}>↑</button>
     <button type="button" data-move="1" aria-label="下移" ${i===ruleDraft.length-1?'disabled':''}>↓</button>
-    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || '<p class="empty-state">还没有规则，所有请求按原端口转发。</p>';
+    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || '<p class="empty-state">没有自定义规则，使用订阅规则和默认出口。</p>';
 }
 function markDirty() { rulesDirty = true; $("ruleNotice").textContent = '有未保存的修改'; }
 $("addRule").onclick = () => {
@@ -48,12 +48,12 @@ $("rulesForm").onsubmit = async event => {
   try {
     await api('/settings',{method:'POST',body:{...appState.settings,rules:ruleDraft}});
     rulesDirty=false; await refresh();
-    $("ruleNotice").textContent=appState.pendingRestart?'已保存，重启服务后生效':'已保存';
+    $("ruleNotice").textContent='已保存，适用于系统代理的规则模式';
   } catch(error){ $("ruleNotice").textContent=error.message; }
 };
 $("restart").onclick = async () => {
   $("restart").disabled=true;
-  try { await api('/start',{method:'POST',body:{}}); notify('已应用新的端口和规则'); }
+  try { await api('/start',{method:'POST',body:{}}); notify('已应用新的端口设置'); }
   catch(error){notify(error.message);} finally {await refresh();}
 };
 $("favoritesOnly").onclick = event => {
@@ -85,7 +85,7 @@ function showTraffic(data) {
     $(`${key}loadTotal`).textContent=valid?`累计 ${bytes(data[key+'loadTotal'])}`:'累计 —';
     $(`${key}Line`).setAttribute('points',historyPoints.map((p,i)=>`${(60-historyPoints.length+i)*320/59},${50-45*p[key]/peak}`).join(' '));
   }
-  $("trafficNote").textContent=valid?'本次运行 · 最近 60 次采样':appState.running?'正在读取流量…':'启动服务后显示实时流量';
+  $("trafficNote").textContent=valid?'分流端口 · 最近 60 次采样':appState.running?'正在读取流量…':'启动分流端口后显示实时流量';
 }
 let sampling=false;
 async function refreshTraffic() {

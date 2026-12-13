@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, codex/yunlume-proxy-0.4]
-    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/prepare-windows.py', '.github/workflows/windows.yml']
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -32,7 +32,7 @@ jobs:
           $expected = (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version
           $installed = Join-Path $dest 'portweaver-rust.exe'
           Get-FileHash $installed, 'target/release/portweaver-rust.exe'
-          python -c "from pathlib import Path; import sys; a,b=map(lambda p:Path(p).read_bytes(),sys.argv[1:]);print('PE sizes',len(a),len(b),'first differences', [i for i,(x,y) in enumerate(zip(a[:4096],b[:4096])) if x!=y][:20]);assert len(a)>30000000 and len(a)==len(b) and a[4096:]==b[4096:], 'Installed executable sections differ'" $installed 'target/release/portweaver-rust.exe'
+          python scripts/check-windows.py $installed 'target/release/portweaver-rust.exe'
           if ($LASTEXITCODE) { throw 'Installed program mismatch' }
           $app = Start-Process $installed -PassThru
           try {

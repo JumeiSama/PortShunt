@@ -42,7 +42,7 @@ systemTheme.addEventListener?.("change", () => {
   if ((localStorage.getItem("portweaver-theme") || "system") === "system") applyTheme("system");
 });
 
-const viewTitles = { routing: "规则分流", dashboard: "控制台", nodes: "代理节点", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
+const viewTitles = { system: "系统代理", routing: "系统规则", dashboard: "控制台", nodes: "分流端口", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
 function navigate(view) {
   document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element.id === `view-${view}`));
   document.querySelectorAll(".nav-item").forEach((element) => element.classList.toggle("active", element.dataset.view === view));
@@ -51,7 +51,7 @@ function navigate(view) {
 }
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
-document.querySelectorAll("[data-goto]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.goto)));
+document.querySelectorAll("[data-goto]").forEach((button) => button.addEventListener("click", () => { if (button.dataset.tab) setScope(button.dataset.tab); navigate(button.dataset.goto); }));
 
 function addressFor(node) { return node.localPort ? `127.0.0.1:${node.localPort}` : "未分配"; }
 function delayLabel(node) { return node.delayMs == null ? "未测试" : node.delayMs < 0 ? "连接失败" : `${node.delayMs} ms`; }
@@ -62,38 +62,64 @@ function nodeRow(node, selectable) {
   const source = node.subscriptionId ? appState.subscriptions.find((sub) => sub.id === node.subscriptionId)?.name || "订阅" : "手动导入";
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
-    ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" ${node.enabled ? "checked" : ""} aria-label="启用 ${escapeHtml(node.name)}"></td>` : ""}
-    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}</div></td>
+    ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
+    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}</div></td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span></td>
     <td class="server-cell" title="${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.server)}:${escapeHtml(node.remotePort)}</td>
-    ${selectable ? `<td>${node.localPort ? `<span class="port-input">${escapeHtml(node.localPort)}</span>` : `<span class="muted">待分配</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
+    ${selectable ? `<td>${node.localPort ? `<span class="port-input">${escapeHtml(node.localPort)}</span>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
     <td>${address}</td><td class="${delayClass}">${escapeHtml(delayLabel(node))}</td>
   </tr>`;
 }
 
+let scope = "selected";
+function setScope(next) {
+  scope=next;
+  picked.clear();
+  $("nodeSource").value="";
+  $("searchNodes").value="";
+  $("favoritesOnly").setAttribute("aria-pressed","false");
+  $("favoritesOnly").textContent="☆ 仅收藏";
+  renderNodes();
+}
+$("nodeTabs").onclick=event=>{if(event.target.dataset.scope)setScope(event.target.dataset.scope)};
+$("nodeSource").onchange=()=>{picked.clear();renderNodes()};
 function renderNodes() {
+  const selected = scope === "selected";
+  for(const button of $("nodeTabs").children){
+    button.setAttribute("aria-pressed",String(button.dataset.scope===scope));
+    button.textContent=button.dataset.scope==="selected"?`已选节点 · ${appState.nodes.filter(n=>n.enabled).length}`:`全部节点 · ${appState.nodes.length}`;
+  }
+  for (const id of ["deleteSelected","enableSelected","importDetails"]) $(id).hidden=selected;
+  $("testButton").hidden=!selected;
+  $("disableSelected").hidden=!selected;
+  const sources=sourceOptions();
+  updateOptions($("nodeSource"),[["","全部来源"],...sources]);
+  const filter=$("nodeSource").value;
   const query = ($("searchNodes")?.value || "").trim().toLowerCase();
   const favorites = $("favoritesOnly").getAttribute("aria-pressed") === "true";
   const sorted = [...appState.nodes].sort((a,b) => Number(!!b.favorite) - Number(!!a.favorite));
-  const visible = sorted.filter(node => (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort].join(" ").toLowerCase().includes(query));
-  for (const id of picked) if (!appState.nodes.some(node => node.id === id)) picked.delete(id);
+  const active=sorted.filter(node=>node.enabled);
+  const pool=selected?active:sorted;
+  const visible = pool.filter(node => (!filter || (node.subscriptionId || "manual")===filter) && (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort].join(" ").toLowerCase().includes(query));
+  for (const id of picked) if (!visible.some(node => node.id === id)) picked.delete(id);
   $("selectAll").checked = visible.length > 0 && visible.every(node => picked.has(node.id));
   $("nodeRows").innerHTML = visible.map((node) => nodeRow(node, true)).join("");
-  $("dashboardRows").innerHTML = sorted.slice(0, 4).map((node) => nodeRow(node, false)).join("");
-  $("emptyNodes").textContent = visible.length ? "" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
-  $("nodesCount").textContent = `显示 ${visible.length} / ${appState.nodes.length} 个节点`;
-  $("dashboardCount").textContent = `显示 ${Math.min(4, appState.nodes.length)} / ${appState.nodes.length} 个节点`;
+  $("dashboardRows").innerHTML = active.slice(0, 4).map((node) => nodeRow(node, false)).join("");
+  $("emptyNodes").textContent = visible.length ? "" : selected && !active.length ? "还没有固定端口。切换至「全部节点」选择线路。" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
+  $("nodesCount").textContent = `显示 ${visible.length} / ${pool.length} 个节点`;
+  $("dashboardCount").textContent = `显示 ${Math.min(4, active.length)} / ${active.length} 个节点`;
   const enabled = appState.nodes.filter((node) => node.enabled).length;
   $("enabledCount").textContent = `已启用 ${enabled} 个`;
   $("metricNodes").textContent = appState.nodes.length;
   $("metricTotal").textContent = enabled;
   $("metricHealthy").textContent = appState.nodes.filter((node) => node.enabled && node.delayMs != null && node.delayMs >= 0).length;
   $("metricPorts").textContent = appState.nodes.filter((node) => node.localPort > 0).length;
-  $("nodeCountNav").textContent = appState.nodes.length;
+  $("nodeCountNav").textContent = enabled;
   document.querySelectorAll("#nodeRows .node-toggle").forEach((toggle) => toggle.addEventListener("change", async (event) => {
     const node = appState.nodes.find((candidate) => candidate.id === event.target.closest("tr").dataset.node);
     if (!node) return;
-    await api("/nodes/enabled", { method: "POST", body: { ids: [node.id], enabled: event.target.checked } }).then(refresh).catch((error) => { event.target.checked = !event.target.checked; notify(error.message); });
+    event.target.disabled=true;
+    await api("/nodes/enabled", { method: "POST", body: { ids: [node.id], enabled: event.target.checked } }).then(refresh).catch((error) => { event.target.disabled=false;event.target.checked = !event.target.checked; notify(error.message); });
   }));
   document.querySelectorAll(".node-select").forEach((checkbox) => checkbox.addEventListener("change", () => {
     checkbox.checked ? picked.add(checkbox.value) : picked.delete(checkbox.value);
@@ -109,7 +135,7 @@ function renderSubscriptions() {
   target.innerHTML = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>最近更新：${escapeHtml(subscription.updatedAt || "尚未更新")}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="rename" data-sub-id="${escapeHtml(subscription.id)}">重命名</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div></article>`;
+    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="rename" data-sub-id="${escapeHtml(subscription.id)}">重命名</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   $("emptySubscriptions").textContent = appState.subscriptions.length ? "" : "尚未添加订阅。";
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
@@ -159,65 +185,11 @@ $("renameForm").addEventListener("submit", async (event) => {
   finally { $("renameSave").disabled = false; }
 });
 
-let systemBusy = false;
-let preferredNode = "";
-function renderSystemProxy() {
-  const status = appState.systemProxy || {};
-  const active = Boolean(status.nodeId);
-  const select = $("systemNode");
-  const candidates = appState.nodes.filter(node => node.enabled && node.localPort && node.listening);
-  const labels = new Map(appState.subscriptions.map(sub => [sub.id, sub.name]));
-  const choices = candidates.map(node => [node.id, `${node.name} · ${labels.get(node.subscriptionId) || "手动导入"} · ${node.localPort}`]);
-  if (!choices.length) choices.push(["", appState.running ? "暂无运行中的节点" : "请先启动服务"]);
-  // 轮询只在候选列表变动时重建选项，避免用户选择到一半被自动切回。
-  const signature = JSON.stringify(choices);
-  if (select.dataset.choices !== signature) {
-    select.replaceChildren(...choices.map(([id, label]) => new Option(label, id)));
-    select.dataset.choices = signature;
-  }
-  const chosen = [preferredNode, status.nodeId, select.value].find(id => candidates.some(node => node.id === id));
-  if (chosen) select.value = chosen;
-  const switching = active && select.value !== status.nodeId && Boolean(select.value);
-  const problem = status.message || (active && !candidates.some(n => n.id === status.nodeId) && "当前节点配置已变化，请关闭系统代理后重启服务");
-  $("systemState").textContent = status.pending ? "待恢复" : active ? (problem ? "需检查" : "已开启") : "已关闭";
-  $("systemState").classList.toggle("connected", active && !problem);
-  $("systemNetwork").textContent = [status.network, active ? `127.0.0.1:${status.port}` : "HTTP / HTTPS / SOCKS"].filter(Boolean).join("  ·  ");
-  select.disabled = !candidates.length || systemBusy || status.pending;
-  $("systemEnable").hidden = status.pending || (active && !switching);
-  $("systemEnable").textContent = switching ? "切换节点" : "开启系统代理";
-  $("systemEnable").disabled = systemBusy || !select.value || Boolean(problem);
-  $("systemDisable").hidden = !active && !status.pending;
-  $("systemDisable").textContent = status.pending ? "恢复原设置" : "关闭系统代理";
-  $("systemDisable").disabled = systemBusy;
-  let hint = "仅影响遵循 macOS 代理设置的应用。关闭时恢复原设置。";
-  if (!candidates.length) hint = appState.running ? "节点有变化，请先停止再启动服务。" : "启用节点并分配端口，启动服务后即可选择系统代理。";
-  if (active) hint = `当前使用 ${appState.nodes.find(n => n.id === status.nodeId)?.name || "本地代理"}，其他节点的独立端口仍可使用。`;
-  $("systemHint").textContent = systemBusy ? "正在更新网络设置，请留意 macOS 授权提示…" : problem || hint;
-  $("systemHint").classList.toggle("warning", Boolean(problem));
-}
-$("systemNode").addEventListener("change", event => {
-  preferredNode = event.target.value;
-  renderSystemProxy();
-});
-async function changeSystemProxy(enable) {
-  const id = $("systemNode").value;
-  if (systemBusy || (enable && !id)) return;
-  systemBusy = true;
-  renderSystemProxy();
-  try {
-    await api("/system-proxy", { method: "POST", body: enable ? { action: "enable", id } : { action: "disable" } });
-    notify(enable ? "系统代理已更新" : "已关闭系统代理并恢复原设置");
-  } catch (error) { notify(error.message); }
-  finally { systemBusy = false; await refresh(); renderSystemProxy(); }
-}
-$("systemEnable").addEventListener("click", () => changeSystemProxy(true));
-$("systemDisable").addEventListener("click", () => changeSystemProxy(false));
-
 function renderState() {
   const badge = $("serviceBadge");
   badge.classList.toggle("running", appState.running);
-  badge.querySelector("span").textContent = appState.running ? "服务运行中" : "服务已停止";
-  $("serviceButton").textContent = appState.running ? "■ 停止服务" : "▶ 启动服务";
+  badge.querySelector("span").textContent = appState.running ? "端口运行中" : "端口已停止";
+  $("serviceButton").textContent = appState.running ? "停止端口" : "启动端口";
   $("metricCore").textContent = "已就绪";
   renderWorkspace();
   if (!settingsDirty) {
@@ -238,6 +210,7 @@ function renderState() {
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
+  syncPlatform();
 }
 
 let refreshSequence = 0;
@@ -257,7 +230,7 @@ $("serviceButton").addEventListener("click", async () => {
   button.disabled = true;
   try {
     await api(appState.running ? "/stop" : "/start", { method: "POST", body: {} });
-    notify(appState.running ? "代理服务已停止" : "代理服务已启动");
+    notify(appState.running ? "分流端口已停止" : "分流端口已启动");
     await refresh();
   } catch (error) { notify(error.message); }
   finally { button.disabled = false; }
@@ -274,15 +247,10 @@ $("importButton").addEventListener("click", async () => {
   } catch (error) { notify(error.message); }
 });
 
-$("assignButton").addEventListener("click", async () => {
-  try { const result = await api("/assign", { method: "POST", body: {} }); notify(`已分配 ${result.assigned} 个端口`); await refresh(); }
-  catch (error) { notify(error.message); }
-});
-
 async function setSelected(enabled) {
   const ids = [...picked];
   if (!ids.length) return notify("请先选择节点");
-  try { await api("/nodes/enabled", { method: "POST", body: { ids, enabled } }); picked.clear(); await refresh(); notify(enabled ? "所选节点已启用" : "所选节点已停用"); }
+  try { await api("/nodes/enabled", { method: "POST", body: { ids, enabled } }); picked.clear(); await refresh(); notify(enabled ? "已为所选节点分配端口" : "已释放所选端口"); }
   catch (error) { notify(error.message); }
 }
 $("enableSelected").addEventListener("click", () => setSelected(true));
@@ -290,6 +258,7 @@ $("disableSelected").addEventListener("click", () => setSelected(false));
 $("deleteSelected").addEventListener("click", async () => {
   const ids = [...picked];
   if (!ids.length) return notify("请先选择节点");
+  if (!confirm(`确定从节点库删除 ${ids.length} 个节点？仅释放端口请在已选节点中移出。`)) return;
   try { await api("/nodes/delete", { method: "POST", body: { ids } }); picked.clear(); await refresh(); notify("所选节点已删除"); }
   catch (error) { notify(error.message); }
 });
