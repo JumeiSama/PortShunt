@@ -215,6 +215,13 @@ impl Catalog {
             .nodes
             .iter()
             .find(|n| source(n) == sel.source)
+            // 刷新会把该来源的节点移动到向量末尾。默认订阅按来源创建顺序选取，不能跟着节点排序漂移。
+            .or_else(|| {
+                state
+                    .subscriptions
+                    .iter()
+                    .find_map(|s| state.nodes.iter().find(|n| source(n) == s.id))
+            })
             .or_else(|| state.nodes.first())
             .map(source)
             .unwrap_or("");
@@ -333,8 +340,10 @@ impl Catalog {
         let mut rules = vec![];
         if self.mode != Mode::Direct {
             let root = self.groups.first().ok_or("请先导入订阅或节点")?;
+            let mut deferred = HashSet::new();
             for n in state.nodes.iter().filter(|n| source(n) == self.source) {
                 if n.xray_outbound.is_some() && !bridges.contains_key(&n.id) {
+                    deferred.insert(&n.id);
                     continue;
                 }
                 let mut proxy = if let Some(bridge) = bridges.get(&n.id) {
@@ -350,11 +359,7 @@ impl Catalog {
                 opts["name"] = json!(alias(&g.id));
                 opts["type"] = json!(g.kind);
                 let mut members = g.members.clone();
-                members.retain(|id| {
-                    !state.nodes.iter().any(|n| {
-                        n.id == *id && n.xray_outbound.is_some() && !bridges.contains_key(id)
-                    })
-                });
+                members.retain(|id| !deferred.contains(id));
                 // select 以首项作为初始选择。每次启动禁用内核缓存，保证界面保存的选择优先。
                 if g.kind == "select" {
                     members.sort_by_key(|id| id != &g.selected)
@@ -416,4 +421,64 @@ fn compile_rule(rule: &str, names: &HashMap<String, String>) -> Option<String> {
         return None;
     }
     Some(format!("{kind},{value},{}{flag}", alias(names.get(dest)?)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::Subscription;
+    #[test]
+    fn keeps_group_choices_scoped_to_each_source_after_refresh() {
+        let mut state = AppState::default();
+        let yaml = "proxies:\n - {name: A, type: http, server: localhost, port: 9000}\n - {name: B, type: http, server: localhost, port: 9001}\nproxy-groups:\n - {name: Main, type: select, include-all: true}\n - {name: Work, type: select, proxies: [Main, DIRECT]}\nrules:\n - DOMAIN,site.example,Work\n - MATCH,Main";
+        for source in ["a", "b"] {
+            let nodes = crate::parser::parse_import(yaml, Some(source.into())).unwrap();
+            state.subscriptions.push(Subscription {
+                id: source.into(),
+                url: String::new(),
+                name: source.into(),
+                node_ids: nodes.iter().map(|n| n.id.clone()).collect(),
+                updated_at: None,
+                quota: Quota::default(),
+                profile: Profile::parse(yaml, &nodes),
+            });
+            state.nodes.extend(nodes);
+        }
+        let chosen = state.nodes[1].id.clone();
+        state
+            .selection
+            .choices
+            .entry("a".into())
+            .or_default()
+            .insert("group:Main".into(), chosen.clone());
+        state.nodes.rotate_left(2);
+        let menu = Catalog::new(&state);
+        assert_eq!(menu.source, "a");
+        assert_eq!(menu.groups[1].selected, chosen);
+        assert_eq!(menu.rules, 2);
+        state.selection.source = "b".into();
+        assert_eq!(Catalog::new(&state).groups[1].selected, state.nodes[0].id);
+        assert!(state.nodes.iter().all(|n| n.local_port == 0));
+    }
+    #[test]
+    fn quota_distinguishes_unknown_zero_and_milliseconds() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        assert_eq!(Quota::parse(&headers), Quota::default());
+        headers.insert(
+            "subscription-userinfo",
+            "Upload=0; download=bad; total=0; expire=1800000000000"
+                .parse()
+                .unwrap(),
+        );
+        let quota = Quota::parse(&headers);
+        assert_eq!(
+            quota,
+            Quota {
+                upload: Some(0),
+                download: None,
+                total: None,
+                expire: Some(1800000000)
+            }
+        );
+    }
 }

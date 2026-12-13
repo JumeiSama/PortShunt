@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, codex/yunlume-proxy-0.4]
-    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', '.github/workflows/windows.yml']
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/smoke-windows.ps1', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -44,6 +44,8 @@ jobs:
               if ($state.version -eq $expected -and $state.cores.target -eq 'windows-amd64' -and $state.cores.cores.Count -eq 2) { $ok = $true; break }
             }
             if (!$ok) { throw 'Installed app failed startup check' }
+            ./scripts/smoke-windows.ps1
+            if (!$app.WaitForExit(5000)) { throw 'Window close failed' }
           } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }
           $name = 'Yunlume-Proxy_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
           New-Item -ItemType Directory -Path dist -Force | Out-Null

@@ -525,6 +525,7 @@ async fn delete_subscription(
     context
         .cores
         .edit_nodes(|state| {
+            state.selection.choices.remove(&id);
             state
                 .subscriptions
                 .retain(|subscription| subscription.id != id);

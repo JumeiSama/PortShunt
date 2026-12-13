@@ -167,8 +167,11 @@ impl CoreManager {
             SystemRequest::Disable => return self.disable_system(),
             SystemRequest::Enable => {
                 let _guard = self.lifecycle.lock().unwrap();
-                let state = self.store.snapshot();
+                let mut state = self.store.snapshot();
+                state.selection.source = Catalog::new(&state).source;
                 self.replace_system(&state)?;
+                self.store.data.write().unwrap().selection = state.selection;
+                self.store.save()?;
                 self.store.log("[系统代理] 已开启独立系统入口");
                 return Ok(());
             }
