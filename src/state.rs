@@ -194,6 +194,20 @@ impl StateStore {
         Ok(())
     }
 
+    // 锁顺序与保存、重命名一致，保证回滚快照覆盖最后一次用户改动。
+    pub fn replace_snapshot(
+        &self,
+        next: AppState,
+        backup: impl FnOnce(&AppState) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let _guard = self.writes.lock().unwrap();
+        let mut current = self.data.write().unwrap();
+        backup(&current)?;
+        self.write_snapshot(&next)?;
+        *current = next;
+        Ok(())
+    }
+
     fn write_snapshot(&self, snapshot: &AppState) -> Result<(), String> {
         let parent = self.file.parent().ok_or("无法确定应用数据目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败：{e}"))?;

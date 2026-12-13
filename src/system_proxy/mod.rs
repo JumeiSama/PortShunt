@@ -203,6 +203,26 @@ impl<B: Backend> Controller<B> {
             status
         }
     }
+    // 只修复同一网络被重置回原值的情况。检测到其它代理程序接管时不反复争抢。
+    pub fn guard(&mut self) -> Result<bool, String> {
+        let Some((_, backup)) = &self.active else {
+            return Ok(false);
+        };
+        if self.backend.primary()?.id != backup.network.id {
+            return Ok(false);
+        }
+        let (_, current) = self.backend.read(&backup.network.id)?;
+        if current != backup.original {
+            return Ok(false);
+        }
+        let next = managed(&current, backup.port);
+        if next == current {
+            return Ok(false);
+        }
+        self.backend.replace(&backup.network.id, &current, &next)?;
+        self.verify(backup)?;
+        Ok(true)
+    }
     fn verify(&self, backup: &Backup) -> Result<(), String> {
         let (_, current) = self.backend.read(&backup.network.id)?;
         let expected = managed(&backup.original, backup.port);
@@ -403,6 +423,24 @@ mod tests {
         recovered.restore().unwrap();
         assert_eq!(*backend.config.borrow(), initial);
         assert!(!recovered.file.exists());
+    }
+    #[test]
+    fn guard_recovers_reset_but_respects_another_proxy() {
+        let (mut ctrl, backend, initial) = fixture();
+        ctrl.enable("system".into(), 20001).unwrap();
+        *backend.config.borrow_mut() = initial;
+        assert!(ctrl.guard().unwrap());
+        assert!(ctrl.status().message.is_none());
+        backend
+            .config
+            .borrow_mut()
+            .insert("HTTPPort".into(), 8888.into());
+        assert!(!ctrl.guard().unwrap());
+        ctrl.restore().unwrap();
+        assert_eq!(
+            backend.config.borrow()["HTTPPort"].as_signed_integer(),
+            Some(8888)
+        );
     }
     #[test]
     fn preserve_other_programs_edits() {

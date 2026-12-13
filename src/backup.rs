@@ -1,0 +1,276 @@
+//! 备份是独立的加密文件。订阅链接、代理参数、本地集合始终在 Rust 端处理，
+//! 不让明文数据经过 WebView 或远端存储。运行中的代理恢复记录仅属于本机，不参与同步。
+use crate::{
+    api::AppContext,
+    resources,
+    state::{AppState, new_id},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ring::{
+    aead, pbkdf2,
+    rand::{SecureRandom, SystemRandom},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, fs, num::NonZeroU32, path::Path, time::Duration};
+const MAGIC: &[u8] = b"PortShunt1";
+const LIMIT: usize = 64 * 1024 * 1024;
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[derive(Default)]
+pub struct Request {
+    action: String,
+    passphrase: String,
+    data: String,
+    url: String,
+    user: String,
+    password: String,
+}
+#[derive(Serialize, Deserialize)]
+struct Archive {
+    state: AppState,
+    assets: BTreeMap<String, String>,
+}
+fn key(password: &str, salt: &[u8]) -> Result<aead::LessSafeKey, String> {
+    if password.chars().count() < 10 {
+        return Err("备份口令至少需要 10 个字符".into());
+    }
+    let mut raw = [0u8; 32];
+    pbkdf2::derive(
+        pbkdf2::PBKDF2_HMAC_SHA256,
+        NonZeroU32::new(600_000).unwrap(),
+        salt,
+        password.as_bytes(),
+        &mut raw,
+    );
+    let k = aead::UnboundKey::new(&aead::AES_256_GCM, &raw).map_err(|_| "密钥初始化失败")?;
+    Ok(aead::LessSafeKey::new(k))
+}
+fn encrypt(password: &str, mut data: Vec<u8>) -> Result<Vec<u8>, String> {
+    // 每份备份独立生成盐和随机数。文件头作为附加认证数据，防止格式混淆。
+    let mut random = [0; 28];
+    SystemRandom::new()
+        .fill(&mut random)
+        .map_err(|_| "随机数生成失败")?;
+    key(password, &random[..16])?
+        .seal_in_place_append_tag(
+            aead::Nonce::try_assume_unique_for_key(&random[16..]).unwrap(),
+            aead::Aad::from(MAGIC),
+            &mut data,
+        )
+        .map_err(|_| "备份加密失败")?;
+    let result = [MAGIC, &random, &data].concat();
+    if result.len() > LIMIT {
+        return Err("备份超过 64 MiB".into());
+    }
+    Ok(result)
+}
+fn decrypt(password: &str, data: &mut [u8]) -> Result<Archive, String> {
+    if data.len() < MAGIC.len() + 44 || data.len() > LIMIT || !data.starts_with(MAGIC) {
+        return Err("备份文件格式不符".into());
+    }
+    let (random, encrypted) = data[MAGIC.len()..].split_at_mut(28);
+    let raw = key(password, &random[..16])?
+        .open_in_place(
+            aead::Nonce::try_assume_unique_for_key(&random[16..]).unwrap(),
+            aead::Aad::from(MAGIC),
+            encrypted,
+        )
+        .map_err(|_| "口令不正确或备份已损坏")?;
+    serde_json::from_slice(raw).map_err(|_| "备份版本不兼容".into())
+}
+fn pack(mut state: AppState, root: &Path, password: &str) -> Result<Vec<u8>, String> {
+    state.running = false;
+    // 地理文件很大，可在恢复时按摘要重新下载。用户的自定义附件必须随备份保存。
+    state.databases.clear();
+    let mut assets = BTreeMap::new();
+    for a in state.subscriptions.iter().flat_map(|s| &s.profile.assets) {
+        if !assets.contains_key(&a.sha) {
+            assets.insert(a.sha.clone(), STANDARD.encode(a.read(root)?));
+        }
+    }
+    encrypt(
+        password,
+        serde_json::to_vec(&Archive { state, assets }).map_err(|_| "备份序列化失败")?,
+    )
+}
+async fn restore(
+    context: &AppContext,
+    archive: Archive,
+    password: String,
+) -> Result<Value, String> {
+    let Archive { mut state, assets } = archive;
+    let root = context.store.directory();
+    state.running = false;
+    state.assign_selected()?;
+    let mut rules = crate::routing::compile(&state.settings.rules, "default")?;
+    state.settings.network.apply(&mut json!({}))?;
+    for sub in &state.subscriptions {
+        crate::profile::Catalog::check_overrides(&state, &sub.id)?;
+        rules.extend(sub.profile.rules.iter().cloned());
+        rules.extend(sub.profile.overrides.iter().cloned());
+        for a in &sub.profile.assets {
+            rules.extend(a.dependencies.iter().map(|key| format!("{key},")));
+            let bytes = STANDARD
+                .decode(assets.get(&a.sha).ok_or("备份缺少附件")?)
+                .map_err(|_| "附件编码错误")?;
+            if resources::hash(&bytes) != a.sha
+                || !matches!(a.format.as_str(), "" | "yaml" | "text" | "mrs")
+            {
+                return Err("附件与清单不匹配".into());
+            }
+            // 规则附件在启动时要拼出文件名，因此只接受内核支持的三种扩展名。
+            if a.category == "rule" && a.format.is_empty() {
+                return Err("规则附件缺少格式".into());
+            }
+            let mut copy = a.clone();
+            copy.save(root, &bytes)?;
+        }
+    }
+    state.databases =
+        resources::geo(root, &context.store.snapshot().databases, &rules, false).await?;
+    let count = state.nodes.len();
+    // 快照和普通导出的格式相同，沿用本次恢复口令。只有加密快照和新配置都写入成功，
+    // 才替换内存中的状态，避免磁盘写满时丢失原有订阅。
+    let ctx = context.clone();
+    let name = tokio::task::spawn_blocking(move || {
+        let root = ctx.store.directory();
+        let name = format!("before-restore-{}.psbackup", new_id());
+        ctx.cores.restore_offline(state, |old| {
+            let encrypted = pack(old.clone(), root, &password)?;
+            fs::create_dir_all(root).map_err(|e| e.to_string())?;
+            fs::write(root.join(&name), encrypted)
+                .map_err(|_| "无法保存恢复前的加密快照".to_owned())
+        })?;
+        Ok::<_, String>(name)
+    })
+    .await
+    .map_err(|_| "恢复任务中断")??;
+    Ok(json!({"count":count,"snapshot":name}))
+}
+pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
+    let _lock = context.cores.refreshing.lock().await;
+    let remote = matches!(req.action.as_str(), "pull" | "push");
+    let exporting = matches!(req.action.as_str(), "push" | "export");
+    if !exporting
+        && (context.store.data.read().unwrap().running || context.cores.has_system_proxy())
+    {
+        return Err("请先停止分流端口并关闭系统代理".into());
+    }
+    let mut data = if exporting {
+        let ctx = context.clone();
+        let pass = req.passphrase.clone();
+        tokio::task::spawn_blocking(move || {
+            pack(ctx.store.snapshot(), ctx.store.directory(), &pass)
+        })
+        .await
+        .map_err(|_| "备份任务中断")??
+    } else if req.action == "restore" {
+        STANDARD.decode(&req.data).map_err(|_| "备份编码无效")?
+    } else if remote {
+        vec![]
+    } else {
+        return Err("备份操作无效".into());
+    };
+    if remote {
+        let url = url::Url::parse(&req.url).map_err(|_| "请填写完整 WebDAV 文件地址")?;
+        if url.scheme() != "https"
+            || url.cannot_be_a_base()
+            || url.path().ends_with('/')
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Err("请填写以 HTTPS 开头的 WebDAV 文件地址".into());
+        }
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(90))
+            .build()
+            .map_err(|_| "无法连接 WebDAV")?;
+        let request = if exporting {
+            client.put(url).body(std::mem::take(&mut data))
+        } else {
+            client.get(url)
+        };
+        let res = request
+            .basic_auth(&req.user, Some(&req.password))
+            .send()
+            .await
+            .map_err(|_| "WebDAV 请求失败")?;
+        if !res.status().is_success() {
+            return Err(format!("WebDAV 返回 {}", res.status()));
+        }
+        if exporting {
+            return Ok(json!({"saved":true}));
+        }
+        data = resources::bounded(res, LIMIT).await?;
+    }
+    if exporting {
+        let destination = dirs::download_dir()
+            .ok_or("找不到系统下载目录")?
+            .join(format!(
+                "PortShunt-{}-{}.psbackup",
+                chrono::Utc::now().format("%Y%m%d"),
+                &new_id()[..8]
+            ));
+        fs::write(&destination, data).map_err(|_| "无法将备份保存到下载目录")?;
+        return Ok(json!({"name":destination.file_name().and_then(|n|n.to_str())}));
+    }
+    let pass = req.passphrase.clone();
+    let archive = tokio::task::spawn_blocking(move || decrypt(&pass, &mut data))
+        .await
+        .map_err(|_| "解密中断")??;
+    restore(&context, archive, req.passphrase).await
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn restoring_an_archive_writes_a_reusable_encrypted_rollback() {
+        let root = std::env::temp_dir().join(new_id());
+        let store = crate::state::StateStore::from_file(root.join("state.json"));
+        let ctx = AppContext {
+            cores: crate::core::CoreManager::new(store.clone()),
+            store: store.clone(),
+        };
+        store.data.write().unwrap().settings.theme = "green".into();
+        let password = "sample-phrase";
+        let request = |data| Request {
+            action: "restore".into(),
+            data,
+            passphrase: password.into(),
+            ..Default::default()
+        };
+        let data = pack(AppState::default(), &root, password).unwrap();
+        let result = run(ctx.clone(), request(STANDARD.encode(data)))
+            .await
+            .unwrap();
+        assert_eq!(store.snapshot().settings.theme, "system");
+        let previous = fs::read(root.join(result["snapshot"].as_str().unwrap())).unwrap();
+        assert!(previous.starts_with(MAGIC));
+        run(ctx, request(STANDARD.encode(previous))).await.unwrap();
+        assert_eq!(
+            crate::state::StateStore::from_file(root.join("state.json"))
+                .snapshot()
+                .settings
+                .theme,
+            "green"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn encrypted_backup_roundtrip_and_tamper() {
+        let archive = Archive {
+            state: Default::default(),
+            assets: BTreeMap::from([("test".into(), "private-data".into())]),
+        };
+        let mut bytes = encrypt("sample-phrase", serde_json::to_vec(&archive).unwrap()).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("private-data"));
+        assert_eq!(
+            decrypt("sample-phrase", &mut bytes.clone()).unwrap().assets["test"],
+            "private-data"
+        );
+        *bytes.last_mut().unwrap() ^= 1;
+        assert!(decrypt("sample-phrase", &mut bytes).is_err());
+    }
+}

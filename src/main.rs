@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod api;
+mod backup;
 mod core;
 mod jobs;
 mod parser;
@@ -42,6 +43,11 @@ fn main() {
     let url = format!("http://{address}");
 
     let app = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("PortShunt")
+                .build(),
+        )
         .setup(move |app| {
             app.manage(context.clone());
             tray::install(app)?;
@@ -49,7 +55,8 @@ fn main() {
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));
             tauri::async_runtime::spawn(jobs::schedule_tests(context.clone()));
-            let api_router = router(context.clone(), address);
+            let api_router =
+                router(context.clone(), address).layer(axum::Extension(app.handle().clone()));
             #[cfg(windows)]
             let api_router = api_router.route(
                 "/window",

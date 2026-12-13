@@ -50,7 +50,25 @@ function navigate(view) {
   window.scrollTo(0, 0);
   if(view==="connections") pollConnections();
   if(view==="routing") loadRules();
+  if(view==="settings") loginItem();
 }
+
+// 自启动状态直接从操作系统读取，避免在外部修改登录项后仍显示旧值。
+async function loginItem(enable) {
+  const field = $("autoStart");
+  field.disabled = true;
+  try {
+    const result = await api("/autostart", {method: "POST", body: {enable}});
+    field.checked = result.enabled;
+    $("loginHint").textContent = "仅启动应用，不自动修改系统代理。切换后立即生效。";
+    field.disabled = false;
+  } catch (error) {
+    if (enable !== undefined) field.checked = !enable;
+    $("loginHint").textContent = error.message;
+    field.disabled = enable === undefined;
+  }
+}
+$("autoStart").onchange = event => loginItem(event.target.checked);
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach((button) => button.addEventListener("click", () => { if (button.dataset.tab) setScope(button.dataset.tab); navigate(button.dataset.goto); }));
@@ -193,7 +211,7 @@ function renderState() {
   badge.querySelector("span").textContent = appState.running ? "端口运行中" : "端口已停止";
   $("serviceButton").textContent = appState.running ? "停止端口" : "启动端口";
   $("metricCore").textContent = "已就绪";
-  renderWorkspace();renderResources();
+  renderWorkspace();renderResources();syncTun();
   if (!settingsDirty) {
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=!!appState.settings.network?.[k]);

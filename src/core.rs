@@ -88,6 +88,9 @@ impl CoreManager {
         self.start_locked()
     }
     fn start_locked(self: &Arc<Self>) -> Result<(), String> {
+        if self.tun_active() {
+            return Err("为保持固定端口出口独立，请先关闭 TUN".into());
+        }
         self.stop_processes();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let state = self.store.snapshot();
@@ -209,6 +212,19 @@ impl CoreManager {
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.stop_processes();
         Ok(())
+    }
+
+    // 下载备份期间用户可能重新启动服务。持有与启停相同的锁，再次检查运行状态。
+    pub fn restore_offline(
+        &self,
+        next: AppState,
+        backup: impl FnOnce(&AppState) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        if self.has_system_proxy() || self.store.data.read().unwrap().running {
+            return Err("请先停止分流端口并关闭系统代理".into());
+        }
+        self.store.replace_snapshot(next, backup)
     }
 
     /// 在副本上生成新配置。新线路启动失败时，保留原有进程和用户选择。

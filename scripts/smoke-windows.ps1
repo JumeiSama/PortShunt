@@ -21,6 +21,16 @@ foreach ($action in @('maximize','fullscreen')) {
     }
 }
 Write-Host 'Native maximize / restore / fullscreen passed'
+# 在一次性测试机上读回实际登录项，验证桌面接口和系统注册都成功，并还原初始状态。
+$loginBefore = (Invoke-PortShuntPost 'api/autostart').enabled
+try {
+    $loginAfter = (Invoke-PortShuntPost 'api/autostart' @{enable=(!$loginBefore)}).enabled
+    if ($loginAfter -eq $loginBefore) { throw 'Login item did not change' }
+} finally {
+    $restored = (Invoke-PortShuntPost 'api/autostart' @{enable=$loginBefore}).enabled
+    if ($restored -ne $loginBefore) { throw 'Login item was not restored' }
+}
+Write-Host 'Windows startup registration and restore passed'
 # 隔离的 runner 只切换直连，不访问外部代理节点。即使断言失败也先尝试恢复系统设置。
 $settings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 $before = Get-ItemProperty $settings

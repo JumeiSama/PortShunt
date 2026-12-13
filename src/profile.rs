@@ -51,6 +51,8 @@ impl Quota {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Profile {
     #[serde(default)]
+    pub overrides: Vec<String>,
+    #[serde(default)]
     pub assets: Vec<crate::resources::Asset>,
     #[serde(default)]
     pub template: String,
@@ -193,6 +195,8 @@ pub struct Catalog {
     #[serde(skip)]
     pub compiled: Vec<String>,
     #[serde(skip)]
+    pub invalid_override: Option<usize>,
+    #[serde(skip)]
     options: HashMap<String, Value>,
 }
 fn group_id(name: &str) -> String {
@@ -316,14 +320,19 @@ impl Catalog {
                 .clone();
         }
         let mut compiled = vec![];
-        for rule in &profile.rules {
+        let mut invalid_override = None;
+        for (i, rule) in profile.overrides.iter().chain(&profile.rules).enumerate() {
             if let Some(rule) = compile_rule(rule, &names) {
                 compiled.push(rule)
             } else {
                 skipped += 1;
+                if i < profile.overrides.len() {
+                    invalid_override.get_or_insert(i + 1);
+                }
             }
         }
         Self {
+            invalid_override,
             source: current.into(),
             mode: sel.mode.clone(),
             groups,
@@ -332,6 +341,29 @@ impl Catalog {
             compiled,
             options,
         }
+    }
+    // 以即将写入的节点和代理组重新解析目标。更新其他订阅时也要校验对应的覆写，
+    // 不能依赖正在使用的来源或整份配置跳过的规则总数。
+    pub fn check_overrides(state: &AppState, source: &str) -> Result<(), String> {
+        if !state
+            .subscriptions
+            .iter()
+            .any(|s| s.id == source && !s.profile.overrides.is_empty())
+        {
+            return Ok(());
+        }
+        let mut candidate = state.clone();
+        candidate.selection.source = source.to_owned();
+        let catalog = Self::new(&candidate);
+        if catalog.source != source {
+            return Err("订阅覆写缺少可用节点".into());
+        }
+        if let Some(line) = catalog.invalid_override {
+            return Err(format!(
+                "第 {line} 条订阅覆写的语法或目标无效，请检查节点与组名"
+            ));
+        }
+        Ok(())
     }
     pub fn config(
         &self,
@@ -377,6 +409,45 @@ impl Catalog {
                 }
                 opts["proxies"] = json!(members.iter().map(|m| alias(m)).collect::<Vec<_>>());
                 groups.push(opts);
+            }
+            // 节点已展开成内联代理。给启用健康检查的 provider 建立独立测速组，
+            // 保留订阅的测试周期，并避免为它生成会改变用户默认选择的菜单项。
+            if let Some(sub) = state.subscriptions.iter().find(|s| s.id == self.source) {
+                for (index, a) in sub
+                    .profile
+                    .assets
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.health.is_object())
+                {
+                    let names = a.members.iter().collect::<HashSet<_>>();
+                    let targets = state
+                        .nodes
+                        .iter()
+                        .filter(|n| {
+                            source(n) == self.source
+                                && names.contains(&n.name)
+                                && !deferred.contains(&n.id)
+                        })
+                        .map(|n| alias(&n.id))
+                        .collect::<Vec<_>>();
+                    if targets.is_empty() {
+                        continue;
+                    }
+                    let mut health = a.health.clone();
+                    health["name"] = json!(format!("probe-{index}"));
+                    health["type"] = json!("url-test");
+                    health["proxies"] = json!(targets);
+                    health["hidden"] = json!(true);
+                    health["lazy"] = json!(false);
+                    if health["url"].is_null() {
+                        health["url"] = json!("https://www.gstatic.com/generate_204")
+                    }
+                    if health["interval"].is_null() {
+                        health["interval"] = json!(300)
+                    }
+                    groups.push(health);
+                }
             }
             let default = alias(&root.id);
             if self.mode == Mode::Rule {
@@ -502,6 +573,14 @@ mod tests {
         state.selection.source = "b".into();
         assert_eq!(Catalog::new(&state).groups[1].selected, state.nodes[0].id);
         assert!(state.nodes.iter().all(|n| n.local_port == 0));
+        // 在使用 b 期间刷新 a，仍需阻止 a 中失效的覆写被静默跳过。
+        state.subscriptions[0]
+            .profile
+            .overrides
+            .push("DOMAIN,docs.example,Work".into());
+        assert!(Catalog::check_overrides(&state, "a").is_ok());
+        state.subscriptions[0].profile.groups.pop();
+        assert!(Catalog::check_overrides(&state, "a").is_err());
     }
     #[test]
     fn quota_distinguishes_unknown_zero_and_milliseconds() {

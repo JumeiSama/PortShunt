@@ -36,8 +36,15 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/logs", get(get_logs))
         .route("/api/import", post(import_nodes))
         .route("/api/geo", post(update_geo))
+        .route("/api/validate", post(validate_profile))
         .route("/api/monitor", post(monitor))
+        .route("/api/tun", post(tun))
         .route("/api/rules", post(rule_list))
+        .route("/api/overrides", post(save_overrides))
+        .route(
+            "/api/backup",
+            post(backup).layer(axum::extract::DefaultBodyLimit::max(90 * 1024 * 1024)),
+        )
         .route(
             "/api/subscriptions/local",
             post(add_subscription).layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
@@ -53,6 +60,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
         .route("/api/update", get(check_update))
+        .route("/api/autostart", post(autostart))
         .route("/api/subscriptions/add", post(add_subscription))
         .route("/api/subscriptions/rename", post(rename_subscription))
         .route("/api/subscriptions/refresh", post(refresh_subscription))
@@ -141,6 +149,23 @@ async fn import_nodes(
     State(context): State<AppContext>,
     Json(payload): Json<ImportRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    // 粘贴完整 YAML 时走与文件导入一致的流程，保留组、规则及集合刷新所需的模板。
+    let text = crate::parser::decode_subscription(payload.links.trim());
+    if let Ok(doc) = serde_yaml::from_str::<serde_yaml::Value>(&text)
+        && ["proxy-providers", "rule-providers", "proxy-groups", "rules"]
+            .iter()
+            .any(|key| doc.get(*key).is_some())
+    {
+        return add_subscription(
+            State(context),
+            Json(SubscriptionRequest {
+                text: Some(text),
+                name: Some("本地配置".into()),
+                ..Default::default()
+            }),
+        )
+        .await;
+    }
     let mut nodes = parse_import(&payload.links, None).map_err(ApiError::bad_request)?;
     let count = nodes.len();
     context
@@ -353,6 +378,32 @@ async fn save_settings(
     Ok(Json(json!({"saved":true})))
 }
 
+#[derive(Deserialize)]
+struct LoginSetting {
+    enable: Option<bool>,
+}
+
+// 自启动属于本机的系统设置。只在用户切换时改动注册项，恢复跨设备备份不会改变它。
+async fn autostart(
+    axum::Extension(handle): axum::Extension<tauri::AppHandle>,
+    Json(req): Json<LoginSetting>,
+) -> Result<Json<Value>, ApiError> {
+    use tauri_plugin_autostart::ManagerExt;
+    let login = handle.autolaunch();
+    if let Some(enable) = req.enable {
+        if enable {
+            login.enable()
+        } else {
+            login.disable()
+        }
+        .map_err(|_| ApiError::internal("无法修改登录启动项，请检查应用位置和系统权限"))?;
+    }
+    let enabled = login
+        .is_enabled()
+        .map_err(|_| ApiError::internal("无法读取系统登录启动项"))?;
+    Ok(Json(json!({"enabled":enabled})))
+}
+
 async fn check_update() -> Result<Json<Value>, ApiError> {
     update::check_update()
         .await
@@ -371,6 +422,7 @@ struct SubscriptionRequest {
     text: Option<String>,
     files: resources::Files,
     resources_only: bool,
+    target: Option<(String, String)>,
     scheduled: bool,
     id: Option<String>,
     name: Option<String>,
@@ -395,6 +447,7 @@ async fn add_subscription(
         state: &context.store.snapshot(),
         files: &payload.files,
         force: true,
+        target: None,
     }
     .load(&body)
     .await
@@ -469,6 +522,20 @@ async fn refresh_subscription(
         .into_iter()
         .find(|sub| sub.id == id)
         .ok_or_else(|| ApiError::bad_request("找不到该订阅"))?;
+    let target = payload
+        .target
+        .as_ref()
+        .map(|(category, name)| (category.as_str(), name.as_str()));
+    if let Some((category, name)) = target
+        && (!payload.resources_only
+            || !old
+                .profile
+                .assets
+                .iter()
+                .any(|a| a.kind == "http" && a.category == category && a.name == name))
+    {
+        return Err(ApiError::bad_request("该远程集合已变更，请刷新页面"));
+    }
     let partial = payload.resources_only || old.url.is_empty();
     let (body, quota) = if partial {
         (old.profile.template.clone(), old.quota.clone())
@@ -481,11 +548,18 @@ async fn refresh_subscription(
         state: &context.store.snapshot(),
         files: &payload.files,
         force: !payload.scheduled,
+        target,
     }
     .load(&body)
     .await
     .map_err(ApiError::bad_request)?;
-    let stale = profile.assets.iter().filter(|a| a.stale).count();
+    let stale = profile
+        .assets
+        .iter()
+        .filter(|a| {
+            a.stale && target.is_none_or(|key| key == (a.category.as_str(), a.name.as_str()))
+        })
+        .count();
     let count = context
         .cores
         .edit_nodes(|state| {
@@ -533,6 +607,7 @@ async fn refresh_subscription(
                     subscription.updated_at = Some(chrono_now());
                 }
             }
+            crate::profile::Catalog::check_overrides(state, &id)?;
             Ok(count)
         })
         .map_err(ApiError::bad_request)?;
@@ -795,12 +870,123 @@ pub async fn schedule_refresh(context: AppContext) {
     }
 }
 
+#[derive(Deserialize)]
+struct CheckProfile {
+    source: String,
+}
+async fn validate_profile(
+    State(context): State<AppContext>,
+    Json(payload): Json<CheckProfile>,
+) -> Result<Json<Value>, ApiError> {
+    let _lock = context.cores.refreshing.lock().await;
+    let manager = context.cores.clone();
+    let skipped = tokio::task::spawn_blocking(move || manager.validate_profile(payload.source))
+        .await
+        .map_err(|_| ApiError::internal("内核检查中断"))?
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"skipped":skipped})))
+}
+
 // 单独按需查询，避免几万条域名规则跟随普通界面轮询重复传输。
 async fn rule_list(State(context): State<AppContext>) -> Json<Value> {
     let state = context.store.snapshot();
     let catalog = crate::profile::Catalog::new(&state);
     let sub = state.subscriptions.iter().find(|s| s.id == catalog.source);
-    Json(json!({"source":catalog.source,"rules":sub.map(|s|&s.profile.rules)}))
+    Json(
+        json!({"source":catalog.source,"overrides":sub.map(|s|&s.profile.overrides),"rules":sub.map(|s|&s.profile.rules)}),
+    )
+}
+async fn backup(
+    State(context): State<AppContext>,
+    Json(req): Json<crate::backup::Request>,
+) -> Result<Json<Value>, ApiError> {
+    crate::backup::run(context, req)
+        .await
+        .map(Json)
+        .map_err(ApiError::bad_request)
+}
+#[derive(Deserialize)]
+struct Overrides {
+    source: String,
+    text: String,
+}
+async fn save_overrides(
+    State(context): State<AppContext>,
+    Json(req): Json<Overrides>,
+) -> Result<Json<Value>, ApiError> {
+    let _lock = context.cores.refreshing.lock().await;
+    let rules = req
+        .text
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('#'))
+        .map(|s| s.trim_start_matches("- ").to_owned())
+        .collect::<Vec<_>>();
+    let mut snapshot = context.store.snapshot();
+    let before = crate::profile::Catalog::new(&snapshot);
+    if before.source != req.source || rules.len() > 2000 {
+        return Err(ApiError::bad_request("来源已改变或规则超出 2000 条"));
+    }
+    let sub = snapshot
+        .subscriptions
+        .iter_mut()
+        .find(|s| s.id == req.source)
+        .ok_or_else(|| ApiError::bad_request("请先选择订阅"))?;
+    for rule in &rules {
+        if let Some(name) = rule
+            .strip_prefix("RULE-SET,")
+            .and_then(|v| v.split(',').next())
+            && !sub
+                .profile
+                .assets
+                .iter()
+                .any(|a| a.category == "rule" && a.name == name.trim())
+        {
+            return Err(ApiError::bad_request("引用的规则集合不存在"));
+        }
+    }
+    sub.profile.overrides = rules.clone();
+    crate::profile::Catalog::check_overrides(&snapshot, &req.source)
+        .map_err(ApiError::bad_request)?;
+    let db = resources::geo(
+        context.store.directory(),
+        &snapshot.databases,
+        &rules,
+        false,
+    )
+    .await
+    .map_err(ApiError::bad_request)?;
+    context
+        .cores
+        .edit_nodes(|s| {
+            let sub = s
+                .subscriptions
+                .iter_mut()
+                .find(|s| s.id == req.source)
+                .ok_or("订阅已删除")?;
+            sub.profile.overrides = rules;
+            crate::profile::Catalog::check_overrides(s, &req.source)?;
+            s.databases = db;
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
+    context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"saved":true})))
+}
+#[derive(Deserialize)]
+struct TunRequest {
+    enable: Option<bool>,
+}
+async fn tun(
+    State(context): State<AppContext>,
+    Json(req): Json<TunRequest>,
+) -> Result<Json<Value>, ApiError> {
+    // TUN 由系统内核按会话管理，禁止订阅或上次未退出的状态自行接管系统路由。
+    let active = tokio::task::spawn_blocking(move || context.cores.set_tun(req.enable))
+        .await
+        .map_err(|_| ApiError::internal("虚拟网卡操作中断"))?
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"enabled":active})))
 }
 // 控制接口只暴露明确的操作，页面无法自定义内核路径、目标 URL 或读取原始配置。
 #[derive(Deserialize)]

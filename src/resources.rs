@@ -6,6 +6,7 @@ use crate::{
     profile::{Profile, Quota},
     state::{AppState, ProxyNode, new_id},
 };
+use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -25,7 +26,7 @@ const MIB: usize = 1024 * 1024;
 pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -45,6 +46,8 @@ pub struct Asset {
     // 规则集和代理集允许同名。只在相同来源、相同定义下复用缓存。
     pub definition: String,
     pub members: Vec<String>,
+    pub dependencies: Vec<String>,
+    pub health: Value,
     pub stale: bool,
 }
 impl Asset {
@@ -60,7 +63,7 @@ impl Asset {
         }
         Ok(root.join("assets").join(&self.sha))
     }
-    fn read(&self, root: &Path) -> Result<Vec<u8>, String> {
+    pub(crate) fn read(&self, root: &Path) -> Result<Vec<u8>, String> {
         let data = fs::read(self.path(root)?)
             .map_err(|_| format!("{} 缓存缺失，请更新资源", self.name))?;
         if hash(&data) != self.sha {
@@ -68,7 +71,7 @@ impl Asset {
         }
         Ok(data)
     }
-    fn save(&mut self, root: &Path, data: &[u8]) -> Result<(), String> {
+    pub(crate) fn save(&mut self, root: &Path, data: &[u8]) -> Result<(), String> {
         self.sha = hash(data);
         self.updated = now();
         self.size = data.len();
@@ -305,6 +308,15 @@ fn parse_data(a: &mut Asset, d: &Value, bytes: &[u8], id: &str) -> Result<Vec<Pr
             }
             _ => return Err("规则格式无效，MRS 仅支持 domain 和 ipcidr".into()),
         };
+        // classical 集合也可能引用地理库。将依赖持久化才能在离线启动时提前准备好数据库。
+        if a.behavior == "classical" {
+            let raw = String::from_utf8_lossy(bytes);
+            a.dependencies = GEO
+                .iter()
+                .filter(|(k, _)| raw.contains(&format!("{k},")))
+                .map(|(k, _)| k.to_string())
+                .collect();
+        }
         if a.count == 0 {
             return Err("规则集为空或格式不符".into());
         }
@@ -315,6 +327,14 @@ fn parse_data(a: &mut Asset, d: &Value, bytes: &[u8], id: &str) -> Result<Vec<Pr
         Some(id.into()),
     )?;
     filter(&mut nodes, d)?;
+    if d["health-check"]["enable"] == true {
+        a.health = json!({});
+        for k in ["url", "interval", "timeout", "lazy", "expected-status"] {
+            if let Some(v) = d["health-check"].get(k) {
+                a.health[k] = v.clone()
+            }
+        }
+    }
     let opts = &d["override"];
     for node in &mut nodes {
         for op in opts["proxy-name"].as_array().into_iter().flatten() {
@@ -360,11 +380,13 @@ fn filter(nodes: &mut Vec<ProxyNode>, d: &Value) -> Result<(), String> {
     };
     let include = regex("filter")?;
     let exclude = regex("exclude-filter")?;
-    let skip = d["exclude-type"]
+    let lower = d["exclude-type"]
         .as_str()
         .unwrap_or("")
-        .split('|')
-        .collect::<HashSet<_>>();
+        .to_ascii_lowercase()
+        .replace("shadowsocksr", "ssr")
+        .replace("shadowsocks", "ss");
+    let skip = lower.split('|').collect::<HashSet<_>>();
     nodes.retain(|n| {
         !skip.contains(n.protocol.as_str())
             && include.as_ref().is_none_or(|r| r.is_match(&n.name))
@@ -378,6 +400,7 @@ struct Loader<'a> {
     old: &'a [Asset],
     files: &'a Files,
     force: bool,
+    target: Option<(&'a str, &'a str)>,
 }
 impl Loader<'_> {
     async fn one(
@@ -422,6 +445,11 @@ impl Loader<'_> {
             let nodes = parse_data(&mut old, d, &bytes, self.id)?;
             Ok((old, nodes))
         };
+        // 单项刷新必须保持其他集合原样，即使它们也到期。若缺少缓存，提示改用完整更新。
+        if self.target.is_some_and(|key| key != (cat, name)) {
+            let previous = old.ok_or("缺少原集合，请更新全部集合")?;
+            return restore(previous, previous.stale);
+        }
         if let Some(o) = old
             && ((kind == "file" && self.files.is_empty()) || (!self.force && !o.due() && !o.stale))
             && let Ok(pair) = restore(o, o.stale)
@@ -479,6 +507,7 @@ pub struct Import<'a> {
     pub state: &'a AppState,
     pub files: &'a Files,
     pub force: bool,
+    pub target: Option<(&'a str, &'a str)>,
 }
 impl Import<'_> {
     pub async fn load(&self, body: &str) -> Result<(Vec<ProxyNode>, Profile, Databases), String> {
@@ -498,6 +527,7 @@ impl Import<'_> {
             id: self.id,
             files: self.files,
             force: self.force,
+            target: self.target,
             old,
         };
         let mut nodes = match parser::parse_import(&text, Some(self.id.into())) {
@@ -515,15 +545,24 @@ impl Import<'_> {
                 if map.len() > 256 {
                     return Err("单份配置的同类集合超过 256 个".into());
                 }
-                for raw in map.keys() {
-                    let name = raw.as_str().ok_or("集合名称需为字符串")?;
-                    if name.is_empty() || name.contains([',', '\n', '\r']) {
-                        return Err("集合名称无效".into());
-                    }
-                    let (mut a, mut values) = loader
-                        .one(cat, name, &doc[&key][name])
-                        .await
-                        .map_err(|e| format!("集合 {name} 加载失败，{e}"))?;
+                // 同时处理最多四个集合。buffered 保证仍按声明顺序合并，
+                // 否则网络快慢会改变同名节点的后缀以及代理组选中的默认出口。
+                let loader = &loader;
+                let definitions = &doc[&key];
+                let mut requests = stream::iter(map.keys().cloned())
+                    .map(|raw| async move {
+                        let name = raw.as_str().ok_or("集合名称需为字符串")?;
+                        if name.is_empty() || name.contains([',', '\n', '\r']) {
+                            return Err("集合名称无效".to_owned());
+                        }
+                        loader
+                            .one(cat, name, &definitions[name])
+                            .await
+                            .map_err(|e| format!("集合 {name} 加载失败，{e}"))
+                    })
+                    .buffered(4);
+                while let Some((mut a, mut values)) = requests.try_next().await? {
+                    let name = &a.name;
                     for n in &mut values {
                         let original = n.name.clone();
                         let mut seq = 1;
@@ -604,7 +643,16 @@ impl Import<'_> {
         {
             profile.template = text;
         }
-        for rule in &profile.rules {
+        // 用户覆写随订阅 ID 保存，每次刷新都先验证它引用的规则集仍然存在。
+        if let Some(sub) = self.state.subscriptions.iter().find(|s| s.id == self.id) {
+            profile.overrides = sub.profile.overrides.clone();
+        }
+        let mut rules = profile.rules.clone();
+        rules.extend(profile.overrides.iter().cloned());
+        for a in &profile.assets {
+            rules.extend(a.dependencies.iter().map(|key| format!("{key},")));
+        }
+        for rule in &rules {
             let mut parts = rule.split(',').map(str::trim);
             if parts.next() == Some("RULE-SET")
                 && let Some(name) = parts.next()
@@ -616,7 +664,7 @@ impl Import<'_> {
                 return Err(format!("规则引用的集合 {name} 不存在"));
             }
         }
-        let databases = geo(self.root, &self.state.databases, &profile.rules, false).await?;
+        let databases = geo(self.root, &self.state.databases, &rules, false).await?;
         Ok((nodes, profile, databases))
     }
 }
@@ -636,8 +684,10 @@ pub fn configure(
         resources[file] = json!(a.sha);
         Ok(())
     };
+    let mut dependencies = HashSet::new();
     if let Some(sub) = state.subscriptions.iter().find(|s| s.id == source) {
         for a in sub.profile.assets.iter().filter(|a| a.category == "rule") {
+            dependencies.extend(a.dependencies.iter().map(String::as_str));
             let file = format!("rule-{}.{}", a.sha, a.format);
             put(a, &file)?;
             cfg["rule-providers"][&a.name] = json!({"type":"file","behavior":a.behavior,"format":a.format,"path":format!("./{file}")});
@@ -646,11 +696,14 @@ pub fn configure(
     cfg["geodata-mode"] = json!(true);
     cfg["geo-auto-update"] = json!(false);
     for (kind, file) in GEO {
-        if cfg["rules"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|r| r.as_str().is_some_and(|s| s.contains(&format!("{kind},"))))
+        // 上游发布名为 GeoLite2-ASN.mmdb，mihomo 只在运行目录查找 ASN.mmdb。
+        let file = if kind == "IP-ASN" { "ASN.mmdb" } else { file };
+        if dependencies.contains(kind)
+            || cfg["rules"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|r| r.as_str().is_some_and(|s| s.contains(&format!("{kind},"))))
         {
             put(
                 state
@@ -677,6 +730,7 @@ pub struct Network {
     pub unified_delay: bool,
     pub sniff: bool,
     pub geo_auto: bool,
+    pub guard: bool,
 }
 impl Network {
     pub fn apply(&self, cfg: &mut Value) -> Result<(), String> {
@@ -727,14 +781,14 @@ mod tests {
     async fn provider_only_real_route_and_offline_refresh() {
         let dir = std::env::temp_dir().join(new_id());
         let store = StateStore::from_file(dir.join("state.json"));
-        let manager = CoreManager::new(store);
+        let manager = CoreManager::new(store.clone());
         let app=Router::new().route("/nodes",get(||async{([("subscription-userinfo","upload=1;download=2;total=100")],"proxies:\n - {name: HK1, type: http, server: 127.0.0.1, port: 9901}\n - {name: US1, type: http, server: 127.0.0.1, port: 9902}")})).route("/domains",get(||async{"payload:\n - '+.example.org'\n"})).route("/ok",get(||async{"direct route"}));
         let listen = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listen.local_addr().unwrap();
         let task = tokio::spawn(async move { axum::serve(listen, app).await.unwrap() });
         let text = format!(
             r#"proxy-providers:
-  remote: {{type: http, url: 'http://{addr}/nodes?private=hidden', interval: 3600, filter: HK, path: ../ignored}}
+  remote: {{type: http, url: 'http://{addr}/nodes?private=hidden', health-check: {{enable: true, url: 'http://{addr}/ok', interval: 120}}, interval: 3600, filter: HK, path: ../ignored}}
   archive: {{type: inline, payload: [{{name: HK1, type: http, server: localhost, port: 9903}}]}}
 proxy-groups:
  - {{name: Main, type: select, use: [archive]}}
@@ -759,6 +813,7 @@ rules:
             state: &state,
             files: &files,
             force: true,
+            target: None,
         }
         .load(&text)
         .await
@@ -780,8 +835,24 @@ rules:
         });
         let catalog = Catalog::new(&state);
         assert_eq!(catalog.rules, 3);
+        // 健康检查只测所属集合的成员，不给用户的代理组菜单掺入辅助组。
+        let cfg = catalog.config(&state, 0, &Default::default()).unwrap();
+        let probe = cfg["proxy-groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["hidden"] == true)
+            .unwrap();
+        assert_eq!(probe["interval"], 120);
+        assert_eq!(
+            probe["proxies"],
+            json!([crate::profile::alias(&state.nodes[0].id)])
+        );
         assert_eq!(catalog.groups[1].members, vec![state.nodes[1].id.clone()]);
         assert_eq!(catalog.groups[2].members.len(), 2);
+        *store.data.write().unwrap() = state.clone();
+        assert_eq!(manager.validate_profile("a".into()).unwrap(), 0);
+        assert!(!manager.has_system_proxy());
         let run = manager.prepare_system(&state).unwrap();
         let client = reqwest::Client::builder()
             .proxy(reqwest::Proxy::http(format!("http://127.0.0.1:{}", run.port)).unwrap())
@@ -808,12 +879,32 @@ rules:
             state: &state,
             files: &Files::new(),
             force: true,
+            target: None,
         }
         .load(&text)
         .await
         .unwrap();
         assert_eq!(nodes.len(), 2);
         assert_eq!(profile.assets.iter().filter(|a| a.stale).count(), 2);
+        // 两个 HTTP 地址此刻均已离线，单独刷新规则只应让这一项标为回退。
+        let (_, partial, _) = Import {
+            root: &dir,
+            id: "a",
+            state: &state,
+            files: &Files::new(),
+            force: true,
+            target: Some(("rule", "domains")),
+        }
+        .load(&text)
+        .await
+        .unwrap();
+        let stale = partial
+            .assets
+            .iter()
+            .filter(|a| a.stale)
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(stale, ["domains"]);
         fs::remove_dir_all(dir).unwrap();
     }
     #[tokio::test(flavor = "multi_thread")]
@@ -830,6 +921,7 @@ rules:
             state: &state,
             files: &Files::new(),
             force: true,
+            target: None,
         }
         .load(yaml)
         .await
@@ -850,6 +942,13 @@ rules:
         let engine = manager
             .prepare_system(&state)
             .unwrap_or_else(|e| panic!("{e} {:?}", store.logs()));
+        assert!(
+            !store
+                .logs()
+                .iter()
+                .any(|line| line.contains("start download")),
+            "内核尝试绕过持久缓存重新下载数据库"
+        );
         drop(engine);
         fs::remove_dir_all(dir).unwrap();
     }

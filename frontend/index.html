@@ -105,6 +105,7 @@
           </div>
           <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="routing">编辑系统规则 ↗</button></div>
         </section>
+        <details class="panel extra"><summary>虚拟网卡 TUN · 实验功能</summary><p>用于不读取系统代理的应用，需要系统网络权限。开启前请停止分流端口，切换线路或规则前先关闭 TUN。</p><button id="switchTun" class="button" disabled>开启 TUN</button><span id="tunStatus" role="status"></span></details>
         <div class="group-head"><h2>代理组 <span id="groupCount"></span></h2><input class="search-input" id="groupSearch" placeholder="搜索代理组或节点…" aria-label="搜索代理组或节点"></div>
         <div class="action-strip"><button id="groupTest" class="link-button">测试可见节点</button><label><input type="checkbox" id="sortDelay"> 按延迟排序</label><span id="testState" role="status"></span></div>
         <div id="groupList"></div>
@@ -140,14 +141,16 @@
           <div id="ruleRows"></div>
           <div class="panel-foot"><span id="ruleNotice" role="status">保存后自动应用到系统代理</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
+        <details class="panel extra"><summary>当前订阅的规则覆写</summary><p>每行一条，按自定义规则、覆写、订阅原始规则的顺序匹配。刷新订阅会保留覆写。</p><textarea id="overrides" rows="5" placeholder="DOMAIN-SUFFIX,example.org,DIRECT&#10;GEOSITE,category-ads-all,REJECT" aria-label="订阅规则覆写"></textarea><button id="saveOverrides" class="button">保存覆写</button><span id="overrideStatus" role="status"></span></details>
         <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2>当前订阅的原始规则</h2><p id="importedCount"></p></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
       </section>
 
         <section class="view" id="view-resources">
-          <div class="page-heading"><div><p class="eyebrow">RESOURCES</p><h1>订阅资源</h1><p class="subtitle">管理代理集合、规则集与本地地理数据库。</p></div><select id="assetSource" aria-label="订阅资源来源"></select></div>
-          <section class="panel assets"><div class="panel-heading compact"><div><h2>代理与规则集合</h2><p>按订阅指定的间隔刷新，更新失败时保留缓存。</p></div><button class="button" id="refreshAssets">更新集合</button></div><div id="assetRows"></div></section>
-          <section class="panel assets"><div class="panel-heading compact"><div><h2>地理数据库</h2><p>首次使用时下载并校验，可在应用设置中开启每日更新。</p></div></div><div id="geoRows"></div></section>
+          <div class="page-heading"><div><p class="eyebrow">RESOURCES</p><h1>订阅资源</h1><p class="subtitle">管理代理集合、规则集与本地地理数据库。</p></div><div class="file-row"><select id="assetSource" aria-label="订阅资源来源"></select><button class="button" id="checkProfile">检查配置</button></div></div>
           <p id="resourceStatus" role="status" class="subtitle"></p>
+          <section class="panel assets"><div class="panel-heading compact"><div><h2>代理与规则集合</h2><p>按订阅指定的间隔刷新，更新失败时保留缓存。</p></div><button class="button" id="refreshAssets">更新全部集合</button></div><div id="assetRows"></div></section>
+          <section class="panel assets"><div class="panel-heading compact"><div><h2>地理数据库</h2><p>首次使用时下载并校验，可在应用设置中开启每日更新。</p></div></div><div id="geoRows"></div></section>
+
         </section>
         <section class="view" id="view-connections">
           <div class="page-heading"><div><p class="eyebrow">LIVE CONNECTIONS</p><h1>实时连接</h1><p class="subtitle">查看当前请求命中的规则、线路和传输量。</p></div><div class="segments" id="connectionScopes"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">分流端口</button></div></div>
@@ -161,6 +164,7 @@
       <section class="view" id="view-settings">
         <div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>应用设置</h1><p class="subtitle">调整端口范围、网络访问和界面外观。</p></div></div>
         <section class="panel settings-panel"><div class="panel-heading compact"><div><h2>网络设置</h2><p>修改后重启代理服务即可应用。</p></div></div>
+          <label class="setting-toggle close-mode"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">仅启动应用，不自动修改系统代理。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
           <form id="settingsForm" class="settings-grid">
             <label class="setting-field">端口起始值<input id="basePort" type="number" min="1024" max="60000" value="20001"><small>仅在新选节点时使用，已有端口保持不变。</small></label>
             <label class="setting-toggle"><span><b>允许局域网访问</b><small>同一网络中的设备可以通过本机 IP 使用这些端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
@@ -169,9 +173,15 @@
             <label class="setting-field">定时刷新订阅<select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></label>
             <label class="setting-field">自动测速<select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select><small>启动服务后定时检测各端口访问 Google 204 的延迟。</small></label>
             <label class="setting-toggle close-mode"><span><b>关闭窗口后留在菜单栏或托盘</b><small>服务和定时任务继续运行，可从菜单栏或托盘退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
-            <label class="setting-field">系统代理 DNS<textarea id="dns" rows="3" placeholder="每行一个 IP 或 DoH / DoT 地址"></textarea><small>留空使用内核默认解析。</small></label><label class="setting-toggle"><span><b>IPv6</b><small>允许系统代理解析和使用 IPv6。</small></span><input type="checkbox" id="ipv6"><i></i></label><label class="setting-toggle"><span><b>TCP 并发连接</b><small>尝试多个解析地址，采用首先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label><label class="setting-toggle"><span><b>统一延迟</b><small>减少不同协议握手对测速结果的影响。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label><label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label><label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label><div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
+            <label class="setting-field">系统代理 DNS<textarea id="dns" rows="3" placeholder="每行一个 IP 或 DoH / DoT 地址"></textarea><small>留空使用内核默认解析。</small></label><label class="setting-toggle"><span><b>IPv6</b><small>允许系统代理解析和使用 IPv6。</small></span><input type="checkbox" id="ipv6"><i></i></label><label class="setting-toggle"><span><b>TCP 并发连接</b><small>尝试多个解析地址，采用首先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label><label class="setting-toggle"><span><b>统一延迟</b><small>减少不同协议握手对测速结果的影响。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label><label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label><label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label><label class="setting-toggle"><span><b>系统代理守卫</b><small>当前网络恢复为启用前的配置时，自动重新应用。</small></span><input type="checkbox" id="guard"><i></i></label><div class="settings-actions"><button class="button button-primary" type="submit">保存设置</button><span id="settingsNotice" role="status"></span></div>
           </form>
         </section>
+        <details class="panel extra"><summary>加密备份与恢复</summary><p>备份包括订阅、节点、端口、规则、集合和偏好。恢复前请先停用两套代理。地理库会按需重新下载。</p>
+          <label class="setting-field">备份口令<input id="passphrase" type="password" autocomplete="off" placeholder="至少 10 个字符，请妥善保管"></label>
+          <div class="file-row"><button class="button" data-backup="export">备份到下载目录</button><input type="file" id="backupFile" accept=".psbackup" aria-label="选择备份文件"><button class="button" data-backup="restore">从文件恢复</button></div>
+          <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
+          <button class="button" data-backup="push">上传备份</button> <button class="button" data-backup="pull">从 WebDAV 恢复</button><p id="backupStatus" role="status"></p>
+        </details>
         <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.5.0-preview.1</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>

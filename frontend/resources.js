@@ -1,5 +1,5 @@
 'use strict';
-const networkFields=['ipv6','tcpConcurrent','unifiedDelay','sniff','geoAuto'];
+const networkFields=['ipv6','tcpConcurrent','unifiedDelay','sniff','geoAuto','guard'];
 const postData=(path,body)=>api(path,{method:'POST',body});
 const monitor=(scope,action,id)=>postData('/monitor',{scope,action,id});
 const geoLabels={GEOIP:'IP 所属国家和地区',GEOSITE:'域名分类','IP-ASN':'自治系统编号'};
@@ -21,29 +21,41 @@ $('localLoad').onclick=async()=>{
 let busyResource='';
 function renderResources(){
   const select=$('assetSource');updateOptions(select,appState.subscriptions.map(s=>[s.id,s.name]));
+  select.disabled=!!busyResource;
   const sub=appState.subscriptions.find(s=>s.id===select.value);
+  $('checkProfile').disabled=!!busyResource||!sub;
   const entries=sub?.assets||[];
   $('refreshAssets').disabled=!!busyResource||!entries.some(a=>a.kind==='http');
   $('assetRows').innerHTML=entries.map(a=>{
     const label=a.category==='proxy'?'代理':'规则';
     const detail=[a.behavior,a.format,a.kind,a.count?`${a.count} 项`:'',bytes(a.size),a.interval?`每 ${a.interval} 秒更新`:'手动更新'].filter(Boolean).join(' · ');
-    return `<div class="asset"><span class="protocol-tag">${label}</span><div><b>${escapeHtml(a.name)}</b><small>${escapeHtml(detail)}</small></div><div class="right"><b class="${a.stale?'delay-bad':'delay-good'}">${a.stale?'更新失败 · 使用缓存':'可用'}</b><small>${formatDate(a.updated*1000,true)}</small></div>${a.quota?.total?quotaCard(a):''}</div>`;
+    return `<div class="asset"><span class="protocol-tag">${label}</span><div><b>${escapeHtml(a.name)}</b><small>${escapeHtml(detail)}</small></div><div class="right"><b class="${a.stale?'delay-bad':'delay-good'}">${a.stale?'更新失败 · 使用缓存':'可用'}</b><small>${formatDate(a.updated*1000,true)}</small></div>${a.kind==='http'?`<button class="button button-small" data-provider="${escapeHtml(a.name)}" data-category="${escapeHtml(a.category)}" ${busyResource?'disabled':''}>更新</button>`:''}${a.quota?.total?quotaCard(a):''}</div>`;
   }).join('')||'<p class="empty-state">当前订阅没有外部集合。旧订阅可在订阅管理中刷新。</p>';
   $('geoRows').innerHTML=Object.entries(geoLabels).map(([kind,label])=>{
     const a=appState.databases?.find(a=>a.name===kind);
     return `<div class="asset"><span class="protocol-tag">${kind}</span><div><b>${label}</b><small>${a?`${bytes(a.size)} · ${formatDate(a.updated*1000,true)} · 已校验`:'按需下载'}</small></div><button class="button button-small" data-geo="${kind}" ${busyResource?'disabled':''}>${busyResource===kind?'下载中…':a?'更新':'下载'}</button></div>`;
   }).join('');
 }
-$('assetSource').onchange=renderResources;
-async function syncAssets(kind){
+// 校验所选订阅时使用规则模式，不切换实际的系统出口，也不占用固定端口。
+$('checkProfile').onclick=async()=>{
+  const status=$('resourceStatus');
+  busyResource='check';renderResources();status.textContent='正在用 mihomo 检查配置…';
+  try {
+    const result=await postData('/validate',{source:$('assetSource').value});
+    status.textContent=`mihomo 配置检查通过。${result.skipped?`已跳过 ${result.skipped} 项，请核对规则和代理组。`:'此检查不测试节点连通性。'}`;
+  }catch(e){status.textContent=e.message}finally{busyResource='';renderResources()}
+};
+$('assetSource').onchange=()=>{$('resourceStatus').textContent='';renderResources()};
+async function syncAssets(kind,target){
   if(busyResource)return;
   busyResource=kind;renderResources();$('resourceStatus').textContent='正在下载并检查资源，请稍候…';
   try{
-    const result=kind==='assets'?await postData('/subscriptions/refresh',{id:$('assetSource').value,resourcesOnly:true}):await postData('/geo',{kind});
+    const result=kind==='assets'?await postData('/subscriptions/refresh',{id:$('assetSource').value,resourcesOnly:true,target}):await postData('/geo',{kind});
     $('resourceStatus').textContent=result.stale?`${result.stale} 个集合更新失败，已使用缓存。`:'资源已更新。';
     await refresh();
   }catch(e){$('resourceStatus').textContent=e.message}finally{busyResource='';renderResources()}
 }
+$('assetRows').onclick=e=>{const {provider,category}=e.target.dataset;if(provider)syncAssets('assets',[category,provider])};
 $('refreshAssets').onclick=()=>syncAssets('assets');
 $('geoRows').onclick=e=>{if(e.target.dataset.geo)syncAssets(e.target.dataset.geo)};
 
@@ -104,7 +116,7 @@ $('groupTest').onclick=async()=>{
 // 原始顺序是规则优先级。只对显示结果分页，检索后仍保留原行号。
 let imported=[],rulePage=0;
 async function loadRules(){
-  try{const result=await postData('/rules',{});imported=(result.rules||[]).map((text,i)=>({text,index:i+1}));rulePage=0;drawRules()}
+  try{const result=await postData('/rules',{});if($('overrides').dataset.source!==result.source||!overrideDirty){$('overrides').dataset.source=result.source||'';$('overrides').value=(result.overrides||[]).join('\n');overrideDirty=false;} $('saveOverrides').disabled=!result.source||result.source==='manual';imported=(result.rules||[]).map((text,i)=>({text,index:i+1}));rulePage=0;drawRules()}
   catch(e){$('importedCount').textContent=e.message}
 }
 function drawRules(){
@@ -116,3 +128,40 @@ function drawRules(){
 }
 $('filterRules').oninput=()=>{rulePage=0;drawRules()};
 $('prevRules').onclick=()=>{rulePage--;drawRules()};$('nextRules').onclick=()=>{rulePage++;drawRules()};
+let overrideDirty=false;
+$('overrides').oninput=()=>{overrideDirty=true};
+$('saveOverrides').onclick=async()=>{
+  try{await postData('/overrides',{source:$('overrides').dataset.source,text:$('overrides').value});overrideDirty=false;await refresh();await loadRules();$('overrideStatus').textContent='已保存'}catch(e){$('overrideStatus').textContent=e.message}
+};
+let tunEnabled=false,tunBusy=false;
+async function syncTun(enable){
+  if(tunBusy)return;
+  const button=$('switchTun');tunBusy=true;button.disabled=true;
+  try{
+    tunEnabled=!!appState.systemProxy?.nodeId&&!!(await postData('/tun',{enable})).enabled;
+    button.textContent=tunEnabled?'关闭 TUN':'开启 TUN';
+    if(enable!=null)$('tunStatus').textContent=tunEnabled?'已开启':'已关闭';
+    if(!appState.systemProxy?.nodeId)$('tunStatus').textContent='先开启系统代理，再启用 TUN。';
+    else if(!tunEnabled&&enable==null&&$('tunStatus').textContent.startsWith('先开启'))$('tunStatus').textContent='';
+  }catch(e){$('tunStatus').textContent=e.message}finally{tunBusy=false;button.disabled=!appState.systemProxy?.nodeId}
+}
+$('switchTun').onclick=()=>syncTun(!tunEnabled);
+// WebDAV 凭据只存在当前表单，下载的加密文件在 Rust 中校验后才能替换配置。
+const backupButtons=document.querySelectorAll('[data-backup]');
+for(const button of backupButtons)button.onclick=async()=>{
+  const action=button.dataset.backup;
+  const req={action,passphrase:$('passphrase').value};
+  if(req.passphrase.length<10)return notify('备份口令至少需要 10 个字符');
+  if(action==='restore'&&!$('backupFile').files.length)return notify('请先选择备份文件');
+  if(['restore','pull'].includes(action)&&!confirm('用备份替换当前配置？会用本次口令在应用数据目录保留恢复前的加密快照。'))return;
+  if(action==='push'&&!confirm('将加密备份上传至指定 WebDAV 文件？同名文件会被覆盖。'))return;
+  if(['push','pull'].includes(action))Object.assign(req,{url:$('davUrl').value,user:$('davUser').value,password:$('davPass').value});
+  backupButtons.forEach(b=>b.disabled=true);$('backupStatus').textContent='正在处理…';
+  try{
+    if(action==='restore')req.data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(Error('文件读取失败'));r.readAsDataURL($('backupFile').files[0])});
+    const result=await postData('/backup',req);
+    $('backupStatus').textContent=result.name?`已保存到下载目录 · ${result.name}`:result.saved?'备份已上传':`已恢复 ${result.count} 个节点。原配置已存至应用数据目录的 ${result.snapshot}，使用本次口令。`;
+    if(result.count!=null){rulesDirty=false;settingsDirty=false;overrideDirty=false;await refresh()}
+    $('passphrase').value=$('davPass').value='';
+  }catch(e){$('backupStatus').textContent=e.message}finally{backupButtons.forEach(b=>b.disabled=false)}
+};
