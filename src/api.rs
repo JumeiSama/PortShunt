@@ -51,6 +51,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         )
         .route("/api/assign", post(assign_ports))
         .route("/api/nodes/enabled", post(set_nodes_enabled))
+        .route("/api/nodes/edit", post(edit_node))
         .route("/api/nodes/favorite", post(favorite))
         .route("/api/traffic", get(traffic))
         .route("/api/nodes/delete", post(delete_nodes))
@@ -214,6 +215,99 @@ async fn set_nodes_enabled(
         .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"changed":changed})))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeEdit {
+    id: String,
+    local_port: Option<u16>,
+    name: Option<String>,
+    server: Option<String>,
+    remote_port: Option<u16>,
+}
+
+// 订阅节点的地址和名称由上游维护，修改它们会让刷新时无法识别旧节点。
+// 本地端口属于用户，所有已选节点都可以修改。先检查冲突，再一次性应用变更。
+async fn edit_node(
+    State(context): State<AppContext>,
+    Json(change): Json<NodeEdit>,
+) -> Result<Json<Value>, ApiError> {
+    let manager = context.cores.clone();
+    tokio::task::spawn_blocking(move || {
+        manager.edit_nodes(|state| {
+            let index = state
+                .nodes
+                .iter()
+                .position(|n| n.id == change.id)
+                .ok_or("节点已不存在")?;
+            if let Some(port) = change.local_port {
+                if !state.nodes[index].enabled {
+                    return Err("请先将该节点加入端口".into());
+                }
+                if !(1024..=60000).contains(&port) || (23456..=23465).contains(&port) {
+                    return Err("端口范围为 1024–60000，23456–23465 为管理接口保留".into());
+                }
+                if state.nodes[index].local_port != port {
+                    let bind = if state.settings.allow_lan {
+                        "0.0.0.0"
+                    } else {
+                        "127.0.0.1"
+                    };
+                    if state
+                        .nodes
+                        .iter()
+                        .any(|n| n.enabled && n.local_port == port)
+                        || std::net::TcpListener::bind((bind, port)).is_err()
+                    {
+                        return Err(format!("端口 {port} 已占用，请选择其他端口"));
+                    }
+                    state.nodes[index].local_port = port;
+                }
+            }
+            let node = &mut state.nodes[index];
+            if change.name.is_some() || change.server.is_some() || change.remote_port.is_some() {
+                if node.subscription_id.is_some() {
+                    return Err("请在订阅源修改节点参数".into());
+                }
+                let name = change.name.as_deref().unwrap_or(&node.name).trim();
+                let server = change.server.as_deref().unwrap_or(&node.server).trim();
+                let port = change.remote_port.unwrap_or(node.remote_port);
+                if name.is_empty()
+                    || name.chars().count() > 128
+                    || name.chars().any(char::is_control)
+                    || port == 0
+                    || server.is_empty()
+                    || server.len() > 253
+                    || (server.parse::<std::net::IpAddr>().is_err()
+                        && !server
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b".-_".contains(&c)))
+                {
+                    return Err("请检查名称、主机名或 IP 和远端端口".into());
+                }
+                node.name = name.to_owned();
+                node.server = server.to_owned();
+                node.remote_port = port;
+                node.delay_ms = None;
+                node.proxy["name"] = json!(node.name);
+                // XHTTP 通过 Xray 内部桥接。不要把上游地址误写入本机 SOCKS 入站。
+                if let Some(out) = node.xray_outbound.as_mut() {
+                    out["settings"]["vnext"][0]["address"] = json!(node.server);
+                    out["settings"]["vnext"][0]["port"] = json!(port);
+                } else {
+                    node.proxy["server"] = json!(node.server);
+                    node.proxy["port"] = json!(port);
+                }
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|_| ApiError::internal("节点编辑中断"))?
+    .map_err(ApiError::bad_request)?;
+    context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"saved":true})))
 }
 
 #[derive(Deserialize)]
@@ -536,11 +630,18 @@ async fn refresh_subscription(
     {
         return Err(ApiError::bad_request("该远程集合已变更，请刷新页面"));
     }
+    // 更换地址要先成功取得并解析订阅，失败时保留原网址、节点、代理组和端口。
+    // 不回显含令牌的旧网址，用户主动提供新地址后才允许替换。
+    let replacement = payload.url.as_deref().map(str::trim);
+    if replacement.is_some() && (payload.resources_only || payload.scheduled || old.url.is_empty())
+    {
+        return Err(ApiError::bad_request("仅远程订阅支持手动更换地址"));
+    }
     let partial = payload.resources_only || old.url.is_empty();
     let (body, quota) = if partial {
         (old.profile.template.clone(), old.quota.clone())
     } else {
-        fetch_subscription(&old.url).await?
+        fetch_subscription(replacement.unwrap_or(&old.url)).await?
     };
     let (mut fresh, profile, db) = resources::Import {
         root: context.store.directory(),
@@ -600,6 +701,9 @@ async fn refresh_subscription(
             state.databases = db;
             state.nodes.extend(fresh);
             if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
+                if let Some(url) = replacement {
+                    subscription.url = url.into();
+                }
                 subscription.node_ids = node_ids;
                 subscription.profile = profile;
                 subscription.quota = quota;
@@ -1218,6 +1322,45 @@ mod tests {
         assert_eq!(&saved.nodes[0].id, node);
         assert!(saved.nodes[0].enabled && saved.nodes[0].favorite);
         assert_eq!(saved.nodes[0].local_port, 20001);
+        // 地址失效必须保留原订阅和端口。等待新订阅完整解析后，才能替换旧链接。
+        assert!(
+            post(
+                "subscriptions/refresh",
+                json!({"id":id,"url":format!("{origin}/missing")})
+            )
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+        );
+        let saved = StateStore::from_file(file.clone()).snapshot();
+        assert!(saved.subscriptions[0].url.ends_with("example=private"));
+        assert!(
+            post("nodes/edit", json!({"id":node,"localPort":23456}))
+                .await
+                .unwrap()
+                .status()
+                .is_client_error()
+        );
+        let chosen = (31000..32000)
+            .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+            .unwrap();
+        post("nodes/edit", json!({"id":node,"localPort":chosen}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        post(
+            "subscriptions/refresh",
+            json!({"id":id,"url":format!("{origin}/fixture?replaced")}),
+        )
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+        let saved = StateStore::from_file(file.clone()).snapshot();
+        assert!(saved.subscriptions[0].url.ends_with("?replaced"));
+        assert_eq!(saved.nodes[0].local_port, chosen);
         server.abort();
         std::fs::remove_file(file).unwrap();
     }

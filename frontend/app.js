@@ -83,10 +83,10 @@ function nodeRow(node, selectable) {
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
-    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}</div></td>
+    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div></td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span></td>
     <td class="server-cell" title="${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.server)}:${escapeHtml(node.remotePort)}</td>
-    ${selectable ? `<td>${node.localPort ? `<span class="port-input">${escapeHtml(node.localPort)}</span>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
+    ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
     <td>${address}</td><td class="${delayClass}">${escapeHtml(delayLabel(node))}</td>
   </tr>`;
 }
@@ -155,12 +155,13 @@ function renderSubscriptions() {
   target.innerHTML = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="rename" data-sub-id="${escapeHtml(subscription.id)}">重命名</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="rename" data-sub-id="${escapeHtml(subscription.id)}">重命名</button>${subscription.local?'':`<button class="button button-small" data-sub-action="address" data-sub-id="${escapeHtml(subscription.id)}">更换链接</button>`}<button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   $("emptySubscriptions").textContent = appState.subscriptions.length ? "" : "尚未添加订阅。";
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
   target.querySelectorAll("[data-sub-action]").forEach((button) => button.addEventListener("click", async () => {
     const action = button.dataset.subAction;
+    if (action === "address") return openEditor(button.dataset.subId, true);
     if (action === "rename") {
       const sub = appState.subscriptions.find((entry) => entry.id === button.dataset.subId);
       if (!sub) return;
@@ -177,6 +178,7 @@ function renderSubscriptions() {
         const result = await api("/subscriptions/refresh", { method: "POST", body: { id: button.dataset.subId } });
         notify(result.stale?`${result.stale} 个集合更新失败，已使用缓存`:`订阅已更新，获取 ${result.updated} 个节点`);
       } else {
+        if (!confirm("删除这个订阅及其所有节点和固定端口？")) return;
         await api("/subscriptions/delete", { method: "POST", body: { id: button.dataset.subId } });
         notify("订阅及其节点已删除");
       }
@@ -367,9 +369,76 @@ $("checkUpdate").addEventListener("click", async (event) => {
   finally { button.disabled = false; button.textContent = "检查更新"; }
 });
 
-async function refreshLogs() {
-  try { const result = await api("/logs"); $("logOutput").textContent = result.logs.join("\n") || "暂无运行日志"; }
-  catch (error) { notify(error.message); }
+// 弹窗独立于轮询更新的表格，不会因为界面刷新而丢失尚未保存的输入。
+function openEditor(id, subscription = false) {
+  const node = subscription ? null : appState.nodes.find(n => n.id === id);
+  if (!subscription && !node) return notify("节点已变化，请重新选择");
+  const manual = node && !node.subscriptionId;
+  const form = $("editForm");
+  form.dataset.id = id;
+  form.dataset.subscription = String(subscription);
+  $("editTitle").textContent = subscription ? "更换订阅链接" : manual ? "编辑节点" : "修改固定端口";
+  $("editHint").textContent = subscription ? "只在新链接解析成功后替换。已匹配的节点保留端口和收藏。" : "修改固定端口后，请同步更新对应应用的代理地址。";
+  $("editError").textContent = "";
+  const field = (key, show, value = "") => {
+    const input = $(key);
+    input.value = show ? value : "";
+    input.disabled = input.parentElement.hidden = !show;
+  };
+  field("editUrl", subscription);
+  field("editName", manual, node?.name);
+  field("editHost", manual, node?.server);
+  field("editRemote", manual, node?.remotePort);
+  field("editPort", node?.enabled, node?.localPort);
+  $("editDialog").showModal();
+  form.querySelector("input:enabled").select();
 }
+$("nodeRows").addEventListener("click", e => {
+  if (e.target.dataset.editNode) openEditor(e.target.dataset.editNode);
+});
+$("editCancel").onclick = () => $("editDialog").close();
+$("editDialog").onclose = () => { $("editUrl").value = ""; };
+$("editForm").onsubmit = async event => {
+  event.preventDefault();
+  const {id, subscription} = event.target.dataset;
+  const address = subscription === "true";
+  const body = {id};
+  if (address) body.url = $("editUrl").value.trim();
+  if (!$("editPort").disabled) body.localPort = Number($("editPort").value);
+  if (!$("editName").disabled) Object.assign(body, {name: $("editName").value.trim(), server: $("editHost").value.trim(), remotePort: Number($("editRemote").value)});
+  $("editSave").disabled = true;
+  try {
+    await api(address ? "/subscriptions/refresh" : "/nodes/edit", {method: "POST", body});
+    $("editDialog").close();
+    await refresh();
+    notify(address ? "订阅链接已更新" : "节点设置已保存");
+  } catch (error) { $("editError").textContent = error.message; }
+  finally { $("editSave").disabled = false; }
+};
+
+let logLines = [], readingLogs = false;
+function drawLogs() {
+  const kind = $("logType").value;
+  const query = $("logFilter").value.trim().toLowerCase();
+  const visible = logLines.filter(line => {
+    const text = line.toLowerCase();
+    return text.includes(query) && (kind === "error" ? /error|warn|fatal|失败|异常|错误|警告/.test(text) : text.includes(kind));
+  });
+  $("logCount").textContent = `${visible.length} / ${logLines.length} 条`;
+  const panel = $("logOutput");
+  const content = visible.join("\n") || (logLines.length ? "未找到匹配日志" : "暂无运行日志");
+  if (panel.textContent !== content) panel.textContent = content;
+}
+async function refreshLogs() {
+  if (readingLogs) return;
+  readingLogs = true;
+  try { logLines = (await api("/logs")).logs || []; drawLogs(); }
+  catch (error) { notify(error.message); }
+  finally { readingLogs = false; }
+}
+$("logType").onchange = $("logFilter").oninput = drawLogs;
 $("refreshLogs").addEventListener("click", refreshLogs);
 document.querySelector('[data-view="logs"]').addEventListener("click", refreshLogs);
+setInterval(() => {
+  if (!document.hidden && $("logLive").checked && $("view-logs").classList.contains("active")) refreshLogs();
+}, 2000);

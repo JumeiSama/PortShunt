@@ -158,6 +158,7 @@
         </section>
       <section class="view" id="view-logs">
         <div class="page-heading"><div><p class="eyebrow">RUNTIME</p><h1>运行日志</h1><p class="subtitle">查看应用与代理内核输出。</p></div><button id="refreshLogs" class="button">刷新日志</button></div>
+        <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><label><input id="logLive" type="checkbox" checked> 自动刷新</label><span id="logCount"></span></div>
         <section class="panel log-panel"><pre id="logOutput">等待日志…</pre></section>
       </section>
 
@@ -189,6 +190,18 @@
       <footer class="footer"><span>PortShunt <i>/</i> 为有序的连接而设计</span><span>HTTP & SOCKS5</span></footer>
     </main>
   </div>
+  <dialog id="editDialog" aria-labelledby="editTitle">
+    <form id="editForm">
+      <h2 id="editTitle">编辑节点</h2><p id="editHint"></p>
+      <label class="setting-field">新订阅地址<input id="editUrl" type="url" autocomplete="off" placeholder="https://…" required></label>
+      <label class="setting-field">节点名称<input id="editName" maxlength="128" required></label>
+      <label class="setting-field">服务器<input id="editHost" maxlength="253" required></label>
+      <label class="setting-field">远端端口<input id="editRemote" type="number" min="1" max="65535" required></label>
+      <label class="setting-field">固定端口<input id="editPort" type="number" min="1024" max="60000" required></label>
+      <span id="editError" role="alert"></span>
+      <div class="button-row"><button id="editCancel" class="button" type="button">取消</button><button class="button button-primary" id="editSave" type="submit">保存</button></div>
+    </form>
+  </dialog>
   <dialog id="renameDialog" aria-labelledby="renameHeading">
     <form id="renameForm">
       <h2 id="renameHeading">重命名订阅</h2>
