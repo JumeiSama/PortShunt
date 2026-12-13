@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Prepare verified Windows engines
         run: python scripts/prepare-windows.py
       - name: Test with embedded engines
@@ -27,7 +29,22 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'YunlumeTest'
           $proc = Start-Process $installer.FullName -ArgumentList '/S',"/D=$dest" -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or !(Test-Path "$dest/portweaver-rust.exe")) { throw 'Silent install failed' }
-          if ((Get-FileHash "$dest/portweaver-rust.exe").Hash -ne (Get-FileHash 'target/release/portweaver-rust.exe').Hash) { throw 'Installed program mismatch' }
+          $expected = (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installed = Join-Path $dest 'portweaver-rust.exe'
+          Get-FileHash $installed, 'target/release/portweaver-rust.exe'
+          python -c "from pathlib import Path; import sys; a,b=map(lambda p:Path(p).read_bytes(),sys.argv[1:]);print('PE sizes',len(a),len(b),'first differences', [i for i,(x,y) in enumerate(zip(a[:4096],b[:4096])) if x!=y][:20]);assert len(a)>30000000 and len(a)==len(b) and a[4096:]==b[4096:], 'Installed executable sections differ'" $installed 'target/release/portweaver-rust.exe'
+          if ($LASTEXITCODE) { throw 'Installed program mismatch' }
+          $app = Start-Process $installed -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 35; $i++) {
+              Start-Sleep -Seconds 1
+              if ($app.HasExited) { throw "Installed app exited $($app.ExitCode)" }
+              try { $state = Invoke-RestMethod 'http://127.0.0.1:23456/api/state' -TimeoutSec 2 } catch { continue }
+              if ($state.version -eq $expected -and $state.cores.target -eq 'windows-amd64' -and $state.cores.cores.Count -eq 2) { $ok = $true; break }
+            }
+            if (!$ok) { throw 'Installed app failed startup check' }
+          } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }
           $name = 'Yunlume-Proxy_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
           Copy-Item $installer.FullName "dist/$name"

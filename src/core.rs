@@ -1,3 +1,5 @@
+#[path = "core_system.rs"]
+mod system_runtime;
 use crate::{
     state::{AppState, StateStore},
     system_proxy::{Controller, Platform, Status},
@@ -56,6 +58,7 @@ pub struct CoreManager {
     applied: Mutex<Option<AppState>>,
     store: Arc<StateStore>,
     system: Mutex<Controller>,
+    system_run: Mutex<Option<system_runtime::SystemRun>>,
     /// 只允许选择本次成功启动时实际监听的节点，防止配置改动后指向无关端口。
     listeners: Mutex<HashMap<String, u16>>,
 }
@@ -71,6 +74,7 @@ impl CoreManager {
             refreshing: Default::default(),
             applied: Mutex::default(),
             store: store.clone(),
+            system_run: Mutex::default(),
             system: Mutex::new(Controller::new(
                 Platform,
                 store.directory().join("system-proxy.plist"),
@@ -81,7 +85,9 @@ impl CoreManager {
 
     pub fn start(self: &Arc<Self>) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
-        self.restore_proxy()?;
+        self.start_locked()
+    }
+    fn start_locked(self: &Arc<Self>) -> Result<(), String> {
         self.stop_processes();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let state = self.store.snapshot();
@@ -200,38 +206,48 @@ impl CoreManager {
 
     pub fn stop(&self) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
-        // 授权取消时保留正在监听的端口，避免系统设置指向已停止的代理。
-        self.restore_proxy()?;
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.stop_processes();
         Ok(())
     }
 
-    /// 与开启/切换系统代理共用生命周期锁。先在副本上应用节点变化，再确认系统出口仍有效。
-    /// 这样只限制实际影响正在使用的节点的操作，重命名订阅、刷新其他节点均可照常进行。
+    /// 在副本上生成新配置。新线路启动失败时，保留原有进程和用户选择。
     pub fn edit_nodes<T>(
-        &self,
+        self: &Arc<Self>,
         edit: impl FnOnce(&mut AppState) -> Result<T, String>,
     ) -> Result<T, String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
-        let active = self
-            .system
-            .lock()
-            .expect("proxy lock poisoned")
-            .active_id()
-            .map(str::to_owned);
         let mut state = self.store.data.write().expect("state lock poisoned");
         let mut next = state.clone();
         let result = edit(&mut next)?;
-        if let Some(id) = active {
-            let old = state.nodes.iter().find(|n| n.id == id);
-            let new = next.nodes.iter().find(|n| n.id == id);
-            if !matches!((old,new),(Some(a),Some(b)) if b.enabled && a.local_port==b.local_port && a.proxy==b.proxy && a.xray_outbound==b.xray_outbound)
-            {
-                return Err("该节点正用于系统代理。请先在控制台切换节点或关闭系统代理".into());
+        self.sync_system(&state, &next)?;
+        // 删除或取消选择必须释放真实监听。只在固定入口集合变化时重载，系统切换不触碰它。
+        let ports = |s: &AppState| {
+            s.nodes
+                .iter()
+                .filter(|n| n.enabled)
+                .map(|n| (n.id.clone(), n.local_port))
+                .collect::<HashMap<_, _>>()
+        };
+        let rebind = state.running && ports(&state) != ports(&next);
+        let any = next.nodes.iter().any(|n| n.enabled);
+        let previous = std::mem::replace(&mut *state, next);
+        drop(state);
+        if rebind {
+            if !any {
+                self.generation.fetch_add(1, Ordering::SeqCst);
+                self.stop_processes();
+            } else if let Err(e) = self.start_locked() {
+                // 新端口在分配和绑定之间可能被抢占。恢复旧配置和旧监听，避免半批节点生效。
+                let failed = self.store.snapshot();
+                let _ = self.sync_system(&failed, &previous);
+                *self.store.data.write().unwrap() = previous;
+                if let Err(restore) = self.start_locked() {
+                    return Err(format!("{e}。恢复旧服务失败：{restore}"));
+                }
+                return Err(e);
             }
         }
-        *state = next;
         Ok(result)
     }
 
@@ -258,40 +274,6 @@ impl CoreManager {
         )
     }
 
-    pub fn set_system_proxy(&self, id: Option<String>) -> Result<(), String> {
-        let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
-        let Some(id) = id else {
-            return self.restore_proxy();
-        };
-        let port = *self
-            .listeners
-            .lock()
-            .expect("listener lock poisoned")
-            .get(&id)
-            .ok_or("请先启用节点、分配端口并启动或重启代理服务")?;
-        let state = self.store.snapshot();
-        if !state.running
-            || !state
-                .nodes
-                .iter()
-                .any(|n| n.id == id && n.enabled && n.local_port == port)
-            || self.exited_child().is_some()
-        {
-            return Err("所选节点不在运行，请重新启动服务".into());
-        }
-        std::net::TcpStream::connect_timeout(
-            &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            Duration::from_millis(800),
-        )
-        .map_err(|_| "本地代理没有响应，请重启服务")?;
-        self.system
-            .lock()
-            .expect("proxy lock poisoned")
-            .enable(id, port)?;
-        self.store.log(format!("[系统代理] 已使用本地端口 {port}"));
-        Ok(())
-    }
-
     // 自动刷新可修改节点参数，但不能静默断开正在工作的端口。对照启动时的配置提示用户重启。
     pub fn pending_restart(&self, state: &AppState) -> bool {
         let active = self.applied.lock().unwrap();
@@ -304,8 +286,7 @@ impl CoreManager {
             .filter(|n| n.enabled)
             .map(|n| (&n.id, n))
             .collect();
-        previous.settings.rules != state.settings.rules
-            || previous.settings.allow_lan != state.settings.allow_lan
+        previous.settings.allow_lan != state.settings.allow_lan
             || old.len() != state.nodes.iter().filter(|n| n.enabled).count()
             || state.nodes.iter().filter(|n| n.enabled).any(|n| {
                 old.get(&n.id).is_none_or(|o| {
@@ -407,7 +388,6 @@ impl CoreManager {
                             .store
                             .log(format!("[错误] {name} 内核意外退出，退出状态：{status}"));
                         manager.generation.fetch_add(1, Ordering::SeqCst);
-                        let _ = manager.restore_proxy();
                         manager.stop_processes();
                     }
                     return;
@@ -446,7 +426,7 @@ fn terminate(child: &ManagedChild) {
 
 fn generate_configs(
     state: &AppState,
-    socket: &std::path::Path,
+    socket: &crate::traffic::Endpoint,
 ) -> Result<(String, Option<String>, bool), String> {
     let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
     if enabled_nodes.is_empty() {
@@ -520,7 +500,14 @@ fn generate_configs(
         listeners.push(json!({"name":format!("listener-{}",node.local_port),"type":"mixed","listen":bind,"port":node.local_port}));
     }
 
-    let mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":crate::routing::compile(&state.settings.rules,&ports)?,"external-controller-unix":socket});
+    // 固定入口只按自身编号路由。即使系统模式为直连或订阅中有 MATCH，也没有共享的规则表。
+    let mut routes = ports
+        .iter()
+        .map(|p| format!("IN-NAME,listener-{p},yl-{p}"))
+        .collect::<Vec<_>>();
+    routes.push("MATCH,REJECT".into());
+    let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
+    socket.configure(&mut mihomo);
     let yaml = serde_yaml::to_string(&mihomo).map_err(|e| format!("生成 mihomo 配置失败：{e}"))?;
     let xray = if has_xray {
         Some(
@@ -657,7 +644,8 @@ mod tests {
             nodes: vec![test_node(20_001, false), test_node(20_001, false)],
             ..Default::default()
         };
-        let error = generate_configs(&state, std::path::Path::new("/tmp/test.sock")).unwrap_err();
+        let error =
+            generate_configs(&state, &crate::traffic::Channel::new().unwrap().0).unwrap_err();
         assert!(error.contains("多个已启用节点"));
     }
 
@@ -692,7 +680,7 @@ mod tests {
             ..Default::default()
         };
         let (_, config, has_xray) =
-            generate_configs(&state, std::path::Path::new("/tmp/test.sock")).unwrap();
+            generate_configs(&state, &crate::traffic::Channel::new().unwrap().0).unwrap();
         let config: Value = serde_json::from_str(config.as_deref().unwrap()).unwrap();
         let internal_port = config["inbounds"][0]["port"].as_u64().unwrap();
         assert!(has_xray);
@@ -702,8 +690,7 @@ mod tests {
 
 #[cfg(all(
     test,
-    target_os = "macos",
-    target_arch = "aarch64",
+    any(windows, all(target_os = "macos", target_arch = "aarch64")),
     not(feature = "signed-helpers")
 ))]
 mod engine_tests {
@@ -778,7 +765,7 @@ mod engine_tests {
             let bind = TcpListener::bind("127.0.0.1:0").unwrap();
             let port = bind.local_addr().unwrap().port();
             let config = format!(
-                "proxies:\n  - {{name: 'duplicate, name', type: http, server: 127.0.0.1, port: {upstream}}}"
+                "proxies:\n  - {{name: '{label}', type: http, server: 127.0.0.1, port: {upstream}}}"
             );
             let mut node = crate::parser::parse_import(&config, None)
                 .unwrap()
@@ -813,6 +800,69 @@ mod engine_tests {
         let started = manager.start();
         assert!(started.is_ok(), "{started:?} {:?}", store.logs());
         let sample = tokio::spawn(crate::traffic::sample(manager.clone()));
+        // 同时运行独立系统入口与两条固定线路。切换嵌套组、全局、直连，检查真实 HTTP 响应。
+        let mut system = store.snapshot();
+        let sub = "sample".to_string();
+        for node in &mut system.nodes {
+            node.subscription_id = Some(sub.clone());
+            node.enabled = false;
+            node.local_port = 0;
+        }
+        let profile = crate::profile::Profile::parse(
+            "proxy-groups:\n  - {name: Main, type: select, proxies: [first, second]}\n  - {name: Media, type: select, proxies: [Main, DIRECT]}\nrules:\n  - DOMAIN,route.invalid,Media\n  - MATCH,Main",
+            &system.nodes,
+        );
+        system.subscriptions.push(crate::state::Subscription {
+            id: sub.clone(),
+            name: "local".into(),
+            url: String::new(),
+            node_ids: vec![],
+            profile,
+            updated_at: None,
+            quota: Default::default(),
+        });
+        let request = |port: u16, url: String| async move {
+            reqwest::Client::builder()
+                .no_proxy()
+                .proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).unwrap())
+                .timeout(Duration::from_secs(3))
+                .build()
+                .unwrap()
+                .get(url)
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap()
+        };
+        for (mode, want) in [
+            (crate::profile::Mode::Rule, "first"),
+            (crate::profile::Mode::Rule, "second"),
+            (crate::profile::Mode::Global, "second"),
+            (crate::profile::Mode::Direct, "direct"),
+        ] {
+            system.selection.mode = mode;
+            if want == "second" {
+                system
+                    .selection
+                    .choices
+                    .entry(sub.clone())
+                    .or_default()
+                    .insert("group:Main".into(), system.nodes[1].id.clone());
+            }
+            let engine = manager
+                .prepare_system(&system)
+                .unwrap_or_else(|e| panic!("{e}: {:?}", store.logs()));
+            let url = if want == "direct" {
+                format!("http://127.0.0.1:{}", ports[2])
+            } else {
+                "http://route.invalid".into()
+            };
+            assert_eq!(request(engine.port, url.clone()).await, want);
+            assert_eq!(request(ports[0], url.clone()).await, "first");
+            assert_eq!(request(ports[1], url).await, "second");
+        }
         for (i, label) in ["first", "second"].iter().enumerate() {
             let client = reqwest::Client::builder()
                 .no_proxy()
@@ -823,7 +873,8 @@ mod engine_tests {
             for (target, want) in [
                 ("http://route.invalid".into(), *label),
                 ("http://keep.example".into(), *label),
-                (format!("http://127.0.0.1:{}", ports[2]), "direct"),
+                (format!("http://127.0.0.1:{}", ports[2]), *label),
+                ("http://block.example".into(), *label),
             ] {
                 let response = client.get(&target).send().await;
                 assert!(
@@ -838,13 +889,21 @@ mod engine_tests {
                     store.logs()
                 );
             }
-            if let Ok(response) = client.get("http://block.example").send().await {
-                assert!(!response.status().is_success());
-            }
         }
         tokio::time::sleep(Duration::from_millis(1300)).await;
         let traffic = serde_json::to_value(manager.traffic.lock().unwrap().snapshot()).unwrap();
         assert!(traffic["downloadTotal"].as_u64().unwrap() > 0, "{traffic}");
         sample.abort();
+        manager
+            .edit_nodes(|s| {
+                s.nodes[0].enabled = false;
+                s.assign_selected()
+            })
+            .unwrap();
+        assert!(std::net::TcpStream::connect(("127.0.0.1", ports[0])).is_err());
+        assert_eq!(
+            request(ports[1], "http://route.invalid".into()).await,
+            "second"
+        );
     }
 }

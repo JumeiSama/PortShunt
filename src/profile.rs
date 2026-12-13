@@ -1,0 +1,419 @@
+//! 订阅只提供节点、组和路由数据。应用自己决定监听地址和控制接口，不能直接执行整份远程配置。
+use crate::state::{AppState, ProxyNode};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
+pub struct Quota {
+    pub upload: Option<u64>,
+    pub download: Option<u64>,
+    pub total: Option<u64>,
+    pub expire: Option<u64>,
+}
+impl Quota {
+    pub fn parse(headers: &reqwest::header::HeaderMap) -> Self {
+        let mut quota = Self::default();
+        // 保留字段是否存在。未上报下载量不能当作已用 0，时间统一为 Unix 秒。
+        for raw in headers
+            .get_all("subscription-userinfo")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+        {
+            for field in raw.split([';', ',']) {
+                let Some((key, value)) = field.split_once('=') else {
+                    continue;
+                };
+                let Ok(number) = value.trim().parse::<u64>() else {
+                    continue;
+                };
+                match key.trim().to_ascii_lowercase().as_str() {
+                    "upload" => quota.upload = Some(number),
+                    "download" => quota.download = Some(number),
+                    "total" if number > 0 => quota.total = Some(number),
+                    "expire" if number > 0 => {
+                        let seconds = if number >= 1_000_000_000_000 {
+                            number / 1000
+                        } else {
+                            number
+                        };
+                        if seconds < 253402300800 {
+                            quota.expire = Some(seconds)
+                        }
+                    }
+                    _ => (),
+                }
+            }
+        }
+        quota
+    }
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Profile {
+    pub groups: Vec<Group>,
+    pub rules: Vec<String>,
+    #[serde(default)]
+    pub skipped: usize,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Group {
+    pub name: String,
+    pub kind: String,
+    pub members: Vec<String>,
+    #[serde(default)]
+    pub options: Value,
+}
+impl Profile {
+    pub fn parse(text: &str, nodes: &[ProxyNode]) -> Self {
+        let mut result = Self::default();
+        let content = crate::parser::decode_subscription(text.trim());
+        let Ok(mut doc) = serde_yaml::from_str::<serde_yaml::Value>(&content) else {
+            return result;
+        };
+        if doc.apply_merge().is_err() {
+            return result;
+        }
+        if let Some(groups) = doc.get("proxy-groups").and_then(|g| g.as_sequence()) {
+            for raw in groups {
+                let Some(name) = raw.get("name").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let kind = raw.get("type").and_then(|v| v.as_str()).unwrap_or("select");
+                if !matches!(kind, "select" | "url-test" | "fallback" | "load-balance")
+                    || name.is_empty()
+                    || result.groups.iter().any(|g| g.name == name)
+                {
+                    result.skipped += 1;
+                    continue;
+                }
+                let mut members: Vec<_> = raw
+                    .get("proxies")
+                    .and_then(|v| v.as_sequence())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect();
+                if ["include-all", "include-all-proxies"]
+                    .iter()
+                    .any(|k| raw.get(*k).and_then(|v| v.as_bool()) == Some(true))
+                {
+                    let pattern = |key: &str| {
+                        raw.get(key)
+                            .and_then(|v| v.as_str())
+                            .filter(|s| !s.is_empty())
+                            .map(regex::Regex::new)
+                            .transpose()
+                    };
+                    if let (Ok(include), Ok(exclude)) =
+                        (pattern("filter"), pattern("exclude-filter"))
+                    {
+                        members.extend(
+                            nodes
+                                .iter()
+                                .filter(|n| {
+                                    include.as_ref().is_none_or(|r| r.is_match(&n.name))
+                                        && exclude.as_ref().is_none_or(|r| !r.is_match(&n.name))
+                                })
+                                .map(|n| n.name.clone()),
+                        );
+                    } else {
+                        result.skipped += 1;
+                    }
+                }
+                let mut options = json!({});
+                for key in [
+                    "url",
+                    "interval",
+                    "tolerance",
+                    "strategy",
+                    "lazy",
+                    "timeout",
+                    "expected-status",
+                    "disable-udp",
+                ] {
+                    if let Some(v) = raw.get(key)
+                        && (v.is_string() || v.is_number() || v.is_bool())
+                    {
+                        options[key] = json!(v);
+                    }
+                }
+                result.groups.push(Group {
+                    name: name.into(),
+                    kind: kind.into(),
+                    members,
+                    options,
+                });
+            }
+        }
+        if let Some(rules) = doc.get("rules").and_then(|v| v.as_sequence()) {
+            result.rules = rules
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        }
+        result
+    }
+}
+
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Rule,
+    Global,
+    Direct,
+}
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Selection {
+    pub source: String,
+    pub mode: Mode,
+    // 以来源隔离同名分组，订阅刷新即使改变排序，已选节点仍按稳定 ID 还原。
+    pub choices: HashMap<String, HashMap<String, String>>,
+}
+#[derive(Serialize, Clone)]
+pub struct Menu {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub members: Vec<String>,
+    pub selected: String,
+}
+#[derive(Serialize)]
+pub struct Catalog {
+    pub source: String,
+    pub mode: Mode,
+    pub groups: Vec<Menu>,
+    pub skipped: usize,
+    pub rules: usize,
+    #[serde(skip)]
+    pub compiled: Vec<String>,
+    #[serde(skip)]
+    options: HashMap<String, Value>,
+}
+fn group_id(name: &str) -> String {
+    format!("group:{name}")
+}
+fn alias(id: &str) -> String {
+    // 不把订阅名称直接拼进规则。组名可含逗号、空格、emoji，内核只看到无歧义的内部标识。
+    use base64::Engine;
+    match id {
+        "DIRECT" | "REJECT" | "REJECT-DROP" => id.to_owned(),
+        _ => format!(
+            "sys-{}",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(id)
+        ),
+    }
+}
+fn source(n: &ProxyNode) -> &str {
+    n.subscription_id.as_deref().unwrap_or("manual")
+}
+impl Catalog {
+    pub fn new(state: &AppState) -> Self {
+        let sel = &state.selection;
+        let current = state
+            .nodes
+            .iter()
+            .find(|n| source(n) == sel.source)
+            .or_else(|| state.nodes.first())
+            .map(source)
+            .unwrap_or("");
+        let nodes: Vec<_> = state
+            .nodes
+            .iter()
+            .filter(|n| source(n) == current)
+            .collect();
+        let empty = Profile::default();
+        let profile = state
+            .subscriptions
+            .iter()
+            .find(|s| s.id == current)
+            .map(|s| &s.profile)
+            .unwrap_or(&empty);
+        let mut names = HashMap::new();
+        for node in &nodes {
+            names.entry(node.name.clone()).or_insert(node.id.clone());
+        }
+        for group in &profile.groups {
+            names.insert(group.name.clone(), group_id(&group.name));
+        }
+        for name in ["DIRECT", "REJECT", "REJECT-DROP"] {
+            names.insert(name.into(), name.into());
+        }
+        let mut skipped = profile.skipped;
+        let mut groups = Vec::new();
+        let mut options = HashMap::new();
+        for raw in &profile.groups {
+            let id = group_id(&raw.name);
+            let mut seen = HashSet::new();
+            let members = raw
+                .members
+                .iter()
+                .filter_map(|m| names.get(m))
+                .filter(|m| **m != id && seen.insert(*m))
+                .cloned()
+                .collect::<Vec<_>>();
+            if members.len() < raw.members.len() {
+                skipped += 1;
+            }
+            options.insert(id.clone(), raw.options.clone());
+            groups.push(Menu {
+                id,
+                name: raw.name.clone(),
+                kind: raw.kind.clone(),
+                members,
+                selected: String::new(),
+            });
+        }
+        // 删除无可用成员的组，并递归清理对空组的引用，防止静默切到直连。
+        loop {
+            let invalid = groups
+                .iter()
+                .filter(|g| g.members.is_empty())
+                .map(|g| g.id.clone())
+                .collect::<HashSet<_>>();
+            if invalid.is_empty() {
+                break;
+            }
+            groups.retain(|g| !invalid.contains(&g.id));
+            names.retain(|_, id| !invalid.contains(id));
+            for g in &mut groups {
+                g.members.retain(|id| !invalid.contains(id));
+            }
+        }
+        let mut all = groups.iter().map(|g| g.id.clone()).collect::<Vec<_>>();
+        all.extend(nodes.iter().map(|n| n.id.clone()));
+        if !all.is_empty() {
+            groups.insert(
+                0,
+                Menu {
+                    id: "default".into(),
+                    name: "默认出口".into(),
+                    kind: "select".into(),
+                    members: all,
+                    selected: String::new(),
+                },
+            );
+        }
+        for g in &mut groups {
+            g.selected = sel
+                .choices
+                .get(current)
+                .and_then(|map| map.get(&g.id))
+                .filter(|s| g.members.contains(s))
+                .unwrap_or(&g.members[0])
+                .clone();
+        }
+        let mut compiled = vec![];
+        for rule in &profile.rules {
+            if let Some(rule) = compile_rule(rule, &names) {
+                compiled.push(rule)
+            } else {
+                skipped += 1;
+            }
+        }
+        Self {
+            source: current.into(),
+            mode: sel.mode.clone(),
+            groups,
+            skipped,
+            rules: compiled.len(),
+            compiled,
+            options,
+        }
+    }
+    pub fn config(
+        &self,
+        state: &AppState,
+        port: u16,
+        bridges: &HashMap<String, u16>,
+    ) -> Result<Value, String> {
+        let mut groups = vec![];
+        let mut proxies = vec![];
+        let mut rules = vec![];
+        if self.mode != Mode::Direct {
+            let root = self.groups.first().ok_or("请先导入订阅或节点")?;
+            for n in state.nodes.iter().filter(|n| source(n) == self.source) {
+                if n.xray_outbound.is_some() && !bridges.contains_key(&n.id) {
+                    continue;
+                }
+                let mut proxy = if let Some(bridge) = bridges.get(&n.id) {
+                    json!({"type":"socks5","server":"127.0.0.1","port":bridge})
+                } else {
+                    n.proxy.clone()
+                };
+                proxy["name"] = json!(alias(&n.id));
+                proxies.push(proxy);
+            }
+            for g in &self.groups {
+                let mut opts = self.options.get(&g.id).cloned().unwrap_or(json!({}));
+                opts["name"] = json!(alias(&g.id));
+                opts["type"] = json!(g.kind);
+                let mut members = g.members.clone();
+                members.retain(|id| {
+                    !state.nodes.iter().any(|n| {
+                        n.id == *id && n.xray_outbound.is_some() && !bridges.contains_key(id)
+                    })
+                });
+                // select 以首项作为初始选择。每次启动禁用内核缓存，保证界面保存的选择优先。
+                if g.kind == "select" {
+                    members.sort_by_key(|id| id != &g.selected)
+                } else {
+                    if opts.get("url").is_none() {
+                        opts["url"] = json!("https://www.gstatic.com/generate_204")
+                    }
+                    if opts.get("interval").is_none() {
+                        opts["interval"] = json!(300)
+                    }
+                }
+                opts["proxies"] = json!(members.iter().map(|m| alias(m)).collect::<Vec<_>>());
+                groups.push(opts);
+            }
+            let default = alias(&root.id);
+            if self.mode == Mode::Rule {
+                rules = crate::routing::compile(&state.settings.rules, &default)?;
+                rules.extend(self.compiled.iter().cloned());
+            }
+            if !rules.iter().any(|r| r.starts_with("MATCH,")) {
+                rules.push(format!("MATCH,{default}"));
+            }
+        } else {
+            rules.push("MATCH,DIRECT".into());
+        }
+        Ok(
+            json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies,"proxy-groups":groups,"rules":rules}),
+        )
+    }
+}
+
+fn compile_rule(rule: &str, names: &HashMap<String, String>) -> Option<String> {
+    let parts = rule.split(',').map(str::trim).collect::<Vec<_>>();
+    let (kind, value, dest, flag) = match parts.as_slice() {
+        ["MATCH" | "FINAL", dest] => return Some(format!("MATCH,{}", alias(names.get(*dest)?))),
+        [kind, value, dest] => (*kind, *value, *dest, ""),
+        [kind, value, dest, "no-resolve"] => (*kind, *value, *dest, ",no-resolve"),
+        _ => return None,
+    };
+    // 不让远程规则创建本地文件、控制器或额外下载。无法内联的规则在界面列出数量。
+    if !matches!(
+        kind,
+        "DOMAIN"
+            | "DOMAIN-SUFFIX"
+            | "DOMAIN-KEYWORD"
+            | "DOMAIN-REGEX"
+            | "DOMAIN-WILDCARD"
+            | "IP-CIDR"
+            | "IP-CIDR6"
+            | "DST-PORT"
+            | "SRC-PORT"
+            | "SRC-IP-CIDR"
+            | "PROCESS-NAME"
+            | "PROCESS-PATH"
+            | "NETWORK"
+            | "IP-SUFFIX"
+    ) || value.is_empty()
+    {
+        return None;
+    }
+    Some(format!("{kind},{value},{}{flag}", alias(names.get(dest)?)))
+}

@@ -24,9 +24,8 @@ pub enum Action {
     Proxy,
 }
 
-/// 内核按列表顺序匹配。点选“原节点”时，按入口名称找回原出口，因此两个浏览器即使访问
-/// 同一个域名，也仍然可以保留不同的默认线路。未匹配流量一律回到各自的入口。
-pub fn compile(rules: &[Rule], ports: &[u16]) -> Result<Vec<String>, String> {
+/// 自定义规则只编入系统入口。固定端口走独立内核，永远不经过这份规则表。
+pub fn compile(rules: &[Rule], default: &str) -> Result<Vec<String>, String> {
     if rules.len() > 128 {
         return Err("分流规则最多 128 条".into());
     }
@@ -82,20 +81,9 @@ pub fn compile(rules: &[Rule], ports: &[u16]) -> Result<Vec<String>, String> {
         match rule.action {
             Action::Direct => out.push(format!("{kind},{target},DIRECT{flag}")),
             Action::Reject => out.push(format!("{kind},{target},REJECT{flag}")),
-            Action::Proxy => {
-                for port in ports {
-                    // AND 的 IP 规则将 no-resolve 放在子表达式内，避免域名请求引发本地 DNS 解析。
-                    out.push(format!(
-                        "AND,((IN-NAME,listener-{port}),({kind},{target}{flag})),yl-{port}"
-                    ));
-                }
-            }
+            Action::Proxy => out.push(format!("{kind},{target},{default}{flag}")),
         }
     }
-    for port in ports {
-        out.push(format!("IN-NAME,listener-{port},yl-{port}"));
-    }
-    out.push("MATCH,REJECT".to_owned());
     Ok(out)
 }
 
@@ -112,18 +100,18 @@ mod tests {
         let mut block = rule.clone();
         block.value = "example.org".into();
         block.action = Action::Reject;
-        let routes = compile(&[rule.clone(), block], &[20001, 20002]).unwrap();
-        assert!(routes[1].ends_with(",yl-20002"));
-        assert_eq!(routes[2], "DOMAIN-SUFFIX,example.org,REJECT");
-        assert_eq!(routes[3], "IN-NAME,listener-20001,yl-20001");
+        let routes = compile(&[rule.clone(), block], "default").unwrap();
+        assert!(routes[0].ends_with(",default"));
+        assert_eq!(routes[1], "DOMAIN-SUFFIX,example.org,REJECT");
+
         for invalid in ["", "test,DIRECT", "https://example.org", "a..com", "a\nb"] {
             rule.value = invalid.into();
-            assert!(compile(&[rule.clone()], &[]).is_err());
+            assert!(compile(&[rule.clone()], "default").is_err());
         }
         rule.kind = Kind::Cidr;
         for invalid in ["1.2.3.4/33", "::1/129", "localhost/24"] {
             rule.value = invalid.into();
-            assert!(compile(&[rule.clone()], &[]).is_err());
+            assert!(compile(&[rule.clone()], "default").is_err());
         }
     }
 }

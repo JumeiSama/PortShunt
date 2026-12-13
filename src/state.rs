@@ -73,6 +73,10 @@ pub struct Subscription {
     pub url: String,
     pub node_ids: Vec<String>,
     pub updated_at: Option<String>,
+    #[serde(default)]
+    pub profile: crate::profile::Profile,
+    #[serde(default)]
+    pub quota: crate::profile::Quota,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -83,6 +87,43 @@ pub struct AppState {
     pub nodes: Vec<ProxyNode>,
     pub subscriptions: Vec<Subscription>,
     pub running: bool,
+    #[serde(default)]
+    pub selection: crate::profile::Selection,
+}
+
+impl AppState {
+    pub fn assign_selected(&mut self) -> Result<usize, String> {
+        let mut used = self
+            .nodes
+            .iter()
+            .filter(|n| n.enabled && n.local_port != 0)
+            .map(|n| n.local_port)
+            .collect::<std::collections::HashSet<_>>();
+        let mut range = self.settings.base_port.max(1024)..=60000;
+        let mut count = 0;
+        for node in &mut self.nodes {
+            if !node.enabled {
+                node.local_port = 0;
+                node.delay_ms = None;
+                continue;
+            }
+            if node.local_port != 0 {
+                continue;
+            }
+            // 跳过其它进程占用的端口，批量添加失败时由调用方丢弃整个副本。
+            let port = range
+                .find(|p| {
+                    !used.contains(p)
+                        && !(23456..=23465).contains(p)
+                        && std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok()
+                })
+                .ok_or("没有可用端口，请降低起始端口")?;
+            node.local_port = port;
+            used.insert(port);
+            count += 1;
+        }
+        Ok(count)
+    }
 }
 
 pub struct StateStore {
@@ -99,10 +140,14 @@ impl StateStore {
     }
 
     pub(crate) fn from_file(file: PathBuf) -> Arc<Self> {
-        let initial = fs::read(&file)
+        let mut initial = fs::read(&file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<AppState>(&bytes).ok())
             .unwrap_or_default();
+        // 升级时回收旧版分给未选节点的端口。已绑定端口不重新排序，浏览器配置无需修改。
+        for node in initial.nodes.iter_mut().filter(|n| !n.enabled) {
+            node.local_port = 0;
+        }
         Arc::new(Self {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
@@ -207,6 +252,8 @@ mod tests {
                 name: "example.org".into(),
                 url: format!("https://example.org/{id}"),
                 node_ids: vec![format!("node-{id}")],
+                profile: Default::default(),
+                quota: Default::default(),
                 updated_at: Some("2026-12-13".into()),
             });
         }

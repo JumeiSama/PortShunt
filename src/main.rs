@@ -3,6 +3,7 @@ mod api;
 mod core;
 mod jobs;
 mod parser;
+mod profile;
 mod routing;
 mod state;
 mod system_proxy;
@@ -28,7 +29,7 @@ fn main() {
     // 一个新进程不继承磁盘里的运行状态，防止崩溃重启后界面误报代理仍在运行。
     store.data.write().expect("state lock poisoned").running = false;
     let cores = CoreManager::new(store.clone());
-    if let Err(e) = cores.set_system_proxy(None) {
+    if let Err(e) = cores.disable_system() {
         store.log(format!("[系统代理] 上次设置未能恢复：{e}"));
     }
     let (listener, address) = bind_local_server().expect("无法启动 Yunlume Proxy 本地接口");
@@ -36,18 +37,26 @@ fn main() {
         store: store.clone(),
         cores: cores.clone(),
     };
-    let api_router = router(context.clone(), address);
+
     let url = format!("http://{address}");
 
     let app = tauri::Builder::default()
         .setup(move |app| {
             app.manage(context.clone());
             tray::install(app)?;
-            #[cfg(unix)]
+            tauri::async_runtime::spawn(context.cores.clone().watch_system());
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));
             tauri::async_runtime::spawn(jobs::schedule_tests(context.clone()));
-            let api_router = api_router.clone();
+            let api_router = router(context.clone(), address);
+            #[cfg(windows)]
+            let api_router = api_router.route(
+                "/window",
+                axum::routing::post({
+                    let handle = app.handle().clone();
+                    move |request: axum::extract::Request| window_action(handle, address, request)
+                }),
+            );
             tauri::async_runtime::spawn(async move {
                 // 在 Tauri 异步运行时内部接管标准监听器，避免在窗口线程上访问 Tokio 句柄。
                 let listener = match tokio::net::TcpListener::from_std(listener) {
@@ -68,6 +77,7 @@ fn main() {
                 tauri::WebviewUrl::External(url.parse().expect("local URL is valid")),
             )
             .title("Yunlume Proxy")
+            .decorations(!cfg!(windows))
             .inner_size(1280.0, 840.0)
             .min_inner_size(920.0, 640.0)
             .resizable(true)
@@ -99,15 +109,59 @@ fn main() {
         }
         if let tauri::RunEvent::ExitRequested { api, .. } = event {
             // 用户取消系统弹窗后保留窗口和本地监听，避免退出后系统代理失去可用端口。
-            if let Err(error) = cores.stop() {
+            if let Err(error) = cores.shutdown() {
                 api.prevent_exit();
                 tray::show(handle);
                 store.log(format!("[系统代理] 请恢复原设置后再退出：{error}"));
             }
         } else if matches!(event, tauri::RunEvent::Exit)
-            && let Err(e) = cores.stop()
+            && let Err(e) = cores.shutdown()
         {
             eprintln!("退出时未能恢复系统代理：{e}");
         }
     });
+}
+
+/// 窗口控制只开放给当前回环页面。使用有限动作列表，避免给本地网页开放通用原生调用权限。
+#[cfg(windows)]
+async fn window_action(
+    handle: tauri::AppHandle,
+    address: std::net::SocketAddr,
+    request: axum::extract::Request,
+) -> axum::response::Response {
+    use axum::{http::StatusCode, response::IntoResponse};
+    let headers = request.headers();
+    if headers
+        .get("host")
+        .is_none_or(|h| h != address.to_string().as_str())
+        || headers
+            .get("origin")
+            .is_none_or(|h| h != format!("http://{address}").as_str())
+        || headers.get("x-yunlume-ui").is_none_or(|h| h != "1")
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(window) = handle.get_webview_window("main") else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let action = request.uri().query().unwrap_or_default();
+    let result = match action {
+        "drag" => window.start_dragging(),
+        "minimize" => window.minimize(),
+        "close" => window.close(),
+        "maximize" => {
+            if window.is_maximized().unwrap_or(false) {
+                window.unmaximize()
+            } else {
+                window.maximize()
+            }
+        }
+        "fullscreen" => window.set_fullscreen(!window.is_fullscreen().unwrap_or(false)),
+        "status" => Ok(()),
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    if result.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    axum::Json(serde_json::json!({"maximized":window.is_maximized().unwrap_or(false),"fullscreen":window.is_fullscreen().unwrap_or(false)})).into_response()
 }

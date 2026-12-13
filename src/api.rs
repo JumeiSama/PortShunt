@@ -96,7 +96,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
         .iter()
         .map(|sub| {
             json!({
-                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,
+                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),
                 "host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
             })
         })
@@ -116,7 +116,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -135,42 +135,23 @@ async fn import_nodes(
 ) -> Result<Json<Value>, ApiError> {
     let mut nodes = parse_import(&payload.links, None).map_err(ApiError::bad_request)?;
     let count = nodes.len();
-    {
-        let mut state = context.store.data.write().expect("state lock poisoned");
-        state.nodes.append(&mut nodes);
-    }
+    context
+        .cores
+        .edit_nodes(|state| {
+            state.nodes.append(&mut nodes);
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     context.store.log(format!("[应用] 已导入 {count} 个节点"));
     Ok(Json(json!({"imported":count})))
 }
 
 async fn assign_ports(State(context): State<AppContext>) -> Result<Json<Value>, ApiError> {
-    let assigned = {
-        let mut state = context.store.data.write().expect("state lock poisoned");
-        let start = state.settings.base_port.max(1024);
-        let used: std::collections::HashSet<u16> = state
-            .nodes
-            .iter()
-            .filter(|n| n.local_port > 0)
-            .map(|n| n.local_port)
-            .collect();
-        let mut next = start;
-        let mut count = 0;
-        for node in state.nodes.iter_mut().filter(|n| n.local_port == 0) {
-            while used.contains(&next) {
-                next = next
-                    .checked_add(1)
-                    .ok_or_else(|| ApiError::bad_request("可分配端口已经用尽"))?;
-            }
-            if next > 60_000 {
-                return Err(ApiError::bad_request("端口分配超出可用范围"));
-            }
-            node.local_port = next;
-            count += 1;
-            next += 1;
-        }
-        count
-    };
+    let assigned = context
+        .cores
+        .edit_nodes(AppState::assign_selected)
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"assigned":assigned})))
 }
@@ -194,6 +175,7 @@ async fn set_nodes_enabled(
                 node.enabled = payload.enabled;
                 changed += 1;
             }
+            state.assign_selected()?;
             Ok(changed)
         })
         .map_err(ApiError::bad_request)?;
@@ -253,9 +235,20 @@ async fn stop_service(State(context): State<AppContext>) -> Result<Json<Value>, 
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase")]
-enum SystemRequest {
-    Enable { id: String },
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum SystemRequest {
+    Enable,
+    Select {
+        source: String,
+        group: String,
+        member: String,
+    },
+    Source {
+        source: String,
+    },
+    Mode {
+        mode: crate::profile::Mode,
+    },
     Disable,
 }
 
@@ -263,12 +256,8 @@ async fn set_system_proxy(
     State(context): State<AppContext>,
     Json(request): Json<SystemRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let id = match request {
-        SystemRequest::Enable { id } => Some(id),
-        SystemRequest::Disable => None,
-    };
     // 系统授权可能等待用户操作，不能堵住前端其它请求的异步工作线程。
-    tokio::task::spawn_blocking(move || context.cores.set_system_proxy(id))
+    tokio::task::spawn_blocking(move || context.cores.apply_system(request))
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?
         .map_err(ApiError::bad_request)?;
@@ -329,8 +318,14 @@ async fn save_settings(
     {
         return Err(ApiError::bad_request("请选择有效的时间间隔"));
     }
-    crate::routing::compile(&payload.rules, &[]).map_err(ApiError::bad_request)?;
-    context.store.data.write().unwrap().settings = payload;
+    crate::routing::compile(&payload.rules, "default").map_err(ApiError::bad_request)?;
+    context
+        .cores
+        .edit_nodes(|state| {
+            state.settings = payload;
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
 }
@@ -378,6 +373,7 @@ async fn add_subscription(
             response.status()
         )));
     }
+    let quota = crate::profile::Quota::parse(response.headers());
     let body = response
         .text()
         .await
@@ -400,12 +396,17 @@ async fn add_subscription(
         url,
         node_ids,
         updated_at: Some(chrono_now()),
+        quota,
+        profile: crate::profile::Profile::parse(&body, &nodes),
     };
-    {
-        let mut state = context.store.data.write().expect("state lock poisoned");
-        state.nodes.append(&mut nodes);
-        state.subscriptions.push(subscription.clone());
-    }
+    context
+        .cores
+        .edit_nodes(|state| {
+            state.nodes.append(&mut nodes);
+            state.subscriptions.push(subscription.clone());
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(
         json!({"id":subscription.id,"imported":subscription.node_ids.len()}),
@@ -456,6 +457,7 @@ async fn refresh_subscription(
             response.status()
         )));
     }
+    let quota = crate::profile::Quota::parse(response.headers());
     let body = response
         .text()
         .await
@@ -498,9 +500,12 @@ async fn refresh_subscription(
                 .nodes
                 .retain(|node| node.subscription_id.as_deref() != Some(&id));
             let node_ids = fresh.iter().map(|node| node.id.clone()).collect();
+            let profile = crate::profile::Profile::parse(&body, &fresh);
             state.nodes.extend(fresh);
             if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
                 subscription.node_ids = node_ids;
+                subscription.profile = profile;
+                subscription.quota = quota;
                 subscription.updated_at = Some(chrono_now());
             }
             Ok(count)
@@ -535,7 +540,10 @@ async fn delete_subscription(
 
 fn subscription_client() -> Result<reqwest::Client, ApiError> {
     reqwest::Client::builder()
-        .user_agent(concat!("YunlumeProxy/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!(
+            "clash.meta YunlumeProxy/",
+            env!("CARGO_PKG_VERSION")
+        ))
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| ApiError::internal(e.to_string()))
@@ -670,7 +678,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let app=router(AppContext{store,cores},addr).route("/fixture",get(||async {
-            "proxies:\n  - {name: Sample, type: ss, server: localhost, port: 8443, cipher: aes-128-gcm, password: fixture}\n"
+            ([("Subscription-Userinfo","upload=1024; download=3072; total=8192; expire=1800000000")],"proxies:\n  - {name: Sample, type: ss, server: localhost, port: 8443, cipher: aes-128-gcm, password: fixture}\nproxy-groups:\n  - {name: Main, type: select, proxies: [Sample, DIRECT]}\n")
         }));
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -703,6 +711,10 @@ mod tests {
             .unwrap()
             .error_for_status()
             .unwrap();
+        assert_eq!(
+            StateStore::from_file(file.clone()).snapshot().nodes[0].local_port,
+            0
+        );
         post("nodes/enabled", json!({"ids":[node],"enabled":true}))
             .await
             .unwrap()
@@ -732,13 +744,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(view["subscriptions"][0]["name"], "家庭网络");
+        assert_eq!(view["subscriptions"][0]["quota"]["total"], 8192);
+        assert_eq!(view["catalog"]["groups"][1]["selected"], *node);
         assert!(!view.to_string().contains("example=private"));
         assert!(view["nodes"][0].get("proxy").is_none());
         assert_eq!(
-            post("system-proxy", json!({"action":"enable","id":node}))
-                .await
-                .unwrap()
-                .status(),
+            post(
+                "system-proxy",
+                json!({"action":"select","source":id,"group":"default","member":"missing"})
+            )
+            .await
+            .unwrap()
+            .status(),
             StatusCode::BAD_REQUEST
         );
         let saved = StateStore::from_file(file.clone()).snapshot();

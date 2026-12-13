@@ -8,9 +8,13 @@ use std::{fs, path::PathBuf};
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::Mac as Platform;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::Windows as Platform;
+#[cfg(not(any(target_os = "macos", windows)))]
 pub struct Platform;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 impl Backend for Platform {
     fn primary(&self) -> Result<Network, String> {
         Err("系统代理目前仅支持 macOS".into())
@@ -56,8 +60,29 @@ const GROUPS: &[&[&str]] = &[
     ],
     &["ProxyAutoDiscoveryEnable"],
 ];
+fn fields(data: &Dictionary) -> &'static [&'static [&'static str]] {
+    if data.contains_key("WinFlags") {
+        &[&["WinFlags", "WinServer"], &["WinBypass"]]
+    } else {
+        GROUPS
+    }
+}
 fn managed(original: &Dictionary, port: u16) -> Dictionary {
     let mut next = original.clone();
+    if original.contains_key("WinFlags") {
+        // PROXY_TYPE_DIRECT | PROXY_TYPE_PROXY。保留原有例外项和 PAC 内容，以便关闭时完整恢复。
+        next.insert("WinFlags".into(), 3.into());
+        next.insert("WinServer".into(), format!("127.0.0.1:{port}").into());
+        let old = original["WinBypass"].as_string().unwrap_or_default();
+        let mut list: Vec<_> = old.split(';').filter(|s| !s.is_empty()).collect();
+        for host in ["localhost", "127.0.0.1", "[::1]"] {
+            if !list.contains(&host) {
+                list.push(host)
+            }
+        }
+        next.insert("WinBypass".into(), list.join(";").into());
+        return next;
+    }
     for group in &GROUPS[..3] {
         next.insert(group[0].into(), 1.into());
         next.insert(group[1].into(), "127.0.0.1".into());
@@ -89,7 +114,7 @@ fn restore_values(backup: &Backup, current: &Dictionary) -> Dictionary {
         .previous_port
         .map(|port| managed(&backup.original, port));
     let mut next = current.clone();
-    for group in GROUPS {
+    for group in fields(&backup.original) {
         let matches =
             |target: &Dictionary| group.iter().all(|key| current.get(key) == target.get(key));
         if matches(&expected) || previous.as_ref().is_some_and(matches) {
@@ -181,7 +206,7 @@ impl<B: Backend> Controller<B> {
     fn verify(&self, backup: &Backup) -> Result<(), String> {
         let (_, current) = self.backend.read(&backup.network.id)?;
         let expected = managed(&backup.original, backup.port);
-        if GROUPS
+        if fields(&backup.original)
             .iter()
             .flat_map(|g| g.iter())
             .any(|k| current.get(k) != expected.get(k))

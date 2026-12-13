@@ -41,7 +41,7 @@ pub fn parse_import(
     Ok(result)
 }
 
-fn decode_subscription(input: &str) -> String {
+pub(crate) fn decode_subscription(input: &str) -> String {
     if input.contains("://") || input.starts_with("proxies:") {
         return input.to_string();
     }
@@ -63,8 +63,10 @@ fn decode_subscription(input: &str) -> String {
 }
 
 fn parse_clash(text: &str, subscription_id: Option<String>) -> Result<Vec<ProxyNode>, String> {
-    let yaml: serde_yaml::Value =
+    let mut yaml: serde_yaml::Value =
         serde_yaml::from_str(text).map_err(|e| format!("Clash YAML 解析失败：{e}"))?;
+    yaml.apply_merge()
+        .map_err(|_| "订阅中的 YAML 合并字段无效")?;
     let values = yaml
         .get("proxies")
         .and_then(serde_yaml::Value::as_sequence)

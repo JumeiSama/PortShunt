@@ -2,32 +2,63 @@
 //! 放在用户数据目录里可能超长。控制接口无需另开 TCP 端口，也不向网页返回访问目标。
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
     path::PathBuf,
     time::{Duration, Instant},
 };
 
-pub struct Channel(pub PathBuf);
+#[derive(Clone, PartialEq)]
+pub struct Endpoint {
+    pub path: PathBuf,
+    pub secret: String,
+}
+pub struct Channel(pub Endpoint);
 impl Channel {
     pub fn new() -> Result<Self, String> {
-        let dir = PathBuf::from("/tmp").join(format!("yl-{}", crate::state::new_id()));
-        let mut builder = fs::DirBuilder::new();
+        #[cfg(windows)]
+        {
+            // Windows 没有 Unix 域套接字时使用随机回环地址，每个进程单独生成控制令牌。
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+            let addr = listener.local_addr().map_err(|e| e.to_string())?;
+            Ok(Self(Endpoint {
+                path: addr.to_string().into(),
+                secret: crate::state::new_id(),
+            }))
+        }
         #[cfg(unix)]
         {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
+            let dir = PathBuf::from("/tmp").join(format!("yl-{}", crate::state::new_id()));
+            let mut builder = std::fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            builder
+                .create(&dir)
+                .map_err(|e| format!("无法创建流量统计目录：{e}"))?;
+            Ok(Self(Endpoint {
+                path: dir.join("stats.sock"),
+                secret: String::new(),
+            }))
         }
-        builder
-            .create(&dir)
-            .map_err(|e| format!("无法创建流量统计目录：{e}"))?;
-        Ok(Self(dir.join("stats.sock")))
     }
 }
+impl Endpoint {
+    pub fn configure(&self, config: &mut serde_json::Value) {
+        if self.secret.is_empty() {
+            config["external-controller-unix"] = serde_json::json!(self.path)
+        } else {
+            config["external-controller"] = serde_json::json!(self.path);
+            config["secret"] = serde_json::json!(self.secret);
+        }
+    }
+}
+#[cfg(unix)]
 impl Drop for Channel {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-        if let Some(parent) = self.0.parent() {
-            let _ = fs::remove_dir(parent);
+        let _ = std::fs::remove_file(&self.0.path);
+        if let Some(parent) = self.0.path.parent() {
+            let _ = std::fs::remove_dir(parent);
         }
     }
 }
@@ -68,7 +99,6 @@ impl Meter {
     }
 }
 
-#[cfg(unix)]
 pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
     let mut previous = None;
     loop {
@@ -85,18 +115,23 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             continue;
         };
         if previous.as_ref().is_none_or(|(p, _)| *p != path) {
-            let Ok(client) = reqwest::Client::builder()
-                .no_proxy()
-                .unix_socket(path.clone())
-                .timeout(Duration::from_secs(2))
-                .build()
-            else {
+            let builder = reqwest::Client::builder().no_proxy();
+            #[cfg(unix)]
+            let builder = builder.unix_socket(path.path.clone());
+            let Ok(client) = builder.timeout(Duration::from_secs(2)).build() else {
                 continue;
             };
             previous = Some((path.clone(), client));
         }
         let client = &previous.as_ref().unwrap().1;
-        if let Ok(res) = client.get("http://localhost/connections").send().await
+        let request = if path.secret.is_empty() {
+            client.get("http://localhost/connections")
+        } else {
+            client
+                .get(format!("http://{}/connections", path.path.display()))
+                .bearer_auth(&path.secret)
+        };
+        if let Ok(res) = request.send().await
             && let Ok(data) = res.json::<Traffic>().await
         {
             let mut meter = manager.traffic.lock().unwrap();

@@ -45,7 +45,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                     let manager = context.cores.clone();
                     let running = context.store.data.read().unwrap().running;
                     tauri::async_runtime::spawn_blocking(move || match id.as_str() {
-                        "yl-restore" => manager.set_system_proxy(None),
+                        "yl-restore" => manager.disable_system(),
                         _ if running => manager.stop(),
                         _ => manager.start(),
                     })
