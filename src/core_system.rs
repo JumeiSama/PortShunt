@@ -74,7 +74,7 @@ impl CoreManager {
         let active = self.tun.lock().unwrap();
         match &*active {
             Some(run) => {
-                json!({"enabled":true,"device":run.device,"uplink":run.uplink,"ipv6":run.ipv6})
+                json!({"enabled":true,"device":run.device,"warning":run.warning,"uplink":run.uplink,"ipv6":run.ipv6})
             }
             None => json!({"enabled":false}),
         }
@@ -468,8 +468,38 @@ impl CoreManager {
     }
     pub async fn watch_system(self: Arc<Self>) {
         let mut last_guard = Instant::now();
+        let mut last_route = Instant::now();
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
+            // 路由检查可能启动系统工具。执行时不持有会话锁，也不阻塞前端状态查询和退出。
+            if last_route.elapsed() >= Duration::from_secs(20) {
+                last_route = Instant::now();
+                let previous = self
+                    .tun
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map(|run| (run.device.clone(), run.uplink.clone()));
+                if let Some((device, uplink)) = previous {
+                    let check = tokio::task::spawn_blocking(move || {
+                        let warning = crate::tun::route_warning(&device, &uplink).err();
+                        (device, uplink, warning)
+                    })
+                    .await;
+                    if let Ok((device, uplink, warning)) = check
+                        && let Some(run) = self.tun.lock().unwrap().as_mut()
+                        && run.device == device
+                        && run.uplink == uplink
+                        && run.warning != warning
+                    {
+                        self.store.log(format!(
+                            "[TUN] {}",
+                            warning.as_deref().unwrap_or("路由已恢复")
+                        ));
+                        run.warning = warning;
+                    }
+                }
+            }
             let Ok(_guard) = self.lifecycle.try_lock() else {
                 continue;
             };

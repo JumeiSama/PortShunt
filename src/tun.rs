@@ -44,14 +44,21 @@ fn powershell() -> Command {
     cmd
 }
 
-/// 只查路由表，不发送探测包。用两个不同 /1 网段的文档地址检测已有 VPN 的接管冲突。
+/// 只查路由表，不发送探测包。用两个不同 /1 网段的保留地址检测已有 VPN 的接管冲突。
 fn route(target: &str) -> Result<String, String> {
     #[cfg(target_os = "macos")]
     let result = Command::new("/sbin/route")
         .args(["-n", "get", "-inet", target])
         .output();
     #[cfg(windows)]
-    let result=powershell().arg("[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Find-NetRoute -RemoteIPAddress $env:PS_TUN_TARGET -ErrorAction Stop | Select-Object -First 1).InterfaceAlias").env("PS_TUN_TARGET",target).output();
+    let result = powershell()
+        .arg(concat!(
+            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ",
+            "(Find-NetRoute -RemoteIPAddress $env:PS_TUN_TARGET -ErrorAction Stop | ",
+            "Select-Object -First 1).InterfaceAlias"
+        ))
+        .env("PS_TUN_TARGET", target)
+        .output();
     #[cfg(not(any(windows, target_os = "macos")))]
     let result = Command::new("false").arg(target).output();
     let out = result.map_err(|_| "不能读取系统路由表")?;
@@ -76,6 +83,32 @@ pub fn uplink() -> Result<String, String> {
     Ok(name)
 }
 
+/// 网卡转发仍在工作时，查询系统保留的物理默认路由。不能用普通目标地址推断出口，
+/// 因为此时它们理应命中 TUN。只提示变化，避免唤醒瞬间撤销用户正在使用的连接。
+pub fn route_warning(device: &str, uplink: &str) -> Result<(), String> {
+    if route(PROBE)? != device {
+        return Err("当前路由已更改，请检查其他 VPN 后重新开启 TUN".into());
+    }
+    #[cfg(target_os = "macos")]
+    let physical = route("default")?;
+    #[cfg(windows)]
+    let physical = {
+        let result=powershell().arg(concat!(
+            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ",
+            "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -PolicyStore ActiveStore | ",
+            "Where-Object { $_.InterfaceAlias -ne 'PortShunt' } | ",
+            "Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1).InterfaceAlias"
+        )).output().map_err(|_|"无法检查默认网络")?;
+        String::from_utf8_lossy(&result.stdout).trim().to_owned()
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let physical = String::new();
+    if physical != uplink {
+        return Err("物理网络已切换，请关闭后重新开启 TUN 以绑定新网卡".into());
+    }
+    Ok(())
+}
+
 fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
     let exe = std::env::current_exe().map_err(|_| "无法定位 PortShunt")?;
     let args = ["--tun-session", &port.to_string(), nonce];
@@ -95,7 +128,14 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
     #[cfg(windows)]
     let mut cmd = {
         let mut cmd = powershell();
-        cmd.arg("$ErrorActionPreference='Stop'; $p=Start-Process -FilePath $env:PS_TUN_APP -ArgumentList $env:PS_TUN_ARGS -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode").env("PS_TUN_APP",exe).env("PS_TUN_ARGS",args.join(" "));
+        // 参数经环境变量传给固定脚本。路径含空格时 Start-Process 仍只启动当前程序。
+        cmd.arg(concat!(
+            "$ErrorActionPreference='Stop'; ",
+            "$p=Start-Process -FilePath $env:PS_TUN_APP -ArgumentList $env:PS_TUN_ARGS ",
+            "-Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode"
+        ))
+        .env("PS_TUN_APP", exe)
+        .env("PS_TUN_ARGS", args.join(" "));
         cmd
     };
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -114,6 +154,7 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
 pub struct Session {
     stream: TcpStream,
     launcher: Child,
+    pub warning: Option<String>,
     pub device: String,
     pub uplink: String,
     pub ipv6: bool,
@@ -165,6 +206,7 @@ impl Session {
             stream,
             launcher,
             device: String::new(),
+            warning: None,
             uplink,
             ipv6,
         };

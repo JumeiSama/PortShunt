@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -79,6 +80,17 @@ def windows():
             check(label)
             for n, fixed in zip(state['nodes'], labels):
                 check(fixed, n['localPort'])
+        # 覆盖一次周期性路由检查，同时验证切换系统代理不会关闭隧道。
+        api('system-proxy', action='enable')
+        try:
+            assert api('state')['systemProxy']['nodeId']
+            check(labels[-1])
+        finally:
+            api('system-proxy', action='disable')
+        time.sleep(25)
+        health = api('state')['tun']
+        assert health['enabled'] and not health.get('warning'), health
+        check(labels[-1])
     finally:
         try:
             api('tun', enable=False)

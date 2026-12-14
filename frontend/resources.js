@@ -142,12 +142,13 @@ function syncTun(){
   btn.disabled=systemBusy||(!on&&!configured);
   btn.textContent=on?'关闭 TUN':'开启 TUN';
   btn.setAttribute('aria-pressed',String(on));
-  $('tunBadge').textContent=on?'已开启':'已关闭';
-  $('tunBadge').classList.toggle('connected',on);
+  $('tunBadge').textContent=tun.warning?'需检查':on?'已开启':'已关闭';
+  $('tunBadge').classList.toggle('connected',on&&!tun.warning);
   const text=on?`${tun.device} → ${tun.uplink} · ${tun.ipv6?'IPv4 + IPv6':'IPv4'} · TCP / UDP`:
     configured?'让不读取系统代理的应用使用上方的模式与代理组。':'请先导入节点，或选择直连模式。';
-  $('tunStatus').textContent=tunError||text;
-  $('tunStatus').classList.toggle('warning',!!tunError);
+  if(on)tunError='';
+  $('tunStatus').textContent=tunError||tun.warning||text;
+  $('tunStatus').classList.toggle('warning',!!(tunError||tun.warning));
   $('tunNote').textContent=on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':'可单独开启，需要管理员授权。启停会重连运行中的固定端口，保留原有节点和端口。';
 }
 $('switchTun').onclick=async()=>{
