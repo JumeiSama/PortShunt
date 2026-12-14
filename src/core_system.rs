@@ -10,8 +10,6 @@ use std::{net::TcpListener, sync::atomic::AtomicU16};
 pub(super) struct SystemRun {
     relay: Relay,
     engine: SystemEngine,
-    // None 表示上次请求未能确认结果，禁止把未知状态当成已关闭或已成功。
-    tun: Option<bool>,
 }
 struct Relay {
     port: u16,
@@ -69,55 +67,104 @@ fn spare() -> Result<TcpListener, String> {
     TcpListener::bind("127.0.0.1:0").map_err(|e| format!("无法为系统代理分配回环地址：{e}"))
 }
 impl CoreManager {
-    pub(super) fn tun_active(&self) -> bool {
-        self.system_run
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|r| r.tun != Some(false))
+    pub fn tun_active(&self) -> bool {
+        self.tun.lock().unwrap().is_some()
     }
-    pub fn set_tun(&self, enable: Option<bool>) -> Result<bool, String> {
+    pub fn tun_status(&self) -> Value {
+        let active = self.tun.lock().unwrap();
+        match &*active {
+            Some(run) => {
+                json!({"enabled":true,"device":run.device,"uplink":run.uplink,"ipv6":run.ipv6})
+            }
+            None => json!({"enabled":false}),
+        }
+    }
+    // 网卡进程始终把 TCP 和 UDP 送到同一套普通权限规则引擎。切换线路先准备新内核，
+    // 等网卡确认目标更新再替换旧内核，因此订阅数据不需要交给管理员进程。
+    pub fn set_tun(self: &Arc<Self>, enable: Option<bool>) -> Result<bool, String> {
         let _guard = self.lifecycle.lock().unwrap();
-        let ports_running = self.store.data.read().unwrap().running;
-        let mut active = self.system_run.lock().unwrap();
-        let Some(run) = active.as_mut() else {
-            return if enable == Some(true) {
-                Err("请先开启系统代理".into())
+        let was_on = self.tun_active();
+        match enable {
+            None => return Ok(was_on),
+            Some(next) if next == was_on => return Ok(was_on),
+            Some(false) => {
+                self.stop_tun_locked(true)?;
+                return Ok(false);
+            }
+            _ => (),
+        }
+        let state = self.store.snapshot();
+        let uplink = crate::tun::uplink()?;
+        *self.uplink.lock().unwrap() = Some(uplink.clone());
+        let mut rebound = false;
+        let result = (|| {
+            let engine = self.prepare_system(&state)?;
+            if state.running {
+                rebound = true;
+                self.start_locked()?;
+            }
+            // 如果系统代理已打开，保留原有入口端口。只有授权成功且路由检查通过才提交切换。
+            let relay = if self.system_run.lock().unwrap().is_none() {
+                Some(Relay::open(engine.port)?)
             } else {
-                Ok(false)
+                None
             };
-        };
-        if enable == Some(true) && ports_running {
-            return Err("TUN 会改变默认路由，请先停止分流端口".into());
+            let session =
+                crate::tun::Session::open(engine.port, uplink, state.settings.network.ipv6)?;
+            let mut active = self.system_run.lock().unwrap();
+            if let Some(run) = active.as_mut() {
+                run.relay.destination.store(engine.port, Ordering::Release);
+                run.engine = engine;
+            } else {
+                *active = Some(SystemRun {
+                    relay: relay.ok_or("系统入口状态已变化")?,
+                    engine,
+                });
+            }
+            self.store.log(format!(
+                "[TUN] 路由已接管 · {} → {}",
+                session.device, session.uplink
+            ));
+            *self.tun.lock().unwrap() = Some(session);
+            Ok(true)
+        })();
+        if result.is_err() {
+            self.uplink.lock().unwrap().take();
+            if rebound && let Err(err) = self.start_locked() {
+                return Err(format!("TUN 开启失败，恢复原分流端口失败：{err}"));
+            }
         }
-        if enable.is_none()
-            && let Some(known) = run.tun
-        {
-            return Ok(known);
-        }
-        Self::change_tun(run, enable)
+        result
     }
-
-    fn change_tun(run: &mut SystemRun, enable: Option<bool>) -> Result<bool, String> {
-        // PATCH 成功只说明内核收到了请求，驱动或权限不足时仍可能启动失败。
-        // 另开线程读回状态，避免托盘、退出事件和异步监视器嵌套 Tokio 运行时。
-        let endpoint = run.engine.channel.0.clone();
-        let result = std::thread::spawn(move || -> Result<bool, String> {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| e.to_string())?;
-            runtime.block_on(tun_config(&endpoint, enable))
-        })
-        .join()
-        .map_err(|_| "虚拟网卡控制线程中断".to_string())
-        .and_then(|r| r);
-        run.tun = result.as_ref().ok().copied();
-        let actual = result.map_err(|reason| format!("{reason}，请关闭系统代理重置"))?;
-        if enable.is_some_and(|want| actual != want) {
-            return Err("虚拟网卡切换失败，请检查内核日志、系统权限和驱动".into());
+    fn stop_tun_locked(self: &Arc<Self>, resume: bool) -> Result<(), String> {
+        let Some(mut session) = self.tun.lock().unwrap().take() else {
+            return Ok(());
+        };
+        let closed = session.close();
+        drop(session);
+        self.uplink.lock().unwrap().take();
+        if !self.has_system_proxy() {
+            self.system_run.lock().unwrap().take();
         }
-        Ok(actual)
+        if resume {
+            let state = self.store.snapshot();
+            // 移除物理接口绑定。否则下一次从 Wi-Fi 切换到有线时仍会使用过期的接口名。
+            let system = if self.has_system_proxy() {
+                self.replace_system(&state)
+            } else {
+                Ok(())
+            };
+            if state.running {
+                self.start_locked()?;
+            }
+            system?;
+        }
+        self.store.log(if closed.is_ok() {
+            "[TUN] 虚拟网卡已关闭"
+        } else {
+            "[TUN] 未能确认路由恢复，请检查网络状态"
+        });
+        closed
     }
     pub fn system_endpoint(&self) -> Option<crate::traffic::Endpoint> {
         self.system_run
@@ -199,6 +246,7 @@ impl CoreManager {
     }
     pub(crate) fn prepare_system(&self, state: &AppState) -> Result<SystemEngine, String> {
         let catalog = Catalog::new(state);
+        let uplink = self.uplink.lock().unwrap().clone();
         let reserved = spare()?;
         let port = reserved.local_addr().map_err(|e| e.to_string())?.port();
         let dir = self
@@ -233,6 +281,7 @@ impl CoreManager {
             let tag = format!("system-{internal}");
             inputs.push(json!({"tag":tag,"listen":"127.0.0.1","port":internal,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
             out["tag"] = json!(tag);
+            crate::tun::bind_xray(&mut out, uplink.as_deref());
             outputs.push(out);
             rules.push(json!({"type":"field","inboundTag":[tag],"outboundTag":tag}));
             bridges.insert(node.id.clone(), internal);
@@ -262,6 +311,7 @@ impl CoreManager {
                 Some((self.store.directory(), &engine.dir)),
             )?;
         }
+        crate::tun::bind_outbound(&mut config, uplink.as_deref());
         engine.channel.0.configure(&mut config);
         let cfg = engine.dir.join("system.yaml");
         fs::write(
@@ -306,12 +356,18 @@ impl CoreManager {
         }
     }
     fn replace_system(&self, state: &AppState) -> Result<(), String> {
-        if self.tun_active() {
-            return Err("请先关闭 TUN，再切换系统线路或规则".into());
-        }
         let next = self.prepare_system(state)?;
         let mut running = self.system_run.lock().unwrap();
         if let Some(run) = running.as_mut() {
+            if let Some(session) = self.tun.lock().unwrap().as_mut() {
+                if session.ipv6 != state.settings.network.ipv6 {
+                    return Err("修改 IPv6 设置前请先关闭 TUN".into());
+                }
+                if let Err(error) = session.switch(next.port) {
+                    let _ = session.switch(run.engine.port);
+                    return Err(error);
+                }
+            }
             run.relay.destination.store(next.port, Ordering::Release);
             run.engine = next;
         } else {
@@ -323,7 +379,6 @@ impl CoreManager {
             *running = Some(SystemRun {
                 relay,
                 engine: next,
-                tun: Some(false),
             });
         }
         Ok(())
@@ -335,7 +390,16 @@ impl CoreManager {
                 let _guard = self.lifecycle.lock().unwrap();
                 let mut state = self.store.snapshot();
                 state.selection.source = Catalog::new(&state).source;
-                self.replace_system(&state)?;
+                if self.tun_active() {
+                    let active = self.system_run.lock().unwrap();
+                    let run = active.as_ref().ok_or("虚拟网卡入口不可用")?;
+                    self.system
+                        .lock()
+                        .unwrap()
+                        .enable("system".into(), run.relay.port)?;
+                } else {
+                    self.replace_system(&state)?;
+                }
                 self.store.data.write().unwrap().selection = state.selection;
                 self.store.save()?;
                 self.store.log("[系统代理] 已开启独立系统入口");
@@ -385,22 +449,22 @@ impl CoreManager {
     }
     pub fn disable_system(&self) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
-        let mut active = self.system_run.lock().unwrap();
-        // 先让内核正常释放虚拟网卡和路由，再停止子进程。即使内核已失联，也要恢复系统代理。
-        if let Some(run) = active.as_mut()
-            && run.tun != Some(false)
-            && let Err(error) = Self::change_tun(run, Some(false))
-        {
-            self.store
-                .log(format!("[TUN] 无法确认关闭，正在停止内核：{error}"));
-        }
         self.restore_proxy()?;
-        active.take();
+        if !self.tun_active() {
+            self.system_run.lock().unwrap().take();
+        }
         Ok(())
     }
-    pub fn shutdown(&self) -> Result<(), String> {
-        self.disable_system()?;
-        self.stop()
+    pub fn shutdown(self: &Arc<Self>) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        if let Err(err) = self.stop_tun_locked(false) {
+            self.store.log(format!("[TUN] {err}"));
+        }
+        self.restore_proxy()?;
+        self.system_run.lock().unwrap().take();
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.stop_processes();
+        Ok(())
     }
     pub async fn watch_system(self: Arc<Self>) {
         let mut last_guard = Instant::now();
@@ -420,27 +484,33 @@ impl CoreManager {
                     _ => (),
                 }
             }
-            let mut active = self.system_run.lock().unwrap();
-            if active.as_ref().is_some_and(|run| {
+            let failed = self.system_run.lock().unwrap().as_ref().is_some_and(|run| {
                 run.engine
                     .children
                     .iter()
                     .any(|c| !matches!(c.process.lock().unwrap().try_wait(), Ok(None)))
-            }) {
+            });
+            if failed {
                 self.store.log("[系统代理] 内核意外退出，正在恢复网络设置");
-                if let Some(run) = active.as_mut()
-                    && run.tun != Some(false)
-                {
-                    let _ = Self::change_tun(run, Some(false));
+                let _ = self.restore_proxy();
+                if let Err(err) = self.stop_tun_locked(true) {
+                    self.store.log(format!("[TUN] {err}"));
                 }
-                if self.restore_proxy().is_ok() {
-                    active.take();
+                if !self.has_system_proxy() {
+                    self.system_run.lock().unwrap().take();
                 }
+                continue;
+            }
+            // 不依赖前端轮询，即使窗口隐藏也检查网卡进程；失联时释放接口绑定并保留普通代理。
+            let health = self.tun.lock().unwrap().as_mut().map(|run| run.switch(1));
+            if let Some(Err(reason)) = health {
+                self.store.log(format!("[TUN] {reason}，正在恢复网络"));
+                let _ = self.stop_tun_locked(true);
             }
         }
     }
     pub(super) fn sync_system(&self, old: &AppState, next: &AppState) -> Result<(), String> {
-        if !self.has_system_proxy() {
+        if !self.has_system_proxy() && !self.tun_active() {
             return Ok(());
         }
         let before = Catalog::new(old);
@@ -470,46 +540,4 @@ impl CoreManager {
         }
         Ok(())
     }
-}
-
-async fn tun_config(ep: &crate::traffic::Endpoint, enable: Option<bool>) -> Result<bool, String> {
-    // 只使用本次运行的内核地址，避免系统代理重入本机控制接口。
-    let builder = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(5));
-    #[cfg(unix)]
-    let builder = builder.unix_socket(ep.path.clone());
-    let client = builder.build().map_err(|_| "无法连接系统内核")?;
-    let url = if ep.secret.is_empty() {
-        "http://localhost/configs".to_string()
-    } else {
-        format!("http://{}/configs", ep.path.display())
-    };
-    let auth = |req: reqwest::RequestBuilder| {
-        if ep.secret.is_empty() {
-            req
-        } else {
-            req.bearer_auth(&ep.secret)
-        }
-    };
-    if let Some(enable) = enable {
-        let patch = json!({"tun":{"enable":enable,"stack":"mixed","auto-route":true,"auto-detect-interface":true,"strict-route":false,"mtu":1500}});
-        auth(client.patch(&url))
-            .json(&patch)
-            .send()
-            .await
-            .and_then(|r| r.error_for_status())
-            .map_err(|_| "设置虚拟网卡失败")?;
-    }
-    let status = auth(client.get(&url))
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|_| "获取虚拟网卡状态失败")?
-        .json::<Value>()
-        .await
-        .map_err(|_| "虚拟网卡状态无效")?;
-    status["tun"]["enable"]
-        .as_bool()
-        .ok_or_else(|| "内核未报告虚拟网卡状态".to_owned())
 }

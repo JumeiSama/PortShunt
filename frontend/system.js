@@ -51,7 +51,7 @@ function renderSystemProxy() {
   select.disabled=systemBusy || !choices.length || status.pending;
   $('systemState').textContent=status.pending?'待恢复':active?(status.message?'需检查':'已开启'):'已关闭';
   $('systemState').classList.toggle('connected',active && !status.message);
-  $('systemDot').hidden=!active;
+  $('systemDot').hidden=!active&&!appState.tun?.enabled;
   $('systemNetwork').textContent=[status.network,active?`127.0.0.1:${status.port}`:'独立系统入口'].filter(Boolean).join('  ·  ');
   $('systemEnable').hidden=status.pending || active;
   $('systemEnable').disabled=systemBusy || (!menu.groups.length && !direct) || !!status.message;
@@ -73,7 +73,7 @@ function renderSystemProxy() {
   const groups=new Map(menu.groups.map(g=>[g.id,g]));
   for(const group of menu.groups)labels.set(group.id,group.name);
   const describe=id=>labels.get(id)||'未选择';
-  const runtime=active&&liveGroups.source===menu.source?liveGroups:{};
+  const runtime=(active||appState.tun?.enabled)&&liveGroups.source===menu.source?liveGroups:{};
   const delays=runtime.delays||{};
   const sorted=$('sortDelay').checked;
   function chain(group) {
@@ -116,7 +116,7 @@ function renderSystemProxy() {
 }
 async function changeSystem(body) {
   if(systemBusy)return;
-  systemBusy=true; renderSystemProxy();
+  systemBusy=true; renderSystemProxy();syncTun();
   try {await api('/system-proxy',{method:'POST',body});}
   catch(error){notify(error.message);}
   finally {systemBusy=false;await refresh();renderSystemProxy();}

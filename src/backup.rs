@@ -153,7 +153,9 @@ pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
     let remote = matches!(req.action.as_str(), "pull" | "push");
     let exporting = matches!(req.action.as_str(), "push" | "export");
     if !exporting
-        && (context.store.data.read().unwrap().running || context.cores.has_system_proxy())
+        && (context.store.data.read().unwrap().running
+            || context.cores.has_system_proxy()
+            || context.cores.tun_active())
     {
         return Err("请先停止分流端口并关闭系统代理".into());
     }

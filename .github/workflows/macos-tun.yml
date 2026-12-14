@@ -1,0 +1,24 @@
+name: Apple Silicon TUN
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/portshunt-stable]
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'resources/cores/**', 'scripts/smoke-tun.py', '.github/workflows/macos-tun.yml']
+permissions:
+  contents: read
+jobs:
+  tunnel:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo build --locked
+      - name: Verify native utun traffic, switching, shutdown and parent loss
+        run: |
+          gzip -dc resources/cores/mihomo.gz > "$RUNNER_TEMP/mihomo"
+          chmod 700 "$RUNNER_TEMP/mihomo"
+          python3 scripts/smoke-tun.py "$PWD/target/debug/portshunt" "$RUNNER_TEMP/mihomo"

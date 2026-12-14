@@ -65,7 +65,7 @@ function drawLive(){
   const d=lastSample||{};const rows=d.connections||[];const query=$('connectionFilter').value.trim().toLowerCase();
   $('closeAll').disabled=!rows.length;
   $('liveStats').innerHTML=[['当前连接',rows.length],['下载',bytes(d.down||0)+'/s'],['上传',bytes(d.up||0)+'/s'],['本次传输',bytes((d.download||0)+(d.upload||0))],['内核内存',bytes(d.memory||0)]].map(([key,v])=>`<div><small>${key}</small><b>${v}</b></div>`).join('');
-  $('connectionRows').innerHTML=rows.filter(r=>[r.host,r.ip,r.rule,...r.route].join(' ').toLowerCase().includes(query)).map(r=>`<div class="asset connection"><div><b>${escapeHtml(r.host||r.ip)}:${escapeHtml(r.port)}</b><small>${escapeHtml([r.network,r.rule,r.route.join(' ← ')].filter(Boolean).join(' · '))}</small></div><div class="right"><b>↓ ${bytes(r.download)}</b><small>↑ ${bytes(r.upload)}</small></div><button class="button button-small" data-cut="${escapeHtml(r.id)}">断开</button></div>`).join('')||`<div class="empty-state">${d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理':'请先启动分流端口'}</div>`;
+  $('connectionRows').innerHTML=rows.filter(r=>[r.host,r.ip,r.rule,...r.route].join(' ').toLowerCase().includes(query)).map(r=>`<div class="asset connection"><div><b>${escapeHtml(r.host||r.ip)}:${escapeHtml(r.port)}</b><small>${escapeHtml([r.network,r.rule,r.route.join(' ← ')].filter(Boolean).join(' · '))}</small></div><div class="right"><b>↓ ${bytes(r.download)}</b><small>↑ ${bytes(r.upload)}</small></div><button class="button button-small" data-cut="${escapeHtml(r.id)}">断开</button></div>`).join('')||`<div class="empty-state">${d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理或 TUN':'请先启动分流端口'}</div>`;
 }
 async function pollConnections(){
   if(paused||liveBusy||document.hidden||!$('view-connections').classList.contains('active'))return;
@@ -87,7 +87,7 @@ setInterval(pollConnections,1500);
 // 自动组的实际选择来自运行中的内核，和手动配置分开，防止轮询改变用户偏好。
 let liveGroups={},testingSystem=false;
 async function pollGroups(){
-  if(document.hidden||!appState.systemProxy?.nodeId||appState.catalog?.mode==='direct'){liveGroups={};return}
+  if(document.hidden||!(appState.systemProxy?.nodeId||appState.tun?.enabled)||appState.catalog?.mode==='direct'){liveGroups={};return}
   if(!$('view-system').classList.contains('active')&&!$('view-dashboard').classList.contains('active'))return;
   try{const data=await monitor('system','groups');if(data.source===appState.catalog.source){liveGroups=data;renderSystemProxy()}}catch{liveGroups={}}
 }
@@ -99,10 +99,10 @@ $('groupTest').onclick=async()=>{
   const ids=new Set(appState.nodes.map(n=>n.id));
   const pending=[...new Set([...document.querySelectorAll('#groupList [data-member]')].map(b=>b.dataset.member).filter(id=>ids.has(id)))];
   if(!pending.length)return notify('请先展开要测试的代理组');
-  if(!appState.systemProxy?.nodeId)return notify('请先开启系统代理');
+  if(!(appState.systemProxy?.nodeId||appState.tun?.enabled))return notify('请先开启系统代理或 TUN');
   const total=pending.length;let done=0,ok=0;testingSystem=true;$('groupTest').disabled=true;
   // 限制同一时间的测量数量，减少大订阅占用带宽对延迟的干扰。
-  async function work(){while(pending.length&&appState.catalog.source===source&&appState.systemProxy?.nodeId){
+  async function work(){while(pending.length&&appState.catalog.source===source&&(appState.systemProxy?.nodeId||appState.tun?.enabled)){
     const id=pending.shift();let delay=0;
     try{delay=(await monitor('system','test',id)).delay||0;if(delay)ok++}catch{}
     if(appState.catalog.source!==source)break;
@@ -133,19 +133,33 @@ $('overrides').oninput=()=>{overrideDirty=true};
 $('saveOverrides').onclick=async()=>{
   try{await postData('/overrides',{source:$('overrides').dataset.source,text:$('overrides').value});overrideDirty=false;await refresh();await loadRules();$('overrideStatus').textContent='已保存'}catch(e){$('overrideStatus').textContent=e.message}
 };
-let tunEnabled=false,tunBusy=false;
-async function syncTun(enable){
+// 状态来自后端监控，托盘切换和异常退出也会反映到界面。保留最近的错误到下次操作。
+let tunBusy=false, tunError='';
+function syncTun(){
   if(tunBusy)return;
-  const button=$('switchTun');tunBusy=true;button.disabled=true;
-  try{
-    tunEnabled=!!appState.systemProxy?.nodeId&&!!(await postData('/tun',{enable})).enabled;
-    button.textContent=tunEnabled?'关闭 TUN':'开启 TUN';
-    if(enable!=null)$('tunStatus').textContent=tunEnabled?'已开启':'已关闭';
-    if(!appState.systemProxy?.nodeId)$('tunStatus').textContent='先开启系统代理，再启用 TUN。';
-    else if(!tunEnabled&&enable==null&&$('tunStatus').textContent.startsWith('先开启'))$('tunStatus').textContent='';
-  }catch(e){$('tunStatus').textContent=e.message}finally{tunBusy=false;button.disabled=!appState.systemProxy?.nodeId}
+  const tun=appState.tun||{}, on=!!tun.enabled, btn=$('switchTun');
+  const configured=appState.catalog?.mode==='direct'||appState.catalog?.groups?.length;
+  btn.disabled=systemBusy||(!on&&!configured);
+  btn.textContent=on?'关闭 TUN':'开启 TUN';
+  btn.setAttribute('aria-pressed',String(on));
+  $('tunBadge').textContent=on?'已开启':'已关闭';
+  $('tunBadge').classList.toggle('connected',on);
+  const text=on?`${tun.device} → ${tun.uplink} · ${tun.ipv6?'IPv4 + IPv6':'IPv4'} · TCP / UDP`:
+    configured?'让不读取系统代理的应用使用上方的模式与代理组。':'请先导入节点，或选择直连模式。';
+  $('tunStatus').textContent=tunError||text;
+  $('tunStatus').classList.toggle('warning',!!tunError);
+  $('tunNote').textContent=on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':'可单独开启，需要管理员授权。启停会重连运行中的固定端口，保留原有节点和端口。';
 }
-$('switchTun').onclick=()=>syncTun(!tunEnabled);
+$('switchTun').onclick=async()=>{
+  if(tunBusy||systemBusy)return;
+  const enable=!appState.tun?.enabled;
+  tunBusy=true;systemBusy=true;tunError='';renderSystemProxy();
+  $('switchTun').disabled=true;
+  $('tunStatus').textContent=enable?'请在系统弹窗中授权，正在检查虚拟网卡和路由…':'正在释放网卡并恢复网络…';
+  try{await postData('/tun',{enable});}
+  catch(error){tunError=error.message;notify(tunError);}
+  finally{tunBusy=false;systemBusy=false;await refresh();syncTun();}
+};
 // WebDAV 凭据只存在当前表单，下载的加密文件在 Rust 中校验后才能替换配置。
 const backupButtons=document.querySelectorAll('[data-backup]');
 for(const button of backupButtons)button.onclick=async()=>{

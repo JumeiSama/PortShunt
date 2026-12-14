@@ -2,8 +2,8 @@ name: Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/portshunt-0.5]
-    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/smoke-windows.ps1', '.github/workflows/windows.yml']
+    branches: [main, codex/portshunt-stable]
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/smoke-windows.ps1', 'scripts/smoke-tun.py', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -44,6 +44,8 @@ jobs:
               if ($state.version -eq $expected -and $state.cores.target -eq 'windows-amd64' -and $state.cores.cores.Count -eq 2) { $ok = $true; break }
             }
             if (!$ok) { throw 'Installed app failed startup check' }
+            python scripts/smoke-tun.py
+            if ($LASTEXITCODE) { throw 'TUN smoke failed' }
             ./scripts/smoke-windows.ps1
             if (!$app.WaitForExit(5000)) { throw 'Window close failed' }
           } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }

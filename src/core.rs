@@ -4,10 +4,8 @@ use crate::{
     state::{AppState, StateStore},
     system_proxy::{Controller, Platform, Status},
 };
-#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
-#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 use sha2::{Digest, Sha256};
 #[cfg(not(all(target_os = "macos", feature = "signed-helpers")))]
 use std::path::PathBuf;
@@ -26,7 +24,6 @@ use std::{
 
 #[cfg(not(windows))]
 pub const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
-#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
 #[cfg(not(windows))]
 const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
 #[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
@@ -59,6 +56,9 @@ pub struct CoreManager {
     store: Arc<StateStore>,
     system: Mutex<Controller>,
     system_run: Mutex<Option<system_runtime::SystemRun>>,
+    // 授权会话与系统代理设置分开保存。只有持有生命周期锁的代码才能改变出口绑定。
+    tun: Mutex<Option<crate::tun::Session>>,
+    uplink: Mutex<Option<String>>,
     /// 只允许选择本次成功启动时实际监听的节点，防止配置改动后指向无关端口。
     listeners: Mutex<HashMap<String, u16>>,
 }
@@ -75,6 +75,8 @@ impl CoreManager {
             applied: Mutex::default(),
             store: store.clone(),
             system_run: Mutex::default(),
+            tun: Mutex::default(),
+            uplink: Mutex::default(),
             system: Mutex::new(Controller::new(
                 Platform,
                 store.directory().join("system-proxy.plist"),
@@ -88,14 +90,12 @@ impl CoreManager {
         self.start_locked()
     }
     fn start_locked(self: &Arc<Self>) -> Result<(), String> {
-        if self.tun_active() {
-            return Err("为保持固定端口出口独立，请先关闭 TUN".into());
-        }
         self.stop_processes();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let state = self.store.snapshot();
         let channel = crate::traffic::Channel::new()?;
-        let (mihomo_config, xray_config, has_xray) = generate_configs(&state, &channel.0)?;
+        let (mihomo_config, xray_config, has_xray) =
+            generate_configs(&state, &channel.0, self.uplink.lock().unwrap().as_deref())?;
 
         // 在启动之前先排除已有监听者，避免连到其他进程的端口并误判为启动成功。
         for node in state.nodes.iter().filter(|node| node.enabled) {
@@ -221,8 +221,8 @@ impl CoreManager {
         backup: impl FnOnce(&AppState) -> Result<(), String>,
     ) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
-        if self.has_system_proxy() || self.store.data.read().unwrap().running {
-            return Err("请先停止分流端口并关闭系统代理".into());
+        if self.has_system_proxy() || self.tun_active() || self.store.data.read().unwrap().running {
+            return Err("请先停止分流端口并关闭系统代理和 TUN".into());
         }
         self.store.replace_snapshot(next, backup)
     }
@@ -443,6 +443,7 @@ fn terminate(child: &ManagedChild) {
 fn generate_configs(
     state: &AppState,
     socket: &crate::traffic::Endpoint,
+    uplink: Option<&str>,
 ) -> Result<(String, Option<String>, bool), String> {
     let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
     if enabled_nodes.is_empty() {
@@ -506,6 +507,7 @@ fn generate_configs(
             inbounds.push(json!({"tag":inbound_tag,"listen":"127.0.0.1","port":internal_port,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
             let mut outbound = outbound.clone();
             outbound["tag"] = json!(outbound_tag);
+            crate::tun::bind_xray(&mut outbound, uplink);
             outbounds.push(outbound);
             rules.push(
                 json!({"type":"field","inboundTag":[inbound_tag],"outboundTag":outbound_tag}),
@@ -523,6 +525,7 @@ fn generate_configs(
         .collect::<Vec<_>>();
     routes.push("MATCH,REJECT".into());
     let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
+    crate::tun::bind_outbound(&mut mihomo, uplink);
     socket.configure(&mut mihomo);
     let yaml = serde_yaml::to_string(&mihomo).map_err(|e| format!("生成 mihomo 配置失败：{e}"))?;
     let xray = if has_xray {
@@ -625,7 +628,24 @@ fn extract_core(name: &str) -> Result<String, String> {
     }
 }
 
-#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
+/// 提权进程只从程序内置的固定归档读取内核，不执行用户可替换的缓存文件。
+pub(crate) fn tun_binary() -> Result<Vec<u8>, String> {
+    let manifest: Value = serde_json::from_str(MANIFEST).map_err(|_| "内核清单错误")?;
+    let expected = manifest["cores"]
+        .as_array()
+        .and_then(|items| items.iter().find(|entry| entry["name"] == "mihomo"))
+        .ok_or("缺少网卡内核")?;
+    let mut bytes = Vec::new();
+    GzDecoder::new(MIHOMO_GZIP)
+        .take(256 * 1024 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "网卡内核解压失败")?;
+    if manifest["target"] != current_target() || expected["sha256"] != digest(&bytes) {
+        return Err("内核校验失败，请重新安装 PortShunt".into());
+    }
+    Ok(bytes)
+}
+
 fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
@@ -670,7 +690,7 @@ mod tests {
             ..Default::default()
         };
         let error =
-            generate_configs(&state, &crate::traffic::Channel::new().unwrap().0).unwrap_err();
+            generate_configs(&state, &crate::traffic::Channel::new().unwrap().0, None).unwrap_err();
         assert!(error.contains("多个已启用节点"));
     }
 
@@ -705,7 +725,7 @@ mod tests {
             ..Default::default()
         };
         let (_, config, has_xray) =
-            generate_configs(&state, &crate::traffic::Channel::new().unwrap().0).unwrap();
+            generate_configs(&state, &crate::traffic::Channel::new().unwrap().0, None).unwrap();
         let config: Value = serde_json::from_str(config.as_deref().unwrap()).unwrap();
         let internal_port = config["inbounds"][0]["port"].as_u64().unwrap();
         assert!(has_xray);

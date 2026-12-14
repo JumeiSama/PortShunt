@@ -17,8 +17,8 @@ button:disabled,select:disabled{opacity:.55;cursor:default;transform:none}
 .system-mark{background:var(--primary-soft);color:var(--primary);width:44px;height:44px;display:grid;place-items:center;border-radius:14px;flex:none}
 .system-mark svg{width:25px;stroke:currentColor;stroke-width:1.6;fill:none}
 .system-info{margin-right:auto;min-width:176px}.system-info h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:9px}
-#systemState{border-radius:5px;font-size:11px;color:var(--muted);background:var(--surface-soft);padding:2px 7px;font-weight:600}
-#systemState.connected{color:var(--green);background:var(--green-soft)}
+:is(#systemState,#tunBadge){border-radius:5px;font-size:11px;color:var(--muted);background:var(--surface-soft);padding:2px 7px;font-weight:600}
+:is(#systemState,#tunBadge).connected{color:var(--green);background:var(--green-soft)}
 .system-panel p{color:var(--muted);font-size:12px;margin:0;overflow-wrap:anywhere}.system-panel .warning{color:var(--red)}
 #systemNode{min-width:0;flex:0 1 320px;color:var(--ink);font-size:13px;height:42px;border-radius:10px;border:1px solid var(--line);padding:0 10px;background:var(--surface-soft);text-overflow:ellipsis}
 .system-bottom{justify-content:space-between;border-top:1px solid var(--line);padding-top:6px;margin-top:14px}.system-bottom button{white-space:nowrap;padding-right:0}
@@ -70,3 +70,5 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
 .extra{margin-block:18px;padding:17px 24px}.extra summary{font-weight:650;cursor:pointer}.extra p,.extra span[role=status]{color:var(--muted);font-size:13px;margin-block:12px}.extra span[role=status]{margin-left:12px}.extra textarea{width:100%;display:block;padding:13px;margin-bottom:12px;color:var(--ink);background:var(--surface-soft);border:1px solid var(--line);border-radius:10px;resize:vertical}.extra .file-row{margin:16px 0}.extra input{min-width:0}.extra .file-row label{flex:1;min-width:150px}
 
 #editDialog .setting-field{margin-top:12px}#editDialog .setting-field[hidden]{display:none}.node-edit{border:0;background:none;color:var(--primary);font-size:12px;padding:0 4px}.node-edit:hover,button.port-input:hover{text-decoration:underline}button.port-input{color:var(--primary)}.log-controls{margin:12px 0 18px;font-size:13px;color:var(--muted)}.log-controls select{background:var(--surface);border:1px solid var(--line);padding:9px 14px;color:var(--ink);border-radius:10px}.log-controls input[type=checkbox]{vertical-align:middle;accent-color:var(--primary)}#resourceStatus:not(:empty){margin-bottom:18px}
+
+.tun-panel{margin-top:14px}.tun-panel .system-info{min-width:0}.tun-panel .system-bottom button,#switchTun{flex-shrink:0}.tun-panel:has(.connected) .system-mark{background:var(--green-soft);color:var(--green)}

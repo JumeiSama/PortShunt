@@ -11,6 +11,7 @@ mod state;
 mod system_proxy;
 mod traffic;
 mod tray;
+mod tun;
 mod update;
 
 use api::{AppContext, bind_local_server, router};
@@ -19,6 +20,14 @@ use state::StateStore;
 use tauri::Manager;
 
 fn main() {
+    // 授权进程不进入图形界面、不加载用户目录，也不接受外部文件或命令。
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--tun-session")) {
+        if let Err(reason) = tun::helper() {
+            eprintln!("{reason}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // 只有一个进程可以管理同一份恢复记录，避免第二个窗口误还原第一个窗口的系统代理。
     let directory = state::app_dir();
     std::fs::create_dir_all(&directory).expect("无法创建应用目录");

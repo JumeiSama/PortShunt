@@ -1,0 +1,485 @@
+//! TUN 的特权边界只包含一条固定的回环 SOCKS5 转发和虚拟网卡。
+//! 订阅、规则、数据库及用户提供的路径一律留在普通权限的系统内核里。
+//! 通过持有一条会话连接代替安装永久服务。应用异常退出时，EOF 会触发网卡清理。
+use crate::state::new_id;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+const LOCAL: &str = "127.0.0.1";
+const WAIT: Duration = Duration::from_secs(12);
+
+/// 将三类出站都绑到接管前的物理接口。回环仍在本机交付，不能由订阅覆盖接口。
+pub fn bind_outbound(cfg: &mut Value, interface: Option<&str>) {
+    if let Some(name) = interface {
+        cfg["interface-name"] = json!(name);
+        if let Some(proxies) = cfg["proxies"].as_array_mut() {
+            for p in proxies {
+                if let Some(map) = p.as_object_mut() {
+                    map.remove("interface-name");
+                }
+            }
+        }
+    }
+}
+pub fn bind_xray(out: &mut Value, interface: Option<&str>) {
+    if let Some(name) = interface {
+        out["streamSettings"]["sockopt"]["interface"] = json!(name);
+    }
+}
+
+#[cfg(windows)]
+fn powershell() -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
+        .creation_flags(0x08000000);
+    cmd
+}
+
+/// 只查路由表，不发送探测包。用两个不同 /1 网段的文档地址检测已有 VPN 的接管冲突。
+fn route(target: &str) -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    let result = Command::new("/sbin/route")
+        .args(["-n", "get", "-inet", target])
+        .output();
+    #[cfg(windows)]
+    let result=powershell().arg("[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Find-NetRoute -RemoteIPAddress $env:PS_TUN_TARGET -ErrorAction Stop | Select-Object -First 1).InterfaceAlias").env("PS_TUN_TARGET",target).output();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let result = Command::new("false").arg(target).output();
+    let out = result.map_err(|_| "不能读取系统路由表")?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    #[cfg(target_os = "macos")]
+    let text = text
+        .lines()
+        .find_map(|s| s.trim().strip_prefix("interface:"))
+        .unwrap_or_default();
+    let name = text.trim();
+    if !out.status.success() || name.is_empty() || name.chars().any(char::is_control) {
+        return Err("找不到默认网络，请连接 Wi-Fi 或有线网络后重试".into());
+    }
+    Ok(name.to_owned())
+}
+const PROBE: &str = "192.0.2.12";
+pub fn uplink() -> Result<String, String> {
+    let name = route(PROBE)?;
+    if name.starts_with("utun") || name == "PortShunt" || name != route("100.64.0.12")? {
+        return Err("检测到其他隧道或多条默认线路，请先停用冲突的 VPN 再开启 TUN".into());
+    }
+    Ok(name)
+}
+
+fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
+    let exe = std::env::current_exe().map_err(|_| "无法定位 PortShunt")?;
+    let args = ["--tun-session", &port.to_string(), nonce];
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut cmd = Command::new("/usr/bin/osascript");
+        // AppleScript 的 quoted form 逐一引用参数，应用路径里即使有空格和单引号也不会被 shell 解释。
+        cmd.args(["-e",r#"on run argv
+            set line to "exec "
+            repeat with part in argv
+                set line to line & quoted form of (contents of part) & " "
+            end repeat
+            do shell script line with prompt "PortShunt 需要创建临时虚拟网卡。关闭 TUN 或退出应用时释放。" with administrator privileges
+        end run"#,"--"]).arg(exe).args(args);
+        cmd
+    };
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut cmd = powershell();
+        cmd.arg("$ErrorActionPreference='Stop'; $p=Start-Process -FilePath $env:PS_TUN_APP -ArgumentList $env:PS_TUN_ARGS -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode").env("PS_TUN_APP",exe).env("PS_TUN_ARGS",args.join(" "));
+        cmd
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let mut cmd = {
+        let mut cmd = Command::new(exe);
+        cmd.args(args);
+        cmd
+    };
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "无法打开管理员授权窗口".to_owned())
+}
+
+pub struct Session {
+    stream: TcpStream,
+    launcher: Child,
+    pub device: String,
+    pub uplink: String,
+    pub ipv6: bool,
+}
+impl Session {
+    pub fn open(port: u16, uplink: String, ipv6: bool) -> Result<Self, String> {
+        let listener = TcpListener::bind((LOCAL, 0)).map_err(|_| "无法分配授权通道")?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|_| "无法设置授权通道")?;
+        let nonce = new_id();
+        let mut launcher = launcher(
+            listener
+                .local_addr()
+                .map_err(|_| "无法读取授权通道")?
+                .port(),
+            &nonce,
+        )?;
+        let start = Instant::now();
+        let mut stream = loop {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_read_timeout(Some(Duration::from_millis(750)));
+                let mut auth = [0u8; 32];
+                if s.read_exact(&mut auth).is_ok() && auth == nonce.as_bytes() {
+                    break s;
+                }
+            }
+            if !matches!(launcher.try_wait(), Ok(None)) {
+                return Err("管理员授权已取消或未通过，系统线路保持原状".into());
+            }
+            if start.elapsed() > Duration::from_secs(100) {
+                let _ = launcher.kill();
+                let _ = launcher.wait();
+                return Err("管理员授权超时，请重试".into());
+            }
+            thread::sleep(Duration::from_millis(50));
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .map_err(|_| "授权通道异常")?;
+        stream
+            .write_all(&[u8::from(ipv6)])
+            .map_err(|_| "授权通道已中断")?;
+        let mut this = Self {
+            stream,
+            launcher,
+            device: String::new(),
+            uplink,
+            ipv6,
+        };
+        if let Err(error) = this.switch(port) {
+            let _ = this.close();
+            return Err(error);
+        }
+        let _ = this.stream.set_read_timeout(Some(WAIT));
+        Ok(this)
+    }
+    // 协议只有三种操作。0 代表退出，1 代表自检，其他值只能切换到本机非特权端口。
+    pub fn switch(&mut self, port: u16) -> Result<(), String> {
+        let mut reply = [0u8; 40];
+        self.stream
+            .write_all(&port.to_be_bytes())
+            .and_then(|_| self.stream.read_exact(&mut reply))
+            .map_err(|_| "虚拟网卡进程失联，请关闭 TUN 后重试")?;
+        self.device = match reply[0] {
+            1 => String::from_utf8_lossy(&reply[1..])
+                .trim_end_matches('\0')
+                .to_owned(),
+            2 => return Err("无法建立虚拟网卡，请检查网络权限、驱动或其他 VPN 占用".into()),
+            3 => return Err("TUN 默认路由未生效，请检查其他 VPN 或网络策略".into()),
+            4 => return Err("TUN 内核未能启动，请检查应用完整性和系统权限".into()),
+            _ => return Err("虚拟网卡状态检查失败".into()),
+        };
+        Ok(())
+    }
+    pub fn close(&mut self) -> Result<(), String> {
+        let result = self.switch(0);
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        result
+    }
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3)
+            && matches!(self.launcher.try_wait(), Ok(None))
+        {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+// 此配置完全由程序生成。DNS 映射把域名交给普通内核匹配，SOCKS5 传递 TCP 和 UDP，
+// 即使系统规则或代理组更换，也无需重新创建网卡。只有回环地址和数字端口能进入转发目标。
+fn config(port: u16, ipv6: bool, control: u16, secret: &str) -> Value {
+    let mut cfg = json!({
+        "allow-lan":false,"mode":"rule","log-level":"warning","ipv6":ipv6,
+        "external-controller":format!("127.0.0.1:{control}"),"secret":secret,
+        "tun":{"enable":true,"stack":"mixed","auto-route":true,"auto-detect-interface":true,
+               "mtu":1500,"dns-hijack":["any:53","tcp://any:53"],
+               "route-exclude-address":["127.0.0.0/8","::1/128","169.254.0.0/16","fe80::/10"]},
+        "dns":{"enable":true,"enhanced-mode":"redir-host","ipv6":ipv6,"nameserver":["system","1.1.1.1","8.8.8.8"]},
+        "proxies":[{"name":"local","type":"socks5","server":"127.0.0.1","port":port,"udp":true}],
+        "rules":["MATCH,local"]
+    });
+    if cfg!(windows) {
+        cfg["tun"]["device"] = json!("PortShunt");
+    }
+    cfg
+}
+
+struct WorkDir(PathBuf);
+impl Drop for WorkDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+impl WorkDir {
+    fn new() -> Result<Self, String> {
+        // 只在管理员可写的目录中新建随机子目录，不复用普通用户的数据目录和解压缓存。
+        let root = if cfg!(windows) {
+            r"C:\Program Files"
+        } else {
+            "/private/var/run"
+        };
+        let dir = PathBuf::from(root).join(format!("PortShunt-{}", new_id()));
+        let mut b = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            b.mode(0o700);
+        }
+        b.create(&dir)
+            .map_err(|_| "需要管理员权限创建网卡工作目录")?;
+        Ok(Self(dir))
+    }
+}
+struct Adapter {
+    child: Child,
+    _dir: WorkDir,
+    client: reqwest::Client,
+    url: String,
+    control: u16,
+    secret: String,
+    ipv6: bool,
+    device: String,
+}
+impl Drop for Adapter {
+    fn drop(&mut self) {
+        // 正常路径已先关闭网卡。初始化中途失败也要回收子进程，避免半启动的驱动继续接管。
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+impl Adapter {
+    fn start(port: u16, ipv6: bool) -> Result<Self, String> {
+        let dir = WorkDir::new()?;
+        let path = dir.0.join(if cfg!(windows) {
+            "mihomo.exe"
+        } else {
+            "mihomo"
+        });
+        fs::write(&path, crate::core::tun_binary()?).map_err(|_| "写入网卡内核失败")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
+                .map_err(|_| "无法设置执行权限")?;
+        }
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .map_err(|_| "无法初始化网卡控制器")?;
+        let control = TcpListener::bind((LOCAL, 0))
+            .and_then(|s| s.local_addr())
+            .map_err(|_| "无法分配控制端口")?
+            .port();
+        let secret = new_id();
+        let mut cmd = Command::new(path);
+        // 不继承用户提供的 CLASH_* 配置或启动脚本，控制口令只走匿名管道。
+        cmd.env_clear()
+            .current_dir(&dir.0)
+            .env("HOME", &dir.0)
+            .env("TMPDIR", &dir.0)
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000)
+                .env("SystemRoot", r"C:\Windows")
+                .env("WINDIR", r"C:\Windows")
+                .env("PATH", r"C:\Windows\System32;C:\Windows")
+                .env("TEMP", &dir.0)
+                .env("TMP", &dir.0);
+        }
+        let child = cmd
+            .arg("-d")
+            .arg(&dir.0)
+            .args(["-f", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "启动网卡内核失败")?;
+        let mut run = Self {
+            child,
+            _dir: dir,
+            client,
+            url: format!("http://127.0.0.1:{control}/configs"),
+            control,
+            secret,
+            ipv6,
+            device: String::new(),
+        };
+        let cfg = config(port, ipv6, control, &run.secret);
+        run.child
+            .stdin
+            .take()
+            .ok_or("网卡管道不可用")?
+            .write_all(cfg.to_string().as_bytes())
+            .map_err(|_| "发送网卡配置失败")?;
+        Ok(run)
+    }
+    async fn check(&mut self, first: bool) -> Result<(), u8> {
+        let start = Instant::now();
+        loop {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return Err(4);
+            }
+            if let Ok(res) = self
+                .client
+                .get(&self.url)
+                .bearer_auth(&self.secret)
+                .send()
+                .await
+                && let Ok(data) = res.json::<Value>().await
+            {
+                let tun = &data["tun"];
+                if tun["enable"] == true
+                    && tun["auto-route"] == true
+                    && let Some(device) = tun["device"].as_str().filter(|s| !s.is_empty())
+                {
+                    self.device = device.to_owned();
+                    if !first || route(PROBE).is_ok_and(|r| r == device) {
+                        return Ok(());
+                    }
+                    if start.elapsed() > WAIT {
+                        return Err(3);
+                    }
+                } else if start.elapsed() > Duration::from_secs(4) {
+                    return Err(2);
+                }
+            }
+            if !first || start.elapsed() > WAIT {
+                return Err(2);
+            }
+            thread::sleep(Duration::from_millis(160));
+        }
+    }
+    async fn update(&mut self, port: u16) -> Result<(), u8> {
+        let payload = config(port, self.ipv6, self.control, &self.secret).to_string();
+        self.client
+            .put(&self.url)
+            .bearer_auth(&self.secret)
+            .json(&json!({"payload":payload}))
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|_| 2u8)?;
+        self.check(false).await
+    }
+    async fn stop(mut self) -> Result<(), u8> {
+        // 先让内核撤销路由、DNS 和驱动，再回收进程。关闭失败也要释放进程持有的网卡句柄。
+        let _ = self
+            .client
+            .patch(&self.url)
+            .bearer_auth(&self.secret)
+            .json(&json!({"tun":{"enable":false}}))
+            .send()
+            .await;
+        let device = std::mem::take(&mut self.device);
+        drop(self);
+        if !device.is_empty() {
+            let start = Instant::now();
+            while route(PROBE).is_ok_and(|r| r == device) {
+                if start.elapsed() > Duration::from_secs(5) {
+                    return Err(3);
+                }
+                thread::sleep(Duration::from_millis(150));
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn helper() -> Result<(), String> {
+    let mut args = std::env::args().skip(2);
+    let port = args
+        .next()
+        .and_then(|s| s.parse::<u16>().ok())
+        .filter(|p| *p >= 1024)
+        .ok_or("授权地址错误")?;
+    let nonce = args
+        .next()
+        .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or("授权标识错误")?;
+    let mut stream = TcpStream::connect((LOCAL, port)).map_err(|_| "应用已退出")?;
+    stream
+        .set_read_timeout(Some(WAIT))
+        .map_err(|_| "无法设置连接超时")?;
+    let mut flags = [0; 1];
+    stream
+        .write_all(nonce.as_bytes())
+        .and_then(|_| stream.read_exact(&mut flags))
+        .map_err(|_| "无法确认会话")?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "网卡运行时启动失败")?;
+    runtime.block_on(async {
+        let mut active: Option<Adapter> = None;
+        loop {
+            let mut bytes = [0u8; 2];
+            if stream.read_exact(&mut bytes).is_err() {
+                break;
+            }
+            let port = u16::from_be_bytes(bytes);
+            let mut reply = [0u8; 40];
+            let result = match (port, active.as_mut()) {
+                (0, _) => {
+                    if let Some(run) = active.take() {
+                        run.stop().await
+                    } else {
+                        Ok(())
+                    }
+                }
+                (1, Some(run)) => run.check(false).await,
+                (1024.., Some(run)) => run.update(port).await,
+                (1024.., None) => match Adapter::start(port, flags[0] == 1) {
+                    Ok(mut run) => {
+                        let result = run.check(true).await;
+                        active = Some(run);
+                        result
+                    }
+                    Err(_) => Err(4),
+                },
+                _ => Err(2),
+            };
+            reply[0] = result.err().unwrap_or(1);
+            if let Some(run) = &active {
+                let bytes = run.device.as_bytes();
+                let n = bytes.len().min(39);
+                reply[1..1 + n].copy_from_slice(&bytes[..n]);
+            }
+            if stream.write_all(&reply).is_err() || port == 0 {
+                break;
+            }
+            // 初始化有超时限制。建立会话后依靠内核 TCP EOF 感知主程序崩溃，休眠不会误断开。
+            let _ = stream.set_read_timeout(None);
+        }
+        if let Some(run) = active {
+            let _ = run.stop().await;
+        }
+        Ok(())
+    })
+}

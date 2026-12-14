@@ -105,7 +105,16 @@
           </div>
           <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="routing">编辑系统规则 ↗</button></div>
         </section>
-        <details class="panel extra"><summary>虚拟网卡 TUN · 实验功能</summary><p>用于不读取系统代理的应用，需要系统网络权限。开启前请停止分流端口，切换线路或规则前先关闭 TUN。</p><button id="switchTun" class="button" disabled>开启 TUN</button><span id="tunStatus" role="status"></span></details>
+        <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
+          <div class="system-main">
+            <div class="system-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 4 6v6q1 7 8 10 7-3 8-10V6zM8 12h8m-4-4v8"/></svg></div>
+            <div class="system-info"><h2 id="tunHeading">虚拟网卡 TUN <span id="tunBadge">已关闭</span></h2>
+              <p id="tunStatus" role="status">让不读取系统代理的应用使用上方的模式与代理组。</p>
+            </div>
+            <button id="switchTun" class="button" aria-pressed="false" disabled>开启 TUN</button>
+          </div>
+          <div class="system-bottom"><p id="tunNote">单独开启，需要管理员授权。启停会重连运行中的固定端口，端口和节点对应关系保留。</p><button class="link-button" data-goto="connections">查看实时连接 ↗</button></div>
+        </section>
         <div class="group-head"><h2>代理组 <span id="groupCount"></span></h2><input class="search-input" id="groupSearch" placeholder="搜索代理组或节点…" aria-label="搜索代理组或节点"></div>
         <div class="action-strip"><button id="groupTest" class="link-button">测试可见节点</button><label><input type="checkbox" id="sortDelay"> 按延迟排序</label><span id="testState" role="status"></span></div>
         <div id="groupList"></div>
@@ -183,7 +192,7 @@
           <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
           <button class="button" data-backup="push">上传备份</button> <button class="button" data-backup="pull">从 WebDAV 恢复</button><p id="backupStatus" role="status"></p>
         </details>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.5.0-preview.1</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.5.0</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 

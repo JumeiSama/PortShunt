@@ -20,6 +20,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let service = item("ps-toggle", "启动服务")?;
     let test = item("ps-test", "测试节点延迟")?;
     let restore = item("ps-restore", "关闭系统代理")?;
+    let tun = item("ps-tun", "开启 TUN")?;
     let rule = item("ps-rule", "规则模式")?;
     let global = item("ps-global", "全局模式")?;
     let direct = item("ps-direct", "直连模式")?;
@@ -28,7 +29,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &open, &service, &test, &restore, &rule, &global, &direct, &line, &quit,
+            &open, &service, &test, &restore, &tun, &rule, &global, &direct, &line, &quit,
         ],
     )?;
     let image = tauri::image::Image::new(include_bytes!("../icons/tray.rgba"), 36, 36);
@@ -41,7 +42,8 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             match id.as_str() {
                 "ps-open" => return show(handle),
                 "ps-exit" => return handle.exit(0),
-                "ps-toggle" | "ps-test" | "ps-restore" | "ps-rule" | "ps-global" | "ps-direct" => {}
+                "ps-toggle" | "ps-test" | "ps-tun" | "ps-restore" | "ps-rule" | "ps-global"
+                | "ps-direct" => {}
                 _ => return,
             }
             let context = handle.state::<AppContext>().inner().clone();
@@ -53,6 +55,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                     let manager = context.cores.clone();
                     let running = context.store.data.read().unwrap().running;
                     tauri::async_runtime::spawn_blocking(move || match id.as_str() {
+                        "ps-tun" => manager.set_tun(Some(!manager.tun_active())).map(|_| ()),
                         "ps-restore" if manager.has_system_proxy() => manager.disable_system(),
                         "ps-restore" => manager.apply_system(crate::api::SystemRequest::Enable),
                         "ps-rule" | "ps-global" | "ps-direct" => {
@@ -87,7 +90,9 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         loop {
             let running = context.store.data.read().unwrap().running;
             let owned = context.cores.has_system_proxy();
-            if previous != Some((running, owned)) {
+            let tunnel = context.cores.tun_active();
+            if previous != Some((running, owned, tunnel)) {
+                let _ = tun.set_text(if tunnel { "关闭 TUN" } else { "开启 TUN" });
                 let _ = service.set_text(if running {
                     "停止服务"
                 } else {
@@ -99,7 +104,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 } else {
                     "开启系统代理"
                 });
-                previous = Some((running, owned));
+                previous = Some((running, owned, tunnel));
             }
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }

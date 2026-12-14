@@ -1,0 +1,153 @@
+"""仅在一次性 CI 虚拟机中改变路由。两个回环 HTTP 服务器用不同正文识别线路，不依赖公网代理。"""
+import http.client
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+    raise SystemExit('Run only on an isolated hosted runner')
+
+ORIGIN = 'http://127.0.0.1:23456'
+ADDRESS = '192.0.2.12'
+client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def api(endpoint, **data):
+    request = urllib.request.Request(ORIGIN + '/api/' + endpoint,
+                                     data=None if endpoint == 'state' else json.dumps(data).encode(),
+                                     headers={'Origin': ORIGIN, 'X-PortShunt-UI': '1', 'Content-Type': 'application/json'})
+    try:
+        with client.open(request, timeout=60) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(error.read().decode()) from error
+
+
+class Exit(BaseHTTPRequestHandler):
+    def do_CONNECT(self):
+        self.send_response(200)
+        self.end_headers()
+        self.close_connection = False
+        self.handle_one_request()
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(self.server.label)))
+        self.end_headers()
+        self.wfile.write(self.server.label)
+
+
+def check(label, port=None):
+    # 无显式代理时直连文档保留地址。只有真实网卡拦截并交给测试出口才能拿到指定正文。
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=7) if port else http.client.HTTPConnection(ADDRESS, 18080, timeout=7)
+    try:
+        conn.request('GET', 'http://' + ADDRESS + ':18080/' if port else '/')
+        actual = conn.getresponse().read()
+        assert actual == label, (actual, label)
+    finally:
+        conn.close()
+
+
+def windows():
+    api('import', links=json.dumps({'proxies': nodes}))
+    ids = [n['id'] for n in api('state')['nodes']]
+    assert len(ids) == 2
+    api('nodes/enabled', ids=ids, enabled=True)
+    api('start')
+    try:
+        api('system-proxy', **{'action': 'mode', 'mode': 'global'})
+        api('tun', enable=True)
+        state = api('state')
+        assert state['tun']['enabled'] and not state['systemProxy'].get('nodeId')
+        print('TUN ready', state['tun'], flush=True)
+        for index, label in enumerate(labels):
+            api('system-proxy', **{'action': 'select', 'source': 'manual', 'group': 'default', 'member': ids[index]})
+            check(label)
+            for n, fixed in zip(state['nodes'], labels):
+                check(fixed, n['localPort'])
+    finally:
+        try:
+            api('tun', enable=False)
+            assert not api('state')['tun']['enabled']
+            for n, fixed in zip(api('state')['nodes'], labels):
+                check(fixed, n['localPort'])
+        finally:
+            api('stop')
+
+
+def macos():
+    # CI 没有图形授权对话框。只在此脚本用 runner 的 sudo 启动同一个会话入口。
+    # 规则内核保持普通用户身份，使用与客户端相同的接口绑定和本地 mixed-port。
+    import tempfile
+    def route():
+        text = subprocess.check_output(['/sbin/route', '-n', 'get', ADDRESS], text=True)
+        return next(line.split(':')[-1].strip() for line in text.splitlines() if 'interface:' in line)
+    original = route()
+    with tempfile.TemporaryDirectory() as root, socket.socket() as server:
+        engines = []
+        ports = []
+        server.bind(('127.0.0.1', 0))
+        server.listen()
+        server.settimeout(25)
+        nonce = secrets.token_hex(16)
+        try:
+            for node in nodes:
+                with socket.socket() as s:
+                    s.bind(('127.0.0.1', 0))
+                    ports.append(s.getsockname()[1])
+                folder = os.path.join(root, node['name'])
+                os.mkdir(folder)
+                engine = subprocess.Popen([sys.argv[2], '-d', folder, '-f', '-'], stdin=subprocess.PIPE)
+                engines.append(engine)
+                engine.stdin.write(json.dumps({'mixed-port': ports[-1], 'interface-name': original,
+                                               'proxies': [node], 'rules': ['MATCH,' + node['name']]}).encode())
+                engine.stdin.close()
+            for abrupt in [False, True]:
+                helper = subprocess.Popen(['sudo', '-n', sys.argv[1], '--tun-session', str(server.getsockname()[1]), nonce])
+                with server.accept()[0] as stream:
+                    stream.settimeout(40)
+                    assert stream.recv(32, socket.MSG_WAITALL).decode() == nonce
+                    stream.sendall(b'\x00')
+                    def switch(port):
+                        stream.sendall(port.to_bytes(2, 'big'))
+                        reply = stream.recv(40, socket.MSG_WAITALL)
+                        assert reply[:1] == b'\x01', reply
+                        return reply[1:].rstrip(b'\0').decode()
+                    for label, port in zip(labels, ports):
+                        device = switch(port)
+                        assert device == route() and device.startswith('utun')
+                        print('TUN ready', device, flush=True)
+                        check(label)
+                        for fixed, listener in zip(labels, ports):
+                            check(fixed, listener)
+                    if not abrupt:
+                        switch(0)
+                assert helper.wait(20) == 0 and route() == original
+                print('Route restored after', 'EOF' if abrupt else 'stop', flush=True)
+        finally:
+            for engine in engines:
+                engine.terminate()
+                engine.wait(8)
+
+
+labels = [b'alpha', b'bravo']
+nodes = []
+for label in labels:
+    local = ThreadingHTTPServer(('127.0.0.1', 0), Exit)
+    local.label = label
+    threading.Thread(target=local.serve_forever, daemon=True).start()
+    nodes.append({'name': label.decode(), 'type': 'http', 'server': '127.0.0.1', 'port': local.server_port})
+if sys.platform == 'win32':
+    windows()
+elif sys.platform == 'darwin':
+    macos()
+else:
+    raise SystemExit('unsupported platform')
+print('TUN routing, exit switching, fixed ports and shutdown passed')
