@@ -1,61 +1,342 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PortShunt 多端口代理 | Windows 与 macOS 的独立端口、系统代理和订阅管理</title>
-<meta name="description" content="在 Windows 或 Apple Silicon Mac 上，把多个订阅里的节点分配给不同的浏览器环境。PortShunt 提供固定的 HTTP 和 SOCKS5 端口，系统代理可独立使用代理组、规则集和地理分流。">
-<meta name="google-site-verification" content="XPx2f8XADNTlALhEVgmMiWzHKoRJBDTTPPwJSqIns1E">
-<link rel="canonical" href="https://jumeisama.github.io/PortShunt/"><link rel="icon" href="assets/mark.svg" type="image/svg+xml">
-<meta property="og:locale" content="zh_CN"><meta property="og:type" content="website"><meta property="og:title" content="PortShunt · 一个节点，一个端口"><meta property="og:url" content="https://jumeisama.github.io/PortShunt/"><meta property="og:image" content="https://jumeisama.github.io/PortShunt/assets/cover.png"><meta property="og:description" content="系统按规则选路，多个浏览器环境各用一个固定端口。适用于 macOS 与 Windows。"><meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#f6f7fa"><link rel="stylesheet" href="site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PortShunt","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS arm64, Windows x64","softwareVersion":"0.5.0-preview.1","url":"https://jumeisama.github.io/PortShunt/","downloadUrl":"https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0-preview.1","image":"https://jumeisama.github.io/PortShunt/assets/cover.png","screenshot":"https://jumeisama.github.io/PortShunt/assets/dashboard.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-</head>
-<body>
-<header><nav class="wrap"><a class="logo" href="./"><img src="assets/mark.svg" width="40" height="40" alt="">PortShunt</a><div class="links"><a href="#features">功能预览</a><a href="#guide">快速上手</a><a href="providers/">规则指南</a><a href="#faq">常见问题</a></div><a class="repo" href="https://github.com/JumeiSama/PortShunt">GitHub ↗</a><a class="navget" href="#download">下载</a></nav></header>
-<main>
-<section class="wrap hero">
- <div class="intro"><a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0-preview.1"><i></i> v0.5 预览版 · 新增外部规则集 <span>↗</span></a>
- <h1>系统按规则分流<span>端口各走各路</span></h1>
- <p>PortShunt 将多个订阅里的节点变成独立的本地代理。切换系统代理时，每个浏览器环境仍走自己选好的节点。</p>
- <div class="actions"><a class="cta" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>免费下载</a><a class="secondary" href="#guide">配置指南 <span>→</span></a></div>
- <small>Windows x64　 /　 macOS Apple Silicon</small></div>
- <div class="terminal" aria-label="交互示意图，切换系统线路观察两个固定端口">
- <div class="terminal-head"><div><img src="assets/mark.svg" alt="" width="29" height="29"> 路由演示</div><b>●&nbsp; 模拟数据</b></div>
- <div class="map"><div class="lanes"><span>应用</span><span>本地入口</span><span>出口节点</span></div>
- <div class="lane sys"><span><b>◎</b> 系统应用</span><code>代理组</code><strong id="exit">新加坡 03</strong></div>
- <div class="lane"><span><b>A</b> 浏览器 A</span><code>20001</code><strong>香港 01</strong></div>
- <div class="lane"><span><b>B</b> 浏览器 B</span><code>20002</code><strong>东京 02</strong></div></div>
- <div class="switch"><span>切换系统出口</span><div id="routes"><button aria-pressed="true">新加坡</button><button aria-pressed="false">伦敦</button><button aria-pressed="false">直连</button></div></div>
- <div class="hint" aria-live="polite" id="hint">试着切换系统出口，观察端口 20001 和 20002。</div>
- </div>
-</section>
-<section class="band"><div class="wrap capabilities"><span>HTTP <i>+</i> SOCKS5</span><span>Clash YAML</span><span>V2Ray 订阅</span><span>mihomo <i>+</i> Xray</span><span>Rust <i>+</i> Tauri</span></div></section>
-<section class="wrap section" id="features"><div class="kicker">01 / WORKSPACE</div><h2>一个工作台，两套代理设置</h2><p class="lede">多个指纹浏览器环境共用一个代理地址时，换一次节点，所有环境都会跟着变。为每个环境单独指定端口，就可以同时使用不同线路。</p>
- <div class="tour"><div id="tabs" aria-label="功能预览">
- <button data-image="ports" aria-pressed="true"><b>分流端口</b><span>跨订阅挑选节点，只给选中的节点分配端口。移出节点，端口随即释放。</span></button>
- <button data-image="system" aria-pressed="false"><b>系统代理</b><span>在代理组中手选节点，或让内核自动测速、故障转移和负载均衡。</span></button>
- <button data-image="resources" aria-pressed="false"><b>订阅资源</b><span>单独刷新集合，检查配置，按需下载 GEOIP、GEOSITE 和 ASN 数据库。</span></button>
- <button data-image="rules" aria-pressed="false"><b>系统规则</b><span>让自定义规则优先匹配，按订阅保存覆写，还能搜索服务商的原始规则。</span></button>
- <button data-image="connections" aria-pressed="false"><b>实时连接</b><span>按目标查找连接，查看实际匹配的规则、流量和出口，也能单独断开。</span></button>
- <button data-image="subscriptions" aria-pressed="false"><b>订阅管理</b><span>重命名、更换订阅链接，查看服务商上报的已用量、剩余流量和到期日期。</span></button></div>
- <figure><a id="full" href="assets/ports.png" target="_blank" rel="noopener"><img width="1300" height="880" id="screen" loading="lazy" src="assets/ports.png" alt="PortShunt 分流端口界面"></a><figcaption><span id="caption">分流端口 · 示例数据</span> <a href="assets/ports.png" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a></figcaption></figure></div>
-</section>
-<section id="guide"><div class="wrap section"><div class="kicker">02 / QUICK START</div><h2>给浏览器接上第一条线路</h2><div class="steps">
-<article><em>01</em><h3>导入订阅</h3><p>打开「订阅管理」，粘贴订阅链接或选择本地配置。也可以在「分流端口」直接导入分享链接。</p></article>
-<article><em>02</em><h3>挑选节点</h3><p>进入「分流端口 → 全部节点」，勾选需要的线路，点击「加入端口」。在「已选节点」确认地址并启动端口。</p></article>
-<article><em>03</em><h3>填入浏览器</h3><p>在每个浏览器环境中选 HTTP 或 SOCKS5，填入本机地址和对应端口。下方示例请换成应用显示的实际端口。</p></article></div>
-<div class="example"><span>浏览器 A</span><code>SOCKS5</code><code>127.0.0.1</code><code>20001</code><button id="copy">复制示例地址</button></div>
-<p class="aside">只需要系统代理时，在「系统代理」选择订阅和模式，点「开启系统代理」即可，无需分配固定端口。</p></div></section>
-<section class="wrap section faq" id="faq"><div><div class="kicker">03 / FAQ</div><h2>常见问题</h2></div><div>
-<details open><summary>两个端口一定对应两个不同的公网 IP 吗？</summary><p>端口绑定的是你选择的节点。不同节点可能共用一个上游出口，公网 IP 取决于服务商。需要不同 IP 时，请在各环境中分别核对实际出口。</p></details>
-<details><summary>已有 Clash 配置能导入吗？</summary><p>支持内联节点、proxy-providers、rule-providers、代理组和常用规则。引用本地文件时，请将对应附件与主配置一起导入。应用自行管理本地监听和控制接口。<a class="text-link" href="providers/">查看导入示例与排错方法 ↗</a></p></details>
-<details><summary>系统代理会接管所有网络连接吗？</summary><p>系统代理仅影响遵循系统代理设置的应用。其他支持手动代理的应用可填写固定端口。实验性 TUN 虚拟网卡需要额外的网络权限和驱动，默认关闭。请先停止分流端口，再开启系统代理和 TUN。切换系统线路或规则前需关闭 TUN。</p></details>
-<details><summary>订阅里的所有节点都会占用端口吗？</summary><p>只有加入「已选节点」的线路会分配固定端口。导入 230 个节点，选中 2 个，就会生成 2 个对外提供服务的固定入口。</p></details>
-<details><summary>如何迁移订阅和固定端口？</summary><p>在「应用设置」用口令加密备份到本地或 HTTPS WebDAV。目标电脑先停止两种代理，再用同一口令恢复。首次加载地理规则需要联网，登录启动项由每台电脑单独管理。</p></details>
-<details><summary>软件提供节点吗？</summary><p>需要自备订阅或节点。应用内置 mihomo 与 Xray，首次使用地理规则时会从 MetaCubeX 下载并校验相应数据库。</p></details>
-</div></section>
-<section class="wrap end" id="download"><div><div class="kicker">PORTSHUNT / 0.5.0-PREVIEW.1</div><h2>选择你的桌面版本</h2><p>Windows 预览版未签名。Mac 版使用临时签名，尚未公证。</p><a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0-preview.1">发行说明与 SHA-256 校验值 ↗</a></div>
-<div class="packages"><a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.5.0-preview.1/PortShunt_0.5.0-preview.1_windows_x64_setup.exe"><b>Windows</b><small>x64 · EXE</small><span>↓</span></a><a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.5.0-preview.1/PortShunt_0.5.0-preview.1_arm64_adhoc.dmg"><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a></div></section>
-</main>
-<footer class="wrap"><a class="logo" href="./"><img src="assets/mark.svg" alt="" width="32" height="32">PortShunt</a><a href="providers/">外部集合与地理规则</a><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a><a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md">开源许可 ↗</a></footer>
-<script src="site.js"></script></body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PortShunt 多端口代理 | Windows 和 macOS 的独立端口、系统分流与 TUN 虚拟网卡</title>
+    <meta
+      name="description"
+      content="在 Windows 或 Apple Silicon Mac 上，把多个订阅里的节点分配给不同的浏览器环境。PortShunt 提供固定的 HTTP 和 SOCKS5 端口，系统代理与 TUN 虚拟网卡共用代理组和分流规则。"
+    />
+    <meta name="google-site-verification" content="XPx2f8XADNTlALhEVgmMiWzHKoRJBDTTPPwJSqIns1E" />
+    <link rel="canonical" href="https://jumeisama.github.io/PortShunt/" />
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PortShunt · 一个节点，一个端口" />
+    <meta property="og:url" content="https://jumeisama.github.io/PortShunt/" />
+    <meta property="og:image" content="https://jumeisama.github.io/PortShunt/assets/cover.png" />
+    <meta
+      property="og:description"
+      content="系统按规则选路，多个浏览器环境各用一个固定端口。适用于 macOS 与 Windows。"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#070912" />
+    <link rel="stylesheet" href="site.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "PortShunt",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS arm64, Windows x64",
+        "softwareVersion": "0.5.0",
+        "url": "https://jumeisama.github.io/PortShunt/",
+        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0",
+        "image": "https://jumeisama.github.io/PortShunt/assets/cover.png",
+        "screenshot": "https://jumeisama.github.io/PortShunt/assets/dashboard.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+  </head>
+  <body class="home">
+    <header>
+      <nav class="wrap">
+        <a class="logo" href="./"><img src="assets/mark.svg" width="40" height="40" alt="" />PortShunt</a>
+        <div class="links">
+          <a href="#demo">分流演示</a><a href="#features">功能预览</a><a href="#guide">快速上手</a
+          ><a href="providers/">规则指南</a><a href="#faq">常见问题</a>
+        </div>
+        <a class="repo" href="https://github.com/JumeiSama/PortShunt">GitHub ↗</a
+        ><a class="navget" href="#download">免费下载</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <div class="intro wrap">
+          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0"
+            >PortShunt 0.5.0<span></span>TUN 虚拟网卡现已支持 ↗</a
+          >
+          <h1 id="headline">一个节点，<span>一个端口。</span></h1>
+          <p>给每个浏览器环境一条固定线路。<br />系统应用按规则分流，随时切换，互不影响。</p>
+          <div class="actions">
+            <a class="cta" href="#download"
+              >免费下载
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M10 2v13m-5-5 5 5 5-5M3 18h14" /></svg></a
+            ><a class="secondary" href="#demo">体验分流 <span>↓</span></a>
+          </div>
+        </div>
+        <div class="field" aria-hidden="true">
+          <img class="lights" src="assets/streams.svg" width="1800" height="530" alt="" />
+          <div class="object">
+            <div class="chip">
+              <i></i><i></i><i></i>
+              <div class="face">
+                <svg viewBox="0 0 128 128">
+                  <defs>
+                    <linearGradient id="mint">
+                      <stop stop-color="#92a6ff" />
+                      <stop offset="1" stop-color="#6cffe2" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M36 96V33h40a19 19 0 1 1 0 38H61" />
+                  <path d="M36 96h8c20 0 15-25 37-25h12" stroke="url(#mint)" />
+                  <circle cx="94" cy="71" r="10" fill="#6cffe2" stroke="none" />
+                  <circle cx="36" cy="96" r="9" fill="white" stroke="none" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="platforms">macOS <span>Apple Silicon</span><i></i>Windows <span>x64</span></div>
+      </section>
+      <section id="demo" aria-label="多端口代理分流演示">
+        <div class="scene">
+          <div class="wrap canvas">
+            <noscript
+              ><p>
+                系统应用可换线，两个浏览器分别固定使用香港和东京。开启 TUN
+                后，其他应用也能使用系统分流规则。
+              </p>
+              <style>
+                .stepper,
+                .switch,
+                #hint,
+                #copy {
+                  display: none;
+                }
+              </style></noscript
+            >
+            <div class="stepper" role="group" aria-label="演示步骤">
+              <button aria-pressed="true">01　分配端口</button
+              ><button aria-pressed="false">02　切换出口</button
+              ><button aria-pressed="false">03　开启 TUN</button>
+            </div>
+            <h2 id="sceneTitle">两个浏览器，两条线路。</h2>
+            <p id="sceneCopy">从不同订阅里各选一个节点，让浏览器 A 和 B 使用各自的本地端口。</p>
+            <div class="board" data-stage="0">
+              <div class="lane sys">
+                <div class="source">
+                  <i
+                    ><svg viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="10" />
+                      <ellipse cx="12" cy="12" rx="4" ry="10" />
+                      <path d="M2 12h20" /></svg></i
+                  ><b id="source">系统应用</b>
+                </div>
+                <div class="track"><i></i><code id="via">代理组</code></div>
+                <div class="dest">
+                  <strong id="exit">新加坡 03</strong><small class="sysLabel">可切换</small>
+                </div>
+              </div>
+              <div class="lane mint">
+                <div class="source"><i>A</i><b>浏览器 A</b></div>
+                <div class="track"><i></i><code>20001</code></div>
+                <div class="dest"><strong>香港 01</strong><small>固定节点</small></div>
+              </div>
+              <div class="lane lilac">
+                <div class="source"><i>B</i><b>浏览器 B</b></div>
+                <div class="track"><i></i><code>20002</code></div>
+                <div class="dest"><strong>东京 02</strong><small>固定节点</small></div>
+              </div>
+            </div>
+            <div class="switch">
+              <span>切换系统出口</span>
+              <div id="routes" role="group" aria-label="模拟系统代理出口">
+                <button aria-pressed="true">新加坡</button><button aria-pressed="false">伦敦</button
+                ><button aria-pressed="false">直连</button>
+              </div>
+            </div>
+            <p id="hint" aria-live="polite">交互演示 · 试着切换系统出口，观察两个固定端口。</p>
+          </div>
+        </div>
+      </section>
+      <section class="tunnel">
+        <div class="wrap split">
+          <div>
+            <div class="kicker">TUN 虚拟网卡</div>
+            <h2>应用没有代理设置？<br /><span>也能按规则走。</span></h2>
+            <p>
+              在「系统代理」中单独开启
+              TUN，让不读取系统代理的应用也使用同一套代理组和规则。切换节点无需重新授权，退出应用时释放网卡。
+            </p>
+            <a class="text-link" href="tun/">查看 TUN 设置与恢复指南 ↗</a>
+          </div>
+          <figure>
+            <img
+              loading="lazy"
+              src="assets/system.png"
+              width="1300"
+              height="880"
+              alt="PortShunt 的系统代理和 TUN 独立开关，示例中关闭系统代理，保持虚拟网卡与固定端口运行"
+            />
+          </figure>
+        </div>
+      </section>
+      <section class="wrap section" id="features">
+        <div class="kicker">功能预览</div>
+        <h2>所有线路，一处管理。</h2>
+        <p class="lede">
+          多个指纹浏览器环境共用一个代理地址时，换一次节点，所有环境都会跟着变。为每个环境单独指定端口，就可以同时使用不同线路。
+        </p>
+        <div class="tour">
+          <div id="tabs" aria-label="功能预览">
+            <button data-image="ports" aria-pressed="true">
+              <b>分流端口</b><span>跨订阅挑选节点，只给选中的节点分配端口。移出节点，端口随即释放。</span>
+            </button>
+            <button data-image="system" aria-pressed="false">
+              <b>系统代理</b><span>单独开启系统代理或 TUN，两者共用代理组和分流规则。</span>
+            </button>
+            <button data-image="resources" aria-pressed="false">
+              <b>订阅资源</b><span>单独刷新集合，检查配置，按需下载 GEOIP、GEOSITE 和 ASN 数据库。</span>
+            </button>
+            <button data-image="rules" aria-pressed="false">
+              <b>系统规则</b><span>让自定义规则优先匹配，按订阅保存覆写，还能搜索服务商的原始规则。</span>
+            </button>
+            <button data-image="connections" aria-pressed="false">
+              <b>实时连接</b><span>按目标查找连接，查看实际匹配的规则、流量和出口，也能单独断开。</span>
+            </button>
+            <button data-image="subscriptions" aria-pressed="false">
+              <b>订阅管理</b><span>重命名、更换订阅链接，查看服务商上报的已用量、剩余流量和到期日期。</span>
+            </button>
+          </div>
+          <figure>
+            <a id="full" href="assets/ports.png" target="_blank" rel="noopener"
+              ><img
+                width="1300"
+                height="880"
+                id="screen"
+                loading="lazy"
+                src="assets/ports.png"
+                alt="PortShunt 分流端口界面"
+            /></a>
+            <figcaption>
+              <span id="caption">分流端口 · 示例数据</span>
+              <a href="assets/ports.png" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="guide">
+        <div class="wrap section">
+          <div class="kicker">快速上手</div>
+          <h2>三步，接上第一条线路。</h2>
+          <div class="steps">
+            <article>
+              <em>01</em>
+              <h3>导入订阅</h3>
+              <p>打开「订阅管理」，粘贴订阅链接或选择本地配置。也可以在「分流端口」直接导入分享链接。</p>
+            </article>
+            <article>
+              <em>02</em>
+              <h3>挑选节点</h3>
+              <p>
+                进入「分流端口 →
+                全部节点」，勾选需要的线路，点击「加入端口」。在「已选节点」确认地址并启动端口。
+              </p>
+            </article>
+            <article>
+              <em>03</em>
+              <h3>填入浏览器</h3>
+              <p>
+                在每个浏览器环境中选 HTTP 或
+                SOCKS5，填入本机地址和对应端口。下方示例请换成应用显示的实际端口。
+              </p>
+            </article>
+          </div>
+          <div class="example">
+            <span>浏览器 A</span><code>SOCKS5</code><code>127.0.0.1</code><code>20001</code
+            ><button id="copy">复制示例地址</button>
+          </div>
+          <p class="aside">
+            只需要系统代理时，在「系统代理」选择订阅和模式，点「开启系统代理」即可，无需分配固定端口。
+          </p>
+        </div>
+      </section>
+      <section class="wrap section faq" id="faq">
+        <div>
+          <div class="kicker">常见疑问</div>
+          <h2>常见问题</h2>
+        </div>
+        <div>
+          <details open>
+            <summary>两个端口一定对应两个不同的公网 IP 吗？</summary>
+            <p>
+              端口绑定的是你选择的节点。不同节点可能共用一个上游出口，公网 IP 取决于服务商。需要不同 IP
+              时，请在各环境中分别核对实际出口。
+            </p>
+          </details>
+          <details>
+            <summary>已有 Clash 配置能导入吗？</summary>
+            <p>
+              支持内联节点、proxy-providers、rule-providers、代理组和常用规则。引用本地文件时，请将对应附件与主配置一起导入。应用自行管理本地监听和控制接口。<a
+                class="text-link"
+                href="providers/"
+                >查看导入示例与排错方法 ↗</a
+              >
+            </p>
+          </details>
+          <details>
+            <summary>系统代理会接管所有网络连接吗？</summary>
+            <p>
+              系统代理仅影响遵循系统代理设置的应用。TUN
+              可在管理员授权后单独开启，路由范围取决于系统网络设置。TUN
+              启停会短暂重连运行中的固定端口，原有端口号和节点保持不变。<a class="text-link" href="tun/"
+                >了解网卡与恢复流程 ↗</a
+              >
+            </p>
+          </details>
+          <details>
+            <summary>订阅里的所有节点都会占用端口吗？</summary>
+            <p>
+              只有加入「已选节点」的线路会分配固定端口。导入 230 个节点，选中 2 个，就会生成 2
+              个对外提供服务的固定入口。
+            </p>
+          </details>
+          <details>
+            <summary>如何迁移订阅和固定端口？</summary>
+            <p>
+              在「应用设置」用口令加密备份到本地或 HTTPS WebDAV。目标电脑先关闭代理和
+              TUN，再用同一口令恢复。首次加载地理规则需要联网，登录启动项由每台电脑单独管理。
+            </p>
+          </details>
+          <details>
+            <summary>软件提供节点吗？</summary>
+            <p>
+              需要自备订阅或节点。应用内置 mihomo 与 Xray，首次使用地理规则时会从 MetaCubeX
+              下载并校验相应数据库。
+            </p>
+          </details>
+        </div>
+      </section>
+      <section class="wrap end" id="download">
+        <div>
+          <div class="kicker">PortShunt 0.5.0 正式版</div>
+          <h2>选择你的桌面版本</h2>
+          <p>Windows 版未签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
+          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0"
+            >发行说明与 SHA-256 校验值 ↗</a
+          >
+        </div>
+        <div class="packages">
+          <a
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.5.0/PortShunt_0.5.0_windows_x64_setup.exe"
+            ><b>Windows</b><small>x64 · EXE</small><span>↓</span></a
+          ><a
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.5.0/PortShunt_0.5.0_arm64_adhoc.dmg"
+            ><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a
+          >
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="./"><img src="assets/mark.svg" alt="" width="32" height="32" />PortShunt</a
+      ><a href="tun/">TUN 设置与恢复</a><a href="providers/">外部集合与地理规则</a
+      ><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a
+      ><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a
+      ><a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md">开源许可 ↗</a>
+    </footer>
+    <script src="site.js"></script>
+  </body>
+</html>

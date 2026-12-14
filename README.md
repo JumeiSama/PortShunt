@@ -4,21 +4,22 @@ PortShunt 是一款独立的 Rust 桌面应用，用于把代理节点整理成�
 
 macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
-[下载 Windows 和 macOS 预览版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0-preview.1) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
+[下载 Windows 和 macOS 0.5.0 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.0) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-升级时先退出旧版。保留已有订阅、主题和已启用节点的端口，回收未选节点的旧端口。首次升级后请到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，只影响系统代理的规则模式。
+升级时先退出旧版。保留已有订阅、主题和已启用节点的端口，回收未选节点的旧端口。首次升级后请到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
 ![控制台与示例数据](docs/assets/dashboard.png)
 
-## 两套独立的入口
+## 三种网络入口
 
-| | 系统代理 | 分流端口 |
-| --- | --- | --- |
-| 选择范围 | 选择一个订阅或手动导入的来源 | 可同时使用多个订阅的节点 |
-| 出口 | 规则、全局或直连，可使用代理组 | 每个端口固定直达一个节点 |
-| 启停 | 在「系统代理」单独开关 | 顶栏「启动端口」「停止端口」 |
+| | 分流端口 | 系统代理 | TUN 虚拟网卡 |
+| --- | --- | --- | --- |
+| 适合的应用 | 能指定 HTTP 或 SOCKS5 地址 | 遵循系统代理设置 | 通过虚拟网卡路由的应用 |
+| 选择范围 | 可以跨订阅挑选多个节点 | 选择一个订阅或手动来源 | 与系统代理共用来源和代理组 |
+| 出口 | 每个端口固定使用一个节点 | 规则、全局或直连 | 与系统代理共用模式和规则 |
+| 启停 | 顶栏「启动端口」「停止端口」 | 「系统代理」独立开关 | 「系统代理」或托盘菜单，开启时需授权 |
 
 ## 分流端口
 
@@ -52,7 +53,15 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 4. 在「订阅资源」可单项或批量更新集合、刷新地理数据库，点击「检查配置」可在不开启系统代理的情况下运行 mihomo 配置检查，在「实时连接」查看命中的规则、线路、请求流量并断开连接。
 5. 点击「开启系统代理」。仅使用系统网络设置的应用会受影响。macOS 修改当前网络服务，Windows 修改当前用户的 WinINet 代理。切换时先启动新线路，已有系统代理连接可能重新建立。关闭系统代理、退出或系统内核异常时尝试恢复原设置。异常关机后下次启动重试恢复。
 
-![深色主题下展开的系统代理组](docs/assets/system.png)
+## TUN 虚拟网卡
+
+在「系统代理」选择订阅和模式，点击「开启 TUN」后完成 macOS 管理员授权或 Windows UAC 确认。等到界面显示虚拟网卡和当前物理接口，在「实时连接」核对新请求的命中规则与出口。无需先打开系统代理，也可以同时开启三种入口。
+
+切换代理组无需再次授权。启停 TUN 时，正在运行的固定端口会短暂重连，保留节点和端口号。程序每 20 秒检查路由。如果切换 Wi-Fi 或有线网络后出现「需检查」，请关闭并重新开启 TUN。更改 IPv6 设置前也要先关闭 TUN。
+
+关闭系统代理不会关闭 TUN。完全退出应用时尝试恢复网络并释放临时网卡，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
+
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png)
 
 ## 外部集合和地理规则
 
@@ -65,9 +74,8 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 ## 网络与备份
 
 - 在「应用设置」选择登录启动、系统代理守卫、DNS、IPv6、TCP 并发、统一延迟和域名嗅探。登录启动只打开应用。守卫只在当前网络恢复到启用前的设置时重新应用，不抢占其他软件设置的代理。
-- 实验性 TUN 需要系统网络权限和相应驱动，应用不安装常驻特权服务。先停止固定端口并开启系统代理，在「系统代理」里手动启用。切换线路或规则前请关闭 TUN。
 - 在「应用设置 → 加密备份与恢复」用至少 10 个字符的口令生成 `.psbackup` 文件，也可以通过 HTTPS WebDAV 上传和取回。备份使用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，包含订阅、节点、端口、偏好和集合附件。WebDAV 凭据不写入备份。加密文件上限为 64 MiB。
-- 恢复前需停止两种代理。应用会用本次口令在数据目录保存 `before-restore-*.psbackup`。地理库优先使用本机缓存，缺少时按需下载。备份不自动开启代理，不同步系统网络恢复记录或登录启动项。
+- 恢复前需停止分流端口，关闭系统代理和 TUN。应用会用本次口令在数据目录保存 `before-restore-*.psbackup`。地理库优先使用本机缓存，缺少时按需下载。备份不自动开启代理，不同步系统网络恢复记录或登录启动项。
 
 ## 本机开发
 
@@ -104,13 +112,13 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 ## 版本更新检查
 
-稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.5.0-preview.1`。
+稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.5.0`。
 
 若发行仓库需要迁移，设置环境变量 `PORTSHUNT_RELEASES_API` 可覆盖 Releases API 地址。构建完成后，这个地址会从进程环境读取，适用于为指定发行渠道配置独立更新源。
 
 ## 内置内核
 
-macOS 安装版直接运行应用包中的辅助程序。Windows 安装版及默认本地开发构建在首次启动服务时解压内核并核对 SHA-256。`resources/cores/manifest.json` 记录目标架构、版本与摘要。
+macOS 安装版的普通代理直接运行应用包中的辅助程序。两端的临时 TUN 会话均从内置归档提取并校验 mihomo。Windows 安装版及默认本地开发构建在首次启动服务时解压内核并核对 SHA-256。`resources/cores/manifest.json` 记录目标架构、版本与摘要。
 
 - mihomo：GPL-3.0，许可证见 `resources/cores/mihomo-LICENSE.txt`
 - Xray-core：MPL-2.0，许可证见 `resources/cores/xray-LICENSE.txt`
