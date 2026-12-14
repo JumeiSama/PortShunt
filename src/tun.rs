@@ -84,11 +84,11 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
         let mut cmd = Command::new("/usr/bin/osascript");
         // AppleScript 的 quoted form 逐一引用参数，应用路径里即使有空格和单引号也不会被 shell 解释。
         cmd.args(["-e",r#"on run argv
-            set line to "exec "
+            set commandLine to "exec "
             repeat with part in argv
-                set line to line & quoted form of (contents of part) & " "
+                set commandLine to commandLine & quoted form of (contents of part) & " "
             end repeat
-            do shell script line with prompt "PortShunt 需要创建临时虚拟网卡。关闭 TUN 或退出应用时释放。" with administrator privileges
+            do shell script commandLine with prompt "PortShunt 需要创建临时虚拟网卡。关闭 TUN 或退出应用时释放。" with administrator privileges
         end run"#,"--"]).arg(exe).args(args);
         cmd
     };

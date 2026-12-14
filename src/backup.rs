@@ -157,7 +157,7 @@ pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
             || context.cores.has_system_proxy()
             || context.cores.tun_active())
     {
-        return Err("请先停止分流端口并关闭系统代理".into());
+        return Err("请先停止分流端口并关闭系统代理和 TUN".into());
     }
     let mut data = if exporting {
         let ctx = context.clone();

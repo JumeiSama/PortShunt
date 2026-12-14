@@ -866,20 +866,29 @@ mod engine_tests {
             updated_at: None,
             quota: Default::default(),
         });
-        let request = |port: u16, url: String| async move {
-            reqwest::Client::builder()
-                .no_proxy()
-                .proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).unwrap())
-                .timeout(Duration::from_secs(3))
-                .build()
-                .unwrap()
-                .get(url)
-                .send()
-                .await
-                .unwrap()
-                .text()
-                .await
-                .unwrap()
+        let request = |port: u16, url: String| {
+            let logs = store.clone();
+            async move {
+                let client = reqwest::Client::builder()
+                    .no_proxy()
+                    .proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).unwrap())
+                    .timeout(Duration::from_secs(4))
+                    .build()
+                    .unwrap();
+                // 内核刚绑定 TCP 时仍在加载首批规则，Windows runner 偶尔会收到暂时的 502。
+                // 仅重试网关初始化错误，成功响应的正文必须一次匹配，不允许用重试掩盖串线。
+                for attempt in 0..4 {
+                    let response = client.get(&url).send().await.unwrap();
+                    if response.status().is_success() {
+                        return response.text().await.unwrap();
+                    }
+                    if attempt == 3 || !matches!(response.status().as_u16(), 502 | 503) {
+                        panic!("{port} {url} {} {:?}", response.status(), logs.logs());
+                    }
+                    tokio::time::sleep(Duration::from_millis(180)).await;
+                }
+                unreachable!()
+            }
         };
         for (mode, want) in [
             (crate::profile::Mode::Rule, "first"),

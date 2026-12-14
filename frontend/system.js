@@ -86,7 +86,7 @@ function renderSystemProxy() {
     }
     return path.join('  →  ') || '尚未选择线路';
   }
-  $('systemOverview').innerHTML=`<b class="route-label">${escapeHtml(direct?'直接连接':chain(menu.groups[0]))}</b><p>${modeNames[menu.mode]}模式 · ${escapeHtml($('systemState').textContent)}</p><p>${escapeHtml($('systemNetwork').textContent)}</p>`;
+  $('systemOverview').innerHTML=`<b class="route-label">${escapeHtml(direct?'直接连接':chain(menu.groups[0]))}</b><p>${modeNames[menu.mode]}模式 · ${appState.tun?.enabled?'TUN 已开启':escapeHtml($('systemState').textContent)}</p><p>${escapeHtml($('systemNetwork').textContent)}</p>`;
   if(menu.source!==previousSource){expanded.clear();previousSource=menu.source;$('groupSearch').value='';}
   $('groupCount').textContent=menu.groups.length;
   const query=$('groupSearch').value.trim().toLowerCase();
