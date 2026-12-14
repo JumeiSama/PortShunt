@@ -135,7 +135,11 @@ impl Session {
         let start = Instant::now();
         let mut stream = loop {
             if let Ok((mut s, _)) = listener.accept() {
-                let _ = s.set_read_timeout(Some(Duration::from_millis(750)));
+                // Windows 的 accept 会继承监听器的非阻塞模式。认证字节可能已经抵达，
+                // 但后续网卡初始化需要数秒，必须先恢复阻塞读取才能让读超时真正生效。
+                s.set_nonblocking(false).map_err(|_| "无法初始化网卡会话")?;
+                s.set_read_timeout(Some(Duration::from_millis(750)))
+                    .map_err(|_| "无法设置授权超时")?;
                 let mut auth = [0u8; 32];
                 if s.read_exact(&mut auth).is_ok() && auth == nonce.as_bytes() {
                     break s;
@@ -177,7 +181,7 @@ impl Session {
         self.stream
             .write_all(&port.to_be_bytes())
             .and_then(|_| self.stream.read_exact(&mut reply))
-            .map_err(|_| "虚拟网卡进程失联，请关闭 TUN 后重试")?;
+            .map_err(|err| format!("虚拟网卡通信失败，请重试（{err}）"))?;
         self.device = match reply[0] {
             1 => String::from_utf8_lossy(&reply[1..])
                 .trim_end_matches('\0')

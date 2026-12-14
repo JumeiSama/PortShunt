@@ -31,6 +31,10 @@ def api(endpoint, **data):
 
 
 class Exit(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        # 只报告本脚本主动发起的断言，避免把 runner 自身的后台请求写入日志。
+        pass
+
     def do_CONNECT(self):
         self.send_response(200)
         self.end_headers()
@@ -56,19 +60,22 @@ def check(label, port=None):
 
 
 def windows():
-    api('import', links=json.dumps({'proxies': nodes}))
-    ids = [n['id'] for n in api('state')['nodes']]
+    api('import', links=json.dumps({'proxies': nodes,
+        'proxy-groups': [{'name': 'Demo', 'type': 'select', 'proxies': ['alpha', 'bravo']}],
+        'rules': ['IP-CIDR,' + ADDRESS + '/32,Demo,no-resolve', 'MATCH,DIRECT']}))
+    imported = api('state')
+    ids = [n['id'] for n in imported['nodes']]
     assert len(ids) == 2
     api('nodes/enabled', ids=ids, enabled=True)
     api('start')
     try:
-        api('system-proxy', **{'action': 'mode', 'mode': 'global'})
+        api('system-proxy', action='mode', mode='rule')
         api('tun', enable=True)
         state = api('state')
         assert state['tun']['enabled'] and not state['systemProxy'].get('nodeId')
         print('TUN ready', state['tun'], flush=True)
         for index, label in enumerate(labels):
-            api('system-proxy', **{'action': 'select', 'source': 'manual', 'group': 'default', 'member': ids[index]})
+            api('system-proxy', action='select', source=imported['catalog']['source'], group='group:Demo', member=ids[index])
             check(label)
             for n, fixed in zip(state['nodes'], labels):
                 check(fixed, n['localPort'])
@@ -107,7 +114,7 @@ def macos():
                 engine = subprocess.Popen([sys.argv[2], '-d', folder, '-f', '-'], stdin=subprocess.PIPE)
                 engines.append(engine)
                 engine.stdin.write(json.dumps({'mixed-port': ports[-1], 'interface-name': original,
-                                               'proxies': [node], 'rules': ['MATCH,' + node['name']]}).encode())
+                                               'proxies': [node], 'rules': ['IP-CIDR,' + ADDRESS + '/32,' + node['name'] + ',no-resolve', 'MATCH,DIRECT']}).encode())
                 engine.stdin.close()
             for abrupt in [False, True]:
                 helper = subprocess.Popen(['sudo', '-n', sys.argv[1], '--tun-session', str(server.getsockname()[1]), nonce])
