@@ -59,16 +59,23 @@ def main():
         # 先验原始内容，再签辅助程序，最后签主应用。重新签名后文件摘要会改变。
         run(*signature, path)
         run(path, '-v' if name == 'mihomo' else 'version')
-    run(*signature, app)
-    run('codesign', '--verify', '--deep', '--strict', '--verbose=2', app)
     directory = BUNDLE / 'dmg'
     directory.mkdir(exist_ok=True)
     suffix = '' if args.identity else '_adhoc'
     output = directory / f'PortShunt_{VERSION}_arm64{suffix}.dmg'
-    with tempfile.TemporaryDirectory(dir=directory) as tmp:
-        stage = Path(tmp) / 'install'
-        stage.mkdir()
-        run('ditto', app, stage / app.name)
+    # 同步文件夹可能给 .app 自动添加 FinderInfo，导致 codesign 拒绝签名。
+    # 在系统临时目录生成干净副本，直接校验将装入镜像的内容，不清除项目目录的文件属性。
+    with tempfile.TemporaryDirectory() as stage_dir, tempfile.TemporaryDirectory(dir=directory) as tmp:
+        stage = Path(stage_dir)
+        staged_app = stage / app.name
+        run('ditto', '--norsrc', '--noextattr', app, staged_app)
+        run(*signature, staged_app)
+        run('codesign', '--verify', '--deep', '--strict', '--verbose=2', staged_app)
+        # 同时保留已签名的本地 .app，便于开发者直接验证。镜像始终读取临时目录的副本。
+        run('ditto', staged_app, app)
+        # ditto 合并目录时不会移除目标已有的 FinderInfo。只清理刚构建的应用包根目录。
+        if 'com.apple.FinderInfo' in subprocess.check_output(['xattr', app], text=True).splitlines():
+            run('xattr', '-d', 'com.apple.FinderInfo', app)
         (stage / 'Applications').symlink_to('/Applications')
         dmg = Path(tmp) / output.name
         run('hdiutil', 'create', '-fs', 'HFS+', '-format', 'UDZO', '-volname', NAME, '-srcfolder', stage, dmg)
