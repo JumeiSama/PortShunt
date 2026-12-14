@@ -18,46 +18,99 @@ $('localLoad').onclick=async()=>{
     await refresh();notify(`已导入 ${result.imported} 个节点`);
   }catch(e){notify(e.message)}finally{button.disabled=false}
 };
-let busyResource='';
-function renderResources(){
-  const select=$('assetSource');updateOptions(select,appState.subscriptions.map(s=>[s.id,s.name]));
-  select.disabled=!!busyResource;
-  const sub=appState.subscriptions.find(s=>s.id===select.value);
-  $('checkProfile').disabled=!!busyResource||!sub;
-  const entries=sub?.assets||[];
-  $('refreshAssets').disabled=!!busyResource||!entries.some(a=>a.kind==='http');
+// 两个面板都保留在订阅页，来回查看资源不丢失尚未提交的订阅链接或文件。
+const subscriptionTabs = $('subscriptionTabs').querySelectorAll('button');
+function showSubscriptionSection(section) {
+  for (const tab of subscriptionTabs) {
+    const id = tab.getAttribute('aria-controls');
+    const selected = id === section;
+    tab.setAttribute('aria-pressed', String(selected));
+    $(id).hidden = !selected;
+  }
+  const tools = section === 'subscriptionTools';
+  $('subscriptionHint').textContent = tools
+    ? '检查订阅配置，管理外部集合与本机地理数据库。'
+    : '管理订阅来源，查看剩余流量与到期时间。';
+  if (tools) renderResources();
+}
+for (const tab of subscriptionTabs) {
+  tab.addEventListener('click', () => showSubscriptionSection(tab.getAttribute('aria-controls')));
+}
+
+let busyResource = '';
+let resourceSource = '';
+function renderResources() {
+  const select = $('assetSource');
+  const choices = appState.subscriptions.map(s => [s.id, s.name]);
+  updateOptions(select, choices.length ? choices : [['', '暂无订阅']]);
+  const sub = appState.subscriptions.find(s => s.id === select.value);
+  // 删除订阅或切换来源时，不能在新订阅下保留上一份配置的检查结论。
+  if (resourceSource !== select.value) {
+    resourceSource = select.value;
+    $('resourceStatus').textContent = '';
+  }
+  select.disabled = $('checkProfile').disabled = !!busyResource || !sub;
+  const entries = sub?.assets || [];
+  $('providerPanel').hidden = !entries.length;
+  $('refreshAssets').hidden = !entries.some(a => a.kind === 'http');
+  $('refreshAssets').disabled = !!busyResource;
+  $('assetHint').textContent = !sub ? '请先在「我的订阅」中添加订阅。'
+    : !entries.length ? '该订阅不含外部集合，日常使用只需刷新订阅。'
+    : '检查规则与代理组配置，不改变当前线路。';
   $('assetRows').innerHTML=entries.map(a=>{
     const label=a.category==='proxy'?'代理':'规则';
     const detail=[a.behavior,a.format,a.kind,a.count?`${a.count} 项`:'',bytes(a.size),a.interval?`每 ${a.interval} 秒更新`:'手动更新'].filter(Boolean).join(' · ');
     return `<div class="asset"><span class="protocol-tag">${label}</span><div><b>${escapeHtml(a.name)}</b><small>${escapeHtml(detail)}</small></div><div class="right"><b class="${a.stale?'delay-bad':'delay-good'}">${a.stale?'更新失败 · 使用缓存':'可用'}</b><small>${formatDate(a.updated*1000,true)}</small></div>${a.kind==='http'?`<button class="button button-small" data-provider="${escapeHtml(a.name)}" data-category="${escapeHtml(a.category)}" ${busyResource?'disabled':''}>更新</button>`:''}${a.quota?.total?quotaCard(a):''}</div>`;
-  }).join('')||'<p class="empty-state">当前订阅没有外部集合。旧订阅可在订阅管理中刷新。</p>';
+  }).join('');
   $('geoRows').innerHTML=Object.entries(geoLabels).map(([kind,label])=>{
     const a=appState.databases?.find(a=>a.name===kind);
     return `<div class="asset"><span class="protocol-tag">${kind}</span><div><b>${label}</b><small>${a?`${bytes(a.size)} · ${formatDate(a.updated*1000,true)} · 已校验`:'按需下载'}</small></div><button class="button button-small" data-geo="${kind}" ${busyResource?'disabled':''}>${busyResource===kind?'下载中…':a?'更新':'下载'}</button></div>`;
   }).join('');
 }
-// 校验所选订阅时使用规则模式，不切换实际的系统出口，也不占用固定端口。
-$('checkProfile').onclick=async()=>{
-  const status=$('resourceStatus');
-  busyResource='check';renderResources();status.textContent='正在用 mihomo 检查配置…';
+// 检查和更新共用操作状态。订阅可能在等待期间被删除，旧响应不能覆盖新来源的提示。
+async function runResourceTask(kind, pending, task) {
+  const source = $('assetSource').value;
+  const needsSubscription = kind === 'check' || kind === 'assets';
+  if (busyResource || (needsSubscription && !source)) return;
+  busyResource = kind;
+  renderResources();
+  $('resourceStatus').textContent = pending;
   try {
-    const result=await postData('/validate',{source:$('assetSource').value});
-    status.textContent=`mihomo 配置检查通过。${result.skipped?`已跳过 ${result.skipped} 项，请核对规则和代理组。`:'此检查不测试节点连通性。'}`;
-  }catch(e){status.textContent=e.message}finally{busyResource='';renderResources()}
-};
-$('assetSource').onchange=()=>{$('resourceStatus').textContent='';renderResources()};
-async function syncAssets(kind,target){
-  if(busyResource)return;
-  busyResource=kind;renderResources();$('resourceStatus').textContent='正在下载并检查资源，请稍候…';
-  try{
-    const result=kind==='assets'?await postData('/subscriptions/refresh',{id:$('assetSource').value,resourcesOnly:true,target}):await postData('/geo',{kind});
-    $('resourceStatus').textContent=result.stale?`${result.stale} 个集合更新失败，已使用缓存。`:'资源已更新。';
-    await refresh();
-  }catch(e){$('resourceStatus').textContent=e.message}finally{busyResource='';renderResources()}
+    const message = await task(source);
+    if (source === resourceSource) $('resourceStatus').textContent = message;
+  } catch (error) {
+    if (source === resourceSource) $('resourceStatus').textContent = error.message;
+  } finally {
+    busyResource = '';
+    renderResources();
+  }
 }
-$('assetRows').onclick=e=>{const {provider,category}=e.target.dataset;if(provider)syncAssets('assets',[category,provider])};
-$('refreshAssets').onclick=()=>syncAssets('assets');
-$('geoRows').onclick=e=>{if(e.target.dataset.geo)syncAssets(e.target.dataset.geo)};
+
+// 配置检查只校验订阅的规则和代理组，不切换实际的系统出口，也不占用固定端口。
+$('checkProfile').onclick = () => runResourceTask('check', '正在用 mihomo 检查配置…', async source => {
+  const result = await postData('/validate', {source});
+  return result.skipped
+    ? `mihomo 配置检查通过。已跳过 ${result.skipped} 项，请核对规则和代理组。`
+    : 'mihomo 配置检查通过。此检查不测试节点连通性。';
+});
+$('assetSource').onchange = renderResources;
+function syncAssets(kind, target) {
+  return runResourceTask(kind, '正在下载并检查资源，请稍候…', async source => {
+    const result = kind === 'assets'
+      ? await postData('/subscriptions/refresh', {id: source, resourcesOnly: true, target})
+      : await postData('/geo', {kind});
+    await refresh();
+    return result.stale ? `${result.stale} 个集合更新失败，已使用缓存。` : '资源已更新。';
+  });
+}
+$('assetRows').onclick = event => {
+  const {provider, category} = event.target.dataset;
+  if (provider) syncAssets('assets', [category, provider]);
+};
+$('refreshAssets').onclick = () => syncAssets('assets');
+$('geoRows').onclick = event => {
+  if (event.target.dataset.geo) syncAssets(event.target.dataset.geo);
+};
 
 // 只在连接页请求目标信息，切换入口后废弃先前请求和计时基准，避免把两个内核的流量相减。
 let liveScope='system',lastSample=null,liveBusy=false,paused=false;
@@ -65,7 +118,7 @@ function drawLive(){
   const d=lastSample||{};const rows=d.connections||[];const query=$('connectionFilter').value.trim().toLowerCase();
   $('closeAll').disabled=!rows.length;
   $('liveStats').innerHTML=[['当前连接',rows.length],['下载',bytes(d.down||0)+'/s'],['上传',bytes(d.up||0)+'/s'],['本次传输',bytes((d.download||0)+(d.upload||0))],['内核内存',bytes(d.memory||0)]].map(([key,v])=>`<div><small>${key}</small><b>${v}</b></div>`).join('');
-  $('connectionRows').innerHTML=rows.filter(r=>[r.host,r.ip,r.rule,...r.route].join(' ').toLowerCase().includes(query)).map(r=>`<div class="asset connection"><div><b>${escapeHtml(r.host||r.ip)}:${escapeHtml(r.port)}</b><small>${escapeHtml([r.network,r.rule,r.route.join(' ← ')].filter(Boolean).join(' · '))}</small></div><div class="right"><b>↓ ${bytes(r.download)}</b><small>↑ ${bytes(r.upload)}</small></div><button class="button button-small" data-cut="${escapeHtml(r.id)}">断开</button></div>`).join('')||`<div class="empty-state">${d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理或 TUN':'请先启动分流端口'}</div>`;
+  $('connectionRows').innerHTML=rows.filter(r=>[r.host,r.ip,r.rule,...r.route].join(' ').toLowerCase().includes(query)).map(r=>`<div class="asset connection"><div><b>${escapeHtml(r.host||r.ip)}:${escapeHtml(r.port)}</b><small>${escapeHtml([r.network,r.rule,r.route.join(' ← ')].filter(Boolean).join(' · '))}</small></div><div class="right"><b>↓ ${bytes(r.download)}</b><small>↑ ${bytes(r.upload)}</small></div><button class="button button-small" data-cut="${escapeHtml(r.id)}">断开</button></div>`).join('')||`<div class="empty-state">${d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理或 TUN':'请先启动多端口代理'}</div>`;
 }
 async function pollConnections(){
   if(paused||liveBusy||document.hidden||!$('view-connections').classList.contains('active'))return;

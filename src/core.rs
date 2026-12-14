@@ -222,7 +222,7 @@ impl CoreManager {
     ) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
         if self.has_system_proxy() || self.tun_active() || self.store.data.read().unwrap().running {
-            return Err("请先停止分流端口并关闭系统代理和 TUN".into());
+            return Err("请先停止多端口代理并关闭系统代理和 TUN".into());
         }
         self.store.replace_snapshot(next, backup)
     }

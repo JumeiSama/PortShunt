@@ -131,7 +131,7 @@ impl CoreManager {
         if result.is_err() {
             self.uplink.lock().unwrap().take();
             if rebound && let Err(err) = self.start_locked() {
-                return Err(format!("TUN 开启失败，恢复原分流端口失败：{err}"));
+                return Err(format!("TUN 开启失败，恢复原有端口失败：{err}"));
             }
         }
         result

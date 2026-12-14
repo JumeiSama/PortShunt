@@ -34,7 +34,10 @@ function applyTheme(mode) {
   document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.theme = effective;
   localStorage.setItem("portshunt-theme", mode);
-  if ($("themeMode")) $("themeMode").value = mode;
+  $("themeMode").value = mode;
+  document.querySelectorAll("[data-pick-theme]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.pickTheme === mode));
+  });
 }
 
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
@@ -42,11 +45,19 @@ systemTheme.addEventListener?.("change", () => {
   if ((localStorage.getItem("portshunt-theme") || "system") === "system") applyTheme("system");
 });
 
-const viewTitles = { connections:"实时连接",resources:"订阅资源", system: "系统代理", routing: "系统规则", dashboard: "控制台", nodes: "分流端口", subscriptions: "订阅管理", logs: "运行日志", settings: "应用设置" };
+// 面包屑直接复用当前页面标题，避免导航改名后仍显示旧文案。
 function navigate(view) {
-  document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element.id === `view-${view}`));
-  document.querySelectorAll(".nav-item").forEach((element) => element.classList.toggle("active", element.dataset.view === view));
-  $("viewName").textContent = viewTitles[view] || viewTitles.dashboard;
+  const page = $(`view-${view}`);
+  if (!page) return;
+  document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element === page));
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    const selected = item.dataset.view === view;
+    item.classList.toggle("active", selected);
+    if (selected) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  $("viewName").textContent = view === "dashboard" ? "控制台" : page.querySelector("h1").textContent;
+  if (view === "subscriptions") showSubscriptionSection("subscriptionList");
   window.scrollTo(0, 0);
   if(view==="connections") pollConnections();
   if(view==="routing") loadRules();
@@ -60,7 +71,7 @@ async function loginItem(enable) {
   try {
     const result = await api("/autostart", {method: "POST", body: {enable}});
     field.checked = result.enabled;
-    $("loginHint").textContent = "仅启动应用，不自动修改系统代理。切换后立即生效。";
+    $("loginHint").textContent = "仅启动应用，不自动开启代理。切换后立即生效。";
     field.disabled = false;
   } catch (error) {
     if (enable !== undefined) field.checked = !enable;
@@ -213,7 +224,9 @@ function renderState() {
   badge.querySelector("span").textContent = appState.running ? "端口运行中" : "端口已停止";
   $("serviceButton").textContent = appState.running ? "停止端口" : "启动端口";
   $("metricCore").textContent = "已就绪";
-  renderWorkspace();renderResources();syncTun();
+  renderWorkspace();
+  if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
+  syncTun();
   if (!settingsDirty) {
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=!!appState.settings.network?.[k]);
@@ -222,7 +235,7 @@ function renderState() {
     $("hideOnClose").checked = !!appState.settings.hideOnClose;
     $("basePort").value = appState.settings.basePort || 20001;
     $("allowLan").checked = Boolean(appState.settings.allowLan);
-    $("themeMode").value = appState.settings.theme || "system";
+    $("settingsForm").classList.remove("dirty");
     // 后端配置是最终来源，本地缓存只负责首次绘制时避免主题闪烁。
     applyTheme(appState.settings.theme || "system");
   }
@@ -230,7 +243,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.5.0";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.5.1";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
@@ -254,7 +267,7 @@ $("serviceButton").addEventListener("click", async () => {
   button.disabled = true;
   try {
     await api(appState.running ? "/stop" : "/start", { method: "POST", body: {} });
-    notify(appState.running ? "分流端口已停止" : "分流端口已启动");
+    notify(appState.running ? "多端口代理已停止" : "多端口代理已启动");
     await refresh();
   } catch (error) { notify(error.message); }
   finally { button.disabled = false; }
@@ -323,32 +336,66 @@ $("addSubscription").addEventListener("click", async (event) => {
   finally { button.disabled = false; }
 });
 
-$("settingsForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const theme = $("themeMode").value;
-  applyTheme(theme);
-  try {
-    await api("/settings", { method: "POST", body: { ...appState.settings, network:{dns:$("dns").value.trim(),...Object.fromEntries(networkFields.map(k=>[k,$(k).checked]))},refreshMinutes: Number($("refreshMinutes").value), testMinutes: Number($("testMinutes").value), hideOnClose: $("hideOnClose").checked, allowLan: $("allowLan").checked, basePort: Number($("basePort").value), theme } });
-    settingsDirty = false;
-    $("settingsNotice").textContent = "设置已保存";
-    setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
-    await refresh();
-  } catch (error) {
-    settingsDirty = false;
-    applyTheme(appState.settings.theme || "system");
-    notify(error.message);
-  }
-});
-
-$("settingsForm").addEventListener("input", () => { settingsDirty = true; });
-$("settingsForm").addEventListener("change", () => { settingsDirty = true; });
+// 登录启动直接写入操作系统，不属于待保存的应用偏好。只有后者需要防止五秒轮询覆盖。
+const settingsForm = $("settingsForm");
+let settingsRevision = 0;
+let noticeTimer;
+function markPreferencesDirty(event) {
+  if (event.target === $("autoStart")) return;
+  clearTimeout(noticeTimer);
+  settingsRevision++;
+  settingsDirty = true;
+  settingsForm.classList.add("dirty");
+  $("settingsNotice").textContent = "有未保存的修改";
+}
+settingsForm.addEventListener("input", markPreferencesDirty);
+settingsForm.addEventListener("change", markPreferencesDirty);
 $("themeMode").addEventListener("change", (event) => applyTheme(event.target.value));
 document.querySelectorAll("[data-pick-theme]").forEach((button) => button.addEventListener("click", () => {
-  const mode = button.dataset.pickTheme;
-  settingsDirty = true;
-  $("themeMode").value = mode;
-  applyTheme(mode);
+  $("themeMode").value = button.dataset.pickTheme;
+  $("themeMode").dispatchEvent(new Event("change", { bubbles: true }));
 }));
+
+settingsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const save = settingsForm.querySelector('[type="submit"]');
+  if (save.disabled) return;
+  save.disabled = true;
+  const revision = settingsRevision;
+  const settings = {
+    ...appState.settings,
+    network: {
+      dns: $("dns").value.trim(),
+      ...Object.fromEntries(networkFields.map(key => [key, $(key).checked])),
+    },
+    refreshMinutes: Number($("refreshMinutes").value),
+    testMinutes: Number($("testMinutes").value),
+    hideOnClose: $("hideOnClose").checked,
+    allowLan: $("allowLan").checked,
+    basePort: Number($("basePort").value),
+    theme: $("themeMode").value,
+  };
+  try {
+    await api("/settings", { method: "POST", body: settings });
+    // 保存进行中允许继续修改。仅当草稿仍是本次提交的版本，才撤销保护并回读设置。
+    if (revision === settingsRevision) {
+      settingsDirty = false;
+      settingsForm.classList.remove("dirty");
+      $("settingsNotice").textContent = "设置已保存";
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
+      // 吸附栏在保存后回到表单底部。只有它已移出视口，才需要另发一条浮动提示。
+      const bounds = $("settingsNotice").getBoundingClientRect();
+      if (bounds.top < 0 || bounds.bottom > window.innerHeight) notify("设置已保存");
+    }
+    await refresh();
+  } catch (error) {
+    // 保留未通过校验的输入，便于用户只修改错误项。
+    notify(error.message);
+  } finally {
+    save.disabled = false;
+  }
+});
 
 $("checkUpdate").addEventListener("click", async (event) => {
   const button = event.currentTarget;

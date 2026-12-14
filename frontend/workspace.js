@@ -6,7 +6,10 @@ function renderWorkspace() {
   $("pending").hidden = !appState.pendingRestart;
   $("restart").disabled = false;
 
-  $("ruleCount").textContent = (appState.settings.rules || []).length;
+  // 角标仅统计自定义规则，留空时不要让用户误以为订阅没有任何规则。
+  const count = appState.settings.rules?.length || 0;
+  $("ruleCount").hidden = !count;
+  $("ruleCount").textContent = count;
   if (!rulesDirty) {
     ruleDraft = (appState.settings.rules || []).map(rule => ({...rule}));
     renderRules();
@@ -48,7 +51,7 @@ $("rulesForm").onsubmit = async event => {
   try {
     await api('/settings',{method:'POST',body:{...appState.settings,rules:ruleDraft}});
     rulesDirty=false; await refresh();
-    $("ruleNotice").textContent='已保存，适用于系统代理的规则模式';
+    $("ruleNotice").textContent='已保存，适用于系统代理与 TUN 的规则模式';
   } catch(error){ $("ruleNotice").textContent=error.message; }
 };
 $("restart").onclick = async () => {
@@ -85,7 +88,7 @@ function showTraffic(data) {
     $(`${key}loadTotal`).textContent=valid?`累计 ${bytes(data[key+'loadTotal'])}`:'累计 —';
     $(`${key}Line`).setAttribute('points',historyPoints.map((p,i)=>`${(60-historyPoints.length+i)*320/59},${50-45*p[key]/peak}`).join(' '));
   }
-  $("trafficNote").textContent=valid?'分流端口 · 最近 60 次采样':appState.running?'正在读取流量…':'启动分流端口后显示实时流量';
+  $("trafficNote").textContent=valid?'多端口代理 · 最近 60 次采样':appState.running?'正在读取流量…':'启动多端口代理后显示实时流量';
 }
 let sampling=false;
 async function refreshTraffic() {
