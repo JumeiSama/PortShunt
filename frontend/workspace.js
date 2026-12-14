@@ -14,7 +14,6 @@ function renderWorkspace() {
     ruleDraft = (appState.settings.rules || []).map(rule => ({...rule}));
     renderRules();
   }
-  if (!appState.running) showTraffic({});
 }
 function renderRules() {
   const options = (choices, value) => Object.entries(choices).map(([key,text]) => `<option value="${key}" ${key===value?'selected':''}>${text}</option>`).join('');
@@ -70,35 +69,15 @@ $("nodeRows").addEventListener('click',async event=>{
   catch(error){notify(error.message);button.disabled=false;}
 });
 
-const historyPoints = [];
+
 function bytes(n) {
   const u=['B','KB','MB','GB','TB']; let i=0;
   while(n>=1024 && i<u.length-1){n/=1024;i++;}
   return `${n.toFixed(i && n<100 ? 1 : 0)} ${u[i]}`;
 }
-function showTraffic(data) {
-  const valid=appState.running && data.available;
-  if(!valid) historyPoints.length=0;
-  else {
-    historyPoints.push(data); if(historyPoints.length>60)historyPoints.shift();
-  }
-  const peak=Math.max(1,...historyPoints.map(p=>Math.max(p.up,p.down)));
-  for(const key of ['up','down']) {
-    $(`${key}loadRate`).textContent=valid?`${bytes(data[key])}/s`:'—';
-    $(`${key}loadTotal`).textContent=valid?`累计 ${bytes(data[key+'loadTotal'])}`:'累计 —';
-    $(`${key}Line`).setAttribute('points',historyPoints.map((p,i)=>`${(60-historyPoints.length+i)*320/59},${50-45*p[key]/peak}`).join(' '));
-  }
-  $("trafficNote").textContent=valid?'多端口代理 · 最近 60 次采样':appState.running?'正在读取流量…':'启动多端口代理后显示实时流量';
-}
-let sampling=false;
-async function refreshTraffic() {
-  if (sampling || document.hidden || !appState.running || !$("view-dashboard").classList.contains('active')) return;
-  sampling=true;
-  try { showTraffic(await api('/traffic')); } catch {showTraffic({});} finally {sampling=false;}
-}
-refresh().then(refreshTraffic);
+refresh().then(()=>{refreshTraffic();pollGroups();});
 setInterval(refreshTraffic,1000);
 setInterval(() => { if (!document.hidden) refresh(); },5000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().then(refreshTraffic);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().then(()=>{refreshTraffic();pollGroups();});});
 
 function ruleExample(kind){return ({cidr:'192.168.0.0/16',geoip:'CN',geosite:'category-ads-all',asn:'13335',keyword:'example',process:'Safari',port:'443',network:'tcp'})[kind]||'example.org';}

@@ -1,0 +1,150 @@
+'use strict';
+// 自动组的实际选择来自运行中的系统内核。独立测速不会修改这里的选路结果。
+let liveGroups = {}, pollSerial = 0, currentRoute = {};
+const hasSystem = () => Boolean(appState.systemProxy?.nodeId || appState.tun?.enabled);
+async function pollGroups() {
+  if (document.hidden || !$('view-system').classList.contains('active') && !$('view-dashboard').classList.contains('active')) return;
+  const serial = ++pollSerial;
+  if (!hasSystem() || systemBusy || appState.catalog?.mode === 'direct') { liveGroups = {}; return; }
+  try {
+    const data = await monitor('system','groups');
+    if (serial !== pollSerial || !hasSystem()) return;
+    liveGroups = data.source === appState.catalog.source ? data : {};
+  } catch { if (serial !== pollSerial) return; liveGroups = {}; }
+  renderSystemProxy();
+}
+setInterval(pollGroups,4500);
+
+// 默认出口可以嵌套多层。保留每层的组和选择，定位时展开整条路径，避免按重名节点搜索。
+function resolveRoute(start, groups, runtime, describe) {
+  const steps = [], names = [], seen = new Set();
+  let group = start, leaf;
+  while (group && !seen.has(group.id)) {
+    seen.add(group.id);
+    const choice = group.kind === 'select' ? group.selected : runtime.groups?.[group.id];
+    if (group.kind === 'load-balance' || !group.members.includes(choice)) {
+      steps.push({group:group.id});
+      names.push(group.kind === 'load-balance' ? '负载均衡' : hasSystem() ? '等待内核返回' : kindNames[group.kind]);
+      break;
+    }
+    steps.push({group:group.id,choice});
+    names.push(describe(choice));
+    group = groups.get(choice);
+    if (!group) leaf = choice;
+  }
+  return {steps, leaf, names, text:names.join('  →  ') || '尚未选择线路'};
+}
+function locateCurrent() {
+  if (!$('view-system').classList.contains('active')) navigate('system');
+  if (!currentRoute.steps?.length) return;
+  $('groupSearch').value = '';
+  for (const step of currentRoute.steps) expanded.add(step.group);
+  renderSystemProxy();
+  const {group,choice} = currentRoute.steps.at(-1);
+  const selector = choice ? `[data-group="${CSS.escape(group)}"][data-member="${CSS.escape(choice)}"]` : `[data-expand="${CSS.escape(group)}"]`;
+  const target = $('groupList').querySelector(selector);
+  if (!target) return notify('代理组已变化，请重试');
+  const tile = target.closest('.member-tile') || target;
+  $('groupList').querySelector('.located')?.classList.remove('located');
+  tile.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  void tile.offsetWidth;
+  tile.classList.add('located');
+  if (!choice) notify('当前组没有确定的单一出口，已定位到代理组');
+}
+$('locateCurrent').onclick = $('dashLocate').onclick = locateCurrent;
+
+const defaultUrl = 'https://www.gstatic.com/generate_204';
+const urlField = $('delayUrl');
+urlField.value = localStorage.getItem('portshunt-delay-url') || defaultUrl;
+let delayRun, measurementKey = '', measured = new Map(), resultVersion = 0;
+function measurementScope() {
+  const source = appState.catalog?.source;
+  const revision = source==='manual' ? appState.nodes.filter(n=>!n.subscriptionId).map(n=>[n.id,n.server,n.remotePort]) : appState.subscriptions.find(s=>s.id===source)?.updatedAt;
+  return JSON.stringify([source,revision,urlField.value.trim()]);
+}
+function resetMeasurements() {
+  const key = measurementScope();
+  if (key === measurementKey) return;
+  // 旧轮次即便晚于新请求返回，也不能把不同 URL 或订阅的样本混在一起排序。
+  delayRun?.abort();
+  delayRun = null;
+  measurementKey = key;
+  measured.clear(); resultVersion++;
+  $('testState').textContent = '';
+}
+urlField.oninput = () => { resetMeasurements(); renderSystemProxy(); };
+$('resetDelay').onclick = () => {
+  localStorage.removeItem('portshunt-delay-url');
+  urlField.value = defaultUrl; urlField.oninput();
+};
+$('sortDelay').onchange = renderSystemProxy;
+function delayText(id, fallback='测速') {
+  const result = measured.get(id);
+  if (!result) return fallback;
+  if (result.error) return result.error === '测速超时' ? '超时' : '失败';
+  return result.delay ? `${result.delay} ms` : '测速中…';
+}
+// 组测速递归收集子组，跳过内置策略。相同节点即使属于多个分组也只请求一次。
+function collectMembers(groupId) {
+  const groups = new Map(appState.catalog.groups.map(g=>[g.id,g]));
+  const seen = new Set(), ids = new Set(), nodes = new Set(appState.nodes.map(n=>n.id));
+  function collect(id) {
+    if (seen.has(id)) return;
+    seen.add(id);
+    if (nodes.has(id)) ids.add(id);
+    else groups.get(id)?.members.forEach(collect);
+  }
+  collect(groupId);
+  return [...ids];
+}
+async function measure(ids) {
+  if (delayRun || !ids.length) return;
+  const url = urlField.value.trim();
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || url.includes('#') || /\s/.test(url)) throw Error();
+  } catch { return notify('请填写有效的 HTTP 或 HTTPS 测速网址'); }
+  resetMeasurements();
+  const source = appState.catalog.source, queue = [...new Set(ids)], total = queue.length;
+  const run = delayRun = new AbortController();
+  let count = 0, success = 0, message = '';
+  const progress = () => $('testState').textContent = `已测试 ${count} / ${total} · 连通 ${success}`;
+  progress();
+  const work = async () => {
+    while (queue.length && delayRun === run && !run.signal.aborted) {
+      const id = queue.shift();
+      measured.set(id, {pending:true});
+      try {
+        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url},signal:run.signal});
+        if (run.signal.aborted || run !== delayRun) return;
+        if (!(data.delay > 0)) throw Error('未获得有效延迟');
+        measured.set(id,{delay:data.delay}); success++;
+      } catch (e) {
+        if (run.signal.aborted || run !== delayRun) return;
+        message = e.message;
+        measured.set(id,{error:message});
+        if (message.startsWith('请填写') || message.includes('订阅已变更')) queue.length = 0;
+      }
+      count++; progress();
+      // 测试过程中只改标签，不整体替换数百个卡片，延迟排序在本轮结束后统一应用。
+      for (const btn of $('groupList').querySelectorAll(`[data-probe="${CSS.escape(id)}"]`)) btn.textContent = delayText(id);
+    }
+  };
+  const jobs = Array.from({length:Math.min(6,total)},work);
+  resultVersion++; renderSystemProxy();
+  await Promise.all(jobs);
+  if (delayRun !== run) return;
+  for (const [id,sample] of measured) if(sample.pending) measured.delete(id);
+  if (run.signal.aborted) $('testState').textContent = `已取消 · 完成 ${count} / ${total}`;
+  else if (!success && message) { $('testState').textContent = message; notify(message); }
+  else if (success && !url.includes('?')) localStorage.setItem('portshunt-delay-url',url);
+  delayRun = null; resultVersion++; renderSystemProxy();
+}
+$('groupTest').onclick = () => {
+  if (delayRun) return delayRun.abort();
+  const filtered = $('groupSearch').value.trim();
+  const ids = filtered ? [...$('groupList').querySelectorAll('[data-probe]')].map(b=>b.dataset.probe) : collectMembers('default');
+  if (!ids.length) return notify('没有匹配的可测节点');
+  measure(ids);
+};
+$('dashDelay').onclick = () => { if (currentRoute.node) measure([currentRoute.node.id]); };

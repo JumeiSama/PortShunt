@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>PortShunt · 多端口代理</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/dashboard.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -28,16 +29,16 @@
   </div>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="PortShunt 控制台">
+      <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="PortShunt 仪表盘">
         <img class="brand-mark" src="/mark.svg" alt="">
-        <span><strong>Port<em>Shunt</em></strong><small>一个节点，一个端口</small></span>
+        <span><strong>Port<em>Shunt</em></strong></span>
       </a>
-      <div class="side-label">工作空间</div>
+
       <nav class="nav-list" aria-label="主菜单">
         <!-- 使用同尺寸的线性图标，避免系统字体回退让图标错位或显示成方框。 -->
         <button class="nav-item active" data-view="dashboard" aria-current="page">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
-          控制台
+          仪表盘
         </button>
         <button class="nav-item" data-view="nodes">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
@@ -69,14 +70,14 @@
         </button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="engine-chip"><span class="status-dot"></span><div><b>双内核已内置</b><small>mihomo + Xray</small></div></div>
-        <div class="side-meta"><span id="platformLabel">macOS · Apple Silicon</span><span>本地运行</span></div>
+        <div class="side-meta"><span id="platformLabel">macOS · Apple Silicon</span><span id="sideVersion"></span></div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="crumb"><span>PortShunt</span><span class="slash">/</span><b id="viewName">控制台</b></div>
+        <h1 id="viewName">仪表盘</h1>
+        <div id="pageActions"></div>
         <div class="top-actions">
           <span id="serviceBadge" class="service-badge"><i></i><span>服务已停止</span></span>
           <button id="serviceButton" class="button button-primary">▶ 启动服务</button>
@@ -85,36 +86,62 @@
 
       <div class="pending" id="pending" hidden>固定端口设置有变化，重启端口服务后生效。<button class="link-button" id="restart">重启端口</button></div>
       <section class="view active" id="view-dashboard">
-        <div class="hero-row">
-          <div><p class="eyebrow">YOUR CONNECTIONS, ORGANIZED</p><h1>代理控制台</h1><p class="subtitle">为每个浏览器环境配置独立代理端口，连接管理清楚直观。</p></div>
-          <div class="hero-orbit" aria-hidden="true"><span class="orbit-center">PS</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div>
+        <div class="deck">
+          <section class="tile outlet">
+            <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
+            <strong id="systemOverview">未选择节点</strong>
+            <p id="routeDetail"></p>
+            <div class="out-buttons"><button class="link-button" id="dashLocate">定位节点</button><button class="link-button" id="dashDelay">测延迟</button></div>
+            <svg viewBox="0 0 112 112" class="globe" aria-hidden="true">
+              <circle cx="56" cy="56" r="44"/><ellipse cx="56" cy="56" rx="24" ry="44"/><path d="M12 56h88M56 12v88M21 29Q56 49 91 29M21 83Q56 63 91 83"/>
+              <path class="arc" d="M11 73Q36 12 94 42"/><circle class="pin" cx="11" cy="73" r="4"/><circle class="pin" cx="94" cy="42" r="4"/>
+            </svg>
+          </section>
+          <section class="tile speed down">
+            <div class="tile-head"><h2><i>↓</i> 下载</h2><span id="downPeak"></span></div>
+            <strong id="downloadRate">—</strong><small id="downloadTotal">累计 —</small>
+            <svg viewBox="0 0 300 62" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="downFill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity=".03"/></linearGradient></defs>
+              <path d="M0 15H300M0 36H300M0 57H300" stroke="currentColor" stroke-dasharray="3 4" opacity=".18"/>
+              <path id="downArea" fill="url(#downFill)"/><path id="downLine" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+            </svg>
+          </section>
+          <section class="tile speed up">
+            <div class="tile-head"><h2><i>↑</i> 上传</h2><span id="upPeak"></span></div>
+            <strong id="uploadRate">—</strong><small id="uploadTotal">累计 —</small>
+            <svg viewBox="0 0 300 62" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="upFill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity=".03"/></linearGradient></defs>
+              <path d="M0 15H300M0 36H300M0 57H300" stroke="currentColor" stroke-dasharray="3 4" opacity=".18"/>
+              <path id="upArea" fill="url(#upFill)"/><path id="upLine" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+            </svg>
+          </section>
+          <div class="tile switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
+          <button class="tile switch-tile" id="dashProxy" role="switch" aria-checked="false">系统代理<i></i></button>
+          <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="需要管理员授权，启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
+          <section class="tile wide quality">
+            <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="选择出口检测入口"></select><button class="link-button" id="inspectExit">检测</button></div>
+            <div id="exitResult" role="status"></div>
+            <small id="exitNote"></small>
+          </section>
+          <section class="tile wide subscription-tile">
+            <div class="tile-head"><h2>当前订阅</h2><button class="link-button" data-goto="subscriptions">管理订阅 ↗</button></div>
+            <div id="quotaOverview"></div>
+          </section>
+          <section class="tile wide dash-ports">
+            <div class="tile-head"><h2>固定端口 <span id="dashboardCount"></span></h2><button class="link-button" data-goto="nodes" data-tab="selected">管理端口 ↗</button></div>
+            <div id="dashboardRows"></div>
+            <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
+          </section>
+          <section class="tile wide runtime">
+            <div class="tile-head"><h2>实时状态</h2><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
+            <div id="liveNumbers"><div><small>活动连接</small><b id="activeCount">—</b></div><div><small>内核内存</small><b id="coreMemory">—</b></div><div><small>监听端口</small><b id="listeningCount">—</b></div></div>
+            <div class="traffic-controls"><span id="trafficNote"></span><select id="trafficScope" aria-label="图表统计范围"><option value="all">全部入口</option><option value="system">系统 / TUN</option><option value="ports">多端口</option></select></div>
+          </section>
         </div>
-        <div class="metric-grid">
-          <article class="metric-card"><div class="metric-top"><span>全部节点</span><span class="metric-icon indigo">⇄</span></div><div class="metric-value" id="metricNodes">0</div><div class="metric-foot">你的独立代理连接</div></article>
-          <article class="metric-card"><div class="metric-top"><span>已分配端口</span><span class="metric-icon violet">⌘</span></div><div class="metric-value" id="metricPorts">0</div><div class="metric-foot">从起始端口自动分配</div></article>
-          <article class="metric-card"><div class="metric-top"><span>连通节点</span><span class="metric-icon mint">⌁</span></div><div class="metric-value"><span id="metricHealthy">0</span><small class="metric-total"> / <span id="metricTotal">0</span></small></div><div class="metric-foot">启动后可测试连接质量</div></article>
-          <article class="metric-card"><div class="metric-top"><span>内核状态</span><span class="metric-icon amber">◇</span></div><div class="metric-value metric-state" id="metricCore">已就绪</div><div class="metric-foot">mihomo + Xray · 随应用提供</div></article>
-        </div>
-        <section class="panel traffic" aria-label="本次服务流量">
-          <div><span>↓ 下载</span><strong id="downloadRate">—</strong><small id="downloadTotal">累计 —</small></div>
-          <div><span>↑ 上传</span><strong id="uploadRate">—</strong><small id="uploadTotal">累计 —</small></div>
-          <div class="timeline"><span id="trafficNote">启动服务后显示实时流量</span><svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15H320M0 32H320M0 50H320"/><polyline id="downLine"/><polyline id="upLine"/></svg></div>
-        </section>
-        <div class="overview-pair">
-          <section class="panel quick-panel"><div><h2>当前订阅</h2><button class="link-button" data-goto="subscriptions">管理订阅 ↗</button></div><div id="quotaOverview"></div></section>
-          <section class="panel quick-panel"><div><h2>系统代理</h2><button class="link-button" data-goto="system">切换线路 ↗</button></div><div id="systemOverview"></div></section>
-        </div>
-        <section class="panel node-panel">
-          <div class="panel-heading"><div><h2>已选端口</h2><p>每个本地端口同时支持 HTTP 与 SOCKS5</p></div><div class="button-row"><button class="button" data-goto="subscriptions">添加订阅</button><button class="button button-primary" data-goto="nodes" data-tab="all">＋ 选择节点</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th>状态</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="dashboardRows"></tbody></table></div>
-          <div class="panel-foot"><span id="dashboardCount">显示 0 个节点</span><button class="link-button" data-goto="nodes">管理多端口代理 →</button></div>
-        </section>
-        <section class="update-banner"><div class="sparkle">✦</div><div><b>常用节点，随手收藏</b><p>在节点名称旁点亮星标，刷新订阅后仍能快速找到常用线路。</p></div><button class="link-button" data-goto="nodes">查看节点 ↗</button></section>
       </section>
 
       <section class="view" id="view-system">
-        <div class="page-heading"><div><p class="eyebrow">SYSTEM PROXY</p><h1>系统代理</h1><p class="subtitle">为使用系统网络设置的应用选择线路。独立端口始终使用各自的节点。</p></div>
-          <div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
+        <div class="page-heading"><div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
         </div>
         <section class="panel system-panel" aria-labelledby="systemHeading">
           <div class="system-main">
@@ -139,12 +166,26 @@
           </div>
           <div class="system-bottom"><p id="tunNote">单独开启，需要管理员授权。启停会重连运行中的固定端口，端口和节点对应关系保留。</p><button class="link-button" data-goto="connections">查看实时连接 ↗</button></div>
         </section>
-        <div class="group-head"><h2>代理组 <span id="groupCount"></span></h2><input class="search-input" id="groupSearch" placeholder="搜索代理组或节点…" aria-label="搜索代理组或节点"></div>
-        <div class="action-strip"><button id="groupTest" class="link-button">测试可见节点</button><label><input type="checkbox" id="sortDelay"> 按延迟排序</label><span id="testState" role="status"></span></div>
+        <div class="probe-bar">
+        <div class="group-head">
+          <h2>代理组 <span id="groupCount"></span></h2>
+          <input class="search-input" id="groupSearch" type="search" placeholder="搜索代理组或节点" aria-label="搜索代理组或节点">
+          <button class="button button-small" id="locateCurrent">定位当前节点</button>
+          <button class="button button-primary button-small" id="groupTest">全部测速</button>
+        </div>
+        <div class="action-strip" id="delayTools">
+          <label for="delayUrl">测速网址</label>
+          <input type="url" id="delayUrl" maxlength="2048" spellcheck="false" autocomplete="off" list="delayUrls" aria-label="自定义测速网址">
+          <datalist id="delayUrls"><option value="https://www.gstatic.com/generate_204"><option value="https://www.apple.com/library/test/success.html"><option value="https://www.cloudflare.com/cdn-cgi/trace"></datalist>
+          <button id="resetDelay" class="link-button">恢复默认</button>
+          <label><input type="checkbox" id="sortDelay"> 按延迟排序</label>
+          <span id="testState" role="status"></span>
+        </div>
+        </div>
         <div id="groupList"></div>
       </section>
       <section class="view" id="view-nodes">
-        <div class="page-heading"><div><p class="eyebrow">MULTI-PORT PROXY</p><h1>多端口代理</h1><p class="subtitle">每个端口固定连接一个节点。选中时分配，移出时释放。</p></div><button class="button" data-goto="subscriptions">管理订阅 ↗</button></div>
+        <div class="page-heading"><button class="button" data-goto="subscriptions">管理订阅 ↗</button></div>
         <section class="panel">
           <div class="port-head"><div class="segments" id="nodeTabs"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option></select>
@@ -159,11 +200,7 @@
       </section>
 
       <section class="view" id="view-subscriptions">
-        <div class="page-heading">
-          <div><p class="eyebrow">SUBSCRIPTIONS</p><h1>订阅管理</h1>
-            <p class="subtitle" id="subscriptionHint">管理订阅来源，查看剩余流量与到期时间。</p>
-          </div>
-          <div class="segments" id="subscriptionTabs" role="group" aria-label="订阅管理视图">
+        <div class="page-heading"><div class="segments" id="subscriptionTabs" role="group" aria-label="订阅管理视图">
             <button aria-controls="subscriptionList" aria-pressed="true">我的订阅</button>
             <button aria-controls="subscriptionTools" aria-pressed="false">资源与检查</button>
           </div>
@@ -201,7 +238,7 @@
       </section>
 
       <section class="view" id="view-routing">
-        <div class="page-heading"><div><p class="eyebrow">ROUTING</p><h1>系统规则</h1><p class="subtitle">系统代理与 TUN 共用这套规则。规则模式下优先匹配自定义规则。</p></div></div>
+
         <form id="rulesForm" class="panel rules">
           <div class="panel-heading compact"><div><h2>自定义规则</h2><p>直连会使用本机网络，域名后缀同时匹配主域名与子域名。网段匹配 IP 地址。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
           <div id="ruleRows"></div>
@@ -212,19 +249,17 @@
       </section>
 
         <section class="view" id="view-connections">
-          <div class="page-heading"><div><p class="eyebrow">LIVE CONNECTIONS</p><h1>实时连接</h1><p class="subtitle">查看当前请求命中的规则、线路和传输量。</p></div><div class="segments" id="connectionScopes"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
+        <div class="page-heading"><div class="segments" id="connectionScopes"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
           <section class="panel assets"><div id="liveStats" aria-live="polite"></div><div class="panel-heading compact"><input type="search" class="search-input" id="connectionFilter" placeholder="搜索目标、规则或线路…" aria-label="搜索连接"><div class="button-row"><button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button></div></div><div id="connectionRows"></div></section>
         </section>
       <section class="view" id="view-logs">
-        <div class="page-heading"><div><p class="eyebrow">RUNTIME</p><h1>运行日志</h1><p class="subtitle">查看应用与代理内核输出。</p></div><button id="refreshLogs" class="button">刷新日志</button></div>
+        <div class="page-heading"><button id="refreshLogs" class="button">刷新日志</button></div>
         <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><label><input id="logLive" type="checkbox" checked> 自动刷新</label><span id="logCount"></span></div>
         <section class="panel log-panel"><pre id="logOutput">等待日志…</pre></section>
       </section>
 
       <section class="view" id="view-settings">
-        <div class="page-heading">
-          <div><p class="eyebrow">PREFERENCES</p><h1>应用设置</h1><p class="subtitle">管理界面外观、端口、定时任务与网络选项。</p></div>
-        </div>
+
         <form id="settingsForm">
           <!-- 每组独立排版，说明文字可以随窗口宽度换行，不依赖控件的顺序或固定行号。 -->
           <section class="panel settings-panel" aria-labelledby="generalTitle">
@@ -274,11 +309,11 @@
           <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
           <button class="button" data-backup="push">上传备份</button> <button class="button" data-backup="pull">从 WebDAV 恢复</button><p id="backupStatus" role="status"></p>
         </details>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.5.1</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.6.0</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 
-      <footer class="footer"><span>PortShunt <i>/</i> 为有序的连接而设计</span><span>HTTP & SOCKS5</span></footer>
+
     </main>
   </div>
   <dialog id="editDialog" aria-labelledby="editTitle">
@@ -306,6 +341,8 @@
   <script src="/app.js" defer></script>
   <script src="/system.js" defer></script>
   <script src="/resources.js" defer></script>
+  <script src="/diagnostics.js" defer></script>
+  <script src="/dashboard.js" defer></script>
   <script src="/workspace.js" defer></script>
 </body>
 </html>

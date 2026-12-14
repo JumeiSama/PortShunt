@@ -28,9 +28,6 @@ function showSubscriptionSection(section) {
     $(id).hidden = !selected;
   }
   const tools = section === 'subscriptionTools';
-  $('subscriptionHint').textContent = tools
-    ? '检查订阅配置，管理外部集合与本机地理数据库。'
-    : '管理订阅来源，查看剩余流量与到期时间。';
   if (tools) renderResources();
 }
 for (const tab of subscriptionTabs) {
@@ -137,35 +134,6 @@ $('connectionRows').onclick=e=>{if(e.target.dataset.cut)disconnect(e.target.data
 $('closeAll').onclick=()=>{if(confirm('断开当前入口的所有活动连接？'))disconnect()};
 setInterval(pollConnections,1500);
 
-// 自动组的实际选择来自运行中的内核，和手动配置分开，防止轮询改变用户偏好。
-let liveGroups={},testingSystem=false;
-async function pollGroups(){
-  if(document.hidden||!(appState.systemProxy?.nodeId||appState.tun?.enabled)||appState.catalog?.mode==='direct'){liveGroups={};return}
-  if(!$('view-system').classList.contains('active')&&!$('view-dashboard').classList.contains('active'))return;
-  try{const data=await monitor('system','groups');if(data.source===appState.catalog.source){liveGroups=data;renderSystemProxy()}}catch{liveGroups={}}
-}
-setInterval(pollGroups,4500);
-$('sortDelay').onchange=renderSystemProxy;
-$('groupTest').onclick=async()=>{
-  if(testingSystem)return;
-  const source=appState.catalog.source;
-  const ids=new Set(appState.nodes.map(n=>n.id));
-  const pending=[...new Set([...document.querySelectorAll('#groupList [data-member]')].map(b=>b.dataset.member).filter(id=>ids.has(id)))];
-  if(!pending.length)return notify('请先展开要测试的代理组');
-  if(!(appState.systemProxy?.nodeId||appState.tun?.enabled))return notify('请先开启系统代理或 TUN');
-  const total=pending.length;let done=0,ok=0;testingSystem=true;$('groupTest').disabled=true;
-  // 限制同一时间的测量数量，减少大订阅占用带宽对延迟的干扰。
-  async function work(){while(pending.length&&appState.catalog.source===source&&(appState.systemProxy?.nodeId||appState.tun?.enabled)){
-    const id=pending.shift();let delay=0;
-    try{delay=(await monitor('system','test',id)).delay||0;if(delay)ok++}catch{}
-    if(appState.catalog.source!==source)break;
-    if(liveGroups.source!==source)liveGroups={source,delays:{}};
-    (liveGroups.delays??={})[id]=delay;
-    $('testState').textContent=`已测试 ${++done} / ${total} · 连通 ${ok}`;
-  }}
-  await Promise.all(Array.from({length:6},work));testingSystem=false;$('groupTest').disabled=false;renderSystemProxy();
-};
-
 // 原始顺序是规则优先级。只对显示结果分页，检索后仍保留原行号。
 let imported=[],rulePage=0;
 async function loadRules(){
@@ -207,12 +175,12 @@ function syncTun(){
 $('switchTun').onclick=async()=>{
   if(tunBusy||systemBusy)return;
   const enable=!appState.tun?.enabled;
-  tunBusy=true;systemBusy=true;tunError='';renderSystemProxy();
+  tunBusy=true;systemBusy=true;tunError='';liveGroups={};pollSerial++;renderSystemProxy();
   $('switchTun').disabled=true;
   $('tunStatus').textContent=enable?'请在系统弹窗中授权，正在检查虚拟网卡和路由…':'正在释放网卡并恢复网络…';
   try{await postData('/tun',{enable});}
   catch(error){tunError=error.message;notify(tunError);}
-  finally{tunBusy=false;systemBusy=false;await refresh();syncTun();}
+  finally{tunBusy=false;systemBusy=false;await refresh();syncTun();pollGroups();}
 };
 // WebDAV 凭据只存在当前表单，下载的加密文件在 Rust 中校验后才能替换配置。
 const backupButtons=document.querySelectorAll('[data-backup]');

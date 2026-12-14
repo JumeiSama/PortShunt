@@ -50,6 +50,8 @@ pub struct CoreManager {
     /// 让旧的健康监控线程在服务重启后自动退出。
     pub(crate) generation: AtomicU64,
     pub traffic: Mutex<crate::traffic::Meter>,
+    // 测速临时实例与实际系统入口分离。并行测试共享一次启动，退出时同步回收子进程。
+    probes: Mutex<Option<system_runtime::ProbeRun>>,
     pub testing: tokio::sync::Mutex<()>,
     pub refreshing: tokio::sync::Mutex<()>,
     applied: Mutex<Option<AppState>>,
@@ -70,6 +72,7 @@ impl CoreManager {
             lifecycle: Mutex::new(()),
             generation: AtomicU64::new(0),
             traffic: Mutex::default(),
+            probes: Mutex::default(),
             testing: Default::default(),
             refreshing: Default::default(),
             applied: Mutex::default(),
@@ -277,6 +280,10 @@ impl CoreManager {
 
     pub fn has_system_proxy(&self) -> bool {
         self.system.lock().unwrap().active_id().is_some()
+    }
+
+    pub fn listening_port(&self, id: &str) -> Option<u16> {
+        self.listeners.lock().unwrap().get(id).copied()
     }
 
     pub fn system_status(&self) -> (Status, HashMap<String, u16>) {

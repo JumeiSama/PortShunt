@@ -44,6 +44,7 @@ function renderSystemProxy() {
   const active=!!status.nodeId;
   const direct=menu.mode==='direct';
   const sub=appState.subscriptions.find(s=>s.id===menu.source);
+  if(!hasSystem() || direct || liveGroups.source!==menu.source) liveGroups={};
   const select=$('systemSource');
   const choices=sourceOptions();
   updateOptions(select,choices.length?choices:[['','暂无订阅或节点']]);
@@ -66,7 +67,7 @@ function renderSystemProxy() {
   const warning=menu.skipped && menu.mode==='rule'?` 有 ${menu.skipped} 项规则或分组未导入，请核对订阅。`:'';
   $('systemHint').textContent=systemBusy?'正在应用系统代理设置…':status.message || hints[menu.mode]+warning;
   $('systemHint').classList.toggle('warning',Boolean(status.message || warning));
-  $('quotaOverview').innerHTML=sub?`<b>${escapeHtml(sub.name)}</b>${quotaCard(sub)}`:'<p>导入订阅后可查看剩余流量和到期日期。</p>';
+  resetMeasurements();
   const labels=new Map([['DIRECT','直连'],['REJECT','拒绝'],['REJECT-DROP','丢弃']]);
   const nodes=new Map(appState.nodes.map(n=>[n.id,n]));
   for (const n of nodes.values()) labels.set(n.id,n.name);
@@ -74,23 +75,20 @@ function renderSystemProxy() {
   for(const group of menu.groups)labels.set(group.id,group.name);
   const describe=id=>labels.get(id)||'未选择';
   const runtime=(active||appState.tun?.enabled)&&liveGroups.source===menu.source?liveGroups:{};
-  const delays=runtime.delays||{};
   const sorted=$('sortDelay').checked;
-  function chain(group) {
-    const path=[], seen=new Set();
-    while (group && !seen.has(group.id)) {
-      seen.add(group.id);
-      const choice=group.kind==='select'?group.selected:runtime.groups?.[group.id];
-      if(!choice){path.push(kindNames[group.kind]);break;}
-      path.push(describe(choice));group=groups.get(choice);
-    }
-    return path.join('  →  ') || '尚未选择线路';
-  }
-  $('systemOverview').innerHTML=`<b class="route-label">${escapeHtml(direct?'直接连接':chain(menu.groups[0]))}</b><p>${modeNames[menu.mode]}模式 · ${appState.tun?.warning?'TUN 需检查':appState.tun?.enabled?'TUN 已开启':escapeHtml($('systemState').textContent)}</p><p>${escapeHtml($('systemNetwork').textContent)}</p>`;
+  const route = group => resolveRoute(group,groups,runtime,describe);
+  currentRoute = route(direct ? undefined : menu.groups[0]);
+  currentRoute.node = nodes.get(currentRoute.leaf);
+  renderDashboard(menu,sub,status);
+  $('locateCurrent').disabled = !currentRoute.steps.length;
+  $('locateCurrent').textContent = hasSystem() ? '定位当前节点' : '定位已选节点';
+  $('groupTest').disabled = !delayRun && (direct || !menu.groups.length);
+  $('delayUrl').disabled = $('resetDelay').disabled = !!delayRun;
   if(menu.source!==previousSource){expanded.clear();previousSource=menu.source;$('groupSearch').value='';}
   $('groupCount').textContent=menu.groups.length;
   const query=$('groupSearch').value.trim().toLowerCase();
-  const key=JSON.stringify([runtime,sorted,menu,[...labels],query,[...expanded],systemBusy]);
+  $('groupTest').textContent = delayRun ? '取消测速' : query ? '测试匹配节点' : '全部测速';
+  const key=JSON.stringify([runtime.groups,sorted,menu,[...labels],query,[...expanded],systemBusy,resultVersion]);
   if(key===renderedGroups)return;
   renderedGroups=key;
   // 只绘制展开组，几百个节点被多个分组引用时仍然可以轻量浏览。
@@ -105,21 +103,24 @@ function renderSystemProxy() {
     if (!members.length) return '';
     const open=!!query||expanded.has(group.id), manual=group.kind==='select';
     const id=escapeHtml(group.id);
-    if(sorted)members.sort((a,b)=>(delays[a]||Infinity)-(delays[b]||Infinity));
+    if(sorted)members.sort((a,b)=>(measured.get(a)?.delay||Infinity)-(measured.get(b)?.delay||Infinity));
     const items=open?members.map(item=>{
       const selected=(manual?group.selected:runtime.groups?.[group.id])===item;
       const type=nodes.get(item)?.protocol.toUpperCase() || (groups.has(item)?'代理组':'内置策略');
-      return `<button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${escapeHtml(describe(item))}</b><small>${escapeHtml(type)}${delays[item]==null?'':delays[item]>0?` · ${Number(delays[item])} ms`:' · 超时'}</small>${selected?'<i>✓</i>':''}</button>`;
+      const sample = measured.get(item), name = escapeHtml(describe(item));
+      // 选择和测速是两个同级按钮，自动组只锁定选择，测速不会触发切换。
+      return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${name}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
+        ${nodes.has(item)?`<button class="probe ${sample?.error?'failed':''}" data-probe="${escapeHtml(item)}" title="${escapeHtml(sample?.error || '单独测试该节点')}" aria-label="测试 ${name} 延迟" ${delayRun?'disabled':''}>${delayText(item)}</button>`:''}</div>`;
     }).join(''):'';
-    return `<article class="panel group"><button class="group-summary" data-expand="${id}" aria-expanded="${open}"><span><b>${escapeHtml(group.name)}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(chain(group))}</small></span><span class="member-count">${group.members.length}</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>${open?`<div class="members">${items}</div>`:''}</article>`;
+    return `<article class="panel group"><div class="group-top"><button class="group-summary" data-expand="${id}" aria-expanded="${open}"><span><b>${escapeHtml(group.name)}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(route(group).text)}</small></span><span class="member-count">${group.members.length}</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><button class="link-button group-probe" data-test-group="${id}" ${delayRun?'disabled':''}>组测速</button></div>${open?`<div class="members">${items}</div>`:''}</article>`;
   }).join('') || '<div class="panel empty-state">没有匹配的代理组或节点</div>';
 }
 async function changeSystem(body) {
   if(systemBusy)return;
-  systemBusy=true; renderSystemProxy();syncTun();
+  systemBusy=true; liveGroups={}; pollSerial++; renderSystemProxy();syncTun();
   try {await api('/system-proxy',{method:'POST',body});}
   catch(error){notify(error.message);}
-  finally {systemBusy=false;await refresh();renderSystemProxy();}
+  finally {systemBusy=false;await refresh();renderSystemProxy();pollGroups();}
 }
 $('systemEnable').onclick=()=>changeSystem({action:'enable'});
 $('systemDisable').onclick=()=>changeSystem({action:'disable'});
@@ -128,7 +129,14 @@ $('modes').onclick=e=>{if(e.target.dataset.mode)changeSystem({action:'mode',mode
 $('groupSearch').oninput=renderSystemProxy;
 $('groupList').onclick=e=>{
   const button=e.target.closest('button');if(!button)return;
-  const {expand,group,member}=button.dataset;
+  const {expand,group,member,probe,testGroup}=button.dataset;
+  if (probe) return measure([probe]);
+  if (testGroup) {
+    const ids = collectMembers(testGroup);
+    if (!ids.length) return notify('此组没有可测节点');
+    $('groupSearch').value=''; expanded.add(testGroup);
+    return measure(ids);
+  }
   if (expand) {
     expanded.has(expand)?expanded.delete(expand):expanded.add(expand);
     if ($('groupSearch').value) $('groupSearch').value='';

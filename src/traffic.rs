@@ -65,6 +65,10 @@ impl Drop for Channel {
 #[derive(Deserialize, Serialize, Default, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub struct Traffic {
+    #[serde(default, deserialize_with = "count_connections")]
+    connections: usize,
+    #[serde(default)]
+    memory: u64,
     upload_total: u64,
     download_total: u64,
     #[serde(default)]
@@ -87,7 +91,7 @@ impl Meter {
             .map(|(_, v)| v)
             .unwrap_or_default()
     }
-    fn record(&mut self, mut next: Traffic, now: Instant) {
+    pub(crate) fn record(&mut self, mut next: Traffic, now: Instant) {
         // 使用真实采样间隔，避免休眠唤醒或系统负载升高时产生虚假峰值。
         if let Some((at, prev)) = self.last {
             let secs = now.duration_since(at).as_secs_f64().max(0.001);
@@ -99,8 +103,52 @@ impl Meter {
     }
 }
 
+// 流量卡只需要连接数。逐项跳过连接详情，避免把访问记录复制到仪表盘或长期保存。
+fn count_connections<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error> {
+    Ok(Option::<Vec<serde::de::IgnoredAny>>::deserialize(d)?
+        .unwrap_or_default()
+        .len())
+}
+
+#[derive(Default)]
+struct Reader(Option<(Endpoint, reqwest::Client)>);
+impl Reader {
+    async fn read(&mut self, path: Option<Endpoint>) -> Option<(Endpoint, Traffic)> {
+        let Some(path) = path else {
+            self.0 = None;
+            return None;
+        };
+        if self.0.as_ref().is_none_or(|(p, _)| *p != path) {
+            let builder = reqwest::Client::builder().no_proxy();
+            #[cfg(unix)]
+            let builder = builder.unix_socket(path.path.clone());
+            self.0 = Some((
+                path.clone(),
+                builder.timeout(Duration::from_secs(2)).build().ok()?,
+            ));
+        }
+        let client = &self.0.as_ref()?.1;
+        let request = if path.secret.is_empty() {
+            client.get("http://localhost/connections")
+        } else {
+            client
+                .get(format!("http://{}/connections", path.path.display()))
+                .bearer_auth(&path.secret)
+        };
+        let data = request
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?
+            .json()
+            .await
+            .ok()?;
+        Some((path, data))
+    }
+}
 pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
-    let mut previous = None;
+    let (mut ports, mut system) = (Reader::default(), Reader::default());
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let path = manager
@@ -110,35 +158,16 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             .channel
             .as_ref()
             .map(|c| c.0.clone());
-        let Some(path) = path else {
-            previous = None;
-            continue;
-        };
-        if previous.as_ref().is_none_or(|(p, _)| *p != path) {
-            let builder = reqwest::Client::builder().no_proxy();
-            #[cfg(unix)]
-            let builder = builder.unix_socket(path.path.clone());
-            let Ok(client) = builder.timeout(Duration::from_secs(2)).build() else {
-                continue;
-            };
-            previous = Some((path.clone(), client));
-        }
-        let client = &previous.as_ref().unwrap().1;
-        let request = if path.secret.is_empty() {
-            client.get("http://localhost/connections")
-        } else {
-            client
-                .get(format!("http://{}/connections", path.path.display()))
-                .bearer_auth(&path.secret)
-        };
-        if let Ok(res) = request.send().await
-            && let Ok(data) = res.json::<Traffic>().await
-        {
+        // TUN 和系统代理共用同一个内核，只采一次。两个计数器各自做差，切换时不会出现流量尖峰。
+        let (a, b) = tokio::join!(ports.read(path), system.read(manager.system_endpoint()));
+        if let Some((path, data)) = a {
             let mut meter = manager.traffic.lock().unwrap();
-            // 统计返回期间可能重启内核，旧套接字的结果不可混入新会话。
             if meter.channel.as_ref().is_some_and(|c| c.0 == path) {
                 meter.record(data, Instant::now());
             }
+        }
+        if let Some((path, data)) = b {
+            manager.record_system(&path, data);
         }
     }
 }

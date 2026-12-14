@@ -38,6 +38,8 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
         .route("/api/monitor", post(monitor))
+        .route("/api/diagnostics/exit", post(diagnostics::exit))
+        .route("/api/diagnostics/delay", post(diagnostics::delay))
         .route("/api/tun", post(tun))
         .route("/api/rules", post(rule_list))
         .route("/api/overrides", post(save_overrides))
@@ -391,8 +393,9 @@ async fn set_system_proxy(
     Ok(Json(json!({"saved":true})))
 }
 
-async fn traffic(State(context): State<AppContext>) -> Json<crate::traffic::Traffic> {
-    Json(context.cores.traffic.lock().unwrap().snapshot())
+async fn traffic(State(context): State<AppContext>) -> Json<Value> {
+    let ports = context.cores.traffic.lock().unwrap().snapshot();
+    Json(json!({"ports":ports, "system":context.cores.system_traffic()}))
 }
 #[derive(Deserialize)]
 struct FavoriteRequest {
@@ -1092,7 +1095,9 @@ async fn tun(
         .map_err(ApiError::bad_request)?;
     Ok(Json(json!({"enabled":active})))
 }
-// 控制接口只暴露明确的操作，页面无法自定义内核路径、目标 URL 或读取原始配置。
+#[path = "diagnostics.rs"]
+mod diagnostics;
+// 监控和主动检测分开。前者只允许查看或关闭本机内核的连接。
 #[derive(Deserialize)]
 struct MonitorRequest {
     action: String,
@@ -1137,24 +1142,6 @@ async fn monitor(
     let (method, path) = match req.action.as_str() {
         "list" => (reqwest::Method::GET, "connections".into()),
         "groups" if req.scope == "system" => (reqwest::Method::GET, "proxies".into()),
-        "test" if req.scope == "system" => {
-            let id = req.id.as_deref().unwrap_or("");
-            if !catalog
-                .groups
-                .iter()
-                .any(|g| g.members.iter().any(|n| n == id))
-                || !state.nodes.iter().any(|n| n.id == id)
-            {
-                return Err(ApiError::bad_request("节点已变更"));
-            }
-            (
-                reqwest::Method::GET,
-                format!(
-                    "proxies/{}/delay?timeout=7000&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204",
-                    alias(id)
-                ),
-            )
-        }
         "close" => {
             let id = req
                 .id
@@ -1174,7 +1161,7 @@ async fn monitor(
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|_| ApiError::bad_request("内核未响应或节点测试失败"))?;
+        .map_err(|_| ApiError::bad_request("内核未响应"))?;
     if matches!(req.action.as_str(), "clear" | "close") {
         return Ok(Json(json!({"active":true})));
     }
@@ -1182,9 +1169,6 @@ async fn monitor(
         .json::<Value>()
         .await
         .map_err(|_| ApiError::internal("内核返回无效数据"))?;
-    if req.action == "test" {
-        return Ok(Json(json!({"active":true,"delay":data["delay"]})));
-    }
     let mut labels = state
         .nodes
         .iter()

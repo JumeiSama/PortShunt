@@ -11,6 +11,11 @@ pub(super) struct SystemRun {
     relay: Relay,
     engine: SystemEngine,
 }
+pub(super) struct ProbeRun {
+    revision: Vec<u8>,
+    last_used: Instant,
+    engine: SystemEngine,
+}
 struct Relay {
     port: u16,
     destination: Arc<AtomicU16>,
@@ -52,6 +57,7 @@ impl Relay {
 pub(crate) struct SystemEngine {
     pub(crate) port: u16,
     channel: crate::traffic::Channel,
+    meter: crate::traffic::Meter,
     dir: std::path::PathBuf,
     children: Vec<ManagedChild>,
 }
@@ -173,6 +179,70 @@ impl CoreManager {
             .as_ref()
             .map(|r| r.engine.channel.0.clone())
     }
+    pub fn system_traffic(&self) -> crate::traffic::Traffic {
+        self.system_run
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|r| r.engine.meter.snapshot())
+            .unwrap_or_default()
+    }
+    pub fn record_system(&self, ep: &crate::traffic::Endpoint, data: crate::traffic::Traffic) {
+        // 每次切换都建立新内核，只有发起采样的原实例可以接收本次计数。
+        if let Some(run) = self.system_run.lock().unwrap().as_mut()
+            && run.engine.channel.0 == *ep
+        {
+            run.engine.meter.record(data, Instant::now());
+        }
+    }
+    pub fn system_port(&self) -> Option<u16> {
+        self.system_run
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|r| r.engine.port)
+    }
+    // 没有运行中的入口也能测速。配置只包含当前来源的候选节点，不导入定时探测组，
+    // 不通过系统网络设置，不写入端口表。串行创建避免同一批请求各启动一份内核。
+    pub fn probe_endpoint(
+        &self,
+        mut state: AppState,
+        source: &str,
+    ) -> Result<crate::traffic::Endpoint, String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        let mut probes = self.probes.lock().unwrap();
+        state.selection.mode = Mode::Global;
+        state.selection.source = source.to_owned();
+        state
+            .nodes
+            .retain(|n| n.subscription_id.as_deref().unwrap_or("manual") == source);
+        state.subscriptions.clear();
+        let uplink = self.uplink.lock().unwrap().clone();
+        let revision = Sha256::digest(
+            serde_json::to_vec(&(&state.nodes, &state.settings.network, uplink))
+                .map_err(|_| "无法读取测速配置")?,
+        )
+        .to_vec();
+        if let Some(run) = probes.as_mut()
+            && run.revision == revision
+            && run
+                .engine
+                .children
+                .iter()
+                .all(|c| matches!(c.process.lock().unwrap().try_wait(), Ok(None)))
+        {
+            run.last_used = Instant::now();
+            return Ok(run.engine.channel.0.clone());
+        }
+        let engine = self.prepare_system(&state)?;
+        let endpoint = engine.channel.0.clone();
+        *probes = Some(ProbeRun {
+            revision,
+            last_used: Instant::now(),
+            engine,
+        });
+        Ok(endpoint)
+    }
     // 在临时工作目录中使用与运行时一致的规则配置进行内核自检。-t 不开启监听或系统代理。
     // XHTTP 节点用本机占位地址表示，校验范围限于 mihomo 不包括远端可访问性。
     pub fn validate_profile(&self, source: String) -> Result<usize, String> {
@@ -260,6 +330,7 @@ impl CoreManager {
             dir,
             children: vec![],
             channel: crate::traffic::Channel::new()?,
+            meter: Default::default(),
         };
         let mut bridges = HashMap::new();
         // 同一个 Xray 进程负责当前来源中的 XHTTP 成员。按入站标签映射出站，
@@ -462,6 +533,7 @@ impl CoreManager {
         }
         self.restore_proxy()?;
         self.system_run.lock().unwrap().take();
+        self.probes.lock().unwrap().take();
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.stop_processes();
         Ok(())
@@ -471,6 +543,14 @@ impl CoreManager {
         let mut last_route = Instant::now();
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
+            // 留出超过单次请求超时的空闲时间，既能复用同一轮测试，也不会常驻。
+            if let Ok(mut probes) = self.probes.try_lock()
+                && probes
+                    .as_ref()
+                    .is_some_and(|run| run.last_used.elapsed() > Duration::from_secs(20))
+            {
+                probes.take();
+            }
             // 路由检查可能启动系统工具。执行时不持有会话锁，也不阻塞前端状态查询和退出。
             if last_route.elapsed() >= Duration::from_secs(20) {
                 last_route = Instant::now();

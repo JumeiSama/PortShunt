@@ -30,9 +30,9 @@
         "name": "PortShunt",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "macOS arm64, Windows x64",
-        "softwareVersion": "0.5.1",
+        "softwareVersion": "0.6.0",
         "url": "https://jumeisama.github.io/PortShunt/",
-        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.1",
+        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.0",
         "image": "https://jumeisama.github.io/PortShunt/assets/cover.png",
         "screenshot": "https://jumeisama.github.io/PortShunt/assets/dashboard.png",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -54,8 +54,8 @@
     <main>
       <section class="hero" aria-labelledby="headline">
         <div class="intro wrap">
-          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.1"
-            >PortShunt 0.5.1<span></span>查看更新 ↗</a
+          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.0"
+            >PortShunt 0.6.0<span></span>查看更新 ↗</a
           >
           <h1 id="headline">一个节点，<span>一个端口。</span></h1>
           <p>给每个浏览器环境一条固定线路。<br />系统应用按规则分流，随时切换，互不影响。</p>
@@ -185,8 +185,11 @@
             <button data-image="ports" aria-pressed="true">
               <b>多端口代理</b><span>跨订阅挑选节点，只给选中的节点分配端口。移出节点，端口随即释放。</span>
             </button>
+            <button data-image="dashboard" aria-pressed="false">
+              <b>仪表盘</b><span>对比上传和下载曲线，查看剩余流量，手动检测所选入口的出口 IP 与风险分。</span>
+            </button>
             <button data-image="system" aria-pressed="false">
-              <b>系统代理</b><span>单独开启系统代理或 TUN，两者共用代理组和分流规则。</span>
+              <b>系统代理</b><span>一键定位当前节点，自定义测速网址。可单测节点，也可按组或搜索结果测速。</span>
             </button>
             <button data-image="rules" aria-pressed="false">
               <b>系统规则</b><span>让自定义规则优先匹配，按订阅保存覆写，还能搜索服务商的原始规则。</span>
@@ -312,19 +315,19 @@
       </section>
       <section class="wrap end" id="download">
         <div>
-          <div class="kicker">PortShunt 0.5.1 正式版</div>
+          <div class="kicker">PortShunt 0.6.0 正式版</div>
           <h2>选择你的桌面版本</h2>
           <p>Windows 版未签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.1"
+          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.0"
             >发行说明与 SHA-256 校验值 ↗</a
           >
         </div>
         <div class="packages">
           <a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.5.1/PortShunt_0.5.1_windows_x64_setup.exe"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.6.0/PortShunt_0.6.0_windows_x64_setup.exe"
             ><b>Windows</b><small>x64 · EXE</small><span>↓</span></a
           ><a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.5.1/PortShunt_0.5.1_arm64_adhoc.dmg"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.6.0/PortShunt_0.6.0_arm64_adhoc.dmg"
             ><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a
           >
         </div>

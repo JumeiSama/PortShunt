@@ -12,6 +12,7 @@ function escapeHtml(value) {
 
 async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
+    signal: options.signal,
     method: options.method || "GET",
     headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": "1" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -46,6 +47,13 @@ systemTheme.addEventListener?.("change", () => {
 });
 
 // 面包屑直接复用当前页面标题，避免导航改名后仍显示旧文案。
+// 切换页面时复用标题栏，不在内容区重复页面名称或为标题单独预留高度。
+const pageActions = new Map();
+for (const heading of document.querySelectorAll('.page-heading')) {
+  pageActions.set(heading.parentElement.id, heading);
+  heading.hidden = true;
+  $("pageActions").append(heading);
+}
 function navigate(view) {
   const page = $(`view-${view}`);
   if (!page) return;
@@ -56,7 +64,11 @@ function navigate(view) {
     if (selected) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
-  $("viewName").textContent = view === "dashboard" ? "控制台" : page.querySelector("h1").textContent;
+  const nav = document.querySelector('.nav-item.active');
+  $("viewName").textContent = [...nav.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()).textContent.trim();
+  for(const heading of pageActions.values()) heading.hidden = heading !== pageActions.get(page.id);
+  if(view==='dashboard') refreshTraffic();
+  if(view==='system'||view==='dashboard') pollGroups();
   if (view === "subscriptions") showSubscriptionSection("subscriptionList");
   window.scrollTo(0, 0);
   if(view==="connections") pollConnections();
@@ -135,17 +147,12 @@ function renderNodes() {
   for (const id of picked) if (!visible.some(node => node.id === id)) picked.delete(id);
   $("selectAll").checked = visible.length > 0 && visible.every(node => picked.has(node.id));
   $("nodeRows").innerHTML = visible.map((node) => nodeRow(node, true)).join("");
-  $("dashboardRows").innerHTML = active.slice(0, 4).map((node) => nodeRow(node, false)).join("");
   $("emptyNodes").textContent = visible.length ? "" : selected && !active.length ? "还没有固定端口。切换至「全部节点」选择线路。" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
   $("nodesCount").textContent = `显示 ${visible.length} / ${pool.length} 个节点`;
-  $("dashboardCount").textContent = `显示 ${Math.min(4, active.length)} / ${active.length} 个节点`;
   const enabled = appState.nodes.filter((node) => node.enabled).length;
   $("enabledCount").textContent = `已启用 ${enabled} 个`;
-  $("metricNodes").textContent = appState.nodes.length;
-  $("metricTotal").textContent = enabled;
-  $("metricHealthy").textContent = appState.nodes.filter((node) => node.enabled && node.delayMs != null && node.delayMs >= 0).length;
-  $("metricPorts").textContent = appState.nodes.filter((node) => node.localPort > 0).length;
   $("nodeCountNav").textContent = enabled;
+  renderPorts(active);
   document.querySelectorAll("#nodeRows .node-toggle").forEach((toggle) => toggle.addEventListener("change", async (event) => {
     const node = appState.nodes.find((candidate) => candidate.id === event.target.closest("tr").dataset.node);
     if (!node) return;
@@ -223,7 +230,7 @@ function renderState() {
   badge.classList.toggle("running", appState.running);
   badge.querySelector("span").textContent = appState.running ? "端口运行中" : "端口已停止";
   $("serviceButton").textContent = appState.running ? "停止端口" : "启动端口";
-  $("metricCore").textContent = "已就绪";
+  $("sideVersion").textContent = appState.version || "";
   renderWorkspace();
   if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
   syncTun();
@@ -243,7 +250,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.5.1";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.6.0";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();

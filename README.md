@@ -4,13 +4,21 @@ PortShunt 是一款独立的 Rust 桌面应用，用于把代理节点整理成�
 
 macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
-[下载 Windows 和 macOS 0.5.1 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.5.1) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
+[下载 Windows 和 macOS 0.6.0 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.0) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
 升级时先退出旧版。保留已有订阅、主题和已启用节点的端口，回收未选节点的旧端口。首次升级后请到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-![控制台与示例数据](docs/assets/dashboard.png)
+![仪表盘与示例数据](docs/assets/dashboard.png)
+
+## 仪表盘与网络诊断
+
+- 选择「全部入口」「系统 / TUN」或「多端口」查看最近 60 次上传、下载采样和各自峰值。系统代理与 TUN 共用一个内核，只计一次。累计流量在对应内核重启后重新统计。
+- 点击「定位节点」可展开嵌套代理组并高亮当前选择。规则模式显示默认出口，实际请求可能命中其他规则，可在「实时连接」核对。负载均衡没有唯一出口时会定位到组。
+- 在「系统代理」填写公开的 HTTP 或 HTTPS 测速网址，单测节点、测试整组、全部节点或搜索结果。测试通过独立临时内核执行，关闭系统代理时也可使用。网址含查询参数时仅在本次会话使用。更换网址或来源会清空旧结果。
+- 「IP 纯净度」可选择系统入口、已监听的固定端口，或在未开启系统代理和 TUN 时选择本机网络。仅点击检测时通过该入口访问 [IPQuery](https://ipquery.io/developers/fields)，服务方可见出口 IP，不上传订阅或节点配置。风险分为服务商给出的 0–100 分，越高表示其评估的风险越大，缺失时显示未知。规则模式只反映这次查询实际使用的出口。
+
 
 ## 三种网络入口
 
@@ -31,7 +39,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 - 订阅卡片读取服务商的 `Subscription-Userinfo` 响应头，用上传与下载之和计算已用量。剩余量最低显示为 0。未提供的字段显示「未提供」，用量随刷新更新。
 - 可重命名、更换订阅链接、刷新订阅或定时更新。新地址下载或解析失败时保留旧配置。按来源、名称、协议、服务器及远端端口匹配旧节点，以保留启用状态、端口和收藏。
-- 控制台的速度与累计流量仅来自本次运行的多端口代理，重启后归零。订阅用量来自服务商，可能包含其他设备的使用量。
+- 仪表盘的流量统计来自本机运行中的内核。订阅用量来自服务商，可能包含其他设备的使用量。
 
 ## 功能
 
@@ -112,7 +120,7 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 ## 版本更新检查
 
-稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.5.1`。
+稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.6.0`。
 
 若发行仓库需要迁移，设置环境变量 `PORTSHUNT_RELEASES_API` 可覆盖 Releases API 地址。构建完成后，这个地址会从进程环境读取，适用于为指定发行渠道配置独立更新源。
 
