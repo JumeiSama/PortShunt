@@ -15,7 +15,7 @@ async function pollGroups() {
 }
 setInterval(pollGroups,4500);
 
-// 默认出口可以嵌套多层。保留每层的组和选择，定位时展开整条路径，避免按重名节点搜索。
+// 默认出口可以嵌套多层。保留每层的组和选择，定位时只打开最后一层，避免按重名节点搜索。
 function resolveRoute(start, groups, runtime, describe) {
   const steps = [], names = [], seen = new Set();
   let group = start, leaf;
@@ -34,33 +34,47 @@ function resolveRoute(start, groups, runtime, describe) {
   }
   return {steps, leaf, names, text:names.join('  →  ') || '尚未选择线路'};
 }
+let located;
 function locateCurrent() {
   if (!$('view-system').classList.contains('active')) navigate('system');
-  if (!currentRoute.steps?.length) return;
+  const step = currentRoute.location || currentRoute.steps?.at(-1);
+  if (!step) return;
+  const {group,choice,control} = step;
   $('groupSearch').value = '';
-  for (const step of currentRoute.steps) expanded.add(step.group);
+  // 聚焦最后一层，每个祖先都可能重复包含数百个节点。没有唯一出口时只定位组标题。
+  expanded.clear();
+  if (choice) expanded.add(group);
   renderSystemProxy();
-  const {group,choice} = currentRoute.steps.at(-1);
-  const selector = choice ? `[data-group="${CSS.escape(group)}"][data-member="${CSS.escape(choice)}"]` : `[data-expand="${CSS.escape(group)}"]`;
-  const target = $('groupList').querySelector(selector);
+  const selector = control ? '' : choice ? `[data-group="${CSS.escape(group)}"][data-member="${CSS.escape(choice)}"]` : `[data-expand="${CSS.escape(group)}"]`;
+  const target = control ? $(control) : $('groupList').querySelector(selector);
   if (!target) return notify('代理组已变化，请重试');
+  located = control ? null : {selector,leaf:currentRoute.leaf,source:appState.catalog.source};
   const tile = target.closest('.member-tile') || target;
-  $('groupList').querySelector('.located')?.classList.remove('located');
-  tile.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  $('view-system').querySelector('.located')?.classList.remove('located');
+  // 组内与页面是两层滚动容器。先完成组内跳转再平滑移动外层，避免自动组刷新中断长距离动画。
+  const grid = tile.closest('.members');
+  if (grid) grid.scrollTop += tile.getBoundingClientRect().top-grid.getBoundingClientRect().top-(grid.clientHeight-tile.clientHeight)/2;
+  (grid || tile).scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   void tile.offsetWidth;
   tile.classList.add('located');
-  if (!choice) notify('当前组没有确定的单一出口，已定位到代理组');
+  if (!choice && !control) notify('当前组没有确定的单一出口，已定位到代理组');
 }
 $('locateCurrent').onclick = $('dashLocate').onclick = locateCurrent;
 
 const defaultUrl = 'https://www.gstatic.com/generate_204';
 const urlField = $('delayUrl');
+const delayKind = $('delayKind');
+delayKind.value = localStorage.getItem('portshunt-delay-kind')==='cold'?'cold':'unified';
+delayKind.onchange = () => {
+  localStorage.setItem('portshunt-delay-kind',delayKind.value);
+  resetMeasurements(); renderSystemProxy();
+};
 urlField.value = localStorage.getItem('portshunt-delay-url') || defaultUrl;
 let delayRun, measurementKey = '', measured = new Map(), resultVersion = 0;
 function measurementScope() {
   const source = appState.catalog?.source;
   const revision = source==='manual' ? appState.nodes.filter(n=>!n.subscriptionId).map(n=>[n.id,n.server,n.remotePort]) : appState.subscriptions.find(s=>s.id===source)?.updatedAt;
-  return JSON.stringify([source,revision,urlField.value.trim()]);
+  return JSON.stringify([source,revision,urlField.value.trim(),delayKind.value]);
 }
 function resetMeasurements() {
   const key = measurementScope();
@@ -115,7 +129,7 @@ async function measure(ids) {
       const id = queue.shift();
       measured.set(id, {pending:true});
       try {
-        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url},signal:run.signal});
+        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url,unified:delayKind.value==='unified'},signal:run.signal});
         if (run.signal.aborted || run !== delayRun) return;
         if (!(data.delay > 0)) throw Error('未获得有效延迟');
         measured.set(id,{delay:data.delay}); success++;

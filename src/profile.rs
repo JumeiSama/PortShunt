@@ -192,6 +192,9 @@ pub struct Catalog {
     pub groups: Vec<Menu>,
     pub skipped: usize,
     pub rules: usize,
+    // UI 要定位规则真正的兜底目标，不能把全局选择器当成每条订阅的 MATCH。
+    // 只传回原始 ID，避免前端重复解析带逗号的组名与内核专用别名。
+    pub catchall: Option<String>,
     #[serde(skip)]
     pub compiled: Vec<String>,
     #[serde(skip)]
@@ -331,7 +334,12 @@ impl Catalog {
                 }
             }
         }
+        let catchall = compiled
+            .iter()
+            .find_map(|rule| rule.strip_prefix("MATCH,"))
+            .and_then(|target| names.values().find(|id| alias(id) == target).cloned());
         Self {
+            catchall,
             invalid_override,
             source: current.into(),
             mode: sel.mode.clone(),
@@ -570,6 +578,7 @@ mod tests {
         assert_eq!(menu.source, "a");
         assert_eq!(menu.groups[1].selected, chosen);
         assert_eq!(menu.rules, 2);
+        assert_eq!(menu.catchall.as_deref(), Some("group:Main"));
         state.selection.source = "b".into();
         assert_eq!(Catalog::new(&state).groups[1].selected, state.nodes[0].id);
         assert!(state.nodes.iter().all(|n| n.local_port == 0));

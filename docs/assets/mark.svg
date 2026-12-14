@@ -1,6 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
- <defs><linearGradient id="base" x1="0" x2=".75" y2="1"><stop stop-color="#3447ef"/><stop offset="1" stop-color="#152278"/></linearGradient></defs>
- <rect width="120" height="120" x="4" y="4" rx="30" fill="url(#base)"/>
- <g fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M36 96V33h40a19 19 0 1 1 0 38H61" stroke="#fff"/><path d="M36 96h8c20 0 15-25 37-25h12" stroke="#53f5be"/></g>
- <circle cx="94" cy="71" r="10" fill="#53f5be"/><circle cx="36" cy="96" r="9" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="ink" x2=".7" y2="1"><stop stop-color="#4068fb"/><stop offset=".6" stop-color="#2935c3"/><stop offset="1" stop-color="#161776"/></linearGradient>
+    <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="mint"><stop stop-color="#20c7cf"/><stop offset="1" stop-color="#7affd0"/></linearGradient>
+  </defs>
+  <rect x="3" y="3" width="122" height="122" rx="33" fill="url(#ink)"/>
+  <rect x="4" y="4" width="120" height="120" rx="32" stroke="url(#edge)" fill="none" stroke-width="2"/>
+  <!-- 共用入口在左，两条不同颜色的曲线各自到达一个固定出口。 -->
+  <g stroke-linecap="round" stroke-width="13" fill="none">
+    <path d="M30 64H41C70 64 57 94 83 94H95" stroke="url(#mint)"/>
+    <path d="M30 64H41C70 64 57 34 83 34H95" stroke="white"/>
+  </g>
+  <circle cx="29" cy="64" r="12" fill="white"/>
+  <circle cx="96" cy="34" r="11" fill="white"/>
+  <circle cx="96" cy="94" r="11" fill="#7affd0"/>
+  <circle cx="29" cy="64" r="5" fill="#3043d5"/>
 </svg>

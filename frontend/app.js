@@ -68,6 +68,7 @@ function navigate(view) {
   $("viewName").textContent = [...nav.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()).textContent.trim();
   for(const heading of pageActions.values()) heading.hidden = heading !== pageActions.get(page.id);
   if(view==='dashboard') refreshTraffic();
+  if(appState.catalog) syncExitSelection(appState.catalog);
   if(view==='system'||view==='dashboard') pollGroups();
   if (view === "subscriptions") showSubscriptionSection("subscriptionList");
   window.scrollTo(0, 0);
@@ -225,11 +226,18 @@ $("renameForm").addEventListener("submit", async (event) => {
   finally { $("renameSave").disabled = false; }
 });
 
+// 状态文字与开关都从后端回读，避免授权取消或托盘操作时界面先行显示成功。
+let portsBusy = false;
+function syncPortsSwitch() {
+  const button = $("serviceButton"), on = appState.running;
+  const count = appState.nodes.filter(n=>n.listening).length;
+  button.disabled = portsBusy;
+  button.setAttribute('aria-checked',String(on));
+  button.title = on ? '停止多端口代理' : '启动多端口代理';
+  $("serviceBadge").textContent = portsBusy ? '切换中…' : on ? `已开启 · ${count} 个端口` : '已关闭';
+}
 function renderState() {
-  const badge = $("serviceBadge");
-  badge.classList.toggle("running", appState.running);
-  badge.querySelector("span").textContent = appState.running ? "端口运行中" : "端口已停止";
-  $("serviceButton").textContent = appState.running ? "停止端口" : "启动端口";
+  syncPortsSwitch();
   $("sideVersion").textContent = appState.version || "";
   renderWorkspace();
   if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
@@ -250,7 +258,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.6.0";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.6.1";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
@@ -270,14 +278,17 @@ async function refresh() {
 }
 
 $("serviceButton").addEventListener("click", async () => {
-  const button = $("serviceButton");
-  button.disabled = true;
+  if (portsBusy) return;
+  const stop = appState.running;
+  if (!stop && !appState.nodes.some(n=>n.enabled)) {
+    setScope('all'); navigate('nodes'); return notify('请先选择要启动的节点');
+  }
+  portsBusy = true; syncPortsSwitch();
   try {
-    await api(appState.running ? "/stop" : "/start", { method: "POST", body: {} });
-    notify(appState.running ? "多端口代理已停止" : "多端口代理已启动");
-    await refresh();
+    await api(stop ? "/stop" : "/start", { method: "POST", body: {} });
+    notify(stop ? "多端口代理已停止" : "多端口代理已启动");
   } catch (error) { notify(error.message); }
-  finally { button.disabled = false; }
+  finally { await refresh(); portsBusy = false; syncPortsSwitch(); }
 });
 
 $("importButton").addEventListener("click", async () => {
@@ -348,7 +359,7 @@ const settingsForm = $("settingsForm");
 let settingsRevision = 0;
 let noticeTimer;
 function markPreferencesDirty(event) {
-  if (event.target === $("autoStart")) return;
+  if (event.target === $("autoStart") || event.target === $("autoExit")) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;

@@ -1,4 +1,4 @@
-//! 按用户操作执行两类独立检测。节点延迟走独立的测量内核，出口查询只走选中的在用入口。
+//! 仪表盘自动检测与主动测速相互独立。节点延迟走独立的测量内核，出口查询只走选中的在用入口。
 use super::*;
 use crate::profile::{Catalog, alias};
 use std::net::IpAddr;
@@ -9,6 +9,8 @@ pub(super) struct Delay {
     id: String,
     source: String,
     url: String,
+    // 未指定时保持新版本的统一延迟口径。显式 false 可与包含建连的首次请求对比。
+    unified: Option<bool>,
 }
 
 fn public_target(input: &str) -> Result<Url, &'static str> {
@@ -53,7 +55,10 @@ pub(super) async fn delay(
     Json(req): Json<Delay>,
 ) -> Result<Json<Value>, ApiError> {
     let url = public_target(&req.url).map_err(ApiError::bad_request)?;
-    let state = context.store.snapshot();
+    let mut state = context.store.snapshot();
+    // 只改临时实例的快照。网络偏好进入实例的复用标记，切换口径会自动更换实例，
+    // 不影响正式代理组的定时健康检查和正在传输的连接。
+    state.settings.network.unified_delay = req.unified.unwrap_or(true);
     let catalog = Catalog::new(&state);
     if catalog.source != req.source
         || !state.nodes.iter().any(|n| {
@@ -128,18 +133,42 @@ impl Exit {
     }
 }
 
-fn report(data: Value) -> Result<Value, ApiError> {
-    let ip = data["ip"]
-        .as_str()
-        .and_then(|v| v.parse::<IpAddr>().ok())
-        .ok_or_else(|| ApiError::bad_request("检测服务未返回有效的 IP 地址"))?;
-    // 只取显示所需字段。缺失的分值保留 null，不能把未知状态解释成 0 分。
-    let score = data["risk"]["risk_score"].as_u64().filter(|v| *v <= 100);
-    Ok(
-        json!({"ip":ip,"country":data["location"]["country"].as_str(),"city":data["location"]["city"].as_str(),
-        "asn":data["isp"]["asn"].as_str(),"org":data["isp"]["org"].as_str().or(data["isp"]["isp"].as_str()),"score":score,
-        "hosting":data["risk"]["is_datacenter"].as_bool(),"mobile":data["risk"]["is_mobile"].as_bool()}),
-    )
+// 两个服务各自测量访问它的连接，分流、双栈或负载均衡都可能让它们看到不同 IP。
+// 只保留展示需要的字段，让每份风险分和原始地址始终在同一条记录内。
+#[derive(Clone, Copy)]
+enum Provider {
+    IpPure,
+    IpQuery,
+}
+
+fn report(provider: Provider, data: Value) -> Option<Value> {
+    let ip = data["ip"].as_str()?.parse::<IpAddr>().ok()?;
+    let risk = |v: &Value| v.as_u64().filter(|v| *v <= 100);
+    Some(match provider {
+        Provider::IpPure => json!({
+            "provider":"IPPure", "ip":ip, "country":data["country"].as_str(), "city":data["city"].as_str(),
+            "asn":data["asn"].as_u64().map(|n| format!("AS{n}")), "org":data["asOrganization"].as_str(),
+            "score":risk(&data["fraudScore"]), "residential":data["isResidential"].as_bool(),
+        }),
+        Provider::IpQuery => json!({
+            "provider":"IPQuery", "ip":ip, "country":data["location"]["country"].as_str(), "city":data["location"]["city"].as_str(),
+            "asn":data["isp"]["asn"].as_str(), "org":data["isp"]["org"].as_str().or(data["isp"]["isp"].as_str()),
+            "score":risk(&data["risk"]["risk_score"]), "hosting":data["risk"]["is_datacenter"].as_bool(),
+            "mobile":data["risk"]["is_mobile"].as_bool(),
+        }),
+    })
+}
+
+async fn observe(client: &reqwest::Client, provider: Provider) -> Option<Value> {
+    let endpoint = match provider {
+        Provider::IpPure => "https://my.ippure.com/v1/info",
+        Provider::IpQuery => "https://api.ipquery.io/?format=json",
+    };
+    let response = client.get(endpoint).send().await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    report(provider, response.json().await.ok()?)
 }
 
 pub(super) async fn exit(
@@ -157,27 +186,24 @@ pub(super) async fn exit(
                 .map_err(|_| ApiError::internal("检测入口不可用"))?,
         );
     }
-    let response = client
+    let client = client
         .build()
-        .map_err(|_| ApiError::internal("无法初始化出口检测"))?
-        .get("https://api.ipquery.io/?format=json")
-        .send()
-        .await
-        .map_err(|_| ApiError::bad_request("无法通过当前入口访问 IPQuery，请检查网络或稍后重试"))?;
-    if !response.status().is_success() {
-        return Err(ApiError::bad_request(format!(
-            "IPQuery 暂不可用（{}）",
-            response.status().as_u16()
-        )));
-    }
-    let data = response
-        .json()
-        .await
-        .map_err(|_| ApiError::bad_request("IPQuery 数据格式无效"))?;
+        .map_err(|_| ApiError::internal("无法初始化出口检测"))?;
+    // 任一来源故障时保留另一份结果。禁止把失败的代理请求改走直连，避免误报本机 IP。
+    let (pure, query) = tokio::join!(
+        observe(&client, Provider::IpPure),
+        observe(&client, Provider::IpQuery)
+    );
     if req.port(&context.cores)? != port {
         return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
     }
-    Ok(Json(report(data)?))
+    let reports: Vec<_> = pure.into_iter().chain(query).collect();
+    if reports.is_empty() {
+        return Err(ApiError::bad_request(
+            "无法通过当前入口获取 IP，请检查网络或稍后重试",
+        ));
+    }
+    Ok(Json(json!({"reports":reports})))
 }
 
 #[cfg(test)]
@@ -203,50 +229,62 @@ mod tests {
         let id = node.id.clone();
         store.data.write().unwrap().nodes.push(node);
         let received = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut reader = BufReader::new(stream);
-            loop {
-                let mut first = String::new();
-                assert!(reader.read_line(&mut first).await.unwrap() > 0);
-                loop {
-                    let mut line = String::new();
-                    assert!(reader.read_line(&mut line).await.unwrap() > 0);
-                    if line == "\r\n" {
-                        break;
+            // 同一个模拟上游的首包需要 430 ms，复用连接后的请求只需 45 ms。
+            // 两次实验唯一变化是统一延迟设置，避免把公网波动或启动内核的开销算进断言。
+            for rounds in [1, 2] {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut i = 0;
+                while i < rounds {
+                    let mut first = String::new();
+                    assert!(reader.read_line(&mut first).await.unwrap() > 0);
+                    loop {
+                        let mut line = String::new();
+                        assert!(reader.read_line(&mut line).await.unwrap() > 0);
+                        if line == "\r\n" {
+                            break;
+                        }
                     }
-                }
-                if first.starts_with("CONNECT ") {
+                    if first.starts_with("CONNECT ") {
+                        reader
+                            .get_mut()
+                            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                            .await
+                            .unwrap();
+                        continue;
+                    }
+                    assert!(first.contains("/ok?a=1&b=2 "));
+                    tokio::time::sleep(Duration::from_millis(if i == 0 { 430 } else { 45 })).await;
                     reader
                         .get_mut()
-                        .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n")
                         .await
                         .unwrap();
-                    continue;
+                    i += 1;
                 }
-                tokio::time::sleep(Duration::from_millis(15)).await;
-                reader
-                    .get_mut()
-                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-                    .await
-                    .unwrap();
-                return first;
             }
         });
         let ctx = AppContext {
             store: store.clone(),
             cores: cores.clone(),
         };
-        let req = Delay {
-            id,
-            source: "manual".into(),
-            url: "http://example.org/ok?a=1&b=2".into(),
-        };
-        let result = delay(State(ctx), Json(req))
-            .await
-            .map_err(|e| e.message)
-            .unwrap();
-        assert!(result.0["delay"].as_u64().unwrap() >= 10);
-        assert!(received.await.unwrap().contains("/ok?a=1&b=2 "));
+        let mut samples = Vec::new();
+        for unified in [Some(false), None] {
+            let req = Delay {
+                id: id.clone(),
+                source: "manual".into(),
+                url: "http://example.org/ok?a=1&b=2".into(),
+                unified,
+            };
+            let result = delay(State(ctx.clone()), Json(req))
+                .await
+                .map_err(|e| e.message)
+                .unwrap();
+            samples.push(result.0["delay"].as_u64().unwrap());
+        }
+        received.await.unwrap();
+        println!("first={} ms unified={} ms", samples[0], samples[1]);
+        assert!(samples[0] >= 420 && samples[1] >= 40 && samples[1] < samples[0]);
         assert!(cores.system_endpoint().is_none());
         assert!(!store.snapshot().running);
         assert_eq!(store.snapshot().nodes[0].local_port, 0);
@@ -254,7 +292,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
     #[tokio::test]
-    #[ignore = "手动验证 IPQuery 返回格式和 TLS 连接，服务商会看到本机出口地址"]
+    #[ignore = "手动验证 IPPure 与 IPQuery 返回格式和 TLS 连接，服务商会看到本机出口地址"]
     async fn ipquery_schema_and_https() {
         let root = std::env::temp_dir().join(new_id());
         let store = StateStore::from_file(root.join("state.json"));
@@ -273,7 +311,16 @@ mod tests {
         .map_err(|e| e.message)
         .unwrap()
         .0;
-        assert!(output["ip"].is_string() && output["asn"].is_string() && output["score"].is_u64());
+        assert!(
+            output["reports"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["provider"] == "IPQuery"
+                    && r["ip"].is_string()
+                    && r["asn"].is_string()
+                    && r["score"].is_u64())
+        );
         let _ = std::fs::remove_dir_all(root);
     }
     #[test]
@@ -295,17 +342,28 @@ mod tests {
     #[test]
     fn missing_risk_is_unknown_and_response_excludes_unneeded_fields() {
         let data = report(
+            Provider::IpQuery,
             json!({"ip":"2001:db8::1","location":{"latitude":12},"risk":{"risk_score":123}}),
         )
-        .ok()
         .unwrap();
         assert!(data["score"].is_null());
         assert!(!data.to_string().contains("latitude"));
-        assert!(report(json!({})).is_err());
+        assert!(report(Provider::IpPure, json!({})).is_none());
+        let pure = report(
+            Provider::IpPure,
+            json!({"ip":"192.0.2.2","asn":64512,"fraudScore":75,"isResidential":false}),
+        )
+        .unwrap();
+        assert_eq!(pure["score"], 75);
+        assert_eq!(pure["asn"], "AS64512");
+        assert_eq!(pure["residential"], false);
+        assert!(report(Provider::IpPure, json!({"ip":"192.0.2.2"})).unwrap()["score"].is_null());
         assert_eq!(
-            report(json!({"ip":"192.0.2.1","risk":{"risk_score":0}}))
-                .ok()
-                .unwrap()["score"],
+            report(
+                Provider::IpQuery,
+                json!({"ip":"192.0.2.1","risk":{"risk_score":0}})
+            )
+            .unwrap()["score"],
             0
         );
     }

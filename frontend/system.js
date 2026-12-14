@@ -50,20 +50,20 @@ function renderSystemProxy() {
   updateOptions(select,choices.length?choices:[['','暂无订阅或节点']]);
   select.value=menu.source;
   select.disabled=systemBusy || !choices.length || status.pending;
-  $('systemState').textContent=status.pending?'待恢复':active?(status.message?'需检查':'已开启'):'已关闭';
-  $('systemState').classList.toggle('connected',active && !status.message);
-  $('systemDot').hidden=!active&&!appState.tun?.enabled;
-  $('systemNetwork').textContent=[status.network,active?`127.0.0.1:${status.port}`:'独立系统入口'].filter(Boolean).join('  ·  ');
-  $('systemEnable').hidden=status.pending || active;
-  $('systemEnable').disabled=systemBusy || (!menu.groups.length && !direct) || !!status.message;
-  $('systemDisable').hidden=!status.pending && !active;
-  $('systemDisable').disabled=systemBusy;
-  $('systemDisable').textContent=status.pending?'恢复原设置':'关闭系统代理';
+  const toggle=$('proxyButton');
+  const restore=status.pending || active;
+  toggle.disabled=systemBusy || (!restore && !!status.message);
+  toggle.title=status.pending?'恢复原设置':active?'关闭系统代理':'开启系统代理';
+  toggle.setAttribute('aria-checked',String(active));
+  toggle.classList.toggle('warning',!!(status.pending || status.message));
+  $('systemState').textContent=systemBusy?'切换中…':status.pending?'待恢复':status.message?'需检查':active?'已开启':'已关闭';
+  $('systemNetwork').textContent=active?[status.network,`127.0.0.1:${status.port}`].filter(Boolean).join('  ·  '):appState.tun?.enabled?'仅 TUN 已接管流量':'系统代理已关闭';
   for(const button of $('modes').children) {
     button.setAttribute('aria-pressed',String(button.dataset.mode===menu.mode));
     button.disabled=systemBusy;
   }
-  const hints={rule:`先匹配自定义规则，再匹配 ${menu.rules || 0} 条订阅规则。未匹配时走默认出口。`,global:'所有系统代理请求使用默认出口，忽略分流规则。',direct:'系统代理请求直接连接，不经过代理组。'};
+  const match = menu.mode==='rule' && menu.catchall;
+  const hints={rule:`自定义规则优先 · ${menu.rules || 0} 条订阅规则`,global:'所有请求使用全局出口',direct:'所有请求直接连接'};
   const warning=menu.skipped && menu.mode==='rule'?` 有 ${menu.skipped} 项规则或分组未导入，请核对订阅。`:'';
   $('systemHint').textContent=systemBusy?'正在应用系统代理设置…':status.message || hints[menu.mode]+warning;
   $('systemHint').classList.toggle('warning',Boolean(status.message || warning));
@@ -77,15 +77,45 @@ function renderSystemProxy() {
   const runtime=(active||appState.tun?.enabled)&&liveGroups.source===menu.source?liveGroups:{};
   const sorted=$('sortDelay').checked;
   const route = group => resolveRoute(group,groups,runtime,describe);
-  currentRoute = route(direct ? undefined : menu.groups[0]);
+  // 内部选择器仍负责全局模式、用户规则和没有 MATCH 的订阅。将它移至紧凑控件，
+  // 保留旧选择和未归组节点；只有裸节点订阅才需要显示整张可选节点列表。
+  const root = groups.get('default');
+  const imported = menu.groups.filter(g=>g!==root);
+  const visible = imported.length ? imported : menu.groups;
+  const picker = $('routeChoice');
+  picker.parentElement.hidden = !root || direct;
+  const explicit = !!match && !appState.settings.rules?.some(r=>r.action==='proxy');
+  $('routeLabel').textContent = explicit ? '规则兜底' : menu.mode==='global'?'全局出口':match?'自定义规则出口':'兜底出口';
+  picker.hidden = explicit;
+  $('routeValue').hidden = !explicit;
+  $('routeValue').textContent = match ? describe(match) : '';
+  if (root && !direct && !explicit) {
+    updateOptions(picker,root.members.map(id=>[id,describe(id)]));
+    picker.value=root.selected;
+    picker.disabled=systemBusy;
+  }
+  // 规则模式可能有多条实际路径，卡片与定位只表示 MATCH，具体请求可在实时连接查看。
+  currentRoute = route(direct ? undefined : match ? groups.get(match) : root);
+  if (match && groups.has(match)) currentRoute.names.unshift(describe(match));
+  if (match && !groups.has(match)) {
+    currentRoute = {steps:[],leaf:match,names:[describe(match)],text:describe(match)};
+  }
   currentRoute.node = nodes.get(currentRoute.leaf);
+  if (currentRoute.node && (!currentRoute.steps.length || (imported.length && currentRoute.steps.at(-1).group==='default'))) {
+    const containing = visible.find(g=>g.members.includes(currentRoute.leaf));
+    currentRoute.location = containing ? {group:containing.id, choice:currentRoute.leaf} : {control:explicit?'routeValue':'routeChoice'};
+  }
   renderDashboard(menu,sub,status);
-  $('locateCurrent').disabled = !currentRoute.steps.length;
-  $('locateCurrent').textContent = hasSystem() ? '定位当前节点' : '定位已选节点';
+  $('locateCurrent').disabled = !currentRoute.steps.length && !currentRoute.location;
+  for (const id of ['dashLocate','locateCurrent']) {
+    const button=$(id);
+    button.title = id==='dashLocate' && $('locateCurrent').disabled ? '管理线路' : hasSystem()?'定位当前节点':'定位已选节点';
+    button.setAttribute('aria-label',button.title);
+  }
   $('groupTest').disabled = !delayRun && (direct || !menu.groups.length);
-  $('delayUrl').disabled = $('resetDelay').disabled = !!delayRun;
+  $('delayKind').disabled = $('delayUrl').disabled = $('resetDelay').disabled = !!delayRun;
   if(menu.source!==previousSource){expanded.clear();previousSource=menu.source;$('groupSearch').value='';}
-  $('groupCount').textContent=menu.groups.length;
+  $('groupCount').textContent=direct?0:visible.length;
   const query=$('groupSearch').value.trim().toLowerCase();
   $('groupTest').textContent = delayRun ? '取消测速' : query ? '测试匹配节点' : '全部测速';
   const key=JSON.stringify([runtime.groups,sorted,menu,[...labels],query,[...expanded],systemBusy,resultVersion]);
@@ -97,8 +127,17 @@ function renderSystemProxy() {
     list.innerHTML=direct?'<div class="panel empty-state">直连模式已保留原有选择。切回规则或全局模式即可使用代理组。</div>':'<div class="panel empty-state">请先在订阅管理中导入订阅。旧订阅请刷新一次，以获取代理组和用量。</div>';
     return;
   }
-  list.innerHTML=menu.groups.map(group=>{
-    const matches=group.name.toLowerCase().includes(query);
+  // 测速、内核轮询和选择节点都会刷新列表。按订阅、筛选条件和组 ID 保存组内位置，
+  // 避免重绘后跳回数百个节点的开头，切换订阅则从第一项开始。
+  const scope = JSON.stringify([menu.source,query,sorted]);
+  const offsets = new Map();
+  if (list.dataset.scope===scope) {
+    for (const grid of list.querySelectorAll('.members')) offsets.set(grid.dataset.owner,grid.scrollTop);
+  }
+  list.dataset.scope=scope;
+  list.innerHTML=visible.map(group=>{
+    const title = group===root ? '全部节点' : group.name;
+    const matches=title.toLowerCase().includes(query);
     const members=group.members.filter(id=>matches||describe(id).toLowerCase().includes(query));
     if (!members.length) return '';
     const open=!!query||expanded.has(group.id), manual=group.kind==='select';
@@ -112,8 +151,14 @@ function renderSystemProxy() {
       return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${name}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
         ${nodes.has(item)?`<button class="probe ${sample?.error?'failed':''}" data-probe="${escapeHtml(item)}" title="${escapeHtml(sample?.error || '单独测试该节点')}" aria-label="测试 ${name} 延迟" ${delayRun?'disabled':''}>${delayText(item)}</button>`:''}</div>`;
     }).join(''):'';
-    return `<article class="panel group"><div class="group-top"><button class="group-summary" data-expand="${id}" aria-expanded="${open}"><span><b>${escapeHtml(group.name)}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(route(group).text)}</small></span><span class="member-count">${group.members.length}</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><button class="link-button group-probe" data-test-group="${id}" ${delayRun?'disabled':''}>组测速</button></div>${open?`<div class="members">${items}</div>`:''}</article>`;
+    return `<article class="panel group"><div class="group-top"><button class="group-summary" data-expand="${id}" aria-expanded="${open}"><span><b>${escapeHtml(title)}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(route(group).text)}</small></span><span class="member-count">${group.members.length}</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><button class="link-button group-probe" data-test-group="${id}" ${delayRun?'disabled':''}>组测速</button></div>${open?`<div class="members" data-owner="${id}">${items}</div>`:''}</article>`;
   }).join('') || '<div class="panel empty-state">没有匹配的代理组或节点</div>';
+  for (const grid of list.querySelectorAll('.members')) grid.scrollTop=offsets.get(grid.dataset.owner) || 0;
+  if (located && located.source===menu.source && located.leaf===currentRoute.leaf && !query) {
+    const target=list.querySelector(located.selector);
+    if (target) (target.closest('.member-tile') || target).classList.add('located');
+    else located=null;
+  } else located=null;
 }
 async function changeSystem(body) {
   if(systemBusy)return;
@@ -122,8 +167,15 @@ async function changeSystem(body) {
   catch(error){notify(error.message);}
   finally {systemBusy=false;await refresh();renderSystemProxy();pollGroups();}
 }
-$('systemEnable').onclick=()=>changeSystem({action:'enable'});
-$('systemDisable').onclick=()=>changeSystem({action:'disable'});
+$('proxyButton').onclick=()=>{
+  const status=appState.systemProxy || {};
+  if(status.pending || status.nodeId) return changeSystem({action:'disable'});
+  if (!appState.catalog?.groups.length && appState.catalog?.mode!=='direct') {
+    navigate('subscriptions'); return notify('请先导入订阅或节点');
+  }
+  return changeSystem({action:'enable'});
+};
+$('routeChoice').onchange=e=>changeSystem({action:'select',source:appState.catalog.source,group:'default',member:e.target.value});
 $('systemSource').onchange=e=>changeSystem({action:'source',source:e.target.value});
 $('modes').onclick=e=>{if(e.target.dataset.mode)changeSystem({action:'mode',mode:e.target.dataset.mode})};
 $('groupSearch').oninput=renderSystemProxy;

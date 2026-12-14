@@ -21,10 +21,10 @@ function renderRules() {
     <span>${String(i+1).padStart(2,'0')}</span>
     <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段',geoip:'GEOIP',geosite:'GEOSITE',asn:'IP-ASN',keyword:'域名关键词',process:'进程名',port:'目标端口',network:'网络协议'},kind)}</select>
     <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${ruleExample(kind)}">
-    <select aria-label="动作" data-field="action">${options({direct:'直连',reject:'拒绝',proxy:'默认出口'},action)}</select>
+    <select aria-label="动作" data-field="action">${options({direct:'直连',reject:'拒绝',proxy:'自定义规则出口'},action)}</select>
     <button type="button" data-move="-1" aria-label="上移" ${i===0?'disabled':''}>↑</button>
     <button type="button" data-move="1" aria-label="下移" ${i===ruleDraft.length-1?'disabled':''}>↓</button>
-    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || '<p class="empty-state">没有自定义规则，使用订阅规则和默认出口。</p>';
+    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || '<p class="empty-state">没有自定义规则，按订阅规则分流。</p>';
 }
 function markDirty() { rulesDirty = true; $("ruleNotice").textContent = '有未保存的修改'; }
 $("addRule").onclick = () => {

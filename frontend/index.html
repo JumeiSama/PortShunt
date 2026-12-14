@@ -46,7 +46,7 @@
         </button>
         <button class="nav-item" data-view="system">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
-          系统代理<span id="systemDot" hidden></span>
+          系统代理
         </button>
         <button class="nav-item" data-view="routing">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg>
@@ -70,6 +70,11 @@
         </button>
       </nav>
       <div class="sidebar-bottom">
+        <!-- 开关与导航分区，始终显示实际运行状态。系统入口和固定端口分别由不同内核管理。 -->
+        <div class="entry-switches" role="group" aria-label="代理开关">
+          <button id="proxyButton" role="switch" aria-checked="false" disabled><span>系统代理<small id="systemState">读取中</small></span><i></i></button>
+          <button id="serviceButton" role="switch" aria-checked="false" disabled><span>多端口代理<small id="serviceBadge">读取中</small></span><i></i></button>
+        </div>
         <div class="side-meta"><span id="platformLabel">macOS · Apple Silicon</span><span id="sideVersion"></span></div>
       </div>
     </aside>
@@ -78,10 +83,6 @@
       <header class="topbar">
         <h1 id="viewName">仪表盘</h1>
         <div id="pageActions"></div>
-        <div class="top-actions">
-          <span id="serviceBadge" class="service-badge"><i></i><span>服务已停止</span></span>
-          <button id="serviceButton" class="button button-primary">▶ 启动服务</button>
-        </div>
       </header>
 
       <div class="pending" id="pending" hidden>固定端口设置有变化，重启端口服务后生效。<button class="link-button" id="restart">重启端口</button></div>
@@ -91,7 +92,7 @@
             <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
             <strong id="systemOverview">未选择节点</strong>
             <p id="routeDetail"></p>
-            <div class="out-buttons"><button class="link-button" id="dashLocate">定位节点</button><button class="link-button" id="dashDelay">测延迟</button></div>
+            <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
             <svg viewBox="0 0 112 112" class="globe" aria-hidden="true">
               <circle cx="56" cy="56" r="44"/><ellipse cx="56" cy="56" rx="24" ry="44"/><path d="M12 56h88M56 12v88M21 29Q56 49 91 29M21 83Q56 63 91 83"/>
               <path class="arc" d="M11 73Q36 12 94 42"/><circle class="pin" cx="11" cy="73" r="4"/><circle class="pin" cx="94" cy="42" r="4"/>
@@ -116,10 +117,10 @@
             </svg>
           </section>
           <div class="tile switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
-          <button class="tile switch-tile" id="dashProxy" role="switch" aria-checked="false">系统代理<i></i></button>
+          <button class="tile switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
           <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="需要管理员授权，启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
           <section class="tile wide quality">
-            <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="选择出口检测入口"></select><button class="link-button" id="inspectExit">检测</button></div>
+            <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="选择出口检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测" aria-label="重新检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <div id="exitResult" role="status"></div>
             <small id="exitNote"></small>
           </section>
@@ -143,38 +144,33 @@
       <section class="view" id="view-system">
         <div class="page-heading"><div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
         </div>
-        <section class="panel system-panel" aria-labelledby="systemHeading">
-          <div class="system-main">
-            <div class="system-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></div>
-            <div class="system-info">
-              <h2 id="systemHeading">系统代理 <span id="systemState">已关闭</span></h2>
-              <p id="systemNetwork">正在读取网络设置…</p>
+        <div class="system-grid">
+          <section class="panel system-panel" aria-label="系统线路">
+            <div class="system-main">
+              <select id="systemSource" aria-label="系统代理来源"></select>
+              <button class="link-button" data-goto="routing">系统规则 ↗</button>
             </div>
-            <select id="systemSource" aria-label="系统代理来源"></select>
-            <button class="button button-primary" id="systemEnable" disabled>开启系统代理</button>
-            <button class="button" id="systemDisable" hidden>关闭系统代理</button>
-          </div>
-          <div class="system-bottom"><p id="systemHint" role="status"></p><button class="link-button" data-goto="routing">编辑系统规则 ↗</button></div>
-        </section>
-        <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
-          <div class="system-main">
-            <div class="system-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 4 6v6q1 7 8 10 7-3 8-10V6zM8 12h8m-4-4v8"/></svg></div>
-            <div class="system-info"><h2 id="tunHeading">虚拟网卡 TUN <span id="tunBadge">已关闭</span></h2>
-              <p id="tunStatus" role="status">让不读取系统代理的应用使用上方的模式与代理组。</p>
+            <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select><strong id="routeValue" hidden></strong></div>
+            <p id="systemNetwork"></p><p id="systemHint" role="status"></p>
+          </section>
+          <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
+            <div class="system-main">
+              <div class="system-info"><h2 id="tunHeading">虚拟网卡 TUN <span id="tunBadge">已关闭</span></h2></div>
+              <button id="switchTun" class="button" aria-pressed="false" disabled>开启 TUN</button>
             </div>
-            <button id="switchTun" class="button" aria-pressed="false" disabled>开启 TUN</button>
-          </div>
-          <div class="system-bottom"><p id="tunNote">单独开启，需要管理员授权。启停会重连运行中的固定端口，端口和节点对应关系保留。</p><button class="link-button" data-goto="connections">查看实时连接 ↗</button></div>
-        </section>
+            <p id="tunStatus" role="status"></p>
+            <p id="tunNote"></p>
+          </section>
+        </div>
         <div class="probe-bar">
         <div class="group-head">
           <h2>代理组 <span id="groupCount"></span></h2>
           <input class="search-input" id="groupSearch" type="search" placeholder="搜索代理组或节点" aria-label="搜索代理组或节点">
-          <button class="button button-small" id="locateCurrent">定位当前节点</button>
+          <button class="icon-action" id="locateCurrent" aria-label="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button>
           <button class="button button-primary button-small" id="groupTest">全部测速</button>
         </div>
         <div class="action-strip" id="delayTools">
-          <label for="delayUrl">测速网址</label>
+          <select id="delayKind" aria-label="测速方式" title="统一延迟优先测复用连接后的第二次请求，首次请求包含建连时间。"><option value="unified">统一延迟</option><option value="cold">首次请求</option></select>
           <input type="url" id="delayUrl" maxlength="2048" spellcheck="false" autocomplete="off" list="delayUrls" aria-label="自定义测速网址">
           <datalist id="delayUrls"><option value="https://www.gstatic.com/generate_204"><option value="https://www.apple.com/library/test/success.html"><option value="https://www.cloudflare.com/cdn-cgi/trace"></datalist>
           <button id="resetDelay" class="link-button">恢复默认</button>
@@ -286,7 +282,8 @@
           <section class="panel settings-panel" aria-labelledby="timerTitle">
             <h2 id="timerTitle">定时任务</h2>
             <label class="preference-row"><span><b>定时刷新订阅</b><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></span><select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select></label>
-            <label class="preference-row"><span><b>自动测速</b><small>启动端口后，定时检测各端口访问 Google 204 的延迟。</small></span><select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select></label>
+            <label class="preference-row"><span><b>自动测速</b><small>开启多端口代理后，定时检测各端口访问 Google 204 的延迟。</small></span><select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select></label>
+            <label class="setting-toggle"><span><b>自动检测出口 IP</b><small>仪表盘打开和线路变化时访问 IPPure、IPQuery，服务商可见出口 IP。立即生效。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
             <label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的 GEOIP、GEOSITE 和 IP-ASN 数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label>
           </section>
           <section class="panel settings-panel" aria-labelledby="networkTitle">
@@ -294,7 +291,7 @@
             <label class="setting-toggle"><span><b>系统代理守卫</b><small>系统代理设置被还原时，自动重新应用当前配置。</small></span><input type="checkbox" id="guard"><i></i></label>
             <label class="setting-toggle"><span><b>IPv6</b><small>允许解析和使用 IPv6 地址。修改前请先关闭 TUN。</small></span><input type="checkbox" id="ipv6"><i></i></label>
             <label class="setting-toggle"><span><b>TCP 并发连接</b><small>同时尝试多个解析地址，使用最先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label>
-            <label class="setting-toggle"><span><b>统一延迟</b><small>减少不同协议握手对测速结果的影响。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
+            <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速可在系统代理页单独切换。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
             <label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 的域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label>
             <label class="preference-row dns-field"><span><b>系统代理 DNS</b><small>每行填写一个 IP 或 DoH / DoT 地址，留空使用默认解析。</small></span><textarea id="dns" rows="3" placeholder="使用默认解析"></textarea></label>
           </section>
@@ -309,7 +306,7 @@
           <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
           <button class="button" data-backup="push">上传备份</button> <button class="button" data-backup="pull">从 WebDAV 恢复</button><p id="backupStatus" role="status"></p>
         </details>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.6.0</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.6.1</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 

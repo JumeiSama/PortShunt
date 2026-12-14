@@ -17,8 +17,8 @@ pub fn show(app: &AppHandle) {
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let open = item("ps-open", "打开 PortShunt")?;
-    let service = item("ps-toggle", "启动服务")?;
-    let test = item("ps-test", "测试节点延迟")?;
+    let service = item("ps-toggle", "启动多端口代理")?;
+    let test = item("ps-test", "测试多端口延迟")?;
     let restore = item("ps-restore", "关闭系统代理")?;
     let tun = item("ps-tun", "开启 TUN")?;
     let rule = item("ps-rule", "规则模式")?;
@@ -32,10 +32,16 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             &open, &service, &test, &restore, &tun, &rule, &global, &direct, &line, &quit,
         ],
     )?;
-    let image = tauri::image::Image::new(include_bytes!("../icons/tray.rgba"), 36, 36);
+    // macOS 使用单色模板的 alpha 通道，系统会按菜单栏明暗和选中状态自动着色。
+    // Windows 没有模板模式，继续使用带背景的彩色标识，保证浅色任务栏也清晰。
+    #[cfg(target_os = "macos")]
+    let pixels = include_bytes!("../icons/tray-template.rgba");
+    #[cfg(not(target_os = "macos"))]
+    let pixels = include_bytes!("../icons/tray.rgba");
+    let image = tauri::image::Image::new(pixels, 36, 36);
     TrayIconBuilder::with_id("portshunt")
         .menu(&menu)
-        .icon(image)
+        .icon_templated(image)
         .tooltip("PortShunt")
         .on_menu_event(|handle, event| {
             let id = event.id().as_ref().to_string();
@@ -94,9 +100,9 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
             if previous != Some((running, owned, tunnel)) {
                 let _ = tun.set_text(if tunnel { "关闭 TUN" } else { "开启 TUN" });
                 let _ = service.set_text(if running {
-                    "停止服务"
+                    "停止多端口代理"
                 } else {
-                    "启动服务"
+                    "启动多端口代理"
                 });
                 let _ = test.set_enabled(running);
                 let _ = restore.set_text(if owned {

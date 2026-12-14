@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <!-- 仅保留透明度。为 18 pt 菜单栏加粗分支和端点，交由 macOS 着色。 -->
+  <path d="M6 18H10C19 18 15 7 25 7H30M10 18C19 18 15 29 25 29H30" stroke="black" stroke-width="3.8" fill="none"/>
+  <circle cx="6" cy="18" r="4.5"/><circle cx="30" cy="7" r="4.5"/><circle cx="30" cy="29" r="4.5"/>
+</svg>
