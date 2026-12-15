@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="sea" x1="0" y1="0" x2="1" y2="0.6"><stop stop-color="#088aba"/><stop offset="1" stop-color="#16c69d"/></linearGradient></defs>
+  <path d="M441 528C557 528 543 750 693 750H739" stroke="url(#sea)" stroke-width="109" stroke-linecap="round" fill="none"/>
+  <circle cx="743" cy="750" r="86" fill="#18bd98"/><circle cx="743" cy="750" r="31" fill="white"/>
+</svg>

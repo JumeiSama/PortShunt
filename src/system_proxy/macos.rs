@@ -50,6 +50,14 @@ unsafe fn owned(value: Ref, message: &str) -> Result<CFType, String> {
     Ok(unsafe { CFType::wrap_under_create_rule(value) })
 }
 struct Authorization(Auth);
+// 授权始终归属同一个线程。系统可自行使其过期，应用不保存密码或可导出的授权数据。
+thread_local! {static SESSION: std::cell::RefCell<Option<Authorization>> = const {std::cell::RefCell::new(None)};}
+type ProxyChange = (
+    String,
+    Dictionary,
+    Dictionary,
+    std::sync::mpsc::SyncSender<Result<(), String>>,
+);
 impl Drop for Authorization {
     fn drop(&mut self) {
         unsafe {
@@ -150,20 +158,51 @@ impl Backend for Mac {
         Ok((name, dict))
     }
     fn replace(&self, id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String> {
+        static WRITER: std::sync::OnceLock<std::sync::mpsc::Sender<ProxyChange>> =
+            std::sync::OnceLock::new();
+        let sender = WRITER.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<ProxyChange>();
+            std::thread::spawn(move || {
+                for (id, expected, next, reply) in rx {
+                    let result = Self::commit(&id, &expected, &next);
+                    if result.is_err() {
+                        SESSION.with(|slot| slot.borrow_mut().take());
+                    }
+                    let _ = reply.send(result);
+                }
+            });
+            tx
+        });
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        sender
+            .send((id.to_owned(), expected.clone(), next.clone(), tx))
+            .map_err(|_| "网络设置服务不可用")?;
+        rx.recv().map_err(|_| "网络设置会话已结束")?
+    }
+}
+impl Mac {
+    fn commit(id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String> {
         let data = encode(next)?;
         unsafe {
             // 请求由 macOS 管理的权限。应用不接触密码，也不以管理员身份启动整个代理程序。
-            let mut raw = null_mut();
-            if AuthorizationCreate(null(), null(), 0, &mut raw) != 0 || raw.is_null() {
-                return Err("未获得网络设置授权".into());
-            }
-            let auth = Authorization(raw);
+            let auth = SESSION.with(|slot| -> Result<Auth, String> {
+                let mut slot = slot.borrow_mut();
+                if let Some(a) = slot.as_ref() {
+                    return Ok(a.0);
+                }
+                let mut raw = null_mut();
+                if AuthorizationCreate(null(), null(), 0, &mut raw) != 0 || raw.is_null() {
+                    return Err("未获得网络设置授权".into());
+                }
+                *slot = Some(Authorization(raw));
+                Ok(raw)
+            })?;
             let prefs = owned(
                 SCPreferencesCreateWithAuthorization(
                     null(),
                     CFString::new("PortShunt").as_CFTypeRef(),
                     null(),
-                    auth.0,
+                    auth,
                 ),
                 "无法访问网络偏好设置",
             )?;

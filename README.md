@@ -4,22 +4,25 @@ PortShunt 是一款独立的 Rust 桌面应用，用于把代理节点整理成�
 
 macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
-[下载 Windows 和 macOS 0.6.3 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.3) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
+[下载 Windows 和 macOS 最新正式版](https://github.com/JumeiSama/PortShunt/releases/latest) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-升级时先退出旧版。保留已有订阅、主题和已启用节点的端口，回收未选节点的旧端口。首次升级后请到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+从 0.6.3 或更早版本升级，请先退出旧版，手动安装 0.6.5。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
 ![仪表盘与示例数据](docs/assets/dashboard.png)
 
 ## 仪表盘与网络诊断
 
-- 选择「全部入口」「系统 / TUN」或「多端口」查看最近 60 次上传、下载采样和各自峰值。系统代理与 TUN 共用一个内核，只计一次。累计流量在对应内核重启后重新统计。
+- 仪表盘顶部的「流量范围」同时切换速度、累计和总用量。Mac 读到网卡后默认显示「Mac 网卡」，也能切换为「全部代理」「系统 / TUN」或「多端口」。系统代理与 TUN 共用一个内核，只计一次。切换节点或重启内核保留本次运行已采集的用量，完全退出应用后清零。
 - 点击准星图标，只展开当前节点所在的组。大组可以单独滚动。规则模式按订阅中第一条有效的 `MATCH` 或 `FINAL` 定位兜底线路，实际请求可能匹配其他规则，可在「实时连接」核对。负载均衡没有唯一出口时会定位到组。
 - 系统代理页支持单节点、整组、全部节点和搜索结果测速。默认使用 `https://www.gstatic.com/generate_204`，也可改为公开的 HTTP 或 HTTPS 网址。地址含查询参数时仅在本次会话使用。测试通过独立临时内核执行，关闭系统代理时也能测。
 - 手动测速默认采用「统一延迟」，优先取第二次请求的耗时。「首次请求」包含建立连接和握手时间。对比不同客户端时，请选择同一节点、相同地址和相同计时方式。切换方式、网址或来源会清空旧结果。「应用设置」里的统一延迟选项单独控制自动选路的健康检查。
 - 仪表盘默认自动检测所选入口的出口 IP。可选系统入口、已监听的固定端口，或在未开启系统代理和 TUN 时选择本机网络。线路切换后会重新检测，仪表盘可见时每五分钟更新，失败后约一分钟重试。可在「应用设置 → 定时任务」关闭自动检测，或点击刷新图标手动检查。
-- 「IP 出口检测」通过所选入口分别访问 icanhazip.com 和 ident.me 的 IPv4、IPv6 回显服务。它们能看到连接的公网 IP，只返回地址。分流或负载均衡可能让两个目的地看到不同地址；不同地址分别显示。已关闭的入口不会回退到本机直连。
+- 「IP 纯净度」通过所选入口访问 icanhazip.com 和 ident.me，按 IPv4、IPv6 地址独立评估，展示有数据的最低分。鼠标悬停可查看地址与来源。参考 [IPQuality](https://github.com/xykt/IPQuality) 多来源交叉验证的思路，分数是 PortShunt 的估算，越高表示已知风险越少。已关闭的入口不会回退到本机直连。
+- 纯净度是本地经验分，不代表历史信誉概率。证据上限 90 分，Spamhaus DROP 命中扣 55、Blocklist.de 近期记录扣 30；同一 IP 的 Tor、代理/VPN、数据中心标记分别扣 45、35、20，重叠时只计最高项。少于两项来源、或信息不完整且无明确风险时不评分。
+- 「流媒体与 AI 解锁」与评分共用入口，分别请求 Netflix、Disney+、YouTube Premium、ChatGPT、Claude、Gemini 公开页面。可访问、片目可见、地区限制和需验证分别显示，不代表已登录账户可播放或使用付费功能。仪表盘自动检查间隔为 IP 5 分钟、服务 30 分钟；可在设置关闭。
+- 「Mac 网卡」按本次运行期间 en 系列接口收发的字节计量，包括直连、局域网和协议开销，排除回环与 utun，不与代理计数相加。应用排行仅统计代理内核计量的流量，无法归属的字节列为「未识别」。每 500 毫秒采样，速率按最近 5 秒均值显示，图表保留最近 60 个读数。
 - PortShunt 在本机匹配 [DROP 原始网段名单](https://www.spamhaus.org/blocklists/do-not-route-or-peer/)，有本地 IP-ASN 数据库时显示 ASN 与机构。名单按需缓存 24 小时，更新失败后至少间隔一小时重试；超过 72 小时或缺失时显示未知。未命中只表示不在这份名单内，无法证明 IP 没有滥用历史。
 - 已知地址时选择「离线查询」，输入公网 IP 并点击「本地查询」。可复用本机缓存或选择同地址族的 [drop_v4.json](https://www.spamhaus.org/drop/drop_v4.json) / [drop_v6.json](https://www.spamhaus.org/drop/drop_v6.json) 原始文件。手选文件不覆盖自动更新缓存，离线查询不会将输入的地址或名单发送到外部。
 
@@ -52,7 +55,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 在「订阅管理」点「重命名」，为导入时未填写名称的订阅补上名字，或修改已有名称。无需重新下载，改名会同步到节点列表和系统代理选择器。
 - 支持自动测速、定时刷新、菜单栏或托盘驻留。Windows 使用可拖拽的自绘标题栏，可最小化、最大化或还原、全屏和关闭。F11 可切换全屏。
 - 内置 mihomo 与 Xray，无需自行安装或选择内核路径。
-- 预览版检查 GitHub 正式版与预览版，稳定版仅检查正式版，提供对应下载页面。
+- 从 0.6.5 起，应用支持自动下载并校验后续更新，经确认后安装并重启。可在「应用设置 → 软件更新」关闭自动更新，或手动检查。
 - 支持白色、黑色、绿色主题，或跟随系统外观自动切换黑白主题。
 - 连接测试显示失败原因，帮助定位节点、网络或本地端口问题。
 
@@ -70,7 +73,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 切换代理组无需再次授权。启停 TUN 时，正在运行的固定端口会短暂重连，保留节点和端口号。程序每 20 秒检查路由。如果切换 Wi-Fi 或有线网络后出现「需检查」，请关闭并重新开启 TUN。更改 IPv6 设置前也要先关闭 TUN。
 
-关闭系统代理不会关闭 TUN。完全退出应用时尝试恢复网络并释放临时网卡，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
+关闭系统代理不会关闭 TUN。macOS 的系统代理和 TUN 分别申请权限：系统代理复用当前授权句柄，关闭 TUN 会撤销网卡和路由、保留当前进程中的授权会话。系统授权过期、IPv6 设置变更或应用完全退出后可能再次提示。应用不保存密码，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
 
 ![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png)
 
@@ -123,9 +126,9 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 ## 版本更新检查
 
-稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.6.3`。
+稳定版检查 GitHub Releases。设置中的自动更新可关闭；开启后在启动时及每 6 小时检查，下载并验证版本签名后询问是否安装。选择稍后可在本次运行的设置页继续安装。发行时用 `node scripts/sign-update.mjs <macOS 更新归档> <Windows 安装程序>` 签名，向同一个版本的 Release 上传所提供的包和 dist 下的 latest.json。密钥留在构建机或由 TAURI_SIGNING_PRIVATE_KEY_PATH 指定。
 
-若发行仓库需要迁移，设置环境变量 `PORTSHUNT_RELEASES_API` 可覆盖 Releases API 地址。构建完成后，这个地址会从进程环境读取，适用于为指定发行渠道配置独立更新源。
+`PORTSHUNT_RELEASES_API` 仅覆盖版本查询地址。更新清单和包仍来自配置的正式发行仓库，签名须与应用内公钥和目标版本匹配。
 
 ## 内置内核
 

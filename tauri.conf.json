@@ -1,7 +1,14 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PortShunt",
-  "version": "0.6.3",
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFMTVCNUE1NDk0REE5RDYKUldUV3FVMUpwYlVWUG5aQSt0SVFmUVJGWko3My8yTkdPZWR1UXNzTmtoV0dzOEdqMWk5Z2VFeGYK",
+      "endpoints": ["https://github.com/JumeiSama/PortShunt/releases/latest/download/latest.json"]
+    }
+  },
+  "version": "0.6.5",
   "identifier": "io.jumeisama.portweaver.rust",
   "build": {
     "frontendDist": "frontend"

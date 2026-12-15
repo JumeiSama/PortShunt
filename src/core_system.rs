@@ -115,8 +115,25 @@ impl CoreManager {
             } else {
                 None
             };
+            #[cfg(target_os = "macos")]
+            let cached = self
+                .idle_tun
+                .lock()
+                .unwrap()
+                .take()
+                .and_then(|mut s| s.still_running().then_some(s));
+            #[cfg(not(target_os = "macos"))]
+            let cached: Option<crate::tun::Session> = None;
             let session =
-                crate::tun::Session::open(engine.port, uplink, state.settings.network.ipv6)?;
+                if let Some(mut old) = cached.filter(|s| s.ipv6 == state.settings.network.ipv6) {
+                    old.uplink = uplink.clone();
+                    old.warning = None;
+                    // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
+                    old.switch(engine.port)?;
+                    old
+                } else {
+                    crate::tun::Session::open(engine.port, uplink, state.settings.network.ipv6)?
+                };
             let mut active = self.system_run.lock().unwrap();
             if let Some(run) = active.as_mut() {
                 run.relay.destination.store(engine.port, Ordering::Release);
@@ -146,8 +163,18 @@ impl CoreManager {
         let Some(mut session) = self.tun.lock().unwrap().take() else {
             return Ok(());
         };
+        #[cfg(target_os = "macos")]
+        let closed = if resume {
+            let result = session.pause();
+            if result.is_ok() {
+                *self.idle_tun.lock().unwrap() = Some(session);
+            }
+            result
+        } else {
+            session.close()
+        };
+        #[cfg(not(target_os = "macos"))]
         let closed = session.close();
-        drop(session);
         self.uplink.lock().unwrap().take();
         if !self.has_system_proxy() {
             self.system_run.lock().unwrap().take();
@@ -528,6 +555,10 @@ impl CoreManager {
     }
     pub fn shutdown(self: &Arc<Self>) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
+        #[cfg(target_os = "macos")]
+        if let Some(mut idle) = self.idle_tun.lock().unwrap().take() {
+            let _ = idle.close();
+        }
         if let Err(err) = self.stop_tun_locked(false) {
             self.store.log(format!("[TUN] {err}"));
         }

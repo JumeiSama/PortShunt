@@ -87,6 +87,11 @@
 
       <div class="pending" id="pending" hidden>固定端口设置有变化，重启端口服务后生效。<button class="link-button" id="restart">重启端口</button></div>
       <section class="view active" id="view-dashboard">
+        <div class="page-heading traffic-controls">
+          <label for="trafficScope">流量范围</label>
+          <select id="trafficScope"><option value="all">全部代理</option><option value="system">系统 / TUN</option><option value="ports">多端口</option></select>
+          <span>近 5 秒速率</span>
+        </div>
         <div class="deck">
           <section class="tile outlet">
             <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
@@ -120,7 +125,7 @@
           <button class="tile switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
           <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="需要管理员授权，启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
           <section class="tile wide quality">
-            <div class="tile-head"><h2>IP 出口检测</h2><select id="exitScope" aria-label="选择检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测" aria-label="重新检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
+            <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="IP 与解锁检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测 IP 与服务" aria-label="重新检测 IP 与服务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <form id="offlineCheck" hidden>
               <input id="offlineAddress" aria-label="离线查询公网 IP" placeholder="输入公网 IPv4 或 IPv6" maxlength="45" required autocomplete="off" autocapitalize="none" spellcheck="false">
               <button class="button" type="submit">本地查询</button>
@@ -134,6 +139,17 @@
             <div id="exitResult" role="status"></div>
             <small id="exitNote"></small>
           </section>
+          <section class="tile wide service-tile">
+            <div class="tile-head"><h2>流媒体与 AI 解锁</h2><span id="serviceScope"></span><button class="icon-action" id="refreshServices" aria-label="刷新服务检测" title="刷新服务检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
+            <div id="serviceResults" role="status"></div>
+            <small id="serviceNote">公开页面检测</small>
+          </section>
+          <section class="tile wide usage-tile">
+            <div class="tile-head"><h2>总用量</h2><strong id="usageTotal">—</strong><span id="usageSource"></span></div>
+            <small id="usageNote">本次运行 · 上传与下载</small>
+            <div id="usageRanking" tabindex="0" aria-label="代理应用用量排行"></div>
+            <div id="deviceTraffic" hidden></div>
+          </section>
           <section class="tile wide subscription-tile">
             <div class="tile-head"><h2>当前订阅</h2><button class="link-button" data-goto="subscriptions">管理订阅 ↗</button></div>
             <div id="quotaOverview"></div>
@@ -146,7 +162,7 @@
           <section class="tile wide runtime">
             <div class="tile-head"><h2>实时状态</h2><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
             <div id="liveNumbers"><div><small>活动连接</small><b id="activeCount">—</b></div><div><small>内核内存</small><b id="coreMemory">—</b></div><div><small>监听端口</small><b id="listeningCount">—</b></div></div>
-            <div class="traffic-controls"><span id="trafficNote"></span><select id="trafficScope" aria-label="图表统计范围"><option value="all">全部入口</option><option value="system">系统 / TUN</option><option value="ports">多端口</option></select></div>
+            <div class="traffic-controls"><span id="trafficNote"></span></div>
           </section>
         </div>
       </section>
@@ -294,7 +310,7 @@
             <h2 id="timerTitle">定时任务</h2>
             <label class="preference-row"><span><b>定时刷新订阅</b><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></span><select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select></label>
             <label class="preference-row"><span><b>自动测速</b><small>开启多端口代理后，定时检测各端口访问 Google 204 的延迟。</small></span><select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select></label>
-            <label class="setting-toggle"><span><b>自动检测出口 IP</b><small>仪表盘通过 icanhazip.com 和 ident.me 获取出口地址，按需更新网段库并在本机比对。离线查询不联网。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
+            <label class="setting-toggle"><span><b>自动检测 IP 纯净度与服务</b><small>仪表盘通过所选入口访问回显、IPQuery 及六个服务的公开页面，下载风险名单并在本机评分。离线查询不联网。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
             <label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的 GEOIP、GEOSITE 和 IP-ASN 数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label>
           </section>
           <section class="panel settings-panel" aria-labelledby="networkTitle">
@@ -317,13 +333,16 @@
           <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
           <button class="button" data-backup="push">上传备份</button> <button class="button" data-backup="pull">从 WebDAV 恢复</button><p id="backupStatus" role="status"></p>
         </details>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.6.3</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>当前版本 <b id="currentVersion">—</b></p></div><button id="checkUpdate" class="button">检查更新</button></div>
+          <label class="setting-toggle"><span><b>自动检查并下载</b><small>安装前询问</small></span><input type="checkbox" id="autoUpdate" disabled><i></i></label>
+          <div id="updateResult" role="status" class="update-result"></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 
 
     </main>
   </div>
+  <dialog id="updateDialog" aria-labelledby="newVersion"><h2 id="newVersion">安装更新</h2><p id="updateNotice"></p><p>安装时将关闭代理与 TUN，然后重新启动 PortShunt。</p><div class="update-actions"><button class="button" id="postpone">稍后</button><button class="button primary" id="installNow">安装并重启</button></div></dialog>
   <dialog id="editDialog" aria-labelledby="editTitle">
     <form id="editForm">
       <h2 id="editTitle">编辑节点</h2><p id="editHint"></p>

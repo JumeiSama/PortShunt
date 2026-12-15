@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import subprocess
 import tempfile
 
@@ -41,6 +42,16 @@ def main():
     subprocess.run(['cargo', 'tauri', 'build', '--bundles', 'app', '--features', 'signed-helpers',
                     '--ci', '--', '--locked'], check=True, cwd=ROOT, env=env)
     app = BUNDLE / 'macos' / f'{NAME}.app'
+    # 将分层图标与旧系统回退图标一起写入资源目录。签名必须在资源和 Info.plist 最终确定后完成。
+    with tempfile.TemporaryDirectory() as scratch:
+        partial = Path(scratch) / 'Icon.plist'
+        run('xcrun', 'actool', '--compile', app / 'Contents/Resources', '--platform', 'macosx',
+            '--minimum-deployment-target', '11.0', '--app-icon', NAME,
+            '--output-partial-info-plist', partial, ROOT / 'icons/PortShunt.icon')
+        info = app / 'Contents/Info.plist'
+        merged = plistlib.loads(info.read_bytes())
+        merged.update(plistlib.loads(partial.read_bytes()))
+        info.write_bytes(plistlib.dumps(merged))
     helpers = app / 'Contents/Helpers'
     helpers.mkdir(exist_ok=True)
     cores = ROOT / 'resources/cores'
@@ -71,6 +82,9 @@ def main():
         run('ditto', '--norsrc', '--noextattr', app, staged_app)
         run(*signature, staged_app)
         run('codesign', '--verify', '--deep', '--strict', '--verbose=2', staged_app)
+        # 不能使用 Tauri 提前生成的归档，因为其中尚未包含两个已签名的辅助程序。
+        archive = directory / f'PortShunt_{VERSION}_aarch64.app.tar.gz'
+        run('/usr/bin/tar', '-czf', archive, '-C', stage, staged_app.name)
         # 同时保留已签名的本地 .app，便于开发者直接验证。镜像始终读取临时目录的副本。
         run('ditto', staged_app, app)
         # ditto 合并目录时不会移除目标已有的 FinderInfo。只清理刚构建的应用包根目录。

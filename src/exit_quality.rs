@@ -1,9 +1,26 @@
-//! 公网地址由所选连接的远端观察。回显端只允许返回单个 IP，信誉网段的匹配和
-//! 不同目的地的出口比较都在本机完成。离线模式只读取本地数据，不创建网络客户端。
+//! 回显、网络类型和服务探测走同一所选入口。名单匹配和评分均在本地进行；
+//! 离线输入直接走本地分支，既不会出现在远端查询参数中，也不会触发服务探测。
 use super::*;
 use ipnet::IpNet;
 use maxminddb::{Reader, geoip2::Asn};
 use std::{fs, net::IpAddr, path::Path};
+
+#[path = "service_checks.rs"]
+mod checks;
+#[path = "exit_score.rs"]
+mod score;
+
+pub(super) async fn services(
+    State(context): State<AppContext>,
+    Json(req): Json<Exit>,
+) -> Result<Json<Value>, ApiError> {
+    let port = req.port(&context.cores)?;
+    let results = checks::check(&diagnostic_client(port)?).await;
+    if req.port(&context.cores)? != port {
+        return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
+    }
+    Ok(Json(json!({"services":results})))
+}
 
 // 离线输入与节点 ID 分开，避免将用户填写的 IP 当作节点编号或加入网络请求。
 #[derive(Deserialize)]
@@ -249,6 +266,24 @@ fn report(
         .collect()
 }
 
+fn diagnostic_client(port: Option<u16>) -> Result<reqwest::Client, ApiError> {
+    let mut builder = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(4))
+        .timeout(Duration::from_secs(6))
+        .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")));
+    if let Some(port) = port {
+        builder = builder.proxy(
+            reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
+                .map_err(|_| ApiError::internal("检测入口不可用"))?,
+        );
+    }
+    builder
+        .build()
+        .map_err(|_| ApiError::internal("无法创建检测连接"))
+}
+
 pub(super) async fn exit(
     State(context): State<AppContext>,
     Json(req): Json<Exit>,
@@ -276,30 +311,18 @@ pub(super) async fn exit(
         ));
     }
     let port = req.port(&context.cores)?;
-    let mut builder = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(6))
-        .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")));
-    if let Some(port) = port {
-        builder = builder.proxy(
-            reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
-                .map_err(|_| ApiError::internal("检测入口不可用"))?,
-        );
-    }
-    let client = builder
-        .build()
-        .map_err(|_| ApiError::internal("无法创建检测连接"))?;
+    let client = diagnostic_client(port)?;
     // 名单下载和地址回显都走同一个入口，失败不切换到本机直连。固定 URL 不含查询的 IP。
-    let (a, b, c, d, v4, v6, asn) = tokio::join!(
+    let (a, b, c, d, v4, v6, asn, recent, flags) = tokio::join!(
         echo(&client, V4[0], true),
         echo(&client, V4[1], true),
         echo(&client, V6[0], false),
         echo(&client, V6[1], false),
         ranges(&root, &client, true),
         ranges(&root, &client, false),
-        local_asn(context.store)
+        local_asn(context.store),
+        score::recent(&client),
+        score::network(&client)
     );
     if req.port(&context.cores)? != port {
         return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
@@ -312,7 +335,8 @@ pub(super) async fn exit(
             "当前入口没有收到有效的公网地址回显，可切换至离线查询",
         ));
     }
-    Ok(Json(json!({"reports":reports})))
+    let rating = score::rating(&reports, recent.as_deref(), flags.as_ref());
+    Ok(Json(json!({"reports":reports,"rating":rating})))
 }
 
 #[cfg(test)]

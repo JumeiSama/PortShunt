@@ -197,7 +197,7 @@ impl Session {
             thread::sleep(Duration::from_millis(50));
         };
         stream
-            .set_read_timeout(Some(Duration::from_secs(30)))
+            .set_read_timeout(Some(WAIT))
             .map_err(|_| "授权通道异常")?;
         stream
             .write_all(&[u8::from(ipv6)])
@@ -214,16 +214,34 @@ impl Session {
             let _ = this.close();
             return Err(error);
         }
-        let _ = this.stream.set_read_timeout(Some(WAIT));
         Ok(this)
     }
-    // 协议只有三种操作。0 代表退出，1 代表自检，其他值只能切换到本机非特权端口。
+    #[cfg(target_os = "macos")]
+    pub fn pause(&mut self) -> Result<(), String> {
+        self.switch(2)
+    }
+    #[cfg(target_os = "macos")]
+    pub fn still_running(&mut self) -> bool {
+        matches!(self.launcher.try_wait(), Ok(None))
+    }
+    // 0 退出，1 自检，2 停止网卡并保留当前应用会话；其它有效值为本机非特权端口。
     pub fn switch(&mut self, port: u16) -> Result<(), String> {
+        // 第一次和暂停后重开都要等待内核启动及路由生效，时间可能超过一次健康检查。
+        let starting = port >= 1024 && self.device.is_empty();
+        if starting {
+            self.stream
+                .set_read_timeout(Some(Duration::from_secs(30)))
+                .map_err(|_| "授权通道异常")?;
+        }
         let mut reply = [0u8; 40];
-        self.stream
+        let result = self
+            .stream
             .write_all(&port.to_be_bytes())
-            .and_then(|_| self.stream.read_exact(&mut reply))
-            .map_err(|err| format!("虚拟网卡通信失败，请重试（{err}）"))?;
+            .and_then(|_| self.stream.read_exact(&mut reply));
+        if starting {
+            let _ = self.stream.set_read_timeout(Some(WAIT));
+        }
+        result.map_err(|err| format!("虚拟网卡通信失败，请重试（{err}）"))?;
         self.device = match reply[0] {
             1 => String::from_utf8_lossy(&reply[1..])
                 .trim_end_matches('\0')
@@ -492,7 +510,7 @@ pub fn helper() -> Result<(), String> {
             let port = u16::from_be_bytes(bytes);
             let mut reply = [0u8; 40];
             let result = match (port, active.as_mut()) {
-                (0, _) => {
+                (0 | 2, _) => {
                     if let Some(run) = active.take() {
                         run.stop().await
                     } else {

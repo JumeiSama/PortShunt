@@ -50,6 +50,8 @@ pub struct CoreManager {
     /// 让旧的健康监控线程在服务重启后自动退出。
     pub(crate) generation: AtomicU64,
     pub traffic: Mutex<crate::traffic::Meter>,
+    // 运行期间更换节点会重建内核，累计用量不能随内核的瞬时速率一起重置。
+    pub usage: Mutex<crate::traffic::Usage>,
     // 测速临时实例与实际系统入口分离。并行测试共享一次启动，退出时同步回收子进程。
     probes: Mutex<Option<system_runtime::ProbeRun>>,
     pub testing: tokio::sync::Mutex<()>,
@@ -60,6 +62,9 @@ pub struct CoreManager {
     system_run: Mutex<Option<system_runtime::SystemRun>>,
     // 授权会话与系统代理设置分开保存。只有持有生命周期锁的代码才能改变出口绑定。
     tun: Mutex<Option<crate::tun::Session>>,
+    // 用户关闭网卡时立即释放路由，只在本次应用运行中暂存仍相连的授权进程。
+    #[cfg(target_os = "macos")]
+    idle_tun: Mutex<Option<crate::tun::Session>>,
     uplink: Mutex<Option<String>>,
     /// 只允许选择本次成功启动时实际监听的节点，防止配置改动后指向无关端口。
     listeners: Mutex<HashMap<String, u16>>,
@@ -72,6 +77,7 @@ impl CoreManager {
             lifecycle: Mutex::new(()),
             generation: AtomicU64::new(0),
             traffic: Mutex::default(),
+            usage: Mutex::default(),
             probes: Mutex::default(),
             testing: Default::default(),
             refreshing: Default::default(),
@@ -79,6 +85,8 @@ impl CoreManager {
             store: store.clone(),
             system_run: Mutex::default(),
             tun: Mutex::default(),
+            #[cfg(target_os = "macos")]
+            idle_tun: Mutex::default(),
             uplink: Mutex::default(),
             system: Mutex::new(Controller::new(
                 Platform,
@@ -804,7 +812,15 @@ mod engine_tests {
                                     .unwrap();
                                 continue;
                             }
-                            write!(stream,"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",label.len(),label).unwrap();
+                            if first.contains("/video-segment") {
+                                // 模拟播放器批量读取后立刻关闭，故意不依赖连接还在下一帧快照中。
+                                write!(stream,"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 8388608\r\n\r\n").unwrap();
+                                for _ in 0..128 {
+                                    stream.write_all(&[0u8; 65536]).unwrap();
+                                }
+                            } else {
+                                write!(stream,"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",label.len(),label).unwrap();
+                            }
                             return;
                         }
                     });
@@ -951,9 +967,32 @@ mod engine_tests {
                 );
             }
         }
+        let player = reqwest::Client::builder()
+            .no_proxy()
+            .proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{}", ports[0])).unwrap())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        for _ in 0..4 {
+            let chunk = player
+                .get("http://route.invalid/video-segment")
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap();
+            assert_eq!(chunk.len(), 8 * 1024 * 1024);
+        }
         tokio::time::sleep(Duration::from_millis(1300)).await;
         let traffic = serde_json::to_value(manager.traffic.lock().unwrap().snapshot()).unwrap();
-        assert!(traffic["downloadTotal"].as_u64().unwrap() > 0, "{traffic}");
+        let recorded = traffic["downloadTotal"].as_u64().unwrap();
+        assert!(
+            (32 * 1024 * 1024..33 * 1024 * 1024).contains(&recorded),
+            "{traffic}"
+        );
+        let usage = serde_json::to_value(&*manager.usage.lock().unwrap()).unwrap();
+        assert_eq!(usage["ports"]["download"], recorded);
         sample.abort();
         manager
             .edit_nodes(|s| {

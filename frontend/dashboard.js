@@ -3,7 +3,8 @@
 $('dashModes').onclick = e => { if(e.target.dataset.mode) $('modes').querySelector(`[data-mode="${e.target.dataset.mode}"]`).click(); };
 $('dashTun').onclick = () => $('switchTun').click();
 $('openLive').addEventListener('click',()=>{
-  const id = $('trafficScope').value === 'ports' || ($('trafficScope').value === 'all' && !hasSystem()) ? 'ports':'system';
+  const scope = $('trafficScope').value;
+  const id = scope==='ports' || (scope!=='system' && !hasSystem()) ? 'ports':'system';
   $('connectionScopes').querySelector(`[data-scope-id="${id}"]`).click();
 });
 function renderPorts(active) {
@@ -51,7 +52,7 @@ function renderDashboard(menu,sub,status) {
 
 // 仅检测仪表盘选择的入口。自动检测与手动刷新共用一个请求，切换入口立即清空旧值。
 // 只在内存中保留本轮结果。轮询刷新状态时不会每隔几秒向外部服务重复发送请求。
-let exitSignature, exitRequest, exitTimer, nextExit = 0;
+let exitSignature, exitRequest, exitTimer, serviceRequest, nextExit = 0, nextServices = 0;
 let offlinePreferred = localStorage.getItem('portshunt-offline-exit') === 'on';
 const autoExit = $('autoExit');
 autoExit.checked = localStorage.getItem('portshunt-auto-exit') !== 'off';
@@ -91,40 +92,92 @@ function syncExitSelection(menu) {
     exitSignature = key;
     clearTimeout(exitTimer); exitTimer = null;
     exitRequest?.abort(); exitRequest = null; nextExit = 0;
+    serviceRequest?.abort(); serviceRequest=null; nextServices=0;
+    $('refreshServices').disabled = !!closed || offline;
+    $('serviceScope').textContent = select.selectedOptions[0]?.text || '';
+    $('serviceScope').title = $('serviceScope').textContent;
+    $('serviceResults').textContent = closed?'入口已关闭':offline?'离线模式':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
+    $('serviceNote').textContent = '';
     $('inspectExit').disabled = !!closed;
     $('exitNote').title = '';
+    $('exitResult').title = '';
     $('exitResult').textContent = closed?'请选择可用入口':offline?'仅在本地查询':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
-    $('exitNote').textContent = closed?'':offline?'支持 drop_v4.json 或 drop_v6.json':'回显服务可见所选入口的 IP，网段匹配在本机完成。';
+    $('exitNote').textContent = closed?'':offline?'支持 drop_v4.json 或 drop_v6.json':'通过所选入口检测';
   }
   if (offline || closed || !autoExit.checked || !canInspect() || exitTimer || exitRequest || Date.now()<nextExit) return;
   // 连续切换节点时只测最终稳定的线路，避免自动组选路与首屏状态同步造成重复请求。
-  exitTimer = setTimeout(()=>{ exitTimer=null; if (canInspect()) inspectExit(); },650);
+  exitTimer = setTimeout(()=>{ exitTimer=null; if (canInspect()) inspectExit(false); },650);
 }
-function showExit(reports, offline=false) {
-  // 按地址族分别列出观测。两个不同的地址只能说明两条请求的出口有差异，
-  // 不能据此推断 IP 有风险。缺库或过期时也不能用绿色的「未命中」代替未知。
+function selectedEntry() {
+  const scope=$('exitScope').value;
+  return ['local','system','offline'].includes(scope) ? {scope} : {scope:'ports',id:scope};
+}
+function checkedAt() {
+  return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+}
+async function inspectServices() {
+  if (!canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
+  const run = serviceRequest = new AbortController();
+  $('refreshServices').disabled=true;
+  $('serviceResults').textContent='正在检测服务…';
+  $('serviceNote').textContent='';
+  try {
+    const {services}=await api('/diagnostics/services',{method:'POST',body:selectedEntry(),signal:run.signal});
+    if (run!==serviceRequest) return;
+    $('serviceResults').innerHTML=services.map(({name,status})=>{
+      const state=['可访问','片目可见','订阅页可见'].includes(status)?'available':['地区限制','访问受限'].includes(status)?'limited':'uncertain';
+      return `<div class="service-line ${state}"><b>${escapeHtml(name)}</b><span>${escapeHtml(status)}</span></div>`;
+    }).join('');
+    $('serviceNote').textContent=`${checkedAt()} · 公开页面，不含账号权益或实际播放`;
+    nextServices=Date.now()+1800000;
+  } catch(e) {
+    if (run!==serviceRequest) return;
+    $('serviceResults').textContent=e.message;
+    nextServices=Date.now()+300000;
+  } finally {
+    if (run===serviceRequest) {serviceRequest=null; $('refreshServices').disabled=false;}
+  }
+}
+$('refreshServices').onclick=inspectServices;
+function showExit(reports, offline=false, rating=null) {
+  if (!offline) {
+    const primary = reports.find(r=>r.ip===rating?.ip) || reports[0];
+    const rated=Number.isInteger(rating?.value);
+    const tone=!rated?'unknown':rating.value>=80?'good':rating.value>=50?'medium':'poor';
+    const info = reports.map(r=>`IPv${r.family}  ${r.ip}  ${r.org||''}`).join('\n');
+    const signals = rated ? (rating.deductions||rating.signals).join(' · ') || '未发现风险标记' : '风险数据不足';
+    $('exitResult').innerHTML=`<div class="quality-summary ${tone}">
+      <div class="quality-mark" style="--quality:${rated?rating.value:0}%"><strong>${rated?rating.value:'—'}</strong><small>/100</small></div>
+      <div class="quality-copy"><b>${escapeHtml(signals)}</b><code>${escapeHtml(primary.ip)}</code><small>${escapeHtml([primary.asn?`AS${primary.asn}`:'',primary.org].filter(Boolean).join(' · '))}</small></div></div>`;
+    const detail=rated?[rating.sources.join(' · '),'本地估算，分数越高表示已知风险越少',...(rating.deductions||[])].join('\n'):'缺少同一 IP 的网络属性或风险记录';
+    $('exitResult').title=info+'\n'+detail;
+    const coverage=reports.length>1&&rated?`已评 ${rating.rated}/${reports.length} 个出口${rating.rated>1?'，取最低分':''}`:'';
+    $('exitNote').textContent=[checkedAt(),rated?`估算上限 90 分 · ${rating.sources.length} 个来源`:'暂无评分',coverage].filter(Boolean).join(' · ');
+    $('exitNote').title=detail;
+    return;
+  }
+  // 离线文件只提供一条名单线索，不用它推算综合分数。
   const rows = reports.map(r=>{
-    const status = r.listed===true ? '命中 DROP 网段' : r.listed===false ? '未命中 DROP 网段' : r.published ? '网段库已过期' : '网段库不可用';
-    const sample = offline ? '' : r.samples<2 ? '单次回显' : r.distinct>1 ? '两个出口' : '两次回显一致';
+    const status = r.listed===true ? '在高风险名单中' : r.listed===false ? '不在此名单中' : r.published ? '网段库已过期' : '网段库不可用';
     const stamp = r.published ? new Date(r.published*1000).toISOString().slice(0,10) : '';
-    const details = [sample,r.asn ? `AS${r.asn}` : '',r.org,r.network].filter(Boolean).join(' · ');
+    const details = [r.asn ? `AS${r.asn}` : '',r.org,r.network].filter(Boolean).join(' · ');
     const info = [stamp && `名单日期 ${stamp} UTC`,r.network].filter(Boolean).join(' · ');
     return `<div class="exit-address"><div class="exit-line"><span class="ip-family">IPv${escapeHtml(r.family)}</span><code>${escapeHtml(r.ip)}</code>
       <span class="range-result ${r.listed===true?'matched':r.listed===false?'checked':''}" title="${escapeHtml(info)}">${status}</span></div>
       ${details?`<small>${escapeHtml(details)}</small>`:''}</div>`;
   });
   $('exitResult').innerHTML = `<div class="exit-details">${rows.join('')}</div>`;
-  const time = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
-  const missing = offline ? '' : [4,6].filter(f=>!reports.some(r=>r.family===f)).map(f=>`IPv${f} 无回显`).join(' · ');
-  const note = reports.some(r=>r.listed==null) ? (offline?'请选择有效的本地名单':'网段状态未知，可离线查询') : '仅表示名单匹配结果';
-  $('exitNote').textContent = [offline?'离线':time,missing,'本地比对',note].filter(Boolean).join(' · ');
+  $('exitNote').textContent = reports.some(r=>r.listed==null) ? '请选择有效的本地名单' : '离线 · 仅表示名单匹配结果';
   $('exitNote').title = 'The Spamhaus Project · 仅匹配名单所列网段，无法判断完整的历史信誉。';
 }
-async function inspectExit() {
+async function inspectExit(manual=true) {
   if (exitRequest || !canInspect()) return;
   clearTimeout(exitTimer); exitTimer=null;
   const choice=$('exitScope').value, offline=choice==='offline';
-  const body = ['local','system','offline'].includes(choice) ? {scope:choice} : {scope:'ports',id:choice};
+  const body = selectedEntry();
+  $('exitResult').title='';
+  // 服务检查和评分独立刷新；普通自动刷新不反复下载六个站点的页面。
+  if (!offline && (manual || Date.now()>=nextServices)) void inspectServices();
   const run = exitRequest = new AbortController();
   $('inspectExit').disabled = true;
   $('exitResult').textContent = offline ? '正在查询本地网段库…' : '正在检测出口…';
@@ -141,7 +194,7 @@ async function inspectExit() {
     }
     const data = await api('/diagnostics/exit',{method:'POST',body,signal:run.signal});
     if (run !== exitRequest) return;
-    showExit(data.reports,offline);
+    showExit(data.reports,offline,data.rating);
     nextExit = Date.now()+300000;
   } catch(e) {
     if (run !== exitRequest) return;
@@ -174,19 +227,67 @@ $('offlineFile').onchange = () => {
   $('clearList').hidden = !file;
   resetOffline();
 };
-$('inspectExit').onclick = inspectExit;
+$('inspectExit').onclick = () => inspectExit();
+
+// 网卡包含直连流量，无法按应用拆分。排行只使用内核提供的字节数，不用网卡补差。
+let usageData={}, lastRanking='';
+function showUsage() {
+  const selector=$('trafficScope'), onDevice=selector.value==='device';
+  const scope=onDevice?'all':selector.value, totals=new Map();
+  const device=usageData.device, line=$('deviceTraffic');
+  const deviceTotal=device?.available?bytes(device.uploadTotal+device.downloadTotal):'—';
+  $('usageSource').textContent=selector.selectedOptions[0].textContent;
+  let total=0, known=0;
+  for (const key of ['system','ports']) {
+    if (scope!=='all' && scope!==key) continue;
+    const group=usageData[key];
+    total+=group?.total||0;
+    for (const [label,size] of Object.entries(group?.apps||{})) {
+      totals.set(label,(totals.get(label)||0)+size);
+      known+=size;
+    }
+  }
+  const entries=[...totals];
+  if (total>known) entries.push(['未识别',total-known]);
+  entries.sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]));
+  $('usageTotal').textContent=onDevice?deviceTotal:bytes(total);
+  $('usageNote').textContent=onDevice?'本次运行 · 上传与下载，含直连':`本次运行 · ${totals.size} 个应用 · 上传与下载`;
+  line.hidden=!onDevice && !device?.available;
+  line.textContent=onDevice?'以上排行仅统计代理流量 · '+bytes(total):'Mac 网卡合计（含直连） · '+deviceTotal;
+  const ranking=entries.map(([label,size],i)=>`<div class="usage-row"><span>${i+1}</span><b title="${escapeHtml(label)}">${escapeHtml(label)}</b><div class="usage-track"><i style="width:${100*size/total}%"></i></div><span>${bytes(size)}</span></div>`).join('') || '<small>暂无代理流量</small>';
+  if (lastRanking!==ranking) {
+    lastRanking=ranking;
+    const list=$('usageRanking'), position=list.scrollTop;
+    list.innerHTML=ranking;
+    list.scrollTop=position;
+  }
+}
 
 // 保留最近一分钟的内存采样。切换入口时重置，避免不同数据源出现在同一条曲线上。
 let historyPoints = [], chartKey = '', sampling = false, lastPaint = 0;
 function syncTraffic() {
-  const key = [$('trafficScope').value,hasSystem(),appState.running,appState.systemProxy?.port].join('/');
+  const scope = $('trafficScope').value;
+  // 网卡的计量范围不随代理启停变化，不能因此清空曲线。
+  const key = scope==='device'?scope:[scope,hasSystem(),appState.running,appState.systemProxy?.port].join('/');
   if (key === chartKey) return;
+  historyPoints=[];
   chartKey = key; showTraffic({});
 }
 function showTraffic(data) {
-  const scope = $('trafficScope').value;
-  const relevant = ['system','ports'].filter(k=>(scope==='all'||scope===k) && (k==='system'?hasSystem():appState.running));
-  const samples = relevant.map(k=>data[k]).filter(d=>d?.available);
+  if (data.usage) usageData=data.usage;
+  const select=$('trafficScope');
+  // 首次读到网卡才提供此选项。之后即使读数中断，也不要偷偷换成另一组数据。
+  if (data.usage?.device?.available && !select.querySelector('[value="device"]')) {
+    select.add(new Option('Mac 网卡','device'),0);
+    if (!select.dataset.chosen) {
+      select.value='device'; chartKey='device'; historyPoints=[];
+    }
+  }
+  showUsage();
+  const scope = select.value, onDevice=scope==='device';
+  const relevant = ['system','ports'].filter(k=>(onDevice||scope==='all'||scope===k) && (k==='system'?hasSystem():appState.running));
+  const engines = relevant.map(k=>data[k]).filter(d=>d?.available);
+  const samples = onDevice ? [data.usage?.device].filter(d=>d?.available) : engines;
   const valid = samples.length>0;
   const sum = field => samples.reduce((total,d)=>total+(d[field]||0),0);
   if (!valid || performance.now()-lastPaint>3500) historyPoints=[];
@@ -195,7 +296,12 @@ function showTraffic(data) {
   for(const key of ['up','down']) {
     const peak = Math.max(0,...historyPoints.map(point=>point[key]));
     $(`${key}loadRate`).textContent = valid?`${bytes(sum(key))}/s`:'—';
-    $(`${key}loadTotal`).textContent = valid?`累计 ${bytes(sum(key+'loadTotal'))}`:'累计 —';
+    // 累计口径与排行一致，节点切换后新内核从零开始，历史用量仍属于这次运行。
+    const groups=['ports','system'].filter(k=>scope==='all'||scope===k).map(k=>usageData[k]);
+    const accumulated=groups.reduce((n,g)=>n+(g?.[key+'load']||0),0);
+    const counter=onDevice?usageData.device?.[key+'loadTotal']:groups.some(g=>g)?accumulated:valid?sum(key+'loadTotal'):null;
+    $(`${key}loadTotal`).textContent = Number.isFinite(counter)?`累计 ${bytes(counter)}`:'累计 —';
+    $(`${key}loadRate`).title='最近 5 秒平均速率';
     $(`${key}Peak`).textContent = valid?`峰值 ${bytes(peak)}/s`:'';
     const points = historyPoints.map((p,i)=>[300*(60-historyPoints.length+i)/59,57-50*p[key]/Math.max(1,peak)]);
     // 用相邻两次采样的中点连接二次曲线，让走势连续；数值和峰值始终使用原始采样。
@@ -208,15 +314,24 @@ function showTraffic(data) {
     $(`${key}Line`).setAttribute('d',path);
     $(`${key}Area`).setAttribute('d',path ? `${path} L300 62 H${points[0][0]} Z`:'');
   }
-  $('activeCount').textContent = valid?sum('connections'):'—';
-  $('coreMemory').textContent = valid && sum('memory') ? bytes(sum('memory')) : '—';
-  $('trafficNote').textContent = !relevant.length?'入口未开启':!valid?'等待读数':samples.length!==relevant.length?'部分入口无数据':`最近 ${historyPoints.length} 次采样`;
+  // 物理网卡不提供代理连接与内存数。实时状态只反映正在运行的代理内核。
+  const memory=engines.reduce((n,d)=>n+d.memory,0);
+  $('activeCount').textContent = engines.length?engines.reduce((n,d)=>n+d.connections,0):'—';
+  $('coreMemory').textContent = memory ? bytes(memory) : '—';
+  $('trafficNote').textContent = !relevant.length?'代理入口未开启':!engines.length?'等待内核读数':engines.length!==relevant.length?'部分入口无数据':`代理入口 · ${engines.length} 个内核运行中`;
 }
 async function refreshTraffic() {
-  if (sampling || document.hidden || !$('view-dashboard').classList.contains('active') || !(appState.running || hasSystem())) return;
+  if (sampling || document.hidden || !$('view-dashboard').classList.contains('active')) return;
+  // 关闭服务后仍取最后一次会话累计，避免在别的页面停止代理后看不到排行。
+  if (appState.platform!=='macos' && !(appState.running || hasSystem()) && idleUsageKey===chartKey) return;
   const key = chartKey;
   sampling=true;
-  try {const data=await api('/traffic'); if(key===chartKey)showTraffic(data);}
+  try {const data=await api('/traffic'); if(key===chartKey){showTraffic(data);idleUsageKey=appState.running||hasSystem()?null:key;}}
   catch {showTraffic({});} finally {sampling=false;}
 }
-$('trafficScope').onchange = () => { syncTraffic(); refreshTraffic(); };
+let idleUsageKey=null;
+$('trafficScope').onchange = () => {
+  $('trafficScope').dataset.chosen='true';
+  $('usageRanking').scrollTop=0;
+  syncTraffic(); refreshTraffic();
+};

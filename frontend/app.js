@@ -51,7 +51,7 @@ systemTheme.addEventListener?.("change", () => {
 const pageActions = new Map();
 for (const heading of document.querySelectorAll('.page-heading')) {
   pageActions.set(heading.parentElement.id, heading);
-  heading.hidden = true;
+  heading.hidden = !heading.parentElement.classList.contains('active');
   $("pageActions").append(heading);
 }
 function navigate(view) {
@@ -361,7 +361,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.6.3";
+  $("currentVersion").textContent = appState.version || "—";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
@@ -514,24 +514,65 @@ settingsForm.addEventListener("submit", async (event) => {
   }
 });
 
-$("checkUpdate").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  const result = $("updateResult");
-  button.disabled = true;
-  button.textContent = "正在检查…";
-  result.textContent = "正在连接 GitHub 检查版本…";
-  try {
-    const info = await api("/update");
-    if (info.update_available) {
-      result.innerHTML = `发现新版本 <b>${escapeHtml(info.latest_version)}</b>。<a class="link-button" target="_blank" rel="noreferrer" href="${escapeHtml(info.release_url)}">前往下载 →</a>`;
-      notify(`发现 PortShunt ${info.latest_version}`);
-    } else {
-      result.innerHTML = `当前已是最新版本 <b>${escapeHtml(info.current_version)}</b>`;
-      notify("当前已是最新版本");
-    }
-  } catch (error) { result.textContent = `检查失败：${error.message}`; }
-  finally { button.disabled = false; button.textContent = "检查更新"; }
-});
+// 只在验签完成后弹窗。稍后可从设置重新打开，不重复下载已缓存的版本。
+(() => {
+  const toggle=$('autoUpdate'), check=$('checkUpdate'), dialog=$('updateDialog'), result=$('updateResult');
+  const post=(path,body,signal)=>api('/update/'+path,{method:'POST',body,signal});
+  let current, active, pendingPrompt=false, installing=false;
+  function promptInstall(){
+    if(!pendingPrompt || !current || installing || dialog.open || document.hidden || document.querySelector('dialog[open]'))return;
+    $('newVersion').textContent='安装 PortShunt '+current.version+'？';
+    $('updateNotice').textContent='已下载并验证签名 · '+bytes(current.size);
+    dialog.showModal();
+    pendingPrompt=false;
+  }
+  async function prepare(manual=false){
+    if(active||installing||(!manual&&(!toggle.checked||toggle.disabled)))return;
+    if(current){if(manual){pendingPrompt=true;promptInstall();}return;}
+    const run=active=new AbortController();
+    check.disabled=true;
+    result.textContent='正在检查并准备更新…';
+    try{
+      const info=await post('prepare',{manual},run.signal);
+      if(run!==active || info.disabled || (!manual&&!toggle.checked))return;
+      if(!info.available){result.textContent='当前已是最新版本';return;}
+      current=info;
+      pendingPrompt=true;
+      check.textContent='安装更新';
+      result.textContent='版本 '+info.version+' 已就绪';
+      promptInstall();
+    }catch(e){if(!run.signal.aborted)result.textContent='更新失败：'+e.message;}
+    finally{if(run===active){active=null;check.disabled=false;}}
+  }
+  check.onclick=()=>prepare(true);
+  $('postpone').onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(installing)e.preventDefault();};
+  // 不抢占已有表单；关闭表单或重新显示窗口时，只处理尚未展示的安装请求。
+  document.addEventListener('close',e=>{if(e.target!==dialog)promptInstall();},true);
+  document.addEventListener('visibilitychange',promptInstall);
+  $('installNow').onclick=async()=>{
+    if(!current||installing)return;
+    installing=true;
+    $('installNow').disabled=$('postpone').disabled=true;
+    $('updateNotice').textContent='正在安装…';
+    try{await post('install',{ticket:current.ticket,version:current.version});}
+    catch(e){result.textContent='安装失败：'+e.message;dialog.close();current=null;check.textContent='检查更新';}
+    finally{installing=false;$('installNow').disabled=$('postpone').disabled=false;}
+  };
+  async function preference(enabled){
+    toggle.disabled=true;
+    try{
+      const saved=await post('preference',{enabled});
+      toggle.checked=saved.enabled===true;
+      if(!toggle.checked){pendingPrompt=false;active?.abort();active=null;check.disabled=false;if(!current)result.textContent='自动更新已关闭';}
+    }catch(e){toggle.checked=enabled===false;result.textContent=e.message;}
+    finally{toggle.disabled=false;}
+    if(toggle.checked)setTimeout(()=>prepare(),5000);
+  }
+  toggle.onchange=()=>preference(toggle.checked);
+  preference();
+  setInterval(()=>prepare(),6*3600000);
+})();
 
 // 弹窗独立于轮询更新的表格，不会因为界面刷新而丢失尚未保存的输入。
 function openEditor(id, subscription = false) {

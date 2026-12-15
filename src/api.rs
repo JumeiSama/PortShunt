@@ -38,6 +38,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
         .route("/api/monitor", post(monitor))
+        .route("/api/diagnostics/services", post(exit_quality::services))
         // 离线名单来自用户选择的 JSONL。JSON 传输时引号和换行会转义，原文上限另行检查。
         .route(
             "/api/diagnostics/exit",
@@ -67,6 +68,9 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
         .route("/api/update", get(check_update))
+        .route("/api/update/preference", post(update::preference))
+        .route("/api/update/prepare", post(update::prepare))
+        .route("/api/update/install", post(update::install))
         .route("/api/autostart", post(autostart))
         .route("/api/subscriptions/add", post(add_subscription))
         .route("/api/subscriptions/rename", post(rename_subscription))
@@ -399,7 +403,9 @@ async fn set_system_proxy(
 
 async fn traffic(State(context): State<AppContext>) -> Json<Value> {
     let ports = context.cores.traffic.lock().unwrap().snapshot();
-    Json(json!({"ports":ports, "system":context.cores.system_traffic()}))
+    let system = context.cores.system_traffic();
+    let usage = context.cores.usage.lock().unwrap();
+    Json(json!({"ports":ports, "system":system, "usage":&*usage}))
 }
 #[derive(Deserialize)]
 struct FavoriteRequest {

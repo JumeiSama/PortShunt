@@ -1,5 +1,135 @@
+use crate::api::AppContext;
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use semver::Version;
 use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::Manager;
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+// 安装接口只接受当前进程校验过的版本，不让 WebView 提供下载地址、路径或安装参数。
+struct Ready {
+    package: Update,
+    bytes: Vec<u8>,
+    ticket: String,
+}
+#[derive(Default)]
+pub struct Pending(tokio::sync::Mutex<Option<Ready>>);
+type Reply = Result<Json<Value>, (StatusCode, Json<Value>)>;
+fn failure(reason: impl ToString) -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({"error":reason.to_string()})),
+    )
+}
+#[derive(serde::Deserialize)]
+pub struct Preference {
+    enabled: Option<bool>,
+}
+fn enabled(context: &AppContext) -> bool {
+    !context
+        .store
+        .directory()
+        .join("auto-update.disabled")
+        .exists()
+}
+pub async fn preference(State(ctx): State<AppContext>, Json(req): Json<Preference>) -> Reply {
+    // 本地服务监听端口随重启而变化，因此开关不能存储在按 origin 隔离的 localStorage。
+    let path = ctx.store.directory().join("auto-update.disabled");
+    match req.enabled {
+        Some(false) => std::fs::write(&path, b"off").map_err(failure)?,
+        Some(true) if path.exists() => std::fs::remove_file(&path).map_err(failure)?,
+        _ => {}
+    }
+    Ok(Json(json!({"enabled":enabled(&ctx)})))
+}
+#[derive(serde::Deserialize)]
+pub struct Prepare {
+    manual: bool,
+}
+pub async fn prepare(
+    State(ctx): State<AppContext>,
+    Extension(app): Extension<tauri::AppHandle>,
+    Json(req): Json<Prepare>,
+) -> Reply {
+    let pending = app.state::<Pending>();
+    let mut ready = pending.0.try_lock().map_err(|_| failure("更新正在进行"))?;
+    if !req.manual && !enabled(&ctx) {
+        return Ok(Json(json!({"disabled":true})));
+    }
+    if ready.is_none() {
+        let info = check_update().await.map_err(failure)?;
+        if !info.update_available {
+            return Ok(Json(
+                json!({"available":false,"current":info.current_version}),
+            ));
+        }
+        let updater = app
+            .updater_builder()
+            .timeout(std::time::Duration::from_secs(120))
+            .build()
+            .map_err(failure)?;
+        let update = updater
+            .check()
+            .await
+            .map_err(failure)?
+            .ok_or_else(|| failure("新版本的签名更新包尚未就绪"))?;
+        let url = &update.download_url;
+        if update.version != info.latest_version
+            || url.scheme() != "https"
+            || url.host_str() != Some("github.com")
+            || !url.path().starts_with(&format!(
+                "/JumeiSama/PortShunt/releases/download/v{}/",
+                update.version
+            ))
+        {
+            return Err(failure("更新清单与正式发布版本不符"));
+        }
+        // 插件在 download 返回之前校验包签名；保持在内存中避免确认后再读取可能变化的文件。
+        let bytes = update.download(|_, _| {}, || {}).await.map_err(failure)?;
+        if !req.manual && !enabled(&ctx) {
+            return Ok(Json(json!({"disabled":true})));
+        }
+        *ready = Some(Ready {
+            package: update,
+            bytes,
+            ticket: crate::state::new_id(),
+        });
+    }
+    let item = ready.as_ref().expect("prepared package");
+    Ok(Json(
+        json!({"available":true,"version":item.package.version,"ticket":item.ticket,"size":item.bytes.len()}),
+    ))
+}
+#[derive(serde::Deserialize)]
+pub struct Install {
+    ticket: String,
+    version: String,
+}
+pub async fn install(
+    State(ctx): State<AppContext>,
+    Extension(app): Extension<tauri::AppHandle>,
+    Json(req): Json<Install>,
+) -> Reply {
+    let pending = app.state::<Pending>();
+    let mut ready = pending.0.try_lock().map_err(|_| failure("更新正在进行"))?;
+    if !ready
+        .as_ref()
+        .is_some_and(|r| r.ticket == req.ticket && r.package.version == req.version)
+    {
+        return Err(failure("更新已失效，请重新检查"));
+    }
+    let item = ready.take().expect("confirmed package");
+    // 先还原系统网络。取消授权或恢复失败时，仍保留当前可运行的应用。
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        ctx.cores.shutdown()?;
+        item.package.install(item.bytes).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(failure)?
+    .map_err(failure)?;
+    app.request_restart();
+    Ok(Json(json!({"installed":true})))
+}
 
 #[derive(Serialize)]
 pub struct UpdateInfo {

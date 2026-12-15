@@ -52,6 +52,8 @@ fn main() {
     let url = format!("http://{address}");
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .app_name("PortShunt")
