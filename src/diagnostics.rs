@@ -34,7 +34,16 @@ fn public_target(input: &str) -> Result<Url, &'static str> {
                     .iter()
                     .any(|end| host.ends_with(end))
         }
-        Some(Host::Ipv4(ip)) => {
+        Some(Host::Ipv4(ip)) => is_public_ip(ip.into()),
+        Some(Host::Ipv6(ip)) => is_public_ip(ip.into()),
+        None => false,
+    };
+    public.then_some(url).ok_or(ERROR)
+}
+
+fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
             !(ip.is_private()
                 || ip.is_link_local()
                 || ip.is_loopback()
@@ -44,10 +53,8 @@ fn public_target(input: &str) -> Result<Url, &'static str> {
                 || ip.octets()[0] >= 240
                 || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1])))
         }
-        Some(Host::Ipv6(ip)) => (ip.segments()[0] & 0xe000) == 0x2000,
-        None => false,
-    };
-    public.then_some(url).ok_or(ERROR)
+        IpAddr::V6(ip) => (ip.segments()[0] & 0xe000) == 0x2000,
+    }
 }
 
 pub(super) async fn delay(
@@ -143,11 +150,16 @@ enum Provider {
 
 fn report(provider: Provider, data: Value) -> Option<Value> {
     let ip = data["ip"].as_str()?.parse::<IpAddr>().ok()?;
-    let risk = |v: &Value| v.as_u64().filter(|v| *v <= 100);
+    // 兼容数字与数字字符串。空值、越界和布尔值不参与评分，避免把缺失误认为零风险。
+    let risk = |v: &Value| {
+        v.as_u64()
+            .or_else(|| v.as_str()?.trim().parse().ok())
+            .filter(|v| *v <= 100)
+    };
     Some(match provider {
         Provider::IpPure => json!({
             "provider":"IPPure", "ip":ip, "country":data["country"].as_str(), "city":data["city"].as_str(),
-            "asn":data["asn"].as_u64().map(|n| format!("AS{n}")), "org":data["asOrganization"].as_str(),
+            "asn":data["asn"].as_u64().map(|n| format!("AS{n}")).or_else(||data["asn"].as_str().map(str::to_owned)), "org":data["asOrganization"].as_str(),
             "score":risk(&data["fraudScore"]), "residential":data["isResidential"].as_bool(),
         }),
         Provider::IpQuery => json!({
@@ -159,16 +171,56 @@ fn report(provider: Provider, data: Value) -> Option<Value> {
     })
 }
 
-async fn observe(client: &reqwest::Client, provider: Provider) -> Option<Value> {
-    let endpoint = match provider {
-        Provider::IpPure => "https://my.ippure.com/v1/info",
-        Provider::IpQuery => "https://api.ipquery.io/?format=json",
+// 只返回可展示的错误分类，网络库的原始错误有可能包含查询地址，不传给页面或日志。
+async fn observe(
+    client: &reqwest::Client,
+    provider: Provider,
+    address: Option<IpAddr>,
+) -> Result<Value, &'static str> {
+    let endpoint = match (provider, address) {
+        (Provider::IpPure, None) => "https://my.ippure.com/v1/info".to_owned(),
+        (Provider::IpQuery, None) => "https://api.ipquery.io/?format=json".to_owned(),
+        (Provider::IpQuery, Some(ip)) if is_public_ip(ip) => {
+            format!("https://api.ipquery.io/{ip}?format=json")
+        }
+        _ => return Err("地址不适用"),
     };
-    let response = client.get(endpoint).send().await.ok()?;
+    let response = client.get(endpoint).send().await.map_err(|error| {
+        if error.is_timeout() {
+            "请求超时"
+        } else {
+            "连接失败"
+        }
+    })?;
+    if response.status().as_u16() == 429 {
+        return Err("请求受限");
+    }
     if !response.status().is_success() {
+        return Err("服务暂不可用");
+    }
+    report(provider, response.json().await.map_err(|_| "响应无效")?).ok_or("未返回有效 IP")
+}
+
+// 双栈下 IPPure 可能只给出 IPv6 归属，IPQuery 自动检测则走 IPv4。只有后者可用、
+// 两个 IP 不同且前者缺少评分时，才用同一入口向 IPQuery 补查一次已观察到的公网地址。
+fn missing_address(pure: &Value, query: &Value) -> Option<IpAddr> {
+    if !pure["score"].is_null() || pure["ip"] == query["ip"] {
         return None;
     }
-    report(provider, response.json().await.ok()?)
+    let ip = pure["ip"].as_str()?.parse().ok()?;
+    is_public_ip(ip).then_some(ip)
+}
+fn supplement(pure: &mut Value, lookup: Result<Value, &str>) {
+    // 地址由 report 规范化。若上游错误地回显了请求者 IP，不能把别的出口的分数填进来。
+    match lookup {
+        Ok(record) if record["ip"] != pure["ip"] => pure["lookupError"] = json!("补查地址不符"),
+        Ok(record) if record["score"].is_number() => {
+            pure["score"] = record["score"].clone();
+            pure["scoreProvider"] = json!("IPQuery");
+        }
+        Ok(_) => pure["lookupError"] = json!("未提供评分"),
+        Err(reason) => pure["lookupError"] = json!(reason),
+    }
 }
 
 pub(super) async fn exit(
@@ -176,10 +228,16 @@ pub(super) async fn exit(
     Json(req): Json<Exit>,
 ) -> Result<Json<Value>, ApiError> {
     let port = req.port(&context.cores)?;
-    let mut client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(12));
+    let build_client = || {
+        reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            // 其中一家无法建连时也要尽快返回另一家的结果，避免仪表盘一直停留在检测中。
+            .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(4))
+            .timeout(Duration::from_secs(8))
+    };
+    let mut client = build_client();
     if let Some(port) = port {
         client = client.proxy(
             reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
@@ -190,20 +248,55 @@ pub(super) async fn exit(
         .build()
         .map_err(|_| ApiError::internal("无法初始化出口检测"))?;
     // 任一来源故障时保留另一份结果。禁止把失败的代理请求改走直连，避免误报本机 IP。
-    let (pure, query) = tokio::join!(
-        observe(&client, Provider::IpPure),
-        observe(&client, Provider::IpQuery)
+    let (mut pure, query) = tokio::join!(
+        observe(&client, Provider::IpPure, None),
+        observe(&client, Provider::IpQuery, None)
     );
-    if req.port(&context.cores)? != port {
-        return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
+    let ensure_current = || {
+        if req.port(&context.cores)? != port {
+            return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
+        }
+        Ok(())
+    };
+    ensure_current()?;
+    // 本机网络有时能解析两种地址，但只有 IPv6 能连到 IPPure。仅在用户选择本机网络且
+    // 首次建连失败时再试一次 IPv6。系统入口和固定端口始终交给代理解析和选路。
+    if port.is_none()
+        && matches!(pure, Err("请求超时" | "连接失败"))
+        && let Ok(v6) = build_client()
+            .local_address(IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED))
+            .build()
+        && let Ok(Ok(data)) =
+            tokio::time::timeout(Duration::from_secs(3), observe(&v6, Provider::IpPure, None)).await
+    {
+        pure = Ok(data);
+        ensure_current()?;
     }
-    let reports: Vec<_> = pure.into_iter().chain(query).collect();
+    if let (Ok(p), Ok(q)) = (&mut pure, &query)
+        && let Some(ip) = missing_address(p, q)
+    {
+        // 补查不能拖住已有数据，也不为补查另建直连客户端。
+        let lookup = tokio::time::timeout(
+            Duration::from_secs(4),
+            observe(&client, Provider::IpQuery, Some(ip)),
+        )
+        .await
+        .unwrap_or(Err("补查超时"));
+        ensure_current()?;
+        supplement(p, lookup);
+    }
+    let mut reports = Vec::new();
+    let mut errors = Vec::new();
+    for (provider, result) in [("IPPure", pure), ("IPQuery", query)] {
+        match result {
+            Ok(data) => reports.push(data),
+            Err(reason) => errors.push(format!("{provider} {reason}")),
+        }
+    }
     if reports.is_empty() {
-        return Err(ApiError::bad_request(
-            "无法通过当前入口获取 IP，请检查网络或稍后重试",
-        ));
+        return Err(ApiError::bad_request(errors.join(" · ")));
     }
-    Ok(Json(json!({"reports":reports})))
+    Ok(Json(json!({"reports":reports,"errors":errors})))
 }
 
 #[cfg(test)]
@@ -311,6 +404,22 @@ mod tests {
         .map_err(|e| e.message)
         .unwrap()
         .0;
+        eprintln!("Provider status: {}", output["errors"]);
+        // 实网测试仅打印字段状态，方便区分双栈补查与原生评分，不把公网地址写入测试日志。
+        for row in output["reports"].as_array().unwrap() {
+            eprintln!(
+                "{} IPv{} score={} lookup={} error={}",
+                row["provider"],
+                if row["ip"].as_str().unwrap().contains(':') {
+                    6
+                } else {
+                    4
+                },
+                row["score"].is_number(),
+                row["scoreProvider"],
+                row["lookupError"]
+            );
+        }
         assert!(
             output["reports"]
                 .as_array()
@@ -338,6 +447,38 @@ mod tests {
             assert!(public_target(input).is_err(), "{input}");
         }
         assert!(public_target("https://example.org/test?a=1&b=2").is_ok());
+    }
+    #[test]
+    fn dual_stack_only_uses_a_verified_score_for_the_same_ip() {
+        let mut pure = report(Provider::IpPure, json!({"ip":"2001:db8::1","asn":64512})).unwrap();
+        let query = report(
+            Provider::IpQuery,
+            json!({"ip":"192.0.2.1","risk":{"risk_score":45}}),
+        )
+        .unwrap();
+        assert!(missing_address(&pure, &pure).is_none());
+        assert_eq!(
+            missing_address(&pure, &query),
+            Some("2001:db8::1".parse().unwrap())
+        );
+        supplement(&mut pure, Ok(query.clone()));
+        assert!(pure["score"].is_null());
+        assert_eq!(pure["lookupError"], "补查地址不符");
+        let mut clean = report(Provider::IpPure, json!({"ip":"2001:db8::1","asn":64512})).unwrap();
+        let lookup = report(
+            Provider::IpQuery,
+            json!({"ip":"2001:db8:0:0:0:0:0:1","risk":{"risk_score":"0"}}),
+        )
+        .unwrap();
+        supplement(&mut clean, Ok(lookup));
+        assert_eq!(clean["score"], 0);
+        assert_eq!(clean["scoreProvider"], "IPQuery");
+        assert_eq!(clean["provider"], "IPPure");
+        assert_eq!(clean["asn"], "AS64512");
+        assert!(missing_address(&clean, &query).is_none());
+        for ip in ["127.0.0.1", "192.168.1.4", "fe80::1", "::1", "invalid"] {
+            assert!(missing_address(&json!({"ip":ip}), &query).is_none());
+        }
     }
     #[test]
     fn missing_risk_is_unknown_and_response_excludes_unneeded_fields() {

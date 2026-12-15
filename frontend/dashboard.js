@@ -89,22 +89,32 @@ function syncExitSelection(menu) {
   // 连续切换节点时只测最终稳定的线路，避免自动组选路与首屏状态同步造成重复请求。
   exitTimer = setTimeout(()=>{ exitTimer=null; if (canInspect()) inspectExit(); },650);
 }
-function showExit(reports) {
-  // 不混合不同服务的风险分，也不将风险分取反伪装成其他网站的纯净度。
-  const mismatch = new Set(reports.map(r=>r.ip)).size>1;
-  const primary = reports.find(r=>Number.isFinite(r.score)) || reports[0];
-  const region = [primary.country,primary.city].filter(Boolean).join(' · ');
-  const type = primary.residential===true?'住宅网络':primary.hosting?'数据中心':primary.mobile?'移动网络':primary.residential===false?'非住宅网络':'';
-  const info = [region,type,primary.asn,primary.org].filter(Boolean).join(' · ');
-  const lines = reports.map(r=>{
-    const score = Number.isFinite(r.score) ? r.score : null;
-    return `<div class="risk-row"><span>${escapeHtml(r.provider)}</span>${mismatch?`<code title="${escapeHtml(r.ip)}">${escapeHtml(r.ip)}</code>`:`<span class="risk-track"><i style="width:${score??0}%"></i></span>`}<b>${score===null?'未提供':score+' / 100'}</b></div>`;
-  });
-  $('exitResult').innerHTML = `<div class="exit-details"><b>${mismatch?'检测网站出口不同':escapeHtml(primary.ip)}</b>
-    ${mismatch?'':`<small title="${escapeHtml(info)}">${escapeHtml(info||'暂无网络归属信息')}</small>`}${lines.join('')}</div>`;
+function showExit(reports,errors=[]) {
+  // 按实际出口聚合，不能拿另一条线路的归属或评分来填空。同 IP 时只展示一次地址，
+  // 两个来源仍然各自署名。数字 0 是有效结果，缺少分数的来源仍可提供地区、ASN 等信息。
+  const addresses = new Map();
+  for (const r of reports) {
+    if (!addresses.has(r.ip)) addresses.set(r.ip,[]);
+    addresses.get(r.ip).push(r);
+  }
+  const blocks = [];
+  for (const [ip,records] of addresses) {
+    const field = key => records.find(r=>r[key])?.[key];
+    const type = records.some(r=>r.residential===true)?'住宅网络':field('hosting')?'数据中心':field('mobile')?'移动网络':records.some(r=>r.residential===false)?'非住宅网络':'';
+    const info = [...new Set([field('country'),field('city'),type,field('asn'),field('org')].filter(Boolean))].join(' · ');
+    const scores = records.map(r=>{
+      const label = r.scoreProvider ? `${r.scoreProvider} 补查` : r.provider;
+      const text = Number.isFinite(r.score) ? `${r.score} / 100` : r.lookupError || '未提供评分';
+      return `<span class="risk-row">${escapeHtml(label)} <b>${escapeHtml(text)}</b></span>`;
+    });
+    const source = records.some(r=>r.scoreProvider||r.lookupError) ? `${records[0].provider} · ` : '';
+    blocks.push(`<div class="exit-address"><div class="exit-line"><span class="ip-family">${ip.includes(':')?'IPv6':'IPv4'}</span><code>${escapeHtml(ip)}</code>${scores.join('')}</div>
+      <small>${escapeHtml(source+(info||'暂无网络归属信息'))}</small></div>`);
+  }
+  $('exitResult').innerHTML = `<div class="exit-details">${blocks.join('')}</div>`;
   const time = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
-  const note = mismatch?'分流或双栈可能使用不同 IP':$('exitScope').value==='system' && appState.catalog.mode==='rule'?'按规则访问':'';
-  $('exitNote').textContent = [time,'风险分越低越好',note,reports.length===1?'另一来源不可用':''].filter(Boolean).join(' · ');
+  const note = addresses.size>1 ? (new Set(reports.map(r=>r.ip.includes(':'))).size>1?'双栈出口分别计分':'不同出口分别计分') : '';
+  $('exitNote').textContent = [time,'风险分越低越好',note,...errors].filter(Boolean).join(' · ');
 }
 async function inspectExit() {
   if (exitRequest || !canInspect()) return;
@@ -117,8 +127,9 @@ async function inspectExit() {
   try {
     const data = await api('/diagnostics/exit',{method:'POST',body:{scope,id},signal:run.signal});
     if (run !== exitRequest) return;
-    showExit(data.reports);
-    nextExit = Date.now()+300000;
+    showExit(data.reports,data.errors);
+    const partial = data.errors?.length || data.reports.some(r=>r.lookupError);
+    nextExit = Date.now()+(partial?60000:300000);
   } catch(e) {
     if (run !== exitRequest) return;
     $('exitResult').textContent = e.message;

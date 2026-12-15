@@ -184,13 +184,14 @@
         <div class="page-heading"><button class="button" data-goto="subscriptions">管理订阅 ↗</button></div>
         <section class="panel">
           <div class="port-head"><div class="segments" id="nodeTabs"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
-            <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option></select>
+            <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
+            <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option></select></div>
           </div>
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
-          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选"></th><th>已选</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
+          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
       </section>
@@ -283,7 +284,7 @@
             <h2 id="timerTitle">定时任务</h2>
             <label class="preference-row"><span><b>定时刷新订阅</b><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></span><select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select></label>
             <label class="preference-row"><span><b>自动测速</b><small>开启多端口代理后，定时检测各端口访问 Google 204 的延迟。</small></span><select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select></label>
-            <label class="setting-toggle"><span><b>自动检测出口 IP</b><small>仪表盘打开和线路变化时访问 IPPure、IPQuery，服务商可见出口 IP。立即生效。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
+            <label class="setting-toggle"><span><b>自动检测出口 IP</b><small>仪表盘打开和线路变化时访问 IPPure、IPQuery。出口不同时，缺分的 IPPure 公网地址会发给 IPQuery 补查。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
             <label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的 GEOIP、GEOSITE 和 IP-ASN 数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label>
           </section>
           <section class="panel settings-panel" aria-labelledby="networkTitle">
@@ -306,7 +307,7 @@
           <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
           <button class="button" data-backup="push">上传备份</button> <button class="button" data-backup="pull">从 WebDAV 恢复</button><p id="backupStatus" role="status"></p>
         </details>
-        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.6.1</b></div></section>
+        <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>检查 GitHub 是否发布了较新的 PortShunt 版本。</p></div><button id="checkUpdate" class="button">检查更新</button></div><div id="updateResult" class="update-result">当前版本 <b id="currentVersion">0.6.2</b></div></section>
         <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
       </section>
 
