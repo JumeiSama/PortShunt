@@ -117,6 +117,7 @@ function nodeRow(node, selectable) {
 
 let scope = "selected";
 function setScope(next) {
+  if (scope===next) return;
   scope=next;
   picked.clear();
   $("nodeSource").value="";
@@ -126,7 +127,101 @@ function setScope(next) {
   renderNodes();
 }
 $("nodeTabs").onclick=event=>{if(event.target.dataset.scope)setScope(event.target.dataset.scope)};
-$("nodeSource").onchange=()=>{picked.clear();renderNodes()};
+$("nodeSource").onchange=()=>renderNodes();
+
+// 折叠与勾选是两种独立状态。使用稳定的订阅 ID，重命名、同名订阅和后台刷新都不影响展开项。
+// 筛选结果临时展开，清空条件后回到用户此前浏览的位置，不把一次搜索写入普通列表。
+const sourceExpansion = new Map(), searchExpansion = new Map();
+let expansion = sourceExpansion, lastFilter = "", nodeGroups = new Map();
+let shownNodes = [];
+function groupedRows(sources, matches, criteria) {
+  if (lastFilter !== criteria) {
+    searchExpansion.clear();
+    lastFilter = criteria;
+    $("nodeRows").closest(".table-wrap").scrollTop = 0;
+  }
+  expansion = criteria ? searchExpansion : sourceExpansion;
+  nodeGroups = new Map(sources.map(([key,name])=>[key,{name,nodes:[]}]));
+  for (const node of matches) {
+    const key = node.subscriptionId || "manual";
+    if (!nodeGroups.has(key)) nodeGroups.set(key,{name:"未关联订阅",nodes:[]});
+    nodeGroups.get(key).nodes.push(node);
+  }
+  for (const [key,group] of nodeGroups) if (!group.nodes.length) nodeGroups.delete(key);
+  shownNodes = [];
+  const sections = [];
+  for (const [key,group] of nodeGroups) {
+    const {name,nodes} = group;
+    group.open = expansion.get(key) ?? (Boolean(criteria) || nodeGroups.size===1);
+    const id = escapeHtml(key), title = escapeHtml(name), enabled = nodes.filter(n=>n.enabled).length;
+    sections.push(`<tr class="node-group"><td><input type="checkbox" data-pick-group="${id}" aria-label="勾选 ${title} 的 ${nodes.length} 个节点" title="勾选本组符合筛选的 ${nodes.length} 个节点"></td>
+      <td colspan="7"><button class="node-group-toggle" data-fold="${id}" aria-expanded="${group.open}">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+        <strong title="${title}">${title}</strong><span class="group-size">${nodes.length} 个节点</span>
+        <span class="group-picked"></span><span>已启用 ${enabled}</span></button></td></tr>`);
+    // 仅为展开项生成行，避免每次状态轮询都创建几百个不可见的开关。
+    if (group.open) {
+      for (const node of nodes) { shownNodes.push(node); sections.push(nodeRow(node,true)); }
+    }
+  }
+  const fold = $("foldNodes");
+  fold.hidden = nodeGroups.size < 2;
+  fold.textContent = shownNodes.length ? "全部收起" : "全部展开";
+  return sections.join("");
+}
+function syncPicks() {
+  // 表头只勾选可见行，组头勾选当前条件下整组。已折叠或被过滤的勾选保留，并在批量操作前提示。
+  function setCheck(box,nodes) {
+    const count = nodes.reduce((sum,n)=>sum+Number(picked.has(n.id)),0);
+    box.checked = count>0 && count===nodes.length;
+    box.indeterminate = count>0 && count<nodes.length;
+    box.disabled = !nodes.length;
+    return count;
+  }
+  setCheck($("selectAll"),shownNodes);
+  for (const box of $("nodeRows").querySelectorAll("[data-pick-group]")) {
+    const count = setCheck(box,nodeGroups.get(box.dataset.pickGroup).nodes);
+    box.closest("tr").querySelector(".group-picked").textContent=count?`勾选 ${count}`:"";
+  }
+  $("clearPicked").hidden = !picked.size;
+  $("clearPicked").textContent = `清空勾选 (${picked.size})`;
+}
+function pickNodes(nodes,on) {
+  for (const node of nodes) on ? picked.add(node.id) : picked.delete(node.id);
+  for (const box of $("nodeRows").querySelectorAll(".node-select")) box.checked=picked.has(box.value);
+  syncPicks();
+}
+$("nodeRows").addEventListener("change",({target})=>{
+  if (target.dataset.pickGroup) pickNodes(nodeGroups.get(target.dataset.pickGroup).nodes,target.checked);
+  if (target.matches(".node-select")) {
+    target.checked ? picked.add(target.value) : picked.delete(target.value);
+    syncPicks();
+  }
+});
+$("nodeRows").addEventListener("click",event=>{
+  const button = event.target.closest("[data-fold]");
+  if (!button) return;
+  const key = button.dataset.fold;
+  const list = $("nodeRows").closest(".table-wrap");
+  const open = nodeGroups.get(key).open;
+  // 收起吸顶分组时，其下数百行会同时消失。将滚动位置锚定到该组头，防止跳进下一组中间。
+  const offset = button.closest("td").getBoundingClientRect().top-list.getBoundingClientRect().top;
+  expansion.set(key,!open);
+  renderNodes();
+  const next = [...$("nodeRows").querySelectorAll("[data-fold]")].find(b=>b.dataset.fold===key);
+  if (open && next) list.scrollTop=next.closest("tr").offsetTop - offset;
+  next?.focus({preventScroll:true});
+});
+$("foldNodes").onclick=()=>{
+  for (const key of nodeGroups.keys()) expansion.set(key,!shownNodes.length);
+  renderNodes();
+};
+$("clearPicked").onclick=()=>{picked.clear();pickNodes([],false)};
+$("selectAll").onchange=event=>pickNodes(shownNodes,event.target.checked);
+function hiddenPickNotice() {
+  const hidden = picked.size - shownNodes.filter(n=>picked.has(n.id)).length;
+  return hidden ? `其中 ${hidden} 个节点已折叠或被筛选隐藏。` : "";
+}
 function renderNodes() {
   const selected = scope === "selected";
   for(const button of $("nodeTabs").children){
@@ -145,11 +240,22 @@ function renderNodes() {
   const active=sorted.filter(node=>node.enabled);
   const pool=selected?active:sorted;
   const visible = pool.filter(node => (!filter || (node.subscriptionId || "manual")===filter) && (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort].join(" ").toLowerCase().includes(query));
-  for (const id of picked) if (!visible.some(node => node.id === id)) picked.delete(id);
-  $("selectAll").checked = visible.length > 0 && visible.every(node => picked.has(node.id));
-  $("nodeRows").innerHTML = visible.map((node) => nodeRow(node, true)).join("");
+  const eligible = new Set(pool.map(n=>n.id));
+  for (const id of picked) if (!eligible.has(id)) picked.delete(id);
+  const table = $("nodeRows");
+  table.closest(".table-wrap").classList.toggle("grouped-table",!selected);
+  if (selected) {
+    shownNodes = visible;
+    $("foldNodes").hidden = true;
+    table.innerHTML = visible.map(node=>nodeRow(node,true)).join("");
+  } else {
+    const criteria = filter || query || favorites ? JSON.stringify([filter,query,favorites]) : "";
+    table.innerHTML = groupedRows(sources,visible,criteria);
+  }
+  syncPicks();
   $("emptyNodes").textContent = visible.length ? "" : selected && !active.length ? "还没有固定端口。切换至「全部节点」选择线路。" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
-  $("nodesCount").textContent = `显示 ${visible.length} / ${pool.length} 个节点`;
+  $("nodesCount").textContent = selected ? `显示 ${visible.length} / ${pool.length} 个节点` :
+    `${nodeGroups.size} 个来源 · ${visible.length} 个节点 · 已展开 ${shownNodes.length} 个`;
   const enabled = appState.nodes.filter((node) => node.enabled).length;
   $("enabledCount").textContent = `已启用 ${enabled} 个`;
   $("nodeCountNav").textContent = enabled;
@@ -159,9 +265,6 @@ function renderNodes() {
     if (!node) return;
     event.target.disabled=true;
     await api("/nodes/enabled", { method: "POST", body: { ids: [node.id], enabled: event.target.checked } }).then(refresh).catch((error) => { event.target.disabled=false;event.target.checked = !event.target.checked; notify(error.message); });
-  }));
-  document.querySelectorAll(".node-select").forEach((checkbox) => checkbox.addEventListener("change", () => {
-    checkbox.checked ? picked.add(checkbox.value) : picked.delete(checkbox.value);
   }));
   document.querySelectorAll("[data-copy]").forEach((button) => button.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(button.dataset.copy); notify("代理地址已复制"); }
@@ -258,7 +361,7 @@ function renderState() {
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
   $("xrayVersion").textContent = coreVersion("xray");
-  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.6.1";
+  if ($("currentVersion")) $("currentVersion").textContent = appState.version || "0.6.3";
   renderNodes();
   renderSubscriptions();
   renderSystemProxy();
@@ -305,6 +408,8 @@ $("importButton").addEventListener("click", async () => {
 async function setSelected(enabled) {
   const ids = [...picked];
   if (!ids.length) return notify("请先选择节点");
+  const notice = hiddenPickNotice();
+  if (notice && !confirm(`确定为 ${ids.length} 个节点${enabled ? "分配" : "释放"}端口？${notice}`)) return;
   try { await api("/nodes/enabled", { method: "POST", body: { ids, enabled } }); picked.clear(); await refresh(); notify(enabled ? "已为所选节点分配端口" : "已释放所选端口"); }
   catch (error) { notify(error.message); }
 }
@@ -313,17 +418,11 @@ $("disableSelected").addEventListener("click", () => setSelected(false));
 $("deleteSelected").addEventListener("click", async () => {
   const ids = [...picked];
   if (!ids.length) return notify("请先选择节点");
-  if (!confirm(`确定从节点库删除 ${ids.length} 个节点？仅释放端口请在已选节点中移出。`)) return;
+  if (!confirm(`确定从节点库删除 ${ids.length} 个节点？${hiddenPickNotice()}仅释放端口请在已选节点中移出。`)) return;
   try { await api("/nodes/delete", { method: "POST", body: { ids } }); picked.clear(); await refresh(); notify("所选节点已删除"); }
   catch (error) { notify(error.message); }
 });
-$("selectAll").addEventListener("change", (event) => {
-  document.querySelectorAll("#nodeRows .node-select").forEach((checkbox) => {
-    checkbox.checked = event.target.checked;
-    event.target.checked ? picked.add(checkbox.value) : picked.delete(checkbox.value);
-  });
-});
-$("searchNodes").addEventListener("input", () => { picked.clear(); renderNodes(); });
+$("searchNodes").addEventListener("input", () => renderNodes());
 
 $("testButton").addEventListener("click", async (event) => {
   const button = event.currentTarget;

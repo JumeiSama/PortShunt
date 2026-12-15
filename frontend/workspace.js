@@ -60,7 +60,7 @@ $("restart").onclick = async () => {
 };
 $("favoritesOnly").onclick = event => {
   const button = event.currentTarget, on = button.getAttribute('aria-pressed')!=='true';
-  button.setAttribute('aria-pressed',String(on));button.textContent=on?'★ 仅收藏':'☆ 仅收藏';picked.clear();renderNodes();
+  button.setAttribute('aria-pressed',String(on));button.textContent=on?'★ 仅收藏':'☆ 仅收藏';renderNodes();
 };
 $("nodeRows").addEventListener('click',async event=>{
   const button=event.target.closest('[data-star]');if(!button)return;

@@ -38,7 +38,11 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
         .route("/api/monitor", post(monitor))
-        .route("/api/diagnostics/exit", post(diagnostics::exit))
+        // 离线名单来自用户选择的 JSONL。JSON 传输时引号和换行会转义，原文上限另行检查。
+        .route(
+            "/api/diagnostics/exit",
+            post(exit_quality::exit).layer(axum::extract::DefaultBodyLimit::max(5 * 1024 * 1024)),
+        )
         .route("/api/diagnostics/delay", post(diagnostics::delay))
         .route("/api/tun", post(tun))
         .route("/api/rules", post(rule_list))
@@ -1097,6 +1101,8 @@ async fn tun(
 }
 #[path = "diagnostics.rs"]
 mod diagnostics;
+#[path = "exit_quality.rs"]
+mod exit_quality;
 // 监控和主动检测分开。前者只允许查看或关闭本机内核的连接。
 #[derive(Deserialize)]
 struct MonitorRequest {

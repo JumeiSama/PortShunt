@@ -1,7 +1,6 @@
-//! 仪表盘自动检测与主动测速相互独立。节点延迟走独立的测量内核，出口查询只走选中的在用入口。
+//! 节点延迟走独立的测量内核，不干扰运行中的代理。
 use super::*;
 use crate::profile::{Catalog, alias};
-use std::net::IpAddr;
 use url::{Host, Url};
 
 #[derive(Deserialize)]
@@ -113,99 +112,6 @@ pub(super) async fn delay(
     Ok(Json(json!({"delay":delay})))
 }
 
-#[derive(Deserialize)]
-pub(super) struct Exit {
-    scope: String,
-    id: Option<String>,
-}
-
-impl Exit {
-    fn port(&self, cores: &CoreManager) -> Result<Option<u16>, ApiError> {
-        // 只接受正在监听的节点编号，由后端决定端口。跳转、失败或切换入口都不能回退到本地网络。
-        let port = match self.scope.as_str() {
-            "local" if !cores.tun_active() && !cores.has_system_proxy() => return Ok(None),
-            "system" => cores.system_port(),
-            "ports" => self.id.as_ref().and_then(|id| cores.listening_port(id)),
-            _ => None,
-        };
-        port.map(Some)
-            .ok_or_else(|| ApiError::bad_request("入口已关闭或发生变化，请重新选择"))
-    }
-}
-
-// 两个服务各自测量访问它的连接，分流、双栈或负载均衡都可能让它们看到不同 IP。
-// 只保留展示需要的字段，让每份风险分和原始地址始终在同一条记录内。
-#[derive(Clone, Copy)]
-enum Provider {
-    IpPure,
-    IpQuery,
-}
-
-fn report(provider: Provider, data: Value) -> Option<Value> {
-    let ip = data["ip"].as_str()?.parse::<IpAddr>().ok()?;
-    let risk = |v: &Value| v.as_u64().filter(|v| *v <= 100);
-    Some(match provider {
-        Provider::IpPure => json!({
-            "provider":"IPPure", "ip":ip, "country":data["country"].as_str(), "city":data["city"].as_str(),
-            "asn":data["asn"].as_u64().map(|n| format!("AS{n}")), "org":data["asOrganization"].as_str(),
-            "score":risk(&data["fraudScore"]), "residential":data["isResidential"].as_bool(),
-        }),
-        Provider::IpQuery => json!({
-            "provider":"IPQuery", "ip":ip, "country":data["location"]["country"].as_str(), "city":data["location"]["city"].as_str(),
-            "asn":data["isp"]["asn"].as_str(), "org":data["isp"]["org"].as_str().or(data["isp"]["isp"].as_str()),
-            "score":risk(&data["risk"]["risk_score"]), "hosting":data["risk"]["is_datacenter"].as_bool(),
-            "mobile":data["risk"]["is_mobile"].as_bool(),
-        }),
-    })
-}
-
-async fn observe(client: &reqwest::Client, provider: Provider) -> Option<Value> {
-    let endpoint = match provider {
-        Provider::IpPure => "https://my.ippure.com/v1/info",
-        Provider::IpQuery => "https://api.ipquery.io/?format=json",
-    };
-    let response = client.get(endpoint).send().await.ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    report(provider, response.json().await.ok()?)
-}
-
-pub(super) async fn exit(
-    State(context): State<AppContext>,
-    Json(req): Json<Exit>,
-) -> Result<Json<Value>, ApiError> {
-    let port = req.port(&context.cores)?;
-    let mut client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(12));
-    if let Some(port) = port {
-        client = client.proxy(
-            reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
-                .map_err(|_| ApiError::internal("检测入口不可用"))?,
-        );
-    }
-    let client = client
-        .build()
-        .map_err(|_| ApiError::internal("无法初始化出口检测"))?;
-    // 任一来源故障时保留另一份结果。禁止把失败的代理请求改走直连，避免误报本机 IP。
-    let (pure, query) = tokio::join!(
-        observe(&client, Provider::IpPure),
-        observe(&client, Provider::IpQuery)
-    );
-    if req.port(&context.cores)? != port {
-        return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
-    }
-    let reports: Vec<_> = pure.into_iter().chain(query).collect();
-    if reports.is_empty() {
-        return Err(ApiError::bad_request(
-            "无法通过当前入口获取 IP，请检查网络或稍后重试",
-        ));
-    }
-    Ok(Json(json!({"reports":reports})))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,38 +197,6 @@ mod tests {
         drop(cores);
         let _ = std::fs::remove_dir_all(root);
     }
-    #[tokio::test]
-    #[ignore = "手动验证 IPPure 与 IPQuery 返回格式和 TLS 连接，服务商会看到本机出口地址"]
-    async fn ipquery_schema_and_https() {
-        let root = std::env::temp_dir().join(new_id());
-        let store = StateStore::from_file(root.join("state.json"));
-        let ctx = AppContext {
-            cores: CoreManager::new(store.clone()),
-            store,
-        };
-        let output = exit(
-            State(ctx),
-            Json(Exit {
-                scope: "local".into(),
-                id: None,
-            }),
-        )
-        .await
-        .map_err(|e| e.message)
-        .unwrap()
-        .0;
-        assert!(
-            output["reports"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|r| r["provider"] == "IPQuery"
-                    && r["ip"].is_string()
-                    && r["asn"].is_string()
-                    && r["score"].is_u64())
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
     #[test]
     fn reject_ambiguous_targets_and_private_literals() {
         for input in [
@@ -338,33 +212,5 @@ mod tests {
             assert!(public_target(input).is_err(), "{input}");
         }
         assert!(public_target("https://example.org/test?a=1&b=2").is_ok());
-    }
-    #[test]
-    fn missing_risk_is_unknown_and_response_excludes_unneeded_fields() {
-        let data = report(
-            Provider::IpQuery,
-            json!({"ip":"2001:db8::1","location":{"latitude":12},"risk":{"risk_score":123}}),
-        )
-        .unwrap();
-        assert!(data["score"].is_null());
-        assert!(!data.to_string().contains("latitude"));
-        assert!(report(Provider::IpPure, json!({})).is_none());
-        let pure = report(
-            Provider::IpPure,
-            json!({"ip":"192.0.2.2","asn":64512,"fraudScore":75,"isResidential":false}),
-        )
-        .unwrap();
-        assert_eq!(pure["score"], 75);
-        assert_eq!(pure["asn"], "AS64512");
-        assert_eq!(pure["residential"], false);
-        assert!(report(Provider::IpPure, json!({"ip":"192.0.2.2"})).unwrap()["score"].is_null());
-        assert_eq!(
-            report(
-                Provider::IpQuery,
-                json!({"ip":"192.0.2.1","risk":{"risk_score":0}})
-            )
-            .unwrap()["score"],
-            0
-        );
     }
 }

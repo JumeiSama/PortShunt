@@ -1,6 +1,6 @@
 [package]
 name = "portshunt"
-version = "0.6.1"
+version = "0.6.3"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"
@@ -19,6 +19,8 @@ futures-util = "0.3"
 sha2 = "0.10"
 regex = "1"
 mime_guess = "2"
+ipnet = "2"
+maxminddb = "0.27"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust-embed = "8"
 semver = "1"

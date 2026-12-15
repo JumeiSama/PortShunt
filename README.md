@@ -4,7 +4,7 @@ PortShunt 是一款独立的 Rust 桌面应用，用于把代理节点整理成�
 
 macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
-[下载 Windows 和 macOS 0.6.1 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.1) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
+[下载 Windows 和 macOS 0.6.3 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.3) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
@@ -19,7 +19,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 系统代理页支持单节点、整组、全部节点和搜索结果测速。默认使用 `https://www.gstatic.com/generate_204`，也可改为公开的 HTTP 或 HTTPS 网址。地址含查询参数时仅在本次会话使用。测试通过独立临时内核执行，关闭系统代理时也能测。
 - 手动测速默认采用「统一延迟」，优先取第二次请求的耗时。「首次请求」包含建立连接和握手时间。对比不同客户端时，请选择同一节点、相同地址和相同计时方式。切换方式、网址或来源会清空旧结果。「应用设置」里的统一延迟选项单独控制自动选路的健康检查。
 - 仪表盘默认自动检测所选入口的出口 IP。可选系统入口、已监听的固定端口，或在未开启系统代理和 TUN 时选择本机网络。线路切换后会重新检测，仪表盘可见时每五分钟更新，失败后约一分钟重试。可在「应用设置 → 定时任务」关闭自动检测，或点击刷新图标手动检查。
-- 检测通过所选入口访问 [IPPure](https://ippure.com/MyIP-Info-API.html) 和 [IPQuery](https://ipquery.io/developers/fields)，服务商会看到出口 IP。检测请求不包含订阅或节点配置。两家风险分独立显示，分数越高表示该来源评估的风险越大，缺失值显示「未提供」。分流或双栈可能使两个服务看到不同 IP，此时每个地址只显示对应来源的分数。
+- 「IP 出口检测」通过所选入口分别访问 icanhazip.com 和 ident.me 的 IPv4、IPv6 回显服务。它们能看到连接的公网 IP，只返回地址。分流或负载均衡可能让两个目的地看到不同地址；不同地址分别显示。已关闭的入口不会回退到本机直连。
+- PortShunt 在本机匹配 [DROP 原始网段名单](https://www.spamhaus.org/blocklists/do-not-route-or-peer/)，有本地 IP-ASN 数据库时显示 ASN 与机构。名单按需缓存 24 小时，更新失败后至少间隔一小时重试；超过 72 小时或缺失时显示未知。未命中只表示不在这份名单内，无法证明 IP 没有滥用历史。
+- 已知地址时选择「离线查询」，输入公网 IP 并点击「本地查询」。可复用本机缓存或选择同地址族的 [drop_v4.json](https://www.spamhaus.org/drop/drop_v4.json) / [drop_v6.json](https://www.spamhaus.org/drop/drop_v6.json) 原始文件。手选文件不覆盖自动更新缓存，离线查询不会将输入的地址或名单发送到外部。
 
 ## 三种网络入口
 
@@ -32,9 +34,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 ## 多端口代理
 
-在「多端口代理 → 全部节点」选择来源，点开节点开关或勾选后点击「加入端口」。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
+「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![固定端口](docs/assets/ports.png)
+![按订阅分组与跨组勾选](docs/assets/ports.png)
 
 ## 订阅管理
 
@@ -121,7 +123,7 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 ## 版本更新检查
 
-稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.6.1`。
+稳定版通过 GitHub Releases 查询最新正式版。预览版同时检查预发布和正式版本，按语义版本排序并过滤草稿。检查只负责提示并提供下载页面。发布时使用对应的版本标签，如 `v0.6.3`。
 
 若发行仓库需要迁移，设置环境变量 `PORTSHUNT_RELEASES_API` 可覆盖 Releases API 地址。构建完成后，这个地址会从进程环境读取，适用于为指定发行渠道配置独立更新源。
 

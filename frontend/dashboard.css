@@ -175,16 +175,22 @@ button.switch-tile:hover:not(:disabled) { border-color:var(--primary); }
 .tile .icon-action { height:26px; width:26px; border:0; background:transparent; }
 .tile .icon-action:hover { background:var(--primary-soft); }
 .out-buttons { gap:10px; }
-/* IP 地址和来源逐行对齐，双栈出口也可显示完整的 IPv6 字符串。 */
+/* IPv6、长运营商名称和较窄的窗口需要自然换行，保持地址、匹配结果及来源成组。 */
 #exitResult { margin:8px 0 6px; }
 .exit-details { width:100%; }
-.tile .exit-details>b { font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:anywhere; }
-.exit-details small { margin:2px 0 6px; }
-.risk-row { display:grid; grid-template-columns:52px minmax(0,1fr) 58px; align-items:center; gap:8px; font-size:11px; margin-top:4px; color:var(--muted); }
-.risk-row code { color:var(--ink); overflow-wrap:anywhere; }
-#exitResult .risk-row b { text-align:right; color:var(--ink); font-size:11px; }
-.risk-track { height:5px; background:var(--line); border-radius:4px; overflow:hidden; }
-.risk-track i { display:block; height:100%; border-radius:4px; background:var(--primary); }
+.exit-address + .exit-address { border-top:1px solid var(--line); padding-top:7px; margin-top:7px; }
+.exit-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 7px; }
+.ip-family { color:var(--primary); background:var(--primary-soft); border-radius:5px; padding:2px 5px; font-weight:650; font-size:11px; }
+.exit-line code { font-size:12px; font-weight:600; overflow-wrap:anywhere; margin-right:auto; }
+.range-result { font-size:11px; font-weight:600; color:var(--muted); }
+.range-result.checked { color:var(--green); }
+.range-result.matched { color:var(--red); }
+.tile .exit-details small,#exitNote { margin-top:3px; font-size:11px; white-space:normal; overflow-wrap:anywhere; }
+#offlineCheck:not([hidden]) { display:flex; flex-wrap:wrap; margin-top:10px; gap:8px; }
+#offlineCheck .list-file { display:flex; align-items:center; gap:8px; width:100%; min-width:0; }
+#listName { min-width:0; }
+#offlineCheck input { flex:1; min-width:0; background:var(--surface-soft); border:1px solid var(--line); border-radius:8px; padding:5px 8px; color:var(--ink); font-size:13px; }
+#offlineCheck .button { height:32px; font-size:12px; padding:0 10px; }
 /* 系统规则与虚拟网卡共用路由，但使用不同入口，因此卡片并排并分别展示状态。 */
 .system-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:var(--gap); }
 .system-grid .system-panel { padding:12px 15px; display:flex; flex-direction:column; gap:6px; min-width:0; }
@@ -210,3 +216,18 @@ button.switch-tile:hover:not(:disabled) { border-color:var(--primary); }
 /* 定位到列表深处后，限制该组自身的滚动范围，组标题和搜索栏始终触手可及。 */
 .group .members { max-height:clamp(240px,54vh,620px); overflow-y:auto; overscroll-behavior:contain; }
 .group .member-tile { scroll-margin-block:10px; }
+
+/* 长订阅在表格内滚动，组头留在视野里，随时能收起或切换订阅。 */
+.node-sources,.node-group-toggle { display:flex; align-items:center; gap:12px; min-width:0; }
+.node-sources select { max-width:28vw; }
+.node-sources button,#clearPicked { font-size:12px; white-space:nowrap; }
+.grouped-table { overflow-anchor:none; position:relative; max-height:max(250px,calc(100vh - 345px)); scroll-padding-top:94px; }
+.grouped-table thead th { position:sticky; top:0; background:var(--surface-soft); z-index:3; height:42px; }
+#nodeRows .node-group td { position:sticky; top:42px; height:50px; z-index:2; background:var(--surface); box-shadow:inset 0 1px var(--line),inset 0 -1px var(--line); }
+#nodeRows .node-group:hover td { background:var(--surface-soft); }
+.node-group-toggle { background:none; border:0; width:100%; padding:0; min-height:50px; color:var(--muted); }
+.node-group-toggle strong { color:var(--ink); font-size:14px; max-width:32vw; text-overflow:ellipsis; overflow:hidden; }
+.node-group-toggle svg { width:16px; height:16px; fill:none; stroke:var(--primary); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.node-group-toggle[aria-expanded=true] svg { transform:rotate(90deg); }
+.node-group-toggle .group-size { color:var(--primary); background:var(--primary-soft); padding:3px 9px; border-radius:14px; }
+.group-picked { margin-left:auto; color:var(--primary); }
