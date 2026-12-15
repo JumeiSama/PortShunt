@@ -1,18 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <defs>
-    <linearGradient id="ink" x2=".7" y2="1"><stop stop-color="#4068fb"/><stop offset=".6" stop-color="#2935c3"/><stop offset="1" stop-color="#161776"/></linearGradient>
-    <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="mint"><stop stop-color="#20c7cf"/><stop offset="1" stop-color="#7affd0"/></linearGradient>
-  </defs>
-  <rect x="3" y="3" width="122" height="122" rx="33" fill="url(#ink)"/>
-  <rect x="4" y="4" width="120" height="120" rx="32" stroke="url(#edge)" fill="none" stroke-width="2"/>
-  <!-- 共用入口在左，两条不同颜色的曲线各自到达一个固定出口。 -->
-  <g stroke-linecap="round" stroke-width="13" fill="none">
-    <path d="M30 64H41C70 64 57 94 83 94H95" stroke="url(#mint)"/>
-    <path d="M30 64H41C70 64 57 34 83 34H95" stroke="white"/>
-  </g>
-  <circle cx="29" cy="64" r="12" fill="white"/>
-  <circle cx="96" cy="34" r="11" fill="white"/>
-  <circle cx="96" cy="94" r="11" fill="#7affd0"/>
-  <circle cx="29" cy="64" r="5" fill="#3043d5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<rect x="8" y="8" width="1008" height="1008" rx="230" fill="white" stroke="#dce6fa" stroke-width="16"/>
+
+  <defs><linearGradient id="ink" x1="0" y1="1" x2="0.9" y2="0"><stop stop-color="#1938bc"/><stop offset="1" stop-color="#547cff"/></linearGradient></defs>
+  <path d="M284 789V323Q284 243 364 243H592C803 243 813 527 596 527H439" fill="none" stroke="url(#ink)" stroke-width="134" stroke-linecap="round"/>
+
+
+
+  <defs><linearGradient id="sea" x1="0" y1="0" x2="1" y2="0.6"><stop stop-color="#088aba"/><stop offset="1" stop-color="#16c69d"/></linearGradient></defs>
+  <path d="M441 528C557 528 543 750 693 750H739" stroke="url(#sea)" stroke-width="109" stroke-linecap="round" fill="none"/>
+  <circle cx="743" cy="750" r="86" fill="#18bd98"/><circle cx="743" cy="750" r="31" fill="white"/>
+
+
 </svg>
