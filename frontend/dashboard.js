@@ -124,11 +124,15 @@ async function inspectServices() {
   try {
     const {services}=await api('/diagnostics/services',{method:'POST',body:selectedEntry(),signal:run.signal});
     if (run!==serviceRequest) return;
-    $('serviceResults').innerHTML=services.map(({name,status})=>{
-      const state=['可访问','片目可见','订阅页可见'].includes(status)?'available':['地区限制','访问受限'].includes(status)?'limited':'uncertain';
-      return `<div class="service-line ${state}"><b>${escapeHtml(name)}</b><span>${escapeHtml(status)}</span></div>`;
+    $('serviceResults').innerHTML=services.map(({name,status,state,detail,region})=>{
+      // 使用后端的证据等级，不再由中文文案推断成功；白名单防止未知值进入样式。
+      const tone=['reachable','limited'].includes(state)?state:'uncertain';
+      const country=/^[A-Z]{2}$/.test(region||'')?region:'';
+      const label=status+(country?` · ${country}`:'');
+      const evidence=(detail||'暂无检测依据。')+(country?` 页面地区参考：${country}。`:'');
+      return `<div class="service-line ${tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(`${name}：${label}。${evidence}`)}"><b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
     }).join('');
-    $('serviceNote').textContent=`${checkedAt()} · 公开页面，不含账号权益或实际播放`;
+    $('serviceNote').textContent=`${checkedAt()} · 免登录检测 · 可达不代表地区或会员权益解锁`;
     nextServices=Date.now()+1800000;
   } catch(e) {
     if (run!==serviceRequest) return;

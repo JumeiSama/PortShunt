@@ -2539,7 +2539,7 @@ dependencies = [
 
 [[package]]
 name = "portshunt"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "axum",
  "base64 0.22.1",

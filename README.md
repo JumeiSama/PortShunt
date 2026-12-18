@@ -10,9 +10,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 从 0.6.3 或更早版本升级，请先退出旧版，手动安装 0.6.5。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-![PortShunt 0.6.5 仪表盘与示例数据](docs/assets/dashboard.png?v=flow-p-065)
+![PortShunt 0.6.6 仪表盘与示例数据](docs/assets/dashboard.png?v=anonymous-066)
 
-界面截图基于 0.6.5 的真实前端与隔离示例数据生成；新版蓝绿 P 图标将在后续安装包中提供。
+当前源码版本为 **0.6.6**：流媒体与 AI 改为免登录检测，修复大型页面标题被截断造成的误判，新增每项结果的判断依据。界面截图基于 0.6.6 的真实前端与隔离示例数据生成；本轮更新源码与官网，安装包仍以 Releases 已发布版本为准。
 
 ## 仪表盘与网络诊断
 
@@ -23,7 +23,8 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 仪表盘默认自动检测所选入口的出口 IP。可选系统入口、已监听的固定端口，或在未开启系统代理和 TUN 时选择本机网络。线路切换后会重新检测，仪表盘可见时每五分钟更新，失败后约一分钟重试。可在「应用设置 → 定时任务」关闭自动检测，或点击刷新图标手动检查。
 - 「IP 纯净度」通过所选入口访问 icanhazip.com 和 ident.me，按 IPv4、IPv6 地址独立评估，展示有数据的最低分。鼠标悬停可查看地址与来源。参考 [IPQuality](https://github.com/xykt/IPQuality) 多来源交叉验证的思路，分数是 PortShunt 的估算，越高表示已知风险越少。已关闭的入口不会回退到本机直连。
 - 纯净度是本地经验分，不代表历史信誉概率。证据上限 90 分，Spamhaus DROP 命中扣 55、Blocklist.de 近期记录扣 30；同一 IP 的 Tor、代理/VPN、数据中心标记分别扣 45、35、20，重叠时只计最高项。少于两项来源、或信息不完整且无明确风险时不评分。
-- 「流媒体与 AI 解锁」与评分共用入口，分别请求 Netflix、Disney+、YouTube Premium、ChatGPT、Claude、Gemini 公开页面。可访问、片目可见、地区限制和需验证分别显示，不代表已登录账户可播放或使用付费功能。仪表盘自动检查间隔为 IP 5 分钟、服务 30 分钟；可在设置关闭。
+- 「流媒体与 AI 检测」与评分共用所选入口，参考 [IPQuality](https://github.com/xykt/ipquality) 的公开页面检测思路，独立实现 Netflix、Disney+、YouTube Premium、ChatGPT、Claude、Gemini 的免登录检查。读取公开页面标题、元信息及明确的地区限制；遇到同站或已知官方登录跳转时停止，和已识别的公开登录页一样显示「入口可达」，不要求输入账号，也不携带 Cookie 或登录令牌。每项最多请求 4 次，页面最多读取 3 MiB，每项总时限 12 秒。
+- 检测结果区分「入口可达」「片目可见」「订阅页可见」「地区限制」「检测受阻」和「无法确认」等状态。鼠标悬停可查看依据，屏幕阅读器也可读取；地区代码仅来自页面，不作为解锁证明。可达不代表会员权益、实际播放或 AI 对话一定可用，遇到站点验证不报成功。仪表盘自动检查间隔为 IP 5 分钟、服务 30 分钟；可在设置关闭。
 - 「Mac 网卡」按本次运行期间 en 系列接口收发的字节计量，包括直连、局域网和协议开销，排除回环与 utun，不与代理计数相加。应用排行仅统计代理内核计量的流量，无法归属的字节列为「未识别」。每 500 毫秒采样，速率按最近 5 秒均值显示，图表保留最近 60 个读数。
 - PortShunt 在本机匹配 [DROP 原始网段名单](https://www.spamhaus.org/blocklists/do-not-route-or-peer/)，有本地 IP-ASN 数据库时显示 ASN 与机构。名单按需缓存 24 小时，更新失败后至少间隔一小时重试；超过 72 小时或缺失时显示未知。未命中只表示不在这份名单内，无法证明 IP 没有滥用历史。
 - 已知地址时选择「离线查询」，输入公网 IP 并点击「本地查询」。可复用本机缓存或选择同地址族的 [drop_v4.json](https://www.spamhaus.org/drop/drop_v4.json) / [drop_v6.json](https://www.spamhaus.org/drop/drop_v6.json) 原始文件。手选文件不覆盖自动更新缓存，离线查询不会将输入的地址或名单发送到外部。
@@ -41,7 +42,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=flow-p-065)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=anonymous-066)
 
 ## 订阅管理
 
@@ -77,7 +78,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 的系统代理和 TUN 分别申请权限：系统代理复用当前授权句柄，关闭 TUN 会撤销网卡和路由、保留当前进程中的授权会话。系统授权过期、IPv6 设置变更或应用完全退出后可能再次提示。应用不保存密码，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=flow-p-065)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=anonymous-066)
 
 ## 外部集合和地理规则
 
@@ -85,7 +86,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://jumeisama.github.io/PortShunt/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=flow-p-065)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=anonymous-066)
 
 ## 网络与备份
 

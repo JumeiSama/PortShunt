@@ -260,7 +260,8 @@ button.switch-tile:hover:not(:disabled) { border-color:var(--primary); }
 .service-line b { color:var(--ink); font-weight:550; }
 .service-line span { font-size:11px; white-space:nowrap; }
 .service-line span:before { content:''; display:inline-block; border-radius:50%; width:6px; height:6px; background:currentColor; vertical-align:2px; margin-right:5px; }
-.service-line.available { color:var(--green); }
+.service-line.reachable { color:var(--green); }
+.service-line:focus-visible { outline:1px solid var(--primary); outline-offset:2px; border-radius:3px; }
 .service-line.limited { color:var(--red); }
 #serviceNote,#usageNote { font-size:11px; white-space:normal; }
 #usageNote { margin-top:5px; }

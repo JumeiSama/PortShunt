@@ -125,7 +125,7 @@
           <button class="tile switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
           <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="需要管理员授权，启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
           <section class="tile wide quality">
-            <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="IP 与解锁检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测 IP 与服务" aria-label="重新检测 IP 与服务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
+            <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="IP 与服务检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测 IP 与服务" aria-label="重新检测 IP 与服务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <form id="offlineCheck" hidden>
               <input id="offlineAddress" aria-label="离线查询公网 IP" placeholder="输入公网 IPv4 或 IPv6" maxlength="45" required autocomplete="off" autocapitalize="none" spellcheck="false">
               <button class="button" type="submit">本地查询</button>
@@ -140,9 +140,9 @@
             <small id="exitNote"></small>
           </section>
           <section class="tile wide service-tile">
-            <div class="tile-head"><h2>流媒体与 AI 解锁</h2><span id="serviceScope"></span><button class="icon-action" id="refreshServices" aria-label="刷新服务检测" title="刷新服务检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
+            <div class="tile-head"><h2>流媒体与 AI 检测</h2><span id="serviceScope"></span><button class="icon-action" id="refreshServices" aria-label="刷新服务检测" title="刷新服务检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <div id="serviceResults" role="status"></div>
-            <small id="serviceNote">公开页面检测</small>
+            <small id="serviceNote">免登录检测</small>
           </section>
           <section class="tile wide usage-tile">
             <div class="tile-head"><h2>总用量</h2><strong id="usageTotal">—</strong><span id="usageSource"></span></div>

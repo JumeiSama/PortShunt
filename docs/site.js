@@ -123,10 +123,10 @@ selectButton('tabs', (b) => {
   const img = document.getElementById('screen');
   const name = b.querySelector('b').textContent;
   animateIn(img);
-  img.src = `assets/${b.dataset.image}.png?v=flow-p-065`;
+  img.src = `assets/${b.dataset.image}.png?v=anonymous-066`;
   img.alt = `PortShunt ${name}界面`;
   document.getElementById('full').href = document.getElementById('zoom').href = img.src;
-  document.getElementById('caption').textContent = `${name} · 0.6.5 · 示例数据`;
+  document.getElementById('caption').textContent = `${name} · 0.6.6 源码预览 · 示例数据`;
 });
 document.getElementById('copy').onclick = async function () {
   try {
