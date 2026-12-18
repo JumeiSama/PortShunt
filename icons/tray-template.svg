@@ -1,7 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-  <!-- 保留模板画布和点击区域，图形居中缩小 22%，在明暗菜单栏都留出呼吸空间。 -->
-  <g transform="translate(4 4) scale(.77777778)">
-  <path d="M6 18H10C19 18 15 7 25 7H30M10 18C19 18 15 29 25 29H30" stroke="black" stroke-width="3.8" fill="none"/>
-  <circle cx="6" cy="18" r="4.5"/><circle cx="30" cy="7" r="4.5"/><circle cx="30" cy="29" r="4.5"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 256 256">
+<title>PortShunt</title>
+<defs><mask id="port-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/><circle cx="185" cy="190" r="5" fill="black"/></mask></defs><g mask="url(#port-cutout)"><path d="M76 190V69H145C172 69 187 83 187 105C187 127 172 141 145 141H118" fill="none" stroke="#000000" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M124 190H178" fill="none" stroke="#000000" stroke-width="24" stroke-linecap="round"/><circle cx="185" cy="190" r="16" fill="#000000"/></g>
 </svg>

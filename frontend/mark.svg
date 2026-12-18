@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<rect x="8" y="8" width="1008" height="1008" rx="230" fill="white" stroke="#dce6fa" stroke-width="16"/>
-
-  <defs><linearGradient id="ink" x1="0" y1="1" x2="0.9" y2="0"><stop stop-color="#1938bc"/><stop offset="1" stop-color="#547cff"/></linearGradient></defs>
-  <path d="M284 789V323Q284 243 364 243H592C803 243 813 527 596 527H439" fill="none" stroke="url(#ink)" stroke-width="134" stroke-linecap="round"/>
-
-
-
-  <defs><linearGradient id="sea" x1="0" y1="0" x2="1" y2="0.6"><stop stop-color="#088aba"/><stop offset="1" stop-color="#16c69d"/></linearGradient></defs>
-  <path d="M441 528C557 528 543 750 693 750H739" stroke="url(#sea)" stroke-width="109" stroke-linecap="round" fill="none"/>
-  <circle cx="743" cy="750" r="86" fill="#18bd98"/><circle cx="743" cy="750" r="31" fill="white"/>
-
-
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+<title>PortShunt</title>
+<desc>流线 P：蓝色字母与独立绿色端口，采用已选定的第四款设计。</desc>
+<defs><mask id="port-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/><circle cx="185" cy="190" r="5" fill="black"/></mask><linearGradient id="tile" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#EEF3FC"/></linearGradient></defs>
+<rect x="12" y="12" width="232" height="232" rx="53" fill="url(#tile)"/>
+<rect x="12.5" y="12.5" width="231" height="231" rx="52.5" fill="none" stroke="#657393" stroke-opacity=".12"/>
+<!-- 字母与端口之间保留空隙；端口使用透明镂空，因此渐变背景连续。 -->
+<path d="M76 190V69H145C172 69 187 83 187 105C187 127 172 141 145 141H118" fill="none" stroke="#3C55DA" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><g mask="url(#port-cutout)"><path d="M124 190H178" fill="none" stroke="#0DBB97" stroke-width="24" stroke-linecap="round"/><circle cx="185" cy="190" r="16" fill="#0DBB97"/></g>
 </svg>

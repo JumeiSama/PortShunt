@@ -1,0 +1,82 @@
+'use strict';
+// 官网截图专用示例响应，与 src/api.rs 的公开界面结构保持一致。
+// 只返回 example 域名与文档保留地址，不读取真实配置、不启动内核、不代表实测成绩。
+const fs = require('node:fs');
+const path = require('node:path');
+const version = JSON.parse(fs.readFileSync(path.join(__dirname, '../tauri.conf.json'))).version;
+const MB = 1024 ** 2, GB = 1024 ** 3;
+const capturedAt = '2026-12-18T10:28:00+08:00';
+const unix = Math.floor(Date.parse(capturedAt) / 1000);
+const cities = ['香港', '东京', '新加坡', '洛杉矶', '伦敦', '法兰克福'];
+const nodes = ['personal', 'office'].flatMap((subscriptionId, source) => cities.map((city, i) => ({
+  id: `${subscriptionId}-${i}`, name: `${city} ${source ? '02' : '01'}`, protocol: ['vless', 'trojan', 'ss'][i % 3],
+  server: `${['hk', 'jp', 'sg', 'us', 'uk', 'de'][i]}.${subscriptionId}.example`, remotePort: 443,
+  localPort: !source && i === 0 ? 20001 : source && i === 1 ? 20002 : 0,
+  enabled: !source && i === 0 || !!source && i === 1,
+  listening: !source && i === 0 || !!source && i === 1,
+  subscriptionId, favorite: i < 2, delayMs: [42, 71, 86, 168, 192, 205][i] + source * 5,
+})));
+const groups = [
+  { id: 'default', name: '默认出口', kind: 'select', selected: 'asia', members: ['asia', 'auto', ...nodes.filter(n => n.subscriptionId === 'personal').map(n => n.id)] },
+  { id: 'asia', name: '亚洲线路', kind: 'select', selected: 'personal-0', members: ['personal-0', 'personal-1', 'personal-2'] },
+  { id: 'global', name: '全球线路', kind: 'select', selected: 'personal-3', members: ['personal-3', 'personal-4', 'personal-5'] },
+  { id: 'auto', name: '自动选择', kind: 'url-test', selected: 'personal-0', members: ['personal-0', 'personal-1', 'personal-2'] },
+];
+const rules = [
+  'DOMAIN-SUFFIX,example.org,DIRECT', 'DOMAIN-SUFFIX,cdn.example,全球线路',
+  'RULE-SET,广告过滤,REJECT', 'RULE-SET,办公站点,全球线路',
+  'GEOSITE,cn,DIRECT', 'GEOIP,CN,DIRECT', 'MATCH,亚洲线路',
+];
+function state(platform = 'macos') {
+  return {
+    version, platform, running: true, pendingRestart: false, nodes,
+    settings: { allowLan: false, basePort: 20001, theme: 'black', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
+      network: { ipv6: false, tcpConcurrent: true, unifiedDelay: true, sniff: true, geoAuto: true, guard: false, dns: '' },
+      rules: [{ kind: 'suffix', value: 'office.example', action: 'direct' }, { kind: 'cidr', value: '192.168.0.0/16', action: 'direct' }],
+    },
+    subscriptions: ['personal', 'office'].map((id, i) => ({
+      id, name: i ? '办公网络' : '个人网络', host: `${id}.example`, updatedAt: capturedAt,
+      local: false, groupCount: i ? 2 : 3,
+      quota: { total: (i ? 500 : 250) * GB, upload: (i ? 8 : 12) * GB, download: (i ? 62 : 133) * GB, expire: 1800028800 },
+      assets: i ? [] : [
+        { name: '亚洲节点', category: 'proxy', kind: 'http', count: 3, size: 6240, interval: 3600, updated: unix, stale: false },
+        { name: '广告过滤', category: 'rule', kind: 'http', behavior: 'domain', format: 'mrs', count: 12580, size: 184320, interval: 86400, updated: unix, stale: false },
+        { name: '办公站点', category: 'rule', kind: 'http', behavior: 'classical', format: 'yaml', count: 48, size: 4096, interval: 86400, updated: unix, stale: false },
+      ],
+    })),
+    catalog: { source: 'personal', mode: 'rule', catchall: 'asia', groups, rules: rules.length, skipped: 0 },
+    systemProxy: { nodeId: platform === 'windows' ? null : 'personal-0', port: 7890, pending: false, message: '' },
+    tun: { enabled: true, device: platform === 'windows' ? 'PortShunt' : 'utun4', uplink: platform === 'windows' ? 'Ethernet' : 'en0', ipv6: false },
+    cores: JSON.parse(fs.readFileSync(path.join(__dirname, '../resources/cores/manifest.json'))),
+    databases: ['GEOIP', 'GEOSITE', 'IP-ASN'].map((name, i) => ({ name, size: (12 + i * 4) * MB, updated: unix })),
+  };
+}
+function traffic() {
+  return {
+    system: { available: true, up: 95000, down: 3400000, uploadTotal: 4 * MB, downloadTotal: 120 * MB, memory: 62 * MB, connections: 21 },
+    ports: { available: true, up: 45000, down: 1800000, uploadTotal: 2 * MB, downloadTotal: 74 * MB, memory: 35 * MB, connections: 12 },
+    usage: { system: { total: 124 * MB, upload: 4 * MB, download: 120 * MB, apps: { Safari: 110 * MB, Mail: 10 * MB } }, ports: { total: 76 * MB, upload: 2 * MB, download: 74 * MB, apps: { '浏览器环境 A': 45 * MB, '浏览器环境 B': 30 * MB } },
+      device: { available: true, up: 182000, down: 6200000, uploadTotal: 6 * MB, downloadTotal: 320 * MB } },
+  };
+}
+function response(url, body = {}, platform) {
+  switch (url) {
+    case '/api/state': return state(platform);
+    case '/api/traffic': return traffic();
+    case '/api/monitor': return body.action === 'groups'
+      ? { active: true, source: 'personal', groups: { auto: 'personal-0' }, delays: {} }
+      : { active: true, download: 120 * MB, upload: 4 * MB, memory: 62 * MB,
+        connections: ['docs.example.org', 'cdn.example', 'sync.office.example', 'images.example.org', 'api.example.org'].map((host, i) => ({
+          id: `connection-${i}`, host, ip: `192.0.2.${20 + i}`, port: 443, network: 'TCP',
+          rule: i === 2 ? 'DOMAIN-SUFFIX' : 'MATCH', route: i === 2 ? ['DIRECT'] : ['香港 01', '亚洲线路'], download: (18 - i * 3) * MB, upload: (200 + i * 42) * 1024,
+        })) };
+    case '/api/rules': return { source: 'personal', overrides: ['DOMAIN-SUFFIX,team.example,全球线路'], rules };
+    case '/api/diagnostics/exit': return { reports: [{ ip: '192.0.2.85', family: 4, asn: 64500, org: 'Example Network' }],
+      rating: { ip: '192.0.2.85', value: 70, rated: 1, deductions: ['数据中心 −20'], signals: [], sources: ['网络属性', '网段名单', '近期记录'] } };
+    case '/api/diagnostics/services': return { services: [['Netflix', '片目可见'], ['Disney+', '地区限制'], ['YouTube Premium', '订阅页可见'], ['ChatGPT', '可访问'], ['Claude', '需登录'], ['Gemini', '需浏览器加载']].map(([name, status]) => ({ name, status })) };
+    case '/api/validate': return { skipped: 0 };
+    case '/api/update/preference': return { enabled: false };
+    default: throw Error(`截图遇到未定义 API：${url}`);
+  }
+}
+module.exports = { version, capturedAt, nodes, response, traffic };

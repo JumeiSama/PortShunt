@@ -1,5 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs><linearGradient id="sea" x1="0" y1="0" x2="1" y2="0.6"><stop stop-color="#088aba"/><stop offset="1" stop-color="#16c69d"/></linearGradient></defs>
-  <path d="M441 528C557 528 543 750 693 750H739" stroke="url(#sea)" stroke-width="109" stroke-linecap="round" fill="none"/>
-  <circle cx="743" cy="750" r="86" fill="#18bd98"/><circle cx="743" cy="750" r="31" fill="white"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+<title>PortShunt</title>
+<defs><mask id="port-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/><circle cx="185" cy="190" r="5" fill="black"/></mask></defs><g mask="url(#port-cutout)"><path d="M124 190H178" fill="none" stroke="#0DBB97" stroke-width="24" stroke-linecap="round"/><circle cx="185" cy="190" r="16" fill="#0DBB97"/></g>
 </svg>

@@ -10,7 +10,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 从 0.6.3 或更早版本升级，请先退出旧版，手动安装 0.6.5。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-![仪表盘与示例数据](docs/assets/dashboard.png)
+![PortShunt 0.6.5 仪表盘与示例数据](docs/assets/dashboard.png?v=flow-p-065)
+
+界面截图基于 0.6.5 的真实前端与隔离示例数据生成；新版蓝绿 P 图标将在后续安装包中提供。
 
 ## 仪表盘与网络诊断
 
@@ -39,7 +41,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=flow-p-065)
 
 ## 订阅管理
 
@@ -75,7 +77,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 的系统代理和 TUN 分别申请权限：系统代理复用当前授权句柄，关闭 TUN 会撤销网卡和路由、保留当前进程中的授权会话。系统授权过期、IPv6 设置变更或应用完全退出后可能再次提示。应用不保存密码，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=flow-p-065)
 
 ## 外部集合和地理规则
 
@@ -83,7 +85,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://jumeisama.github.io/PortShunt/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=flow-p-065)
 
 ## 网络与备份
 

@@ -1,0 +1,12 @@
+{
+  "name": "portshunt-media",
+  "private": true,
+  "scripts": {
+    "media:icons": "node scripts/generate-branding.cjs",
+    "media:capture": "node scripts/capture-site.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "sharp": "0.35.6"
+  }
+}
