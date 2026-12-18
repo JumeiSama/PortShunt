@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 import plistlib
 import subprocess
+import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +21,26 @@ VERSION = CONFIG['version']
 
 def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
+
+
+def package_update(app, archive):
+    # macOS 的 tar 默认会为扩展属性生成 AppleDouble 文件。Tauri 解压时会去掉首层路径，
+    # 根目录的 ._PortShunt.app 就会被当成普通文件写到临时目录本身，导致整个更新失败。
+    # 同时排除磁盘上已有的 ._*，只对本次归档禁用元数据，保留原应用的权限和签名。
+    with tempfile.TemporaryDirectory(dir=archive.parent) as tmp:
+        candidate = Path(tmp) / archive.name
+        run('/usr/bin/tar', '--no-mac-metadata', '--no-xattrs', '--exclude=._*',
+            '-czf', candidate, '-C', app.parent, app.name)
+        # 用独立的读取器检查真实条目，防止系统 tar 隐藏元数据。通过校验后才替换旧包。
+        with tarfile.open(candidate, 'r:gz') as package:
+            if not package.getmember(app.name).isdir():
+                raise ValueError('更新包的顶层必须是应用目录')
+            for entry in package:
+                parts = Path(entry.name).parts
+                if (not parts or parts[0] != app.name or '..' in parts
+                        or any(part.startswith('._') for part in parts)):
+                    raise ValueError(f'更新包包含异常路径：{entry.name}')
+        candidate.replace(archive)
 
 
 def main():
@@ -84,7 +105,7 @@ def main():
         run('codesign', '--verify', '--deep', '--strict', '--verbose=2', staged_app)
         # 不能使用 Tauri 提前生成的归档，因为其中尚未包含两个已签名的辅助程序。
         archive = directory / f'PortShunt_{VERSION}_aarch64.app.tar.gz'
-        run('/usr/bin/tar', '-czf', archive, '-C', stage, staged_app.name)
+        package_update(staged_app, archive)
         # 同时保留已签名的本地 .app，便于开发者直接验证。镜像始终读取临时目录的副本。
         run('ditto', staged_app, app)
         # ditto 合并目录时不会移除目标已有的 FinderInfo。只清理刚构建的应用包根目录。
