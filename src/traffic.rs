@@ -193,9 +193,13 @@ impl AppInfo {
 
 type Clients = (u16, HashMap<u16, std::net::SocketAddr>);
 impl Sample {
-    fn identify(&mut self, relay: Option<&Clients>) {
+    fn identify(&mut self, relay: Option<&Clients>, base: &Baseline) {
         let mut owners = socket_owner::Owners::default();
         for c in self.connections.iter_mut().flatten() {
+            // 已确认的应用名随连接 ID 缓存到断开，无需每半秒重新枚举长期连接的文件描述符。
+            if base.active.get(&c.id).is_some_and(|a| a.2.is_some()) {
+                continue;
+            }
             let m = &mut c.metadata;
             let udp = m.network.eq_ignore_ascii_case("udp");
             if let Some((listener, clients)) = relay {
@@ -331,7 +335,7 @@ pub(crate) async fn tun_apps(
     for c in sample.connections.iter_mut().flatten() {
         c.metadata.inbound_port = serde_json::Value::Null;
     }
-    sample.identify(None);
+    sample.identify(None, base);
     let mut delta = Counters::default();
     base.update(&mut delta, &sample);
     Some(delta.apps)
@@ -416,7 +420,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         };
         let (a, b, apps) = tokio::join!(ports.read(path), system.read(ep), apps);
         if let Some((path, mut data)) = a {
-            data.identify(None);
+            data.identify(None, &ports.1);
             let mut meter = manager.traffic.lock().unwrap();
             if meter.channel.as_ref().is_some_and(|c| c.0 == path) {
                 ports
@@ -429,7 +433,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             && let Some(clients) = manager.relay_clients()
             && manager.system_endpoint().as_ref() == Some(&path)
         {
-            data.identify(Some(&clients));
+            data.identify(Some(&clients), &system.1);
             {
                 let mut usage = manager.usage.lock().unwrap();
                 system.1.update(&mut usage.system, &data);
@@ -455,7 +459,10 @@ mod tests {
         let mut sample:Sample=serde_json::from_value(serde_json::json!({"uploadTotal":12,"downloadTotal":0,
          "connections":[{"id":"a","upload":10,"metadata":{"sourceIP":"127.0.0.1","sourcePort":"4567","process":"PortShunt"}},
          {"id":"b","upload":2,"metadata":{"sourceIP":"127.0.0.1","sourcePort":"4568","process":"mihomo"}}]})).unwrap();
-        sample.identify(Some(&(port, HashMap::from([(4567, peer)]))));
+        sample.identify(
+            Some(&(port, HashMap::from([(4567, peer)]))),
+            &Baseline::default(),
+        );
         let rows = sample.connections.as_mut().unwrap();
         assert_eq!(rows[0].metadata.label(), Some(expected.clone()));
         assert_eq!(rows[1].metadata.label(), None);
@@ -463,7 +470,7 @@ mod tests {
         m.process.clear();
         m.source_port = serde_json::json!(socket.local_addr().unwrap().port());
         m.inbound_port = serde_json::json!(port.to_string());
-        sample.identify(None);
+        sample.identify(None, &Baseline::default());
         assert_eq!(
             sample.connections.unwrap()[0].metadata.label(),
             Some(expected)

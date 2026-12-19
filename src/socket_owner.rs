@@ -50,61 +50,29 @@ impl Owners {
 
 #[cfg(target_os = "macos")]
 mod platform {
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-    pub(super) fn read(udp: bool, mut add: impl FnMut(SocketAddr, u16, u32)) {
-        let key = if udp {
-            c"net.inet.udp.pcblist_n"
-        } else {
-            c"net.inet.tcp.pcblist_n"
-        };
-        let mut size = 0usize;
-        // 两次 sysctl 间连接数量可能变化，预留空间并限制分配上限。失败仅跳过本轮归属。
-        let query = |buf: *mut libc::c_void, len: &mut usize| unsafe {
-            libc::sysctlbyname(key.as_ptr(), buf, len, std::ptr::null_mut(), 0)
-        };
-        if query(std::ptr::null_mut(), &mut size) != 0 || size > 64 * 1024 * 1024 {
-            return;
+    use std::{
+        ffi::c_void,
+        net::{IpAddr, Ipv6Addr, SocketAddr},
+    };
+    type Visit = extern "C" fn(*mut c_void, *const [u8; 16], u16, u16, u32);
+    unsafe extern "C" {
+        fn portshunt_socket_owners(udp: bool, context: *mut c_void, visit: Visit);
+    }
+    pub(super) fn read<F: FnMut(SocketAddr, u16, u32)>(udp: bool, mut add: F) {
+        extern "C" fn visit<F: FnMut(SocketAddr, u16, u32)>(
+            ctx: *mut c_void,
+            ip: *const [u8; 16],
+            local: u16,
+            remote: u16,
+            pid: u32,
+        ) {
+            // 桥接函数同步调用，地址指向完整的 16 字节缓冲区，闭包在整个枚举期间保持有效。
+            let add = unsafe { &mut *ctx.cast::<F>() };
+            let addr = IpAddr::V6(Ipv6Addr::from(unsafe { *ip })).to_canonical();
+            add(SocketAddr::new(addr, local), remote, pid);
         }
-        size += 16384;
-        let mut data = vec![0u8; size];
-        if query(data.as_mut_ptr().cast(), &mut size) != 0 || size > data.len() {
-            return;
-        }
-        // Darwin 的 *_n 记录自带长度和类型，按 8 字节边界推进，避免假设不同系统版本
-        // 的统计块大小相同。只配对 XSO_INPCB 与紧随其后的 XSO_SOCKET。
-        let mut rest = &data[24.min(size)..size];
-        let mut pending = None;
-        while rest.len() >= 8 {
-            let len = u32::from_ne_bytes(rest[..4].try_into().unwrap()) as usize;
-            let kind = u32::from_ne_bytes(rest[4..8].try_into().unwrap());
-            if len < 8 || len.next_multiple_of(8) > rest.len() {
-                break;
-            }
-            let row = &rest[..len];
-            rest = &rest[len.next_multiple_of(8)..];
-            let prev = pending.take();
-            if kind == 16 && len >= 80 {
-                let ip = if row[44] & 1 != 0 {
-                    IpAddr::V4(Ipv4Addr::new(row[76], row[77], row[78], row[79]))
-                } else if row[44] & 2 != 0 {
-                    IpAddr::V6(Ipv6Addr::from(<[u8; 16]>::try_from(&row[64..80]).unwrap()))
-                        .to_canonical()
-                } else {
-                    continue;
-                };
-                pending = Some((
-                    SocketAddr::new(ip, u16::from_be_bytes([row[18], row[19]])),
-                    u16::from_be_bytes([row[16], row[17]]),
-                ));
-            } else if kind == 1
-                && len >= 72
-                && let Some((local, remote)) = prev
-            {
-                let pid = i32::from_ne_bytes(row[68..72].try_into().unwrap());
-                if pid > 0 {
-                    add(local, remote, pid as u32);
-                }
-            }
+        unsafe {
+            portshunt_socket_owners(udp, std::ptr::from_mut(&mut add).cast(), visit::<F>);
         }
     }
     pub(super) fn path(pid: u32) -> Option<String> {

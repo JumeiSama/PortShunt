@@ -707,3 +707,85 @@ impl CoreManager {
         Ok(())
     }
 }
+
+// 连接表可能只包含当前进程的记录。仅用测试进程自连会漏掉真实浏览器无法归属的问题。
+#[cfg(all(test, target_os = "macos", not(feature = "signed-helpers")))]
+#[tokio::test(flavor = "multi_thread")]
+async fn relay_owner_on_real_macos_mixed_port() {
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let path = std::env::temp_dir().join(crate::state::new_id());
+    std::fs::create_dir_all(&path).unwrap();
+    let store = StateStore::from_file(path.join("test.json"));
+    let manager = CoreManager::new(store);
+    let mixed = spare().unwrap().local_addr().unwrap().port();
+    let channel = crate::traffic::Channel::new().unwrap();
+    let mut cfg = json!({"mixed-port":mixed,"mode":"rule","rules":["MATCH,DIRECT"]});
+    channel.0.configure(&mut cfg);
+    let file = path.join("config.json");
+    fs::write(&file, cfg.to_string()).unwrap();
+    let child = manager
+        .spawn(
+            "Test",
+            &extract_core("mihomo").unwrap(),
+            ["-d", path.to_str().unwrap(), "-f", file.to_str().unwrap()],
+        )
+        .unwrap();
+    let engine = SystemEngine {
+        port: mixed,
+        dir: path,
+        children: vec![child],
+        channel,
+        meter: Default::default(),
+    };
+    let relay = Relay::open(mixed).unwrap();
+    let proxy = format!("http://127.0.0.1:{}", relay.port);
+    *manager.system_run.lock().unwrap() = Some(SystemRun { relay, engine });
+    let sampler = tokio::spawn(crate::traffic::sample(manager.clone()));
+    // 等待监听就绪，不修改系统代理设置。单独启动 curl 确保覆盖跨进程的真实文件描述符。
+    tokio::time::timeout(Duration::from_secs(12), async {
+        while tokio::net::TcpStream::connect(("127.0.0.1", mixed))
+            .await
+            .is_err()
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+    let mut curl = Command::new("/usr/bin/curl")
+        .args([
+            "--noproxy",
+            "",
+            "-s",
+            "-m",
+            "9",
+            "-x",
+            &proxy,
+            &format!("http://{addr}/"),
+        ])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (mut sock, _) = tokio::time::timeout(Duration::from_secs(6), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    let mut buf = [0; 8192];
+    sock.read(&mut buf).await.unwrap();
+    sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 80001\r\n\r\n")
+        .await
+        .unwrap();
+    sock.write_all(&vec![65u8; 80000]).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let usage = serde_json::to_value(&*manager.usage.lock().unwrap()).unwrap();
+
+    sock.write_all(b"!").await.unwrap();
+    curl.wait().unwrap();
+    sampler.abort();
+    assert!(usage["system"]["apps"]["curl"].as_u64().unwrap_or_default() >= 65536);
+}
