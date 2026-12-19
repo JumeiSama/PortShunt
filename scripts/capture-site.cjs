@@ -97,6 +97,11 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('#connectionRows .connection').length > 0);
     await page.locator('#pauseLive').click();
     await save('connections');
+    // 截取已就绪状态，只使用示例接口，避免截图流程触发本机服务安装。
+    await page.locator('[data-view="settings"]').click();
+    await page.getByText('服务已就绪', { exact: true }).waitFor();
+    await page.locator('#saveSettings').waitFor();
+    await save('settings');
     // TUN 指南原本展示 Windows；保留对应平台的实际标题栏和关闭系统代理的示例状态。
     platform = 'windows';
     await page.reload();

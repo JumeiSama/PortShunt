@@ -12,16 +12,16 @@
     <meta property="og:title" content="PortShunt · TUN 设置与网络恢复指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/tun/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=traffic-067" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=service-068" />
     <meta name="theme-color" content="#070912" />
-    <link rel="icon" href="../assets/mark.svg?v=traffic-067" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=traffic-067" />
+    <link rel="icon" href="../assets/mark.svg?v=service-068" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site.css?v=service-068" />
   </head>
   <body>
     <header>
       <nav class="wrap">
         <a class="logo" href="../"
-          ><img src="../assets/mark.svg?v=traffic-067" width="40" height="40" alt="" />PortShunt</a
+          ><img src="../assets/mark.svg?v=service-068" width="40" height="40" alt="" />PortShunt</a
         ><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
       </nav>
     </header>
@@ -43,8 +43,8 @@
           在「订阅管理」导入订阅或节点。在「系统代理」选择来源、模式与代理组。选「规则」时按目标分流，选「全局」时使用全局出口，选「直连」时跳过代理组。
         </li>
         <li>
-          点击「开启 TUN」，在 macOS 管理员授权窗口或 Windows
-          用户账户控制窗口确认。无需先打开系统代理或分配固定端口。程序只在本次网卡会话中使用管理员权限。
+          点击「开启 TUN」，按系统提示授权。无需先打开系统代理或分配固定端口。
+          Mac 用户可先<a href="#macos-service">安装网络服务</a>，Windows 用户按系统提示确认。
         </li>
         <li>
           等待「虚拟网卡 TUN」显示「已开启」。箭头左侧是虚拟网卡，右侧是实际联网的网卡。macOS 上可能显示
@@ -52,15 +52,30 @@
         </li>
       </ol>
       <figure>
-        <a href="../assets/system.png?v=traffic-067"
+        <a href="../assets/system.png?v=service-068"
           ><img
-            src="../assets/system.png?v=traffic-067"
+            src="../assets/system.png?v=service-068"
             width="1300"
             height="1000"
             alt="Windows 版系统代理页面，系统代理已关闭，TUN 和多端口代理均在运行"
         /></a>
         <figcaption>Windows 示例 · 系统代理与 TUN 可以独立开关，二者共用同一套规则。</figcaption>
       </figure>
+      <h2 id="macos-service">在 Mac 上开关代理时，怎样避免重复输入密码？</h2>
+      <p>从 PortShunt 0.6.8 起，系统代理和 TUN 可以共用 macOS 网络服务。安装服务需要管理员确认，PortShunt 不保存密码。</p>
+      <ol>
+        <li>关闭系统代理和 TUN。若正通过代理下载文件，请等下载完成后再操作。</li>
+        <li>打开「应用设置 → macOS 网络服务」，点击「安装服务」，按系统提示授权。安装会立即生效，无需再点右上角的「保存设置」。</li>
+        <li>看到「服务已就绪」后，按需重新打开系统代理或 TUN。通过侧栏或菜单栏切换也无需重复授权。</li>
+      </ol>
+      <figure>
+        <a href="../assets/settings.png?v=service-068">
+          <img src="../assets/settings.png?v=service-068" width="1300" height="1000" loading="lazy"
+            alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪" />
+        </a>
+        <figcaption>macOS 示例 · 网络服务已就绪时，右侧会显示「移除服务」。</figcaption>
+      </figure>
+      <p>服务只接受安装用户和签名摘要匹配的应用。升级后如果显示「服务需要修复」，请先关闭两个开关，在同一位置点击「修复服务」并重新授权。如需恢复按次授权，关闭两个开关后点击「移除服务」。</p>
       <h2>怎么确认分流生效？</h2>
       <p>
         先用没有配置代理的应用发起新请求，打开「实时连接」核对目标、命中规则和出口。若规则命中

@@ -61,6 +61,8 @@ function traffic() {
 }
 function response(url, body = {}, platform) {
   switch (url) {
+    case '/api/autostart': return { enabled: false };
+    case '/api/network-service': return { installed: true, ready: true };
     case '/api/state': return state(platform);
     case '/api/traffic': return traffic();
     case '/api/monitor': return body.action === 'groups'
