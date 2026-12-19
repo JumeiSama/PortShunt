@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1" },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(path==="/subscriptions/document"?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -277,27 +277,19 @@ function renderSubscriptions() {
   target.innerHTML = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="rename" data-sub-id="${escapeHtml(subscription.id)}">重命名</button>${subscription.local?'':`<button class="button button-small" data-sub-action="address" data-sub-id="${escapeHtml(subscription.id)}">更换链接</button>`}<button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   $("emptySubscriptions").textContent = appState.subscriptions.length ? "" : "尚未添加订阅。";
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
   target.querySelectorAll("[data-sub-action]").forEach((button) => button.addEventListener("click", async () => {
     const action = button.dataset.subAction;
-    if (action === "address") return openEditor(button.dataset.subId, true);
-    if (action === "rename") {
-      const sub = appState.subscriptions.find((entry) => entry.id === button.dataset.subId);
-      if (!sub) return;
-      // 弹窗独立于列表，五秒一次的后台刷新不会覆盖用户正在编辑的文字。
-      $("renameForm").dataset.id = sub.id;
-      $("renameInput").value = sub.name;
-      $("renameError").textContent = "";
-      $("renameDialog").showModal();
-      $("renameInput").select();
-      return;
-    }
+    const sub=appState.subscriptions.find(s=>s.id===button.dataset.subId);
+    if (!sub) return;
+    if (action==="edit") return editSubscription(sub);
     try {
       if (action === "refresh") {
-        const result = await api("/subscriptions/refresh", { method: "POST", body: { id: button.dataset.subId } });
+        if(sub.localFile && !confirm("刷新将用远程订阅覆盖手动修改的文件，独立编辑的规则和代理组会保留。继续吗？"))return;
+        const result = await api("/subscriptions/refresh", { method: "POST", body: { id: sub.id, discardFile:!!sub.localFile } });
         notify(result.stale?`${result.stale} 个集合更新失败，已使用缓存`:`订阅已更新，获取 ${result.updated} 个节点`);
       } else {
         if (!confirm("删除这个订阅及其所有节点和固定端口？")) return;
@@ -309,25 +301,91 @@ function renderSubscriptions() {
   }));
 }
 
-$("renameInput").addEventListener("input", () => { $("renameError").textContent = ""; });
-$("renameCancel").addEventListener("click", () => $("renameDialog").close());
-$("renameForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const name = $("renameInput").value.trim();
-  const id = $("renameForm").dataset.id;
-  if (!name) {
-    $("renameError").textContent = "请输入订阅名称";
-    return $("renameInput").focus();
-  }
-  $("renameSave").disabled = true;
-  try {
-    await api("/subscriptions/rename", { method: "POST", body: { id, name } });
-    $("renameDialog").close();
+// 每次只提交当前区块，订阅 ID 独立于系统代理选中的来源。慢请求不能跨标签写入。
+const subDialog=$("renameDialog"),subText=$("subText"),subForm=$("renameForm");
+let editingSub,subSection,subRevision,subOriginal,subRequest=0,subSaving=false;
+function subDirty(){
+  return subSection==="info" ? $("renameInput").value!==editingSub.name || !!$("editUrl").value :
+    !subText.disabled && subText.value!==subOriginal;
+}
+function discardDraft(){return !subSaving && (!subDirty() || confirm("放弃当前页未保存的修改？"));}
+function editSubscription(sub){
+  editingSub=sub;
+  $("renameHeading").textContent="编辑订阅 · "+sub.name;
+  subDialog.showModal();
+  openSection("info");
+}
+async function openSection(key){
+  const request=++subRequest,info=key==="info";
+  subSection=key;
+  for(const tab of $("subTabs").children)tab.setAttribute("aria-pressed",String(tab.dataset.section===key));
+  $("renameError").textContent="";
+  $("subInfo").hidden=!info;
+  $("renameInput").disabled=!info;
+  $("renameInput").value=editingSub.name;
+  $("editUrl").value="";
+  $("editUrl").parentElement.hidden=editingSub.local;
+  $("editUrl").disabled=!info||editingSub.local;
+  $("subReset").hidden=true;
+  $("renameSave").disabled=!info;
+  subText.hidden=info;
+  subText.disabled=true;
+  subText.value="";
+  const help={
+    info:editingSub.local?"本地订阅可修改名称。":"原链接已隐藏。填写新链接后，只有解析成功才会替换原订阅。",
+    file:"原始文件可能含密钥，请勿分享。规则和代理组的单独修改优先生效。"+(editingSub.local?"":"保存后暂停本订阅的定时刷新，手动刷新可恢复。"),
+    rules:"每行一条，例如 DOMAIN-SUFFIX,example.org,DIRECT。按从上到下的顺序匹配，刷新后保留。",
+    "proxy-groups":"填写 YAML 列表，成员可使用节点名或其他组名。刷新后保留。清空全部组请填写 []。"
+  };
+  $("subHelp").textContent=help[key];
+  if(info){$("renameInput").select();return;}
+  subText.setAttribute("aria-label",$("subTabs").querySelector('[aria-pressed=true]').textContent);
+  subText.placeholder="正在读取订阅…";
+  try{
+    const res=await api("/subscriptions/document",{method:"POST",body:{id:editingSub.id,section:key}});
+    if(request!==subRequest)return;
+    subRevision=res.revision;
+    subText.value=res.text;
+    subOriginal=subText.value;
+    subText.placeholder=key==="rules"?"DOMAIN-SUFFIX,example.org,DIRECT":"";
+    subText.disabled=$("renameSave").disabled=false;
+    $("subReset").hidden=!res.custom;
+    subText.focus();
+  }catch(e){if(request===subRequest){subText.placeholder="";$("renameError").textContent=e.message;}}
+}
+$("subTabs").onclick=e=>{
+  const key=e.target.dataset.section;
+  if(key && key!==subSection && discardDraft())openSection(key);
+};
+subDialog.oncancel=e=>{if(!discardDraft())e.preventDefault();};
+subDialog.onclose=()=>{subRequest++;subText.value=subOriginal=$("editUrl").value="";editingSub=null;};
+$("renameCancel").onclick=()=>{if(discardDraft())subDialog.close();};
+$("subReset").onclick=()=>{if(confirm("恢复订阅原值并移除本页修改？"))saveSubscription(true);};
+subForm.onsubmit=e=>{e.preventDefault();saveSubscription(false);};
+async function saveSubscription(reset){
+  if(subSaving||$("renameSave").disabled)return;
+  const body={id:editingSub.id};
+  let endpoint="/subscriptions/refresh";
+  if(subSection==="info"){
+    body.name=$("renameInput").value.trim();
+    const url=$("editUrl").value.trim();
+    if(!url)endpoint="/subscriptions/rename";
+    else{
+      if(editingSub.localFile && !confirm("更换链接将覆盖手动修改的文件，继续吗？"))return;
+      body.url=url;body.discardFile=!!editingSub.localFile;
+    }
+  }else body.edit={section:subSection,revision:subRevision,text:reset?null:subText.value};
+  subSaving=true;
+  subForm.inert=true;
+  $("renameError").textContent="";
+  try{
+    await api(endpoint,{method:"POST",body});
+    subDialog.close();
     await refresh();
-    notify("订阅名称已修改");
-  } catch (error) { $("renameError").textContent = error.message; }
-  finally { $("renameSave").disabled = false; }
-});
+    notify("订阅已保存");
+  }catch(e){$("renameError").textContent=e.message;}
+  finally{subSaving=false;subForm.inert=false;}
+}
 
 // 状态文字与开关都从后端回读，避免授权取消或托盘操作时界面先行显示成功。
 let portsBusy = false;
@@ -573,22 +631,21 @@ settingsForm.addEventListener("submit", async (event) => {
 })();
 
 // 弹窗独立于轮询更新的表格，不会因为界面刷新而丢失尚未保存的输入。
-function openEditor(id, subscription = false) {
-  const node = subscription ? null : appState.nodes.find(n => n.id === id);
-  if (!subscription && !node) return notify("节点已变化，请重新选择");
+function openEditor(id) {
+  const node = appState.nodes.find(n => n.id === id);
+  if (!node) return notify("节点已变化，请重新选择");
   const manual = node && !node.subscriptionId;
   const form = $("editForm");
   form.dataset.id = id;
-  form.dataset.subscription = String(subscription);
-  $("editTitle").textContent = subscription ? "更换订阅链接" : manual ? "编辑节点" : "修改固定端口";
-  $("editHint").textContent = subscription ? "只在新链接解析成功后替换。已匹配的节点保留端口和收藏。" : "修改固定端口后，请同步更新对应应用的代理地址。";
+  $("editTitle").textContent = manual ? "编辑节点" : "修改固定端口";
+  $("editHint").textContent = "修改固定端口后，请同步更新对应应用的代理地址。";
   $("editError").textContent = "";
   const field = (key, show, value = "") => {
     const input = $(key);
     input.value = show ? value : "";
     input.disabled = input.parentElement.hidden = !show;
   };
-  field("editUrl", subscription);
+
   field("editName", manual, node?.name);
   field("editHost", manual, node?.server);
   field("editRemote", manual, node?.remotePort);
@@ -600,26 +657,33 @@ $("nodeRows").addEventListener("click", e => {
   if (e.target.dataset.editNode) openEditor(e.target.dataset.editNode);
 });
 $("editCancel").onclick = () => $("editDialog").close();
-$("editDialog").onclose = () => { $("editUrl").value = ""; };
 $("editForm").onsubmit = async event => {
   event.preventDefault();
-  const {id, subscription} = event.target.dataset;
-  const address = subscription === "true";
-  const body = {id};
-  if (address) body.url = $("editUrl").value.trim();
+  const body = {id:event.target.dataset.id};
   if (!$("editPort").disabled) body.localPort = Number($("editPort").value);
   if (!$("editName").disabled) Object.assign(body, {name: $("editName").value.trim(), server: $("editHost").value.trim(), remotePort: Number($("editRemote").value)});
   $("editSave").disabled = true;
   try {
-    await api(address ? "/subscriptions/refresh" : "/nodes/edit", {method: "POST", body});
+    await api("/nodes/edit", {method: "POST", body});
     $("editDialog").close();
     await refresh();
-    notify(address ? "订阅链接已更新" : "节点设置已保存");
+    notify("节点设置已保存");
   } catch (error) { $("editError").textContent = error.message; }
   finally { $("editSave").disabled = false; }
 };
 
-let logLines = [], readingLogs = false;
+let logLines = [], readingLogs = false, logsPaused=false, logEpoch=0;
+$("pauseLogs").onclick=()=>{
+  logsPaused=!logsPaused; logEpoch++;
+  $("pauseLogs").textContent=logsPaused?"继续":"暂停";
+  $("pauseLogs").setAttribute("aria-pressed",String(logsPaused));
+  if(!logsPaused)refreshLogs();
+};
+$("clearLogs").onclick=async()=>{
+  // 清空后丢弃在途旧响应，避免已清除的记录再次出现。
+  try{await api("/logs/clear",{method:"POST",body:{}}); logEpoch++;logLines=[];drawLogs();}
+  catch(error){notify(error.message);}
+};
 function drawLogs() {
   const kind = $("logType").value;
   const query = $("logFilter").value.trim().toLowerCase();
@@ -629,13 +693,14 @@ function drawLogs() {
   });
   $("logCount").textContent = `${visible.length} / ${logLines.length} 条`;
   const panel = $("logOutput");
-  const content = visible.join("\n") || (logLines.length ? "未找到匹配日志" : "暂无运行日志");
+  const content = visible.reverse().join("\n") || (logLines.length ? "未找到匹配日志" : "暂无运行日志");
   if (panel.textContent !== content) panel.textContent = content;
 }
-async function refreshLogs() {
-  if (readingLogs) return;
+async function refreshLogs(event) {
+  if (readingLogs || (logsPaused && event?.currentTarget!==$("refreshLogs"))) return;
+  const epoch=logEpoch;
   readingLogs = true;
-  try { logLines = (await api("/logs")).logs || []; drawLogs(); }
+  try { const rows = (await api("/logs")).logs || []; if(epoch===logEpoch){logLines=rows;drawLogs();} }
   catch (error) { notify(error.message); }
   finally { readingLogs = false; }
 }
@@ -643,7 +708,7 @@ $("logType").onchange = $("logFilter").oninput = drawLogs;
 $("refreshLogs").addEventListener("click", refreshLogs);
 document.querySelector('[data-view="logs"]').addEventListener("click", refreshLogs);
 setInterval(() => {
-  if (!document.hidden && $("logLive").checked && $("view-logs").classList.contains("active")) refreshLogs();
+  if (!document.hidden && !logsPaused && $("view-logs").classList.contains("active")) refreshLogs();
 }, 2000);
 
 // 安装和移除是独立的系统操作，按钮不提交偏好设置，也不随定时刷新重试授权。

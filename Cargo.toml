@@ -1,6 +1,6 @@
 [package]
 name = "portshunt"
-version = "0.6.8"
+version = "0.6.9"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"

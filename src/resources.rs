@@ -515,6 +515,24 @@ impl Import<'_> {
         let mut yaml = serde_yaml::from_str::<serde_yaml::Value>(&text).unwrap_or_default();
         yaml.apply_merge().map_err(|_| "YAML 合并字段无效")?;
         let mut doc = serde_json::to_value(&yaml).unwrap_or_default();
+        // 内联配置和纯分享链接共用此入口。覆盖只允许两个区块，不能修改监听地址和控制端口。
+        let sections = self
+            .state
+            .subscriptions
+            .iter()
+            .find(|s| s.id == self.id)
+            .map(|s| s.profile.sections.clone())
+            .unwrap_or_default();
+        if !sections.is_empty() {
+            if !doc.is_object() {
+                doc = json!({});
+            }
+            for key in ["rules", "proxy-groups"] {
+                if let Some(data) = sections.get(key) {
+                    doc[key] = data.clone();
+                }
+            }
+        }
         let old = self
             .state
             .subscriptions
@@ -634,15 +652,9 @@ impl Import<'_> {
         }
         let mut profile = Profile::parse(&doc.to_string(), &nodes);
         profile.assets = assets;
-        if !profile.assets.is_empty()
-            || self
-                .state
-                .subscriptions
-                .iter()
-                .any(|s| s.id == self.id && s.url.is_empty())
-        {
-            profile.template = text;
-        }
+        // 仅存储在本机配置中。常规状态接口不返回原文，打开编辑器才按需读取。
+        profile.template = text;
+        profile.sections = sections;
         // 用户覆写随订阅 ID 保存，每次刷新都先验证它引用的规则集仍然存在。
         if let Some(sub) = self.state.subscriptions.iter().find(|s| s.id == self.id) {
             profile.overrides = sub.profile.overrides.clone();

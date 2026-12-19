@@ -56,6 +56,11 @@ pub struct Profile {
     pub assets: Vec<crate::resources::Asset>,
     #[serde(default)]
     pub template: String,
+    // 将手动修改的两个区块与服务商原文分开保存，刷新节点时仍可沿用本地修改。
+    #[serde(default)]
+    pub sections: serde_json::Map<String, Value>,
+    #[serde(default)]
+    pub local_file: bool,
     pub groups: Vec<Group>,
     pub rules: Vec<String>,
     #[serde(default)]
@@ -459,7 +464,7 @@ impl Catalog {
             }
             let default = alias(&root.id);
             if self.mode == Mode::Rule {
-                rules = crate::routing::compile(&state.settings.rules, &default)?;
+                rules = crate::routing::compile_for(&state.settings.rules, &default, Some(self))?;
                 rules.extend(self.compiled.iter().cloned());
             }
             if !rules.iter().any(|r| r.starts_with("MATCH,")) {
@@ -543,6 +548,66 @@ fn compile_rule(rule: &str, names: &HashMap<String, String>) -> Option<String> {
         return None;
     }
     Some(format!("{kind},{value},{}{flag}", alias(names.get(dest)?)))
+}
+
+// 在写入前按被编辑订阅构造目录，避免误用当前系统代理选中的另一份配置。
+// 只严格检查主动编辑的区块，兼容服务商原始配置中未受支持的扩展规则。
+pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), String> {
+    let sub = state
+        .subscriptions
+        .iter()
+        .find(|s| s.id == source_id)
+        .ok_or("订阅已删除")?;
+    let mut candidate = state.clone();
+    candidate.selection.source = source_id.to_owned();
+    let menu = Catalog::new(&candidate);
+    let mut names = state
+        .nodes
+        .iter()
+        .filter(|n| source(n) == source_id)
+        .map(|n| (n.name.clone(), n.id.clone()))
+        .collect::<HashMap<_, _>>();
+    for g in menu.groups.iter().skip(1) {
+        names.insert(g.name.clone(), g.id.clone());
+    }
+    for key in ["DIRECT", "REJECT", "REJECT-DROP"] {
+        names.insert(key.into(), key.into());
+    }
+    if sub.profile.sections.contains_key("proxy-groups") {
+        let mut pending = HashMap::new();
+        for g in &sub.profile.groups {
+            if !menu.groups.iter().any(|m| m.id == group_id(&g.name)) {
+                return Err(format!("代理组「{}」没有可用成员", g.name));
+            }
+            if let Some(bad) = g.members.iter().find(|m| !names.contains_key(*m)) {
+                return Err(format!("代理组「{}」引用了不存在的成员：{bad}", g.name));
+            }
+            pending.insert(g.name.as_str(), &g.members);
+        }
+        // 逐层移除没有组依赖的节点，不对用户输入做无上限递归。
+        while !pending.is_empty() {
+            let ready = pending
+                .iter()
+                .filter(|(_, members)| !members.iter().any(|m| pending.contains_key(m.as_str())))
+                .map(|(k, _)| *k)
+                .collect::<Vec<_>>();
+            if ready.is_empty() {
+                return Err("代理组不能循环引用".into());
+            }
+            for name in ready {
+                pending.remove(name);
+            }
+        }
+    }
+    if sub.profile.sections.contains_key("rules") {
+        for (i, r) in sub.profile.rules.iter().enumerate() {
+            if compile_rule(r, &names).is_none() {
+                return Err(format!("第 {} 条规则的语法或目标无效", i + 1));
+            }
+        }
+    }
+    crate::routing::compile_for(&state.settings.rules, "default", Some(&menu))?;
+    Ok(())
 }
 
 #[cfg(test)]

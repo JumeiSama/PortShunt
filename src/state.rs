@@ -230,12 +230,21 @@ impl StateStore {
 
     pub fn log(&self, message: impl Into<String>) {
         let mut logs = self.logs.lock().expect("log lock poisoned");
-        logs.push_back(message.into());
+        // 保留统一的本地时分秒，内核的时区、纳秒和重复字段不再进入显示缓冲区。
+        let message: String = message.into();
+        logs.push_back(format!(
+            "{}  {}",
+            chrono::Local::now().format("%H:%M:%S"),
+            message.replace(['\n', '\r'], " ")
+        ));
         while logs.len() > MAX_LOG_LINES {
             logs.pop_front();
         }
     }
 
+    pub fn clear_logs(&self) {
+        self.logs.lock().unwrap().clear();
+    }
     pub fn logs(&self) -> Vec<String> {
         self.logs
             .lock()

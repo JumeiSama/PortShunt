@@ -106,10 +106,9 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::External(url.parse().expect("local URL is valid")),
             );
-            #[cfg(target_os = "macos")]
             let window = window.initialization_script(format!(
-                "if (window === window.top && location.origin === '{url}') Object.defineProperty(window,'__PORTSHUNT_UI__',{{value:'{}'}});",
-                api::ui_key()
+                "if (window === window.top && location.origin === '{url}') Object.defineProperties(window,{{__PORTSHUNT_UI__:{{value:'{}'}},__PORTSHUNT_EDITOR__:{{value:'{}'}}}});",
+                api::ui_key(),api::document_key()
             ));
             window
                 .title("PortShunt")

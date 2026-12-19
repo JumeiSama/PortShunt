@@ -112,7 +112,7 @@ impl CoreManager {
     pub fn tun_active(&self) -> bool {
         self.tun.lock().unwrap().is_some()
     }
-    pub(crate) fn read_tun_apps(&self) -> HashMap<String, u64> {
+    pub(crate) fn read_tun_apps(&self) -> crate::traffic::TunReport {
         self.tun
             .try_lock()
             .ok()
@@ -321,7 +321,13 @@ impl CoreManager {
     // 在临时工作目录中使用与运行时一致的规则配置进行内核自检。-t 不开启监听或系统代理。
     // XHTTP 节点用本机占位地址表示，校验范围限于 mihomo 不包括远端可访问性。
     pub fn validate_profile(&self, source: String) -> Result<usize, String> {
-        let mut state = self.store.snapshot();
+        self.validate_snapshot(self.store.snapshot(), source)
+    }
+    pub(crate) fn validate_snapshot(
+        &self,
+        mut state: AppState,
+        source: String,
+    ) -> Result<usize, String> {
         state.selection.source = source.clone();
         state.selection.mode = Mode::Rule;
         let catalog = Catalog::new(&state);

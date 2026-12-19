@@ -211,7 +211,7 @@
         <section class="panel">
           <div class="port-head"><div class="segments" id="nodeTabs"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
             <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
-            <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option></select></div>
+            <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
@@ -263,7 +263,7 @@
       <section class="view" id="view-routing">
 
         <form id="rulesForm" class="panel rules">
-          <div class="panel-heading compact"><div><h2>自定义规则</h2><p>直连会使用本机网络，域名后缀同时匹配主域名与子域名。网段匹配 IP 地址。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
+          <div class="panel-heading compact"><div><h2>自定义规则</h2><p>丢弃会静默拦截连接。指定代理组的规则仅在对应订阅下生效。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
           <div id="ruleRows"></div>
           <div class="panel-foot"><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
@@ -276,8 +276,8 @@
           <section class="panel assets"><div id="liveStats" aria-live="polite"></div><div class="panel-heading compact"><input type="search" class="search-input" id="connectionFilter" placeholder="搜索目标、规则或线路…" aria-label="搜索连接"><div class="button-row"><button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button></div></div><div id="connectionRows"></div></section>
         </section>
       <section class="view" id="view-logs">
-        <div class="page-heading"><button id="refreshLogs" class="button">刷新日志</button></div>
-        <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><label><input id="logLive" type="checkbox" checked> 自动刷新</label><span id="logCount"></span></div>
+        <div class="page-heading"><button id="pauseLogs" aria-pressed="false" class="button">暂停</button><button id="clearLogs" class="button danger">清除</button><button id="refreshLogs" class="button">刷新日志</button></div>
+        <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><span id="logCount"></span></div>
         <section class="panel log-panel"><pre id="logOutput">等待日志…</pre></section>
       </section>
 
@@ -357,7 +357,7 @@
   <dialog id="editDialog" aria-labelledby="editTitle">
     <form id="editForm">
       <h2 id="editTitle">编辑节点</h2><p id="editHint"></p>
-      <label class="setting-field">新订阅地址<input id="editUrl" type="url" autocomplete="off" placeholder="https://…" required></label>
+
       <label class="setting-field">节点名称<input id="editName" maxlength="128" required></label>
       <label class="setting-field">服务器<input id="editHost" maxlength="253" required></label>
       <label class="setting-field">远端端口<input id="editRemote" type="number" min="1" max="65535" required></label>
@@ -368,11 +368,21 @@
   </dialog>
   <dialog id="renameDialog" aria-labelledby="renameHeading">
     <form id="renameForm">
-      <h2 id="renameHeading">重命名订阅</h2>
-      <p>仅修改显示名称，已选节点和端口会保留。</p>
-      <label class="setting-field">订阅名称<input id="renameInput" required maxlength="80" autocomplete="off" autofocus></label>
+      <h2 id="renameHeading">编辑订阅</h2>
+      <div class="segments" id="subTabs" aria-label="订阅编辑选项">
+        <button type="button" data-section="info">编辑信息</button>
+        <button type="button" data-section="file">编辑文件</button>
+        <button type="button" data-section="rules">编辑规则</button>
+        <button type="button" data-section="proxy-groups">编辑代理组</button>
+      </div>
+      <p id="subHelp"></p>
+      <div id="subInfo">
+        <label class="setting-field">订阅名称<input id="renameInput" required maxlength="80" autocomplete="off"></label>
+        <label class="setting-field">新订阅链接<input id="editUrl" type="url" autocomplete="off" placeholder="留空保留原链接"></label>
+      </div>
+      <textarea id="subText" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
       <span id="renameError" role="alert"></span>
-      <div class="button-row"><button id="renameCancel" class="button" type="button">取消</button><button class="button button-primary" id="renameSave" type="submit">保存名称</button></div>
+      <div class="button-row"><button id="subReset" class="link-button" type="button" hidden>恢复订阅原值</button><button id="renameCancel" class="button" type="button">取消</button><button class="button button-primary" id="renameSave" type="submit">保存</button></div>
     </form>
   </dialog>
   <div id="toast" class="toast" role="status"></div>

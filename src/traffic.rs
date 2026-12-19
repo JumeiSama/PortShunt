@@ -136,6 +136,7 @@ struct Sample {
 struct Connection {
     id: String,
     metadata: AppInfo,
+    chains: Vec<String>,
     upload: u64,
     download: u64,
 }
@@ -148,6 +149,10 @@ struct AppInfo {
     source_ip: String,
     source_port: serde_json::Value,
     inbound_port: serde_json::Value,
+    destination_port: serde_json::Value,
+    host: String,
+    #[serde(rename = "destinationIP")]
+    destination_ip: String,
     network: String,
 }
 
@@ -178,6 +183,28 @@ fn app_label(process: &str, path: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.chars().take(96).collect())
 }
 impl AppInfo {
+    // 两个内核的连接 ID 不互通。仅用相同协议、目标和端口的短期摘要关联，
+    // 服务不把原始域名、IP 或进程路径发给日志。多应用共享目标时不推断归属。
+    fn destination_key(&self) -> Option<String> {
+        let target = if self.host.is_empty() {
+            &self.destination_ip
+        } else {
+            &self.host
+        };
+        if target.is_empty() || self.network.is_empty() {
+            return None;
+        }
+        Some(crate::resources::hash(
+            format!(
+                "{}|{}|{}",
+                self.network,
+                port(&self.destination_port)?,
+                target.to_ascii_lowercase()
+            )
+            .as_bytes(),
+        ))
+    }
+
     fn label(&self) -> Option<String> {
         app_label(&self.process, &self.process_path)
     }
@@ -193,6 +220,114 @@ impl AppInfo {
 
 type Clients = (u16, HashMap<u16, std::net::SocketAddr>);
 impl Sample {
+    // 从流量快照复用进程归属。仅为首次看到的连接生成记录，避免每半秒重复打印。
+    // 只保留应用名、端口、分组链，不写入访问域名、IP、进程路径或节点凭据。
+    fn log_connections(
+        &self,
+        store: &crate::state::StateStore,
+        base: &Baseline,
+        relay: Option<&Clients>,
+        tun: Option<&TunReport>,
+    ) {
+        let fresh: Vec<_> = self
+            .connections
+            .iter()
+            .flatten()
+            .filter(|c| !c.id.is_empty() && !base.active.contains_key(&c.id))
+            .collect();
+        if fresh.is_empty() {
+            return;
+        }
+        let mut labels = HashMap::new();
+        {
+            let state = store.data.read().unwrap();
+            for n in &state.nodes {
+                if relay.is_some() {
+                    labels.insert(crate::profile::alias(&n.id), n.name.clone());
+                } else if n.enabled {
+                    labels.insert(format!("ps-{}", n.local_port), n.name.clone());
+                }
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for c in fresh {
+            let m = &c.metadata;
+            let mut app = m.label();
+            let entry = match relay {
+                Some((listen, clients))
+                    if m.source().is_some_and(|s| clients.contains_key(&s.port())) =>
+                {
+                    format!("系统代理 :{listen}")
+                }
+                Some(_) => {
+                    if let Some(report) = tun
+                        && let Some(key) = m.destination_key()
+                    {
+                        app = report
+                            .owners
+                            .get(&key)
+                            .cloned()
+                            .flatten()
+                            .map(|a| format!("{a}（推断）"));
+                    }
+                    "TUN".to_owned()
+                }
+                None => format!(
+                    "固定端口 :{}",
+                    port(&m.inbound_port)
+                        .map(|p| p.to_string())
+                        .unwrap_or_else(|| "?".into())
+                ),
+            };
+            let dest = port(&m.destination_port)
+                .map(|p| format!(" · 目标端口 {p}"))
+                .unwrap_or_default();
+            // mihomo 将实际节点放在首位。按从入口到出口的顺序展示嵌套组。
+            let route = c
+                .chains
+                .iter()
+                .rev()
+                .map(|key| {
+                    if let Some(label) = labels.get(key) {
+                        return label.clone();
+                    }
+                    use base64::Engine;
+                    if let Some(raw) = key.strip_prefix("sys-")
+                        && let Ok(bytes) =
+                            base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw)
+                        && let Ok(id) = String::from_utf8(bytes)
+                    {
+                        if id == "default" {
+                            return "默认出口".into();
+                        }
+                        if let Some(name) = id.strip_prefix("group:") {
+                            return name.into();
+                        }
+                    }
+                    match key.as_str() {
+                        "DIRECT" => "直连".into(),
+                        "REJECT" => "拒绝".into(),
+                        "REJECT-DROP" => "丢弃".into(),
+                        _ => key.clone(),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" → ");
+            let app = app.unwrap_or_else(|| "未识别应用".into());
+            let line = format!(
+                "[连接] {app} → {entry} → {}{dest}",
+                if route.is_empty() {
+                    "等待选路"
+                } else {
+                    &route
+                }
+            );
+            if seen.insert(line.clone()) {
+                store.log(line);
+            }
+        }
+    }
+
     fn identify(&mut self, relay: Option<&Clients>, base: &Baseline) {
         let mut owners = socket_owner::Owners::default();
         for c in self.connections.iter_mut().flatten() {
@@ -311,14 +446,18 @@ impl Baseline {
     }
 }
 
-// 仅在已授权的网卡会话中调用。只输出本轮的应用名与字节增量，不把控制密钥、
-// 访问目标、路径或连接详情交给普通进程。采样失败不影响路由和健康检查。
+#[derive(Default, Serialize, Deserialize)]
+pub(crate) struct TunReport {
+    apps: HashMap<String, u64>,
+    owners: HashMap<String, Option<String>>,
+}
+// 匹配表只用于本轮日志，不参与精确字节计费，不保存到磁盘。
 pub(crate) async fn tun_apps(
     client: &reqwest::Client,
     control: u16,
     secret: &str,
     base: &mut Baseline,
-) -> Option<HashMap<String, u64>> {
+) -> Option<TunReport> {
     let mut sample = client
         .get(format!("http://127.0.0.1:{control}/connections"))
         .bearer_auth(secret)
@@ -338,7 +477,30 @@ pub(crate) async fn tun_apps(
     sample.identify(None, base);
     let mut delta = Counters::default();
     base.update(&mut delta, &sample);
-    Some(delta.apps)
+    let mut report = TunReport {
+        apps: delta.apps,
+        ..Default::default()
+    };
+    for c in sample.connections.iter().flatten() {
+        if let Some(key) = c.metadata.destination_key() {
+            let label = base.active.get(&c.id).and_then(|v| v.2.clone());
+            report
+                .owners
+                .entry(key)
+                .and_modify(|seen| {
+                    if *seen != label {
+                        *seen = None
+                    }
+                })
+                .or_insert(label);
+            // 保证名字或连接过多时不会突破网卡通道的 512 KiB 上限。
+            if report.owners.len() > 512 {
+                report.owners.clear();
+                break;
+            }
+        }
+    }
+    Some(report)
 }
 
 #[derive(Default)]
@@ -412,7 +574,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         // 授权通道使用阻塞 I/O。单独采集并且只尝试获取锁，避免与网卡切换互相等待。
         let apps = async move {
             if !tun.tun_active() {
-                return HashMap::new();
+                return TunReport::default();
             }
             tokio::task::spawn_blocking(move || tun.read_tun_apps())
                 .await
@@ -421,6 +583,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         let (a, b, apps) = tokio::join!(ports.read(path), system.read(ep), apps);
         if let Some((path, mut data)) = a {
             data.identify(None, &ports.1);
+            data.log_connections(&manager.store, &ports.1, None, None);
             let mut meter = manager.traffic.lock().unwrap();
             if meter.channel.as_ref().is_some_and(|c| c.0 == path) {
                 ports
@@ -434,10 +597,11 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             && manager.system_endpoint().as_ref() == Some(&path)
         {
             data.identify(Some(&clients), &system.1);
+            data.log_connections(&manager.store, &system.1, Some(&clients), Some(&apps));
             {
                 let mut usage = manager.usage.lock().unwrap();
                 system.1.update(&mut usage.system, &data);
-                system.1.assign_tun(&mut usage.system, apps);
+                system.1.assign_tun(&mut usage.system, apps.apps);
             }
             manager.record_system(&path, data.totals);
         }
@@ -477,6 +641,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn log_records_application_and_group_once_without_private_metadata() {
+        let store =
+            crate::state::StateStore::from_file(std::env::temp_dir().join(crate::state::new_id()));
+        let sample:Sample=serde_json::from_value(serde_json::json!({"uploadTotal":0,"downloadTotal":0,"connections":[{
+          "id":"first","metadata":{"sourceIP":"127.0.0.1","sourcePort":"32100","processPath":"/private/Test.app/Contents/Test","host":"private.test","destinationPort":"443"},
+          "chains":["DIRECT",crate::profile::alias("group:Office")]
+        }]})).unwrap();
+        let relay = (
+            12080,
+            HashMap::from([(32100, "127.0.0.1:33333".parse().unwrap())]),
+        );
+        let mut base = Baseline::default();
+        sample.log_connections(&store, &base, Some(&relay), None);
+        base.update(&mut Counters::default(), &sample);
+        sample.log_connections(&store, &base, Some(&relay), None);
+        let rows = store.logs();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].contains("Test → 系统代理 :12080 → Office → 直连 · 目标端口 443"));
+        assert!(!rows[0].contains("private"));
+        store.clear_logs();
+        assert!(store.logs().is_empty());
+    }
     #[test]
     fn mixed_tun_and_system_do_not_double_count() {
         let mut b = Baseline::default();

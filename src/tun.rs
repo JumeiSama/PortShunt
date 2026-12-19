@@ -272,7 +272,7 @@ impl Session {
             .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
     }
     // 3 只允许读取当前网卡的计量结果。与切换操作共享同一个互斥会话，不开放通用控制接口。
-    pub fn apps(&mut self) -> Option<std::collections::HashMap<String, u64>> {
+    pub fn apps(&mut self) -> Option<crate::traffic::TunReport> {
         let mut header = [0; 4];
         self.stream.write_all(&3u16.to_be_bytes()).ok()?;
         self.stream.read_exact(&mut header).ok()?;
@@ -587,7 +587,12 @@ pub(crate) fn serve(mut stream: impl Read + Write, ipv6: bool) -> Result<(), Str
                     }
                     None => None,
                 };
-                let data = serde_json::to_vec(&apps.unwrap_or_default()).unwrap_or_default();
+                let mut data = serde_json::to_vec(&apps.unwrap_or_default()).unwrap_or_default();
+                if data.len() > 512 * 1024 {
+                    // 超大快照只跳过本次统计，不能因日志影响虚拟网卡的连接。
+                    data = serde_json::to_vec(&crate::traffic::TunReport::default())
+                        .unwrap_or_default();
+                }
                 if stream
                     .write_all(&(data.len() as u32).to_be_bytes())
                     .and_then(|_| stream.write_all(&data))

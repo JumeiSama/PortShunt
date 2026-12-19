@@ -175,7 +175,7 @@ def macos():
                         stream.sendall((3).to_bytes(2, 'big'))
                         length = int.from_bytes(stream.recv(4, socket.MSG_WAITALL), 'big')
                         assert 0 < length <= 512 * 1024
-                        return json.loads(stream.recv(length, socket.MSG_WAITALL))
+                        return json.loads(stream.recv(length, socket.MSG_WAITALL))["apps"]
                     for label, port in zip(labels, ports):
                         device = switch(port)
                         assert device == route() and device.startswith('utun')

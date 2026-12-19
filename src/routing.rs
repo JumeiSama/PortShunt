@@ -28,11 +28,21 @@ pub enum Kind {
 pub enum Action {
     Direct,
     Reject,
+    Drop,
+    // 同名代理组在不同订阅中可能完全不同，必须同时保存来源和内部组 ID。
+    Group { source: String, id: String },
     Proxy,
 }
 
 /// 自定义规则只编入系统入口。固定端口走独立内核，永远不经过这份规则表。
 pub fn compile(rules: &[Rule], default: &str) -> Result<Vec<String>, String> {
+    compile_for(rules, default, None)
+}
+pub fn compile_for(
+    rules: &[Rule],
+    default: &str,
+    catalog: Option<&crate::profile::Catalog>,
+) -> Result<Vec<String>, String> {
     if rules.len() > 128 {
         return Err("分流规则最多 128 条".into());
     }
@@ -106,7 +116,26 @@ pub fn compile(rules: &[Rule], default: &str) -> Result<Vec<String>, String> {
                 )
             }
         };
-        match rule.action {
+        match &rule.action {
+            Action::Drop => out.push(format!("{kind},{target},REJECT-DROP{flag}")),
+            Action::Group { source, id } => {
+                if source.is_empty() || !id.starts_with("group:") {
+                    return Err(invalid());
+                }
+                if let Some(menu) = catalog {
+                    if source != &menu.source {
+                        continue;
+                    }
+                    if !menu.groups.iter().any(|g| &g.id == id) {
+                        return Err(format!("第 {} 条规则引用的代理组已失效，请重新选择", i + 1));
+                    }
+                }
+                // 只使用内核别名，避免组名中的标点改变规则字段。
+                out.push(format!(
+                    "{kind},{target},{}{flag}",
+                    crate::profile::alias(id)
+                ));
+            }
             Action::Direct => out.push(format!("{kind},{target},DIRECT{flag}")),
             Action::Reject => out.push(format!("{kind},{target},REJECT{flag}")),
             Action::Proxy => out.push(format!("{kind},{target},{default}{flag}")),

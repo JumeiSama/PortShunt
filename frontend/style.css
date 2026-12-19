@@ -172,3 +172,15 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
   #view-settings .panel-heading { flex-wrap: wrap; }
   #resourceStatus { padding-inline: 16px; }
 }
+
+/* 编辑区独立滚动，标题、错误提示和保存操作始终留在对话框内。 */
+dialog#renameDialog {width:min(740px,90vw);max-height:90vh}
+#renameHeading {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#subTabs {display:flex;margin:18px 0 14px}
+#subTabs button {flex:1}
+#subInfo .setting-field {margin:14px 0}
+#subText {width:100%;height:min(42vh,420px);resize:vertical;max-height:45vh;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;font:13px/1.65 ui-monospace,monospace;white-space:pre;tab-size:2}
+#subReset {margin-right:auto}
+#renameError {overflow-wrap:anywhere}
+#ruleRows .rule-row {grid-template-columns:24px 120px minmax(110px,1fr) minmax(130px,25%) repeat(3,28px)}
+#pauseLogs[aria-pressed=true] {color:var(--primary);border-color:currentColor}

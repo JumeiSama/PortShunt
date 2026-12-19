@@ -57,7 +57,7 @@ pub struct CoreManager {
     pub testing: tokio::sync::Mutex<()>,
     pub refreshing: tokio::sync::Mutex<()>,
     applied: Mutex<Option<AppState>>,
-    store: Arc<StateStore>,
+    pub(crate) store: Arc<StateStore>,
     system: Mutex<Controller>,
     system_run: Mutex<Option<system_runtime::SystemRun>>,
     // 授权会话与系统代理设置分开保存。只有持有生命周期锁的代码才能改变出口绑定。
@@ -256,7 +256,22 @@ impl CoreManager {
                 .map(|n| (n.id.clone(), n.local_port))
                 .collect::<HashMap<_, _>>()
         };
-        let rebind = state.running && ports(&state) != ports(&next);
+        // 编辑文件时同名同地址节点仍保留原端口，但凭据或传输参数可能已经变化。
+        // 仅比较正在监听的节点，普通规则、组名与收藏修改不需要重连固定入口。
+        let rebind = state.running
+            && (ports(&state) != ports(&next) || {
+                let old = state
+                    .nodes
+                    .iter()
+                    .filter(|n| n.enabled)
+                    .map(|n| (&n.id, n))
+                    .collect::<HashMap<_, _>>();
+                next.nodes.iter().filter(|n| n.enabled).any(|n| {
+                    old.get(&n.id).is_some_and(|prev| {
+                        prev.proxy != n.proxy || prev.xray_outbound != n.xray_outbound
+                    })
+                })
+            });
         let any = next.nodes.iter().any(|n| n.enabled);
         let previous = std::mem::replace(&mut *state, next);
         drop(state);
@@ -447,10 +462,23 @@ where
             line.clear();
             match reader.read_until(b'\n', &mut line) {
                 Ok(0) | Err(_) => break,
-                Ok(_) => store.log(format!(
-                    "[{label}] {}",
-                    String::from_utf8_lossy(&line).trim()
-                )),
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&line);
+                    let text = line.trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    // 只处理已知内核的结构化前缀，保留警告级别和真正的错误说明。
+                    let text = text
+                        .strip_prefix("time=\"")
+                        .and_then(|s| s.split_once("\" "))
+                        .map_or(text, |(_, s)| s);
+                    let text = text
+                        .strip_prefix("level=")
+                        .unwrap_or(text)
+                        .replace(" msg=", " ");
+                    store.log(format!("[{label}] {text}"));
+                }
             }
         }
     });
@@ -546,7 +574,7 @@ fn generate_configs(
         .map(|p| format!("IN-NAME,listener-{p},ps-{p}"))
         .collect::<Vec<_>>();
     routes.push("MATCH,REJECT".into());
-    let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
+    let mut mihomo = json!({"mode":"rule","log-level":"warning","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
     crate::tun::bind_outbound(&mut mihomo, uplink);
     socket.configure(&mut mihomo);
     let yaml = serde_yaml::to_string(&mihomo).map_err(|e| format!("生成 mihomo 配置失败：{e}"))?;
@@ -896,6 +924,32 @@ mod engine_tests {
             updated_at: None,
             quota: Default::default(),
         });
+        // 让自定义组指向第二条线路，区别于订阅默认的 Main，以实际响应证明命中。
+        system.settings.rules.insert(
+            0,
+            Rule {
+                kind: Kind::Domain,
+                value: "custom.invalid".into(),
+                action: Action::Group {
+                    source: sub.clone(),
+                    id: "group:Special".into(),
+                },
+            },
+        );
+        system.settings.rules.push(Rule {
+            kind: Kind::Domain,
+            value: "drop.invalid".into(),
+            action: Action::Drop,
+        });
+        system.subscriptions[0]
+            .profile
+            .groups
+            .push(crate::profile::Group {
+                name: "Special".into(),
+                kind: "select".into(),
+                members: vec!["second".into()],
+                options: json!({}),
+            });
         let request = |port: u16, url: String| {
             let logs = store.clone();
             async move {
@@ -943,6 +997,12 @@ mod engine_tests {
             } else {
                 "http://route.invalid".into()
             };
+            if want == "first" {
+                assert_eq!(
+                    request(engine.port, "http://custom.invalid".into()).await,
+                    "second"
+                );
+            }
             assert_eq!(request(engine.port, url.clone()).await, want);
             assert_eq!(request(ports[0], url.clone()).await, "first");
             assert_eq!(request(ports[1], url).await, "second");

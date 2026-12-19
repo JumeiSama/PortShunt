@@ -37,6 +37,13 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/health", get(health))
         .route("/api/state", get(get_state))
         .route("/api/logs", get(get_logs))
+        .route(
+            "/api/logs/clear",
+            post(|State(ctx): State<AppContext>| async move {
+                ctx.store.clear_logs();
+                Json(json!({"cleared":true}))
+            }),
+        )
         .route("/api/import", post(import_nodes))
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
@@ -77,7 +84,12 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/autostart", post(autostart))
         .route("/api/subscriptions/add", post(add_subscription))
         .route("/api/subscriptions/rename", post(rename_subscription))
-        .route("/api/subscriptions/refresh", post(refresh_subscription))
+        .route("/api/subscriptions/document", post(document))
+        .route(
+            "/api/subscriptions/refresh",
+            post(refresh_subscription)
+                .layer(axum::extract::DefaultBodyLimit::max(20 * 1024 * 1024)),
+        )
         .route("/api/subscriptions/delete", post(delete_subscription))
         .fallback(get(static_file))
         .layer(middleware::from_fn_with_state(address, local_request))
@@ -140,7 +152,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
         .iter()
         .map(|sub| {
             json!({
-                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),
+                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),"localFile":sub.profile.local_file,
                 "assets":sub.profile.assets.iter().map(resources::Asset::view).collect::<Vec<_>>(),"local":sub.url.is_empty(),"host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
             })
         })
@@ -493,6 +505,14 @@ async fn save_settings(
     context
         .cores
         .edit_nodes(|state| {
+            // 即使代理尚未开启也要拒绝已删除的目标，不能等到下一次启动才报错。
+            if state.settings.rules != payload.rules {
+                crate::routing::compile_for(
+                    &payload.rules,
+                    "default",
+                    Some(&crate::profile::Catalog::new(state)),
+                )?;
+            }
             state.databases = db;
             state.settings = payload;
             Ok(())
@@ -563,6 +583,8 @@ async fn check_update() -> Result<Json<Value>, ApiError> {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct SubscriptionRequest {
+    edit: Option<SectionEdit>,
+    discard_file: bool,
     text: Option<String>,
     files: resources::Files,
     resources_only: bool,
@@ -585,7 +607,7 @@ async fn add_subscription(
         fetch_subscription(&url).await?
     };
     let id = new_id();
-    let (mut nodes, mut profile, db) = resources::Import {
+    let (mut nodes, profile, db) = resources::Import {
         root: context.store.directory(),
         id: &id,
         state: &context.store.snapshot(),
@@ -596,9 +618,7 @@ async fn add_subscription(
     .load(&body)
     .await
     .map_err(ApiError::bad_request)?;
-    if url.is_empty() {
-        profile.template = body;
-    }
+
     let node_ids = nodes.iter().map(|node| node.id.clone()).collect::<Vec<_>>();
     let name = payload
         .name
@@ -650,6 +670,133 @@ async fn rename_subscription(
     Ok(Json(json!({"saved":true})))
 }
 
+#[derive(Deserialize)]
+struct SectionEdit {
+    section: String,
+    revision: String,
+    // null 表示恢复订阅原值，空列表表示明确删除全部规则或代理组。
+    text: Option<String>,
+}
+#[derive(Deserialize)]
+struct DocumentRequest {
+    id: String,
+    section: String,
+}
+
+fn revision(sub: &Subscription) -> String {
+    resources::hash(
+        &serde_json::to_vec(&(&sub.profile, &sub.updated_at, &sub.url)).unwrap_or_default(),
+    )
+}
+
+// 原文可能含节点密码，不能通过普通状态轮询或固定来源请求头读取。
+pub fn document_key() -> &'static str {
+    static KEY: std::sync::LazyLock<String> = std::sync::LazyLock::new(new_id);
+    &KEY
+}
+async fn document(
+    State(ctx): State<AppContext>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<DocumentRequest>,
+) -> Result<Json<Value>, ApiError> {
+    if headers
+        .get("x-portshunt-editor")
+        .is_none_or(|h| h != document_key())
+    {
+        return Err(ApiError::bad_request("请从应用窗口编辑订阅"));
+    }
+    let sub = ctx
+        .store
+        .snapshot()
+        .subscriptions
+        .into_iter()
+        .find(|s| s.id == req.id)
+        .ok_or_else(|| ApiError::bad_request("订阅已删除"))?;
+    let key = req.section.as_str();
+    let raw = if sub.profile.template.is_empty() && !sub.url.is_empty() {
+        // 旧版没有缓存普通远程订阅的原文。读取时只下载预览，不修改现有节点或端口。
+        crate::parser::decode_subscription(&fetch_subscription(&sub.url).await?.0)
+    } else {
+        crate::parser::decode_subscription(&sub.profile.template)
+    };
+    let text = match key {
+        "file" => raw,
+        "rules" | "proxy-groups" => {
+            let mut doc = serde_yaml::from_str::<serde_yaml::Value>(&raw).unwrap_or_default();
+            doc.apply_merge()
+                .map_err(|_| ApiError::bad_request("无法解析 YAML 合并字段"))?;
+            let data = serde_json::to_value(doc).unwrap_or_default();
+            let list = sub
+                .profile
+                .sections
+                .get(key)
+                .or_else(|| data.get(key))
+                .cloned()
+                .unwrap_or(json!([]));
+            if key == "rules" {
+                list.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                serde_yaml::to_string(&list)
+                    .map_err(|_| ApiError::bad_request("代理组无法转为 YAML"))?
+            }
+        }
+        _ => return Err(ApiError::bad_request("未知编辑类型")),
+    };
+    Ok(Json(
+        json!({"text":text,"revision":revision(&sub),"custom":sub.profile.sections.contains_key(key)}),
+    ))
+}
+
+fn parse_section(key: &str, text: &str) -> Result<Value, String> {
+    if key == "rules" {
+        let rules = text
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.starts_with('#'))
+            .map(|s| s.trim_start_matches("- "))
+            .collect::<Vec<_>>();
+        if rules.len() > 50000 {
+            return Err("规则数量过多".into());
+        }
+        return Ok(json!(rules));
+    }
+    let mut doc = serde_yaml::from_str::<serde_yaml::Value>(text).map_err(|e| {
+        format!(
+            "代理组 YAML 格式错误，检查第 {} 行",
+            e.location().map_or(1, |l| l.line())
+        )
+    })?;
+    doc.apply_merge().map_err(|_| "无法展开代理组")?;
+    let data = serde_json::to_value(doc).map_err(|_| "无法读取代理组")?;
+    let list = data
+        .get("proxy-groups")
+        .unwrap_or(&data)
+        .as_array()
+        .ok_or("请输入代理组 YAML 列表，清空请填写 []")?;
+    let mut seen = std::collections::HashSet::new();
+    for g in list {
+        let name = g["name"].as_str().unwrap_or_default();
+        if name.trim().is_empty()
+            || !seen.insert(name)
+            || matches!(name, "DIRECT" | "REJECT" | "REJECT-DROP")
+        {
+            return Err("组名为空、重复或与内置策略冲突".into());
+        }
+        if !matches!(
+            g["type"].as_str().unwrap_or("select"),
+            "select" | "fallback" | "url-test" | "load-balance"
+        ) {
+            return Err(format!("不支持的组类型：{name}"));
+        }
+    }
+    Ok(json!(list))
+}
+
 async fn refresh_subscription(
     State(context): State<AppContext>,
     Json(payload): Json<SubscriptionRequest>,
@@ -687,23 +834,107 @@ async fn refresh_subscription(
     {
         return Err(ApiError::bad_request("仅远程订阅支持手动更换地址"));
     }
-    let partial = payload.resources_only || old.url.is_empty();
-    let (body, quota) = if partial {
+    if let Some(name) = &payload.name
+        && (name.trim().is_empty()
+            || name.chars().count() > 80
+            || name.chars().any(char::is_control))
+    {
+        return Err(ApiError::bad_request("请输入 1 至 80 个字符的订阅名称"));
+    }
+    let mut snapshot = context.store.snapshot();
+    let profile = &mut snapshot
+        .subscriptions
+        .iter_mut()
+        .find(|s| s.id == id)
+        .ok_or_else(|| ApiError::bad_request("订阅已删除"))?
+        .profile;
+    let mut file = None;
+    if let Some(edit) = &payload.edit {
+        if edit.revision != revision(&old)
+            || replacement.is_some()
+            || payload.resources_only
+            || payload.scheduled
+        {
+            return Err(ApiError::bad_request("订阅内容已变化，请重新打开编辑器"));
+        }
+        let key = edit.section.as_str();
+        match key {
+            "file" => {
+                file = Some(
+                    edit.text
+                        .as_ref()
+                        .filter(|s| !s.trim().is_empty() && s.len() <= 8 * 1024 * 1024)
+                        .ok_or_else(|| ApiError::bad_request("文件不能为空或超过 8 MB"))?
+                        .clone(),
+                )
+            }
+            "rules" | "proxy-groups" => {
+                if let Some(text) = &edit.text {
+                    profile.sections.insert(
+                        key.into(),
+                        parse_section(key, text).map_err(ApiError::bad_request)?,
+                    );
+                } else {
+                    profile.sections.remove(key);
+                }
+            }
+            _ => return Err(ApiError::bad_request("未知编辑类型")),
+        }
+    }
+    if old.profile.local_file
+        && !payload.resources_only
+        && payload.edit.is_none()
+        && !payload.discard_file
+    {
+        return Err(ApiError::bad_request("请先确认覆盖手动修改的订阅文件"));
+    }
+    let partial = payload.resources_only
+        || old.url.is_empty()
+        || (payload.edit.is_some() && !old.profile.template.is_empty());
+    let editing_file = file.is_some();
+    let (body, quota) = if let Some(text) = file {
+        (text, old.quota.clone())
+    } else if partial {
         (old.profile.template.clone(), old.quota.clone())
     } else {
         fetch_subscription(replacement.unwrap_or(&old.url)).await?
     };
-    let (mut fresh, profile, db) = resources::Import {
+    let (mut fresh, mut profile, db) = resources::Import {
         root: context.store.directory(),
         id: &id,
-        state: &context.store.snapshot(),
+        state: &snapshot,
         files: &payload.files,
-        force: !payload.scheduled,
+        force: !payload.scheduled && payload.edit.is_none(),
         target,
     }
     .load(&body)
     .await
     .map_err(ApiError::bad_request)?;
+    profile.local_file =
+        !old.url.is_empty() && (editing_file || (partial && old.profile.local_file));
+    if payload.edit.is_some() {
+        // 编辑非活动订阅也做内核自检。先在副本上解析，错误不会替换现有节点和文件。
+        let candidate_id = id.clone();
+        let manager = context.cores.clone();
+        snapshot
+            .nodes
+            .retain(|n| n.subscription_id.as_deref() != Some(&id));
+        snapshot.nodes.extend(fresh.iter().cloned());
+        snapshot.databases = db.clone();
+        snapshot
+            .subscriptions
+            .iter_mut()
+            .find(|s| s.id == id)
+            .unwrap()
+            .profile = profile.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::profile::validate_edit(&snapshot, &candidate_id)?;
+            manager.validate_snapshot(snapshot, candidate_id)
+        })
+        .await
+        .map_err(|_| ApiError::internal("订阅校验中断"))?
+        .map_err(ApiError::bad_request)?;
+    }
     let stale = profile
         .assets
         .iter()
@@ -754,6 +985,9 @@ async fn refresh_subscription(
                 if let Some(url) = replacement {
                     subscription.url = url.into();
                 }
+                if let Some(name) = payload.name.as_deref() {
+                    subscription.name = name.trim().into();
+                }
                 subscription.node_ids = node_ids;
                 subscription.profile = profile;
                 subscription.quota = quota;
@@ -762,6 +996,14 @@ async fn refresh_subscription(
                 }
             }
             crate::profile::Catalog::check_overrides(state, &id)?;
+            if payload.edit.is_some()
+                || !old.profile.sections.is_empty()
+                || state.settings.rules.iter().any(
+                    |r| matches!(&r.action,crate::routing::Action::Group{source,..} if source==&id),
+                )
+            {
+                crate::profile::validate_edit(state, &id)?;
+            }
             Ok(count)
         })
         .map_err(ApiError::bad_request)?;
@@ -988,7 +1230,10 @@ pub async fn schedule_refresh(context: AppContext) {
                     .iter()
                     .any(|s| s.id == id.trim_start_matches("assets-"))
         });
-        for sub in subscriptions.into_iter().filter(|s| !s.url.is_empty()) {
+        for sub in subscriptions
+            .into_iter()
+            .filter(|s| !s.url.is_empty() && !s.profile.local_file)
+        {
             if context.store.data.read().unwrap().settings.refresh_minutes != interval {
                 break;
             }
@@ -1411,6 +1656,122 @@ mod tests {
         let saved = StateStore::from_file(file.clone()).snapshot();
         assert!(saved.subscriptions[0].url.ends_with("?replaced"));
         assert_eq!(saved.nodes[0].local_port, chosen);
+        // 所有区块通过同一份订阅 ID 和版本校验保存。验证跨刷新保留、失效草稿与失败回滚。
+        let read = |section: &str| {
+            client
+                .post(format!("{origin}/api/subscriptions/document"))
+                .header("Origin", &origin)
+                .header("X-PortShunt-UI", ui_key())
+                .header("X-PortShunt-Editor", document_key())
+                .json(&json!({"id":id,"section":section}))
+                .send()
+        };
+        assert!(
+            post("subscriptions/document", json!({"id":id,"section":"file"}))
+                .await
+                .unwrap()
+                .status()
+                .is_client_error()
+        );
+        let get = |section| async move {
+            read(section)
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        };
+        let group = get("proxy-groups").await;
+        assert!(group["text"].as_str().unwrap().contains("Main"));
+        let change = |section: &str, revision: &Value, text: &str| {
+            post(
+                "subscriptions/refresh",
+                json!({"id":id,"edit":{"section":section,"revision":revision,"text":text}}),
+            )
+        };
+        assert!(
+            change(
+                "proxy-groups",
+                &group["revision"],
+                "- {name: Loop, proxies: [Loop]}"
+            )
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+        );
+        change(
+            "proxy-groups",
+            &group["revision"],
+            "- {name: Work, type: select, proxies: [Sample]}",
+        )
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+        assert!(
+            change("rules", &group["revision"], "MATCH,DIRECT")
+                .await
+                .unwrap()
+                .status()
+                .is_client_error()
+        );
+        let rules = get("rules").await;
+        assert!(
+            change("rules", &rules["revision"], "MATCH,Missing")
+                .await
+                .unwrap()
+                .status()
+                .is_client_error()
+        );
+        change("rules", &rules["revision"], "MATCH,Work")
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        post("subscriptions/refresh", json!({"id":id}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        assert_eq!(get("rules").await["text"], "MATCH,Work");
+        let raw = get("file").await;
+        let content = raw["text"].as_str().unwrap();
+        change("file", &raw["revision"], &format!("# local\n{content}"))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        assert!(
+            post("subscriptions/refresh", json!({"id":id}))
+                .await
+                .unwrap()
+                .status()
+                .is_client_error()
+        );
+        let mut stored = StateStore::from_file(file.clone()).snapshot();
+        assert_eq!(stored.nodes[0].local_port, chosen);
+        assert!(stored.subscriptions[0].profile.local_file);
+        stored.settings.rules=serde_json::from_value(json!([
+            {"kind":"domain","value":"blocked.example","action":"drop"},
+            {"kind":"suffix","value":"app.example","action":{"group":{"source":id,"id":"group:Work"}}},
+            {"kind":"suffix","value":"ignored.example","action":{"group":{"source":"other","id":"group:Work"}}}
+        ])).unwrap();
+        let menu = crate::profile::Catalog::new(&stored);
+        let compiled =
+            crate::routing::compile_for(&stored.settings.rules, "default", Some(&menu)).unwrap();
+        assert_eq!(
+            compiled,
+            vec![
+                "DOMAIN,blocked.example,REJECT-DROP".to_string(),
+                format!(
+                    "DOMAIN-SUFFIX,app.example,{}",
+                    crate::profile::alias("group:Work")
+                )
+            ]
+        );
         server.abort();
         std::fs::remove_file(file).unwrap();
     }
