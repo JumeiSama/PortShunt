@@ -59,11 +59,15 @@ async function main() {
     await page.waitForFunction(v => document.getElementById('sideVersion').textContent === v && document.querySelectorAll('.service-line').length === 6, fixture.version);
     // 图表也调用产品现有绘制函数；仅输入可重复的示例采样，不把虚构测速解释为实测数据。
     await page.evaluate(data => {
+      // 模拟网卡数据延迟到达，确保它不会抢走系统代理默认范围。
+      showTraffic(data);
+      if ($('trafficScope').value !== 'system' || !$('usageRanking').textContent.includes('Safari'))
+        throw Error('仪表盘默认范围或系统代理应用排行异常');
       historyPoints = [];
       for (let i = 0; i < 60; i++) {
         const sample = structuredClone(data);
-        sample.usage.device.down = 4200000 + Math.sin(i / 3) * 1100000 + Math.cos(i / 7) * 600000;
-        sample.usage.device.up = 165000 + Math.sin(i / 5) * 50000;
+        sample.system.down = 4200000 + Math.sin(i / 3) * 1100000 + Math.cos(i / 7) * 600000;
+        sample.system.up = 165000 + Math.sin(i / 5) * 50000;
         showTraffic(sample);
       }
     }, fixture.traffic());
@@ -97,6 +101,7 @@ async function main() {
     platform = 'windows';
     await page.reload();
     await page.waitForFunction(() => document.body.classList.contains('windows'));
+    if (await page.locator('#trafficScope').inputValue() !== 'system') throw Error('Windows 默认范围异常');
     await page.locator('[data-view="system"]').click();
     await page.locator('[data-expand="asia"]').click();
     await page.locator('[data-expand="global"]').click();

@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
 <title>PortShunt</title>
-<defs><mask id="port-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/><circle cx="185" cy="190" r="5" fill="black"/></mask></defs><g mask="url(#port-cutout)"><path d="M124 190H178" fill="none" stroke="#0DBB97" stroke-width="24" stroke-linecap="round"/><circle cx="185" cy="190" r="16" fill="#0DBB97"/></g>
+<defs><linearGradient id="aqua" x2="1" y2="0"><stop offset="0" stop-color="#13D3BD"/><stop offset="1" stop-color="#8CFFD3"/></linearGradient></defs><path d="M56 174H76C126 174 130 82 180 82H200" fill="none" stroke="url(#aqua)" stroke-width="30" stroke-linejoin="round" stroke-linecap="round"/><circle cx="200" cy="82" r="21" fill="#8CFFD3"/>
 </svg>

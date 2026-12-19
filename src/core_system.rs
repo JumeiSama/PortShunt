@@ -19,6 +19,8 @@ pub(super) struct ProbeRun {
 struct Relay {
     port: u16,
     destination: Arc<AtomicU16>,
+    // 转接到内核后，源端口已变成 PortShunt 自己的临时端口。只为活跃连接保留逆向映射。
+    clients: Arc<Mutex<HashMap<u16, std::net::SocketAddr>>>,
     task: tauri::async_runtime::JoinHandle<()>,
 }
 impl Drop for Relay {
@@ -33,22 +35,33 @@ impl Relay {
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let destination = Arc::new(AtomicU16::new(port));
         let target = destination.clone();
+        let clients = Arc::new(Mutex::new(HashMap::new()));
+        let pending = clients.clone();
         let task = tauri::async_runtime::spawn(async move {
             let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
                 return;
             };
-            while let Ok((mut user, _)) = listener.accept().await {
+            while let Ok((mut user, peer)) = listener.accept().await {
+                let clients = pending.clone();
                 let port = target.load(Ordering::Acquire);
                 tokio::spawn(async move {
                     if let Ok(mut core) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await
                     {
+                        let source = core.local_addr().ok().map(|a| a.port());
+                        if let Some(key) = source {
+                            clients.lock().unwrap().insert(key, peer);
+                        }
                         let _ = tokio::io::copy_bidirectional(&mut user, &mut core).await;
+                        if let Some(key) = source {
+                            clients.lock().unwrap().remove(&key);
+                        }
                     }
                 });
             }
         });
         Ok(Self {
             port: local,
+            clients,
             destination,
             task,
         })
@@ -75,6 +88,13 @@ fn spare() -> Result<TcpListener, String> {
 impl CoreManager {
     pub fn tun_active(&self) -> bool {
         self.tun.lock().unwrap().is_some()
+    }
+    pub(crate) fn read_tun_apps(&self) -> HashMap<String, u64> {
+        self.tun
+            .try_lock()
+            .ok()
+            .and_then(|mut tun| tun.as_mut()?.apps())
+            .unwrap_or_default()
     }
     pub fn tun_status(&self) -> Value {
         let active = self.tun.lock().unwrap();
@@ -205,6 +225,11 @@ impl CoreManager {
             .unwrap()
             .as_ref()
             .map(|r| r.engine.channel.0.clone())
+    }
+    pub(crate) fn relay_clients(&self) -> Option<(u16, HashMap<u16, std::net::SocketAddr>)> {
+        let running = self.system_run.lock().unwrap();
+        let relay = &running.as_ref()?.relay;
+        Some((relay.port, relay.clients.lock().unwrap().clone()))
     }
     pub fn system_traffic(&self) -> crate::traffic::Traffic {
         self.system_run

@@ -22,7 +22,7 @@ client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def api(endpoint, **data):
     request = urllib.request.Request(ORIGIN + '/api/' + endpoint,
-                                     data=None if endpoint == 'state' else json.dumps(data).encode(),
+                                     data=None if endpoint in ('state','traffic') else json.dumps(data).encode(),
                                      headers={'Origin': ORIGIN, 'X-PortShunt-UI': '1', 'Content-Type': 'application/json'})
     try:
         with client.open(request, timeout=60) as response:
@@ -44,6 +44,14 @@ class Exit(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.send_response(200)
+        if self.path.endswith('/meter'):
+            # 保持连接跨越多个采样周期，确保测试覆盖真实发起进程，而非瞬时短连接。
+            self.send_header('Content-Length', '65537')
+            self.end_headers()
+            self.wfile.write(b'x' * 65536)
+            time.sleep(3)
+            self.wfile.write(b'!')
+            return
         self.send_header('Content-Length', str(len(self.server.label)))
         self.end_headers()
         self.wfile.write(self.server.label)
@@ -56,6 +64,24 @@ def check(label, port=None):
         conn.request('GET', 'http://' + ADDRESS + ':18080/' if port else '/')
         actual = conn.getresponse().read()
         assert actual == label, (actual, label)
+    finally:
+        conn.close()
+
+
+def verify_owner(read_apps, port=None):
+    # 仅验证本脚本自己的测试连接，避免记录 runner 的其他应用或目标。
+    def count():
+        return sum(n for name, n in read_apps().items() if 'python' in name.lower())
+    before = count()
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=8) if port else http.client.HTTPConnection(ADDRESS, 18080, timeout=8)
+    try:
+        conn.request('GET', 'http://' + ADDRESS + ':18080/meter' if port else '/meter')
+        resp = conn.getresponse()
+        assert len(resp.read(65536)) == 65536
+        time.sleep(1.5)
+        assert count() > before, 'TCP client was not identified in usage'
+        assert resp.read() == b'!'
+        print('Verified originating application via', 'system proxy' if port else 'TUN', flush=True)
     finally:
         conn.close()
 
@@ -75,6 +101,11 @@ def windows():
         state = api('state')
         assert state['tun']['enabled'] and not state['systemProxy'].get('nodeId')
         print('TUN ready', state['tun'], flush=True)
+        def read_apps():
+            system = api('traffic')['usage']['system']
+            assert sum(system['apps'].values()) <= system['total']
+            return system['apps']
+        verify_owner(read_apps)
         for index, label in enumerate(labels):
             api('system-proxy', action='select', source=imported['catalog']['source'], group='group:Demo', member=ids[index])
             check(label)
@@ -84,6 +115,7 @@ def windows():
         api('system-proxy', action='enable')
         try:
             assert api('state')['systemProxy']['nodeId']
+            verify_owner(read_apps, api('state')['systemProxy']['port'])
             check(labels[-1])
         finally:
             api('system-proxy', action='disable')
@@ -139,10 +171,17 @@ def macos():
                         reply = stream.recv(40, socket.MSG_WAITALL)
                         assert reply[:1] == b'\x01', reply
                         return reply[1:].rstrip(b'\0').decode()
+                    def read_apps():
+                        stream.sendall((3).to_bytes(2, 'big'))
+                        length = int.from_bytes(stream.recv(4, socket.MSG_WAITALL), 'big')
+                        assert 0 < length <= 512 * 1024
+                        return json.loads(stream.recv(length, socket.MSG_WAITALL))
                     for label, port in zip(labels, ports):
                         device = switch(port)
                         assert device == route() and device.startswith('utun')
                         print('TUN ready', device, flush=True)
+                        if label == labels[0] and not abrupt:
+                            verify_owner(read_apps)
                         check(label)
                         for fixed, listener in zip(labels, ports):
                             check(fixed, listener)

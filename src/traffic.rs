@@ -144,23 +144,80 @@ struct Connection {
 struct AppInfo {
     process: String,
     process_path: String,
+    #[serde(rename = "sourceIP")]
+    source_ip: String,
+    source_port: serde_json::Value,
+    inbound_port: serde_json::Value,
+    network: String,
+}
+
+#[path = "socket_owner.rs"]
+mod socket_owner;
+
+// 内核以字符串输出端口，兼容不同版本的数字形式。无法确认来源时不猜端口。
+fn port(v: &serde_json::Value) -> Option<u16> {
+    v.as_str()
+        .and_then(|s| s.parse().ok())
+        .or_else(|| u16::try_from(v.as_u64()?).ok())
+        .filter(|n| *n != 0)
+}
+
+fn app_label(process: &str, path: &str) -> Option<String> {
+    // 浏览器辅助进程按最外层 .app 汇总。Windows 路径也只取文件名，不向界面传递完整路径。
+    let name = path
+        .split('/')
+        .find_map(|p| p.strip_suffix(".app"))
+        .unwrap_or_else(|| {
+            if process.trim().is_empty() {
+                path
+            } else {
+                process
+            }
+        });
+    let name = name.rsplit(['/', '\\']).next()?.trim();
+    (!name.is_empty()).then(|| name.chars().take(96).collect())
 }
 impl AppInfo {
     fn label(&self) -> Option<String> {
-        // macOS 的浏览器会为每个标签页启动 Helper，按最外层 .app 合并。
-        let bundle = self
-            .process_path
-            .split('/')
-            .find_map(|p| p.strip_suffix(".app"));
-        let name = bundle.unwrap_or_else(|| {
-            if self.process.is_empty() {
-                &self.process_path
-            } else {
-                &self.process
+        app_label(&self.process, &self.process_path)
+    }
+    fn source(&self) -> Option<std::net::SocketAddr> {
+        let ip = self
+            .source_ip
+            .parse::<std::net::IpAddr>()
+            .ok()?
+            .to_canonical();
+        Some(std::net::SocketAddr::new(ip, port(&self.source_port)?))
+    }
+}
+
+type Clients = (u16, HashMap<u16, std::net::SocketAddr>);
+impl Sample {
+    fn identify(&mut self, relay: Option<&Clients>) {
+        let mut owners = socket_owner::Owners::default();
+        for c in self.connections.iter_mut().flatten() {
+            let m = &mut c.metadata;
+            let udp = m.network.eq_ignore_ascii_case("udp");
+            if let Some((listener, clients)) = relay {
+                // 系统内核还接收 TUN 的 SOCKS 转发，不能把它记录到 mihomo 或 PortShunt 名下。
+                // 只有原始 TCP 连接仍在中继表中，才能在这里归属。TUN 在网卡入口单独归属。
+                let client = m
+                    .source()
+                    .filter(|s| !udp && s.ip().is_loopback())
+                    .and_then(|s| clients.get(&s.port()));
+                m.process_path.clear();
+                m.process = client
+                    .and_then(|s| owners.lookup(*s, *listener, false))
+                    .unwrap_or_default();
+            } else if m.label().is_none()
+                && let Some(addr) = m.source()
+            {
+                // 对 TUN 来说 inboundPort 不是本机代理端口，匹配原始连接的本地端点即可。
+                m.process = owners
+                    .lookup(addr, port(&m.inbound_port).unwrap_or_default(), udp)
+                    .unwrap_or_default();
             }
-        });
-        let name = name.rsplit(['/', '\\']).next()?.trim();
-        (!name.is_empty()).then(|| name.chars().take(96).collect())
+        }
     }
 }
 
@@ -179,9 +236,12 @@ struct Counters {
     apps: HashMap<String, u64>,
 }
 #[derive(Default)]
-struct Baseline {
+pub(crate) struct Baseline {
     previous: (u64, u64),
-    active: HashMap<String, (u64, u64)>,
+    active: HashMap<String, (u64, u64, Option<String>)>,
+    // 两次采样并非原子操作，TUN 的归属只从同一内核尚未分配的字节中扣除。
+    unassigned: u64,
+    pending: HashMap<String, u64>,
 }
 impl Baseline {
     fn update(&mut self, usage: &mut Counters, sample: &Sample) {
@@ -197,30 +257,84 @@ impl Baseline {
         usage.download = usage.download.saturating_add(down);
         usage.total = usage.upload.saturating_add(usage.download);
         self.previous = totals;
+        let mut available = up.saturating_add(down);
         let mut active = HashMap::new();
         for c in sample.connections.iter().flatten() {
-            if c.id.is_empty()
-                || active
-                    .insert(c.id.clone(), (c.upload, c.download))
-                    .is_some()
-            {
+            if c.id.is_empty() || active.contains_key(&c.id) {
                 continue;
             }
-            let old = self.active.get(&c.id).copied().unwrap_or_default();
+            // 连接 ID 在同一个内核里唯一。进程先退出或查询临时失败时沿用已确认的名称。
+            let old = self.active.remove(&c.id).unwrap_or_default();
+            let label = old.2.or_else(|| c.metadata.label());
+            active.insert(c.id.clone(), (c.upload, c.download, label.clone()));
             let sent = c.upload.saturating_sub(old.0).min(up);
             let received = c.download.saturating_sub(old.1).min(down);
             up -= sent;
             down -= received;
-            if let Some(name) = c.metadata.label()
+            if let Some(name) = label
                 && (sent > 0 || received > 0)
                 && (usage.apps.len() < 512 || usage.apps.contains_key(&name))
             {
+                available = available.saturating_sub(sent).saturating_sub(received);
                 let bytes = usage.apps.entry(name).or_default();
                 *bytes = bytes.saturating_add(sent).saturating_add(received);
             }
         }
         self.active = active;
+        self.unassigned = self.unassigned.saturating_add(available);
     }
+
+    fn assign_tun(&mut self, usage: &mut Counters, apps: HashMap<String, u64>) {
+        for (name, n) in apps {
+            if self.pending.len() < 512 || self.pending.contains_key(&name) {
+                let count = self.pending.entry(name).or_default();
+                *count = count.saturating_add(n);
+            }
+        }
+        self.pending.retain(|name, n| {
+            if usage.apps.len() >= 512 && !usage.apps.contains_key(name) {
+                return false;
+            }
+            let grant = (*n).min(self.unassigned);
+            if grant > 0 {
+                let bytes = usage.apps.entry(name.clone()).or_default();
+                *bytes = bytes.saturating_add(grant);
+                self.unassigned -= grant;
+                *n -= grant;
+            }
+            *n > 0
+        });
+    }
+}
+
+// 仅在已授权的网卡会话中调用。只输出本轮的应用名与字节增量，不把控制密钥、
+// 访问目标、路径或连接详情交给普通进程。采样失败不影响路由和健康检查。
+pub(crate) async fn tun_apps(
+    client: &reqwest::Client,
+    control: u16,
+    secret: &str,
+    base: &mut Baseline,
+) -> Option<HashMap<String, u64>> {
+    let mut sample = client
+        .get(format!("http://127.0.0.1:{control}/connections"))
+        .bearer_auth(secret)
+        .timeout(Duration::from_millis(350))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json::<Sample>()
+        .await
+        .ok()?;
+    // 网卡入口没有本地监听端口，连接的对端是原始目的地。
+    for c in sample.connections.iter_mut().flatten() {
+        c.metadata.inbound_port = serde_json::Value::Null;
+    }
+    sample.identify(None);
+    let mut delta = Counters::default();
+    base.update(&mut delta, &sample);
+    Some(delta.apps)
 }
 
 #[derive(Default)]
@@ -289,8 +403,20 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             .as_ref()
             .map(|c| c.0.clone());
         // TUN 和系统代理共用同一个内核，只采一次。两个计数器各自做差，切换时不会出现流量尖峰。
-        let (a, b) = tokio::join!(ports.read(path), system.read(manager.system_endpoint()));
-        if let Some((path, data)) = a {
+        let ep = manager.system_endpoint();
+        let tun = manager.clone();
+        // 授权通道使用阻塞 I/O。单独采集并且只尝试获取锁，避免与网卡切换互相等待。
+        let apps = async move {
+            if !tun.tun_active() {
+                return HashMap::new();
+            }
+            tokio::task::spawn_blocking(move || tun.read_tun_apps())
+                .await
+                .unwrap_or_default()
+        };
+        let (a, b, apps) = tokio::join!(ports.read(path), system.read(ep), apps);
+        if let Some((path, mut data)) = a {
+            data.identify(None);
             let mut meter = manager.traffic.lock().unwrap();
             if meter.channel.as_ref().is_some_and(|c| c.0 == path) {
                 ports
@@ -299,12 +425,16 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
                 meter.record(data.totals, Instant::now());
             }
         }
-        if let Some((path, data)) = b
+        if let Some((path, mut data)) = b
+            && let Some(clients) = manager.relay_clients()
             && manager.system_endpoint().as_ref() == Some(&path)
         {
-            system
-                .1
-                .update(&mut manager.usage.lock().unwrap().system, &data);
+            data.identify(Some(&clients));
+            {
+                let mut usage = manager.usage.lock().unwrap();
+                system.1.update(&mut usage.system, &data);
+                system.1.assign_tun(&mut usage.system, apps);
+            }
             manager.record_system(&path, data.totals);
         }
     }
@@ -312,6 +442,55 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn live_client_survives_relay_and_missing_process_metadata() {
+        use std::net::{TcpListener, TcpStream};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (_accepted, peer) = listener.accept().unwrap();
+        let expected = app_label("", std::env::current_exe().unwrap().to_str().unwrap()).unwrap();
+        // 使用真实 TCP 连接验证当前系统的套接字结构和 PID 查询，而不是只测模拟路径。
+        let mut sample:Sample=serde_json::from_value(serde_json::json!({"uploadTotal":12,"downloadTotal":0,
+         "connections":[{"id":"a","upload":10,"metadata":{"sourceIP":"127.0.0.1","sourcePort":"4567","process":"PortShunt"}},
+         {"id":"b","upload":2,"metadata":{"sourceIP":"127.0.0.1","sourcePort":"4568","process":"mihomo"}}]})).unwrap();
+        sample.identify(Some(&(port, HashMap::from([(4567, peer)]))));
+        let rows = sample.connections.as_mut().unwrap();
+        assert_eq!(rows[0].metadata.label(), Some(expected.clone()));
+        assert_eq!(rows[1].metadata.label(), None);
+        let m = &mut rows[0].metadata;
+        m.process.clear();
+        m.source_port = serde_json::json!(socket.local_addr().unwrap().port());
+        m.inbound_port = serde_json::json!(port.to_string());
+        sample.identify(None);
+        assert_eq!(
+            sample.connections.unwrap()[0].metadata.label(),
+            Some(expected)
+        );
+    }
+
+    #[test]
+    fn mixed_tun_and_system_do_not_double_count() {
+        let mut b = Baseline::default();
+        let mut usage = Counters::default();
+        for (total, name) in [(100, "Safari"), (140, "")] {
+            let s =
+                serde_json::from_value(serde_json::json!({"uploadTotal":total,"downloadTotal":0,
+            "connections":[{"id":"s","upload":total/2,"metadata":{"process":name}}]}))
+                .unwrap();
+            b.update(&mut usage, &s);
+            b.assign_tun(
+                &mut usage,
+                HashMap::from([("Mail".to_string(), if total == 100 { 70 } else { 0 })]),
+            );
+            assert_eq!(usage.apps["Safari"], total / 2);
+            assert_eq!(usage.apps["Mail"], total / 2);
+            assert_eq!(usage.apps.values().sum::<u64>(), usage.total);
+            assert_eq!(usage.total, total);
+        }
+    }
+
     #[test]
     fn video_bursts_are_averaged_and_session_bytes_survive_engine_restart() {
         let mut meter = Meter::default();

@@ -224,7 +224,22 @@ impl Session {
     pub fn still_running(&mut self) -> bool {
         matches!(self.launcher.try_wait(), Ok(None))
     }
-    // 0 退出，1 自检，2 停止网卡并保留当前应用会话；其它有效值为本机非特权端口。
+    // 3 只允许读取当前网卡的计量结果。与切换操作共享同一个互斥会话，不开放通用控制接口。
+    pub fn apps(&mut self) -> Option<std::collections::HashMap<String, u64>> {
+        let mut header = [0; 4];
+        self.stream.write_all(&3u16.to_be_bytes()).ok()?;
+        self.stream.read_exact(&mut header).ok()?;
+        let n = u32::from_be_bytes(header) as usize;
+        if n > 512 * 1024 {
+            // 帧损坏后不能将剩余数据误读为下一次切换结果。
+            let _ = self.stream.shutdown(std::net::Shutdown::Both);
+            return None;
+        }
+        let mut buf = vec![0; n];
+        self.stream.read_exact(&mut buf).ok()?;
+        serde_json::from_slice(&buf).ok()
+    }
+    // 0 退出，1 自检，2 暂停，3 读取用量，1024 及以上为本机非特权端口。
     pub fn switch(&mut self, port: u16) -> Result<(), String> {
         // 第一次和暂停后重开都要等待内核启动及路由生效，时间可能超过一次健康检查。
         let starting = port >= 1024 && self.device.is_empty();
@@ -275,7 +290,7 @@ impl Drop for Session {
 // 即使系统规则或代理组更换，也无需重新创建网卡。只有回环地址和数字端口能进入转发目标。
 fn config(port: u16, ipv6: bool, control: u16, secret: &str) -> Value {
     let mut cfg = json!({
-        "allow-lan":false,"mode":"rule","log-level":"warning","ipv6":ipv6,
+        "allow-lan":false,"find-process-mode":"always","mode":"rule","log-level":"warning","ipv6":ipv6,
         "external-controller":format!("127.0.0.1:{control}"),"secret":secret,
         "tun":{"enable":true,"stack":"mixed","auto-route":true,"auto-detect-interface":true,
                "mtu":1500,"dns-hijack":["any:53","tcp://any:53"],
@@ -320,6 +335,7 @@ struct Adapter {
     child: Child,
     _dir: WorkDir,
     client: reqwest::Client,
+    usage: crate::traffic::Baseline,
     url: String,
     control: u16,
     secret: String,
@@ -388,6 +404,7 @@ impl Adapter {
         let mut run = Self {
             child,
             _dir: dir,
+            usage: Default::default(),
             client,
             url: format!("http://127.0.0.1:{control}/configs"),
             control,
@@ -508,6 +525,24 @@ pub fn helper() -> Result<(), String> {
                 break;
             }
             let port = u16::from_be_bytes(bytes);
+            if port == 3 {
+                let apps = match active.as_mut() {
+                    Some(a) => {
+                        crate::traffic::tun_apps(&a.client, a.control, &a.secret, &mut a.usage)
+                            .await
+                    }
+                    None => None,
+                };
+                let data = serde_json::to_vec(&apps.unwrap_or_default()).unwrap_or_default();
+                if stream
+                    .write_all(&(data.len() as u32).to_be_bytes())
+                    .and_then(|_| stream.write_all(&data))
+                    .is_err()
+                {
+                    break;
+                }
+                continue;
+            }
             let mut reply = [0u8; 40];
             let result = match (port, active.as_mut()) {
                 (0 | 2, _) => {

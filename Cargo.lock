@@ -2539,7 +2539,7 @@ dependencies = [
 
 [[package]]
 name = "portshunt"
-version = "0.6.6"
+version = "0.6.7"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2569,6 +2569,7 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -282,10 +282,8 @@ function showTraffic(data) {
   const select=$('trafficScope');
   // 首次读到网卡才提供此选项。之后即使读数中断，也不要偷偷换成另一组数据。
   if (data.usage?.device?.available && !select.querySelector('[value="device"]')) {
-    select.add(new Option('Mac 网卡','device'),0);
-    if (!select.dataset.chosen) {
-      select.value='device'; chartKey='device'; historyPoints=[];
-    }
+    // 网卡是可选的独立口径，异步收到首次读数时保留系统代理默认值及用户的手动选择。
+    select.add(new Option('Mac 网卡','device'));
   }
   showUsage();
   const scope = select.value, onDevice=scope==='device';
@@ -335,7 +333,6 @@ async function refreshTraffic() {
 }
 let idleUsageKey=null;
 $('trafficScope').onchange = () => {
-  $('trafficScope').dataset.chosen='true';
   $('usageRanking').scrollTop=0;
   syncTraffic(); refreshTraffic();
 };
