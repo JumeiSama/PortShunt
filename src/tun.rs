@@ -1,6 +1,6 @@
 //! TUN 的特权边界只包含一条固定的回环 SOCKS5 转发和虚拟网卡。
 //! 订阅、规则、数据库及用户提供的路径一律留在普通权限的系统内核里。
-//! 通过持有一条会话连接代替安装永久服务。应用异常退出时，EOF 会触发网卡清理。
+//! 临时助手与已安装的网络服务共用会话协议。应用异常退出时，EOF 会触发网卡清理。
 use crate::state::new_id;
 use serde_json::{Value, json};
 use std::{
@@ -151,9 +151,31 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
         .map_err(|_| "无法打开管理员授权窗口".to_owned())
 }
 
+// macOS 服务使用本地套接字，临时授权和 Windows 仍使用原有回环通道。
+// 两条路径共用读写、超时和析构逻辑，避免断开时漏掉网卡清理。
+trait SessionIo: Read + Write + Send {
+    fn set_read_timeout(&self, wait: Option<Duration>) -> std::io::Result<()>;
+    fn shutdown(&self, how: std::net::Shutdown) -> std::io::Result<()>;
+}
+macro_rules! session_io {
+    ($ty:ty) => {
+        impl SessionIo for $ty {
+            fn set_read_timeout(&self, wait: Option<Duration>) -> std::io::Result<()> {
+                <$ty>::set_read_timeout(self, wait)
+            }
+            fn shutdown(&self, how: std::net::Shutdown) -> std::io::Result<()> {
+                <$ty>::shutdown(self, how)
+            }
+        }
+    };
+}
+session_io!(TcpStream);
+#[cfg(target_os = "macos")]
+session_io!(std::os::unix::net::UnixStream);
+
 pub struct Session {
-    stream: TcpStream,
-    launcher: Child,
+    stream: Box<dyn SessionIo>,
+    launcher: Option<Child>,
     pub warning: Option<String>,
     pub device: String,
     pub uplink: String,
@@ -161,6 +183,17 @@ pub struct Session {
 }
 impl Session {
     pub fn open(port: u16, uplink: String, ipv6: bool) -> Result<Self, String> {
+        #[cfg(target_os = "macos")]
+        if crate::network_service::installed() {
+            // 已选择服务模式时若服务失效，只提示修复，不悄悄退回到反复弹窗的临时模式。
+            return Self::attach(
+                Box::new(crate::network_service::open_tun()?),
+                None,
+                port,
+                uplink,
+                ipv6,
+            );
+        }
         let listener = TcpListener::bind((LOCAL, 0)).map_err(|_| "无法分配授权通道")?;
         listener
             .set_nonblocking(true)
@@ -174,7 +207,7 @@ impl Session {
             &nonce,
         )?;
         let start = Instant::now();
-        let mut stream = loop {
+        let stream = loop {
             if let Ok((mut s, _)) = listener.accept() {
                 // Windows 的 accept 会继承监听器的非阻塞模式。认证字节可能已经抵达，
                 // 但后续网卡初始化需要数秒，必须先恢复阻塞读取才能让读超时真正生效。
@@ -196,6 +229,15 @@ impl Session {
             }
             thread::sleep(Duration::from_millis(50));
         };
+        Self::attach(Box::new(stream), Some(launcher), port, uplink, ipv6)
+    }
+    fn attach(
+        mut stream: Box<dyn SessionIo>,
+        launcher: Option<Child>,
+        port: u16,
+        uplink: String,
+        ipv6: bool,
+    ) -> Result<Self, String> {
         stream
             .set_read_timeout(Some(WAIT))
             .map_err(|_| "授权通道异常")?;
@@ -218,11 +260,16 @@ impl Session {
     }
     #[cfg(target_os = "macos")]
     pub fn pause(&mut self) -> Result<(), String> {
+        if self.launcher.is_none() {
+            return self.close();
+        }
         self.switch(2)
     }
     #[cfg(target_os = "macos")]
     pub fn still_running(&mut self) -> bool {
-        matches!(self.launcher.try_wait(), Ok(None))
+        self.launcher
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
     }
     // 3 只允许读取当前网卡的计量结果。与切换操作共享同一个互斥会话，不开放通用控制接口。
     pub fn apps(&mut self) -> Option<std::collections::HashMap<String, u64>> {
@@ -277,10 +324,11 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        let Some(launcher) = self.launcher.as_mut() else {
+            return;
+        };
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(3)
-            && matches!(self.launcher.try_wait(), Ok(None))
-        {
+        while start.elapsed() < Duration::from_secs(3) && matches!(launcher.try_wait(), Ok(None)) {
             thread::sleep(Duration::from_millis(50));
         }
     }
@@ -513,6 +561,12 @@ pub fn helper() -> Result<(), String> {
         .write_all(nonce.as_bytes())
         .and_then(|_| stream.read_exact(&mut flags))
         .map_err(|_| "无法确认会话")?;
+    stream.set_read_timeout(None).map_err(|_| "授权通道异常")?;
+    serve(stream, flags[0] == 1)
+}
+
+// 只接受固定长度的控制字和本机端口，不接受调用方提供的程序路径或内核配置。
+pub(crate) fn serve(mut stream: impl Read + Write, ipv6: bool) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -554,7 +608,7 @@ pub fn helper() -> Result<(), String> {
                 }
                 (1, Some(run)) => run.check(false).await,
                 (1024.., Some(run)) => run.update(port).await,
-                (1024.., None) => match Adapter::start(port, flags[0] == 1) {
+                (1024.., None) => match Adapter::start(port, ipv6) {
                     Ok(mut run) => {
                         let result = run.check(true).await;
                         active = Some(run);
@@ -573,8 +627,6 @@ pub fn helper() -> Result<(), String> {
             if stream.write_all(&reply).is_err() || port == 0 {
                 break;
             }
-            // 初始化有超时限制。建立会话后依靠内核 TCP EOF 感知主程序崩溃，休眠不会误断开。
-            let _ = stream.set_read_timeout(None);
         }
         if let Some(run) = active {
             let _ = run.stop().await;

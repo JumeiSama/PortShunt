@@ -3,6 +3,8 @@ mod api;
 mod backup;
 mod core;
 mod jobs;
+#[cfg(target_os = "macos")]
+mod network_service;
 mod parser;
 mod profile;
 mod resources;
@@ -20,6 +22,15 @@ use state::StateStore;
 use tauri::Manager;
 
 fn main() {
+    // launchd 模式必须在创建图形窗口、读取用户目录或启动本地 HTTP 服务之前分流。
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--network-service")) {
+        if let Err(reason) = network_service::run() {
+            eprintln!("{reason}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // 授权进程不进入图形界面、不加载用户目录，也不接受外部文件或命令。
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--tun-session")) {
         if let Err(reason) = tun::helper() {
@@ -90,17 +101,23 @@ fn main() {
                 }
             });
             // Rust API 与静态界面由同一回环服务提供，因此前端请求不需要跨域桥接或远程页面权限。
-            tauri::WebviewWindowBuilder::new(
+            let window = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
                 tauri::WebviewUrl::External(url.parse().expect("local URL is valid")),
-            )
-            .title("PortShunt")
-            .decorations(!cfg!(windows))
-            .inner_size(1280.0, 840.0)
-            .min_inner_size(920.0, 640.0)
-            .resizable(true)
-            .build()?;
+            );
+            #[cfg(target_os = "macos")]
+            let window = window.initialization_script(format!(
+                "if (window === window.top && location.origin === '{url}') Object.defineProperty(window,'__PORTSHUNT_UI__',{{value:'{}'}});",
+                api::ui_key()
+            ));
+            window
+                .title("PortShunt")
+                .decorations(!cfg!(windows))
+                .inner_size(1280.0, 840.0)
+                .min_inner_size(920.0, 640.0)
+                .resizable(true)
+                .build()?;
             Ok(())
         })
         .build(tauri::generate_context!())

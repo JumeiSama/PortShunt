@@ -279,11 +279,18 @@ impl CoreManager {
     }
 
     fn restore_proxy(&self) -> Result<(), String> {
-        self.system
+        let result = self
+            .system
             .lock()
             .expect("proxy lock poisoned")
             .restore()
-            .inspect_err(|error| self.store.log(format!("[系统代理] 恢复失败：{error}")))
+            .inspect_err(|error| self.store.log(format!("[系统代理] 恢复失败：{error}")));
+        // 若另一款工具已经接管，恢复操作可能没有写入，仍要结束原先的代理会话。
+        #[cfg(target_os = "macos")]
+        if result.is_ok() {
+            crate::network_service::disconnect_proxy();
+        }
+        result
     }
 
     pub fn has_system_proxy(&self) -> bool {

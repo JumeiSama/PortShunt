@@ -170,14 +170,14 @@ function syncTun(){
   if(on)tunError='';
   $('tunStatus').textContent=tunError||tun.warning||text;
   $('tunStatus').classList.toggle('warning',!!(tunError||tun.warning));
-  $('tunNote').textContent=on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':'可独立开启，或与系统代理共用规则。需要管理员授权，启停会重连固定端口。';
+  $('tunNote').textContent=on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':(appState.platform==='macos'?'授权方式可在「应用设置 → macOS 网络服务」查看。':'需要管理员授权。')+'启停会重连固定端口。';
 }
 $('switchTun').onclick=async()=>{
   if(tunBusy||systemBusy)return;
   const enable=!appState.tun?.enabled;
   tunBusy=true;systemBusy=true;tunError='';liveGroups={};pollSerial++;renderSystemProxy();
   $('switchTun').disabled=true;
-  $('tunStatus').textContent=enable?'请在系统弹窗中授权，正在检查虚拟网卡和路由…':'正在释放网卡并恢复网络…';
+  $('tunStatus').textContent=enable?'正在检查虚拟网卡和路由…':'正在释放网卡并恢复网络…';
   try{await postData('/tun',{enable});}
   catch(error){tunError=error.message;notify(tunError);}
   finally{tunBusy=false;systemBusy=false;await refresh();syncTun();pollGroups();}

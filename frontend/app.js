@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": "1" },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -74,7 +74,7 @@ function navigate(view) {
   window.scrollTo(0, 0);
   if(view==="connections") pollConnections();
   if(view==="routing") loadRules();
-  if(view==="settings") loginItem();
+  if(view==="settings") { loginItem(); networkService(); }
 }
 
 // 自启动状态直接从操作系统读取，避免在外部修改登录项后仍显示旧值。
@@ -475,7 +475,7 @@ document.querySelectorAll("[data-pick-theme]").forEach((button) => button.addEve
 
 settingsForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const save = settingsForm.querySelector('[type="submit"]');
+  const save = $("saveSettings");
   if (save.disabled) return;
   save.disabled = true;
   const revision = settingsRevision;
@@ -501,9 +501,7 @@ settingsForm.addEventListener("submit", async (event) => {
       $("settingsNotice").textContent = "设置已保存";
       clearTimeout(noticeTimer);
       noticeTimer = setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
-      // 吸附栏在保存后回到表单底部。只有它已移出视口，才需要另发一条浮动提示。
-      const bounds = $("settingsNotice").getBoundingClientRect();
-      if (bounds.top < 0 || bounds.bottom > window.innerHeight) notify("设置已保存");
+      if (!$("view-settings").classList.contains("active")) notify("设置已保存");
     }
     await refresh();
   } catch (error) {
@@ -647,3 +645,31 @@ document.querySelector('[data-view="logs"]').addEventListener("click", refreshLo
 setInterval(() => {
   if (!document.hidden && $("logLive").checked && $("view-logs").classList.contains("active")) refreshLogs();
 }, 2000);
+
+// 安装和移除是独立的系统操作，按钮不提交偏好设置，也不随定时刷新重试授权。
+let serviceBusy=false;
+async function networkService(action="status") {
+  if (appState.platform!=="macos" || serviceBusy) return;
+  const panel=$("networkService"), install=$("installService"), remove=$("removeService");
+  panel.hidden=false;
+  serviceBusy=true;
+  install.disabled=remove.disabled=true;
+  try {
+    const {installed,ready}=await api("/network-service",{method:"POST",body:{action}});
+    $("serviceState").textContent=ready?"服务已就绪":installed?"服务需要修复":"尚未安装";
+    $("serviceHint").textContent=ready?"开关系统代理和 TUN 无需重复授权。移除前请先关闭两个开关。":
+      installed?"请先关闭系统代理和 TUN，再点「修复服务」并完成系统授权。":
+      "先关闭系统代理和 TUN，再授权安装。之后开关无需重复输入密码，升级后可能需要重新授权。";
+    install.hidden=ready;
+    install.textContent=installed?"修复服务":"安装服务";
+    remove.hidden=!installed;
+  } catch(error) {
+    $("serviceHint").textContent=error.message;
+    if(action==="status") $("serviceState").textContent="无法检查服务";
+    // 系统可能已登记服务，但首次连接尚未就绪。仅重读状态，绝不自动重复安装。
+    else setTimeout(()=>networkService(), 1500);
+    notify(error.message);
+  } finally {serviceBusy=false;install.disabled=remove.disabled=false;}
+}
+$("installService").onclick=()=>networkService("install");
+$("removeService").onclick=()=>networkService("remove");

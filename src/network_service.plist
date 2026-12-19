@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>io.jumeisama.portshunt.network</string>
+  <key>AssociatedBundleIdentifiers</key><array><string>io.jumeisama.portweaver.rust</string></array>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Library/PrivilegedHelperTools/io.jumeisama.portshunt.network/service</string>
+    <string>--network-service</string>
+    <string>OWNER_UID</string>
+  </array>
+  <key>Sockets</key>
+  <dict><key>Control</key><dict>
+    <key>SockPathName</key><string>/private/var/run/io.jumeisama.portshunt.network.sock</string>
+    <key>SockPathMode</key><integer>438</integer>
+  </dict></dict>
+</dict>
+</plist>

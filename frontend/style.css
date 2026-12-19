@@ -142,16 +142,18 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
 .setting-toggle input:focus-visible + i, .settings-panel :is(select,textarea,input,button):focus-visible {
   outline: 2px solid var(--primary); outline-offset: 3px;
 }
-.settings-actions {
-  display: flex; align-items: center; justify-content: flex-end; gap: 16px;
-  padding: 12px var(--inset); margin-bottom: 18px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+/* 使用统一页标题，滚动时与表单顶端对齐，避免按钮在备份和网络选项之间跳动。 */
+.topbar:has(.settings-actions:not([hidden])) {
+  position: sticky; top: 0; z-index: 5; max-width: 980px;
+  background: var(--bg); justify-content: space-between;
 }
-/* 有未提交的修改时才在窗口底部提供保存按钮，阅读设置时避免多余遮挡。 */
-#settingsForm.dirty .settings-actions { position: sticky; bottom: 12px; z-index: 2; }
-.settings-panel :is(input,select,textarea,button) { scroll-margin-block: 60px 110px; }
+.windows .topbar:has(.settings-actions:not([hidden])) { top: 42px; }
+.topbar .settings-actions, .service-buttons { display: flex; align-items: center; gap: 12px; }
+.service-buttons { flex-wrap: wrap; flex-shrink: 0; }
+.settings-panel :is(input,select,textarea,button) { scroll-margin-block: 120px 32px; }
 #settingsNotice { font-size: 13px; color: var(--green); overflow-wrap: anywhere; }
-.dirty #settingsNotice { color: var(--muted); }
+.main-area:has(#settingsForm.dirty) #settingsNotice { color: var(--muted); }
+#saveSettings { flex: none; }
 #view-settings .core-pills { flex-wrap: wrap; }
 #view-settings .about-panel { gap: 16px; flex-wrap: wrap; }
 #view-settings .extra .setting-field { min-width: 0; }

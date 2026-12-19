@@ -36,6 +36,16 @@ pub trait Backend {
     fn primary(&self) -> Result<Network, String>;
     fn read(&self, id: &str) -> Result<(String, Dictionary), String>;
     fn replace(&self, id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String>;
+    // 明确区分启用/切换端口与恢复原值。原代理也可能是本机地址，不能根据字典猜测操作。
+    fn apply(
+        &self,
+        id: &str,
+        expected: &Dictionary,
+        next: &Dictionary,
+        _port: Option<u16>,
+    ) -> Result<(), String> {
+        self.replace(id, expected, next)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -219,7 +229,8 @@ impl<B: Backend> Controller<B> {
         if next == current {
             return Ok(false);
         }
-        self.backend.replace(&backup.network.id, &current, &next)?;
+        self.backend
+            .apply(&backup.network.id, &current, &next, Some(backup.port))?;
         self.verify(backup)?;
         Ok(true)
     }
@@ -255,7 +266,21 @@ impl<B: Backend> Controller<B> {
             .map_err(|e| format!("保存系统代理备份失败：{e}"))
     }
     pub fn enable(&mut self, id: String, port: u16) -> Result<(), String> {
+        self.enable_for_network(id, port, None)
+    }
+    pub(crate) fn enable_for_network(
+        &mut self,
+        id: String,
+        port: u16,
+        expected: Option<[u8; 32]>,
+    ) -> Result<(), String> {
+        use sha2::{Digest, Sha256};
         let network = self.backend.primary()?;
+        if let Some(expected) = expected
+            && Sha256::digest(network.id.as_bytes())[..] != expected
+        {
+            return Err("网络已切换，请重新开启系统代理".into());
+        }
         let (_, current) = self.backend.read(&network.id)?;
         let (original, previous_port) = if let Some((_, old)) = &self.active {
             if old.network.id != network.id {
@@ -292,7 +317,7 @@ impl<B: Backend> Controller<B> {
         self.persist(&backup)?;
         let result = self
             .backend
-            .replace(&backup.network.id, &current, &next)
+            .apply(&backup.network.id, &current, &next, Some(port))
             .and_then(|()| self.verify(&backup));
         if let Err(error) = result {
             // 被取消的切换没有改变系统，保留旧线路。已经部分提交的变更由新恢复记录处理。
@@ -325,7 +350,8 @@ impl<B: Backend> Controller<B> {
         let (_, current) = self.backend.read(&backup.network.id)?;
         let next = restore_values(backup, &current);
         if next != current {
-            self.backend.replace(&backup.network.id, &current, &next)?;
+            self.backend
+                .apply(&backup.network.id, &current, &next, None)?;
             if self.backend.read(&backup.network.id)?.1 != next {
                 return Err("系统代理恢复结果与备份不一致，请重试".into());
             }
@@ -500,5 +526,41 @@ mod tests {
         backend.cancelled.set(false);
         controller.restore().unwrap();
         assert_eq!(*backend.config.borrow(), initial);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn service_switch_and_disconnect_restore_original_proxy() {
+        use sha2::{Digest, Sha256};
+        use std::{
+            io::{Read, Write},
+            os::unix::net::UnixStream,
+        };
+        for disconnect in [false, true] {
+            let (mut proxy, fake, original) = fixture();
+            let (mut client, server) = UnixStream::pair().unwrap();
+            // 只有测试线程发起请求，服务端通过假网络读写，绝不接触本机系统网络。
+            let worker = std::thread::spawn(move || {
+                for (id, port, success) in [
+                    ("changed", 7890u16, 0),
+                    ("wifi", 7890, 1),
+                    ("wifi", 7891, 1),
+                    ("wifi", 0, 1),
+                ] {
+                    if disconnect && port == 0 {
+                        break;
+                    }
+                    client.write_all(&Sha256::digest(id.as_bytes())).unwrap();
+                    client.write_all(&port.to_be_bytes()).unwrap();
+                    let mut response = [0];
+                    client.read_exact(&mut response).unwrap();
+                    assert_eq!(response, [success]);
+                }
+            });
+            crate::network_service::proxy_protocol(server, &mut proxy);
+            worker.join().unwrap();
+            assert_eq!(*fake.config.borrow(), original);
+            assert!(!proxy.file.exists());
+        }
     }
 }

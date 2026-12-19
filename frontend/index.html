@@ -123,7 +123,7 @@
           </section>
           <div class="tile switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
           <button class="tile switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
-          <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="需要管理员授权，启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
+          <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
           <section class="tile wide quality">
             <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="IP 与服务检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测 IP 与服务" aria-label="重新检测 IP 与服务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <form id="offlineCheck" hidden>
@@ -283,6 +283,11 @@
 
       <section class="view" id="view-settings">
 
+        <!-- 导航脚本会将操作移到标题栏。显式关联表单，保留原生校验和回车提交。 -->
+        <div class="page-heading settings-actions">
+          <span id="settingsNotice" role="status"></span>
+          <button id="saveSettings" form="settingsForm" class="button button-primary" type="submit">保存设置</button>
+        </div>
         <form id="settingsForm">
           <!-- 每组独立排版，说明文字可以随窗口宽度换行，不依赖控件的顺序或固定行号。 -->
           <section class="panel settings-panel" aria-labelledby="generalTitle">
@@ -300,6 +305,16 @@
             </div>
             <label class="setting-toggle"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">仅启动应用，不自动开启代理。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
             <label class="setting-toggle"><span><b>关闭窗口后留在菜单栏或托盘</b><small>代理服务和定时任务继续运行，可从菜单栏或托盘退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
+          </section>
+          <section class="panel settings-panel" id="networkService" hidden>
+            <h2>macOS 网络服务</h2>
+            <div class="preference-row">
+              <span><b id="serviceState">正在检查服务</b><small id="serviceHint" role="status">安装时授权一次，之后开关系统代理和 TUN 无需重复输入密码。</small></span>
+              <div class="service-buttons">
+                <button type="button" class="button" id="removeService" hidden>移除服务</button>
+                <button type="button" class="button" id="installService" disabled>安装服务</button>
+              </div>
+            </div>
           </section>
           <section class="panel settings-panel" aria-labelledby="portsTitle">
             <h2 id="portsTitle">多端口代理</h2>
@@ -322,10 +337,6 @@
             <label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 的域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label>
             <label class="preference-row dns-field"><span><b>系统代理 DNS</b><small>每行填写一个 IP 或 DoH / DoT 地址，留空使用默认解析。</small></span><textarea id="dns" rows="3" placeholder="使用默认解析"></textarea></label>
           </section>
-          <div class="settings-actions">
-            <span id="settingsNotice" role="status"></span>
-            <button class="button button-primary" type="submit">保存设置</button>
-          </div>
         </form>
         <details class="panel extra"><summary>加密备份与恢复</summary><p>备份包括订阅、节点、端口、规则、集合和偏好。恢复前请先关闭多端口代理、系统代理和 TUN。地理库会按需重新下载。</p>
           <label class="setting-field">备份口令<input id="passphrase" type="password" autocomplete="off" placeholder="至少 10 个字符，请妥善保管"></label>

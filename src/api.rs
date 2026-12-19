@@ -30,7 +30,10 @@ pub struct AppContext {
 }
 
 pub fn router(context: AppContext, address: SocketAddr) -> Router {
-    Router::new()
+    let router = Router::new();
+    #[cfg(target_os = "macos")]
+    let router = router.route("/api/network-service", post(network_service));
+    router
         .route("/api/health", get(health))
         .route("/api/state", get(get_state))
         .route("/api/logs", get(get_logs))
@@ -81,6 +84,20 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .with_state(context)
 }
 
+// macOS 的网络服务会代为执行已授权的操作。仅检查 Origin 不足以鉴别本机进程，
+// 因此每次启动生成新的标识，仅注入自己的主窗口，静态网页和状态接口都不返回它。
+pub fn ui_key() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        static KEY: std::sync::LazyLock<String> = std::sync::LazyLock::new(new_id);
+        &KEY
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "1"
+    }
+}
+
 // 接口会改动 macOS 网络设置。只接受桌面界面自身的写请求，拒绝外部网页提交的表单。
 async fn local_request(
     State(address): State<SocketAddr>,
@@ -94,7 +111,7 @@ async fn local_request(
             && (headers
                 .get(header::ORIGIN)
                 .is_none_or(|v| v != format!("http://{address}").as_str())
-                || headers.get("x-portshunt-ui").is_none_or(|h| h != "1")))
+                || headers.get("x-portshunt-ui").is_none_or(|h| h != ui_key())))
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -488,6 +505,26 @@ async fn save_settings(
 #[derive(Deserialize)]
 struct LoginSetting {
     enable: Option<bool>,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServiceRequest {
+    action: crate::network_service::Action,
+}
+
+#[cfg(target_os = "macos")]
+async fn network_service(
+    State(context): State<AppContext>,
+    Json(req): Json<ServiceRequest>,
+) -> Result<Json<Value>, ApiError> {
+    // 系统授权可能等待用户确认，不能占用 API 的异步执行线程。
+    tokio::task::spawn_blocking(move || context.cores.manage_service(req.action))
+        .await
+        .map_err(|_| ApiError::internal("网络服务操作中断"))?
+        .map(Json)
+        .map_err(ApiError::bad_request)
 }
 
 // 自启动属于本机的系统设置。只在用户切换时改动注册项，恢复跨设备备份不会改变它。
@@ -1242,10 +1279,27 @@ mod tests {
             client
                 .post(format!("{origin}/api/{path}"))
                 .header("Origin", &origin)
-                .header("X-PortShunt-UI", "1")
+                .header("X-PortShunt-UI", crate::api::ui_key())
                 .json(&body)
                 .send()
         };
+        #[cfg(target_os = "macos")]
+        {
+            // 即使本机进程仿造了网页来源和旧版固定请求头，也不能调用网络服务。
+            let denied = client
+                .post(format!("{origin}/api/network-service"))
+                .header("Origin", &origin)
+                .header("X-PortShunt-UI", "1")
+                .json(&json!({"action":"status"}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+            let invalid = post("network-service", json!({"action":"status","path":"/tmp"}))
+                .await
+                .unwrap();
+            assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
         let imported = post(
             "subscriptions/add",
             json!({"url":format!("{origin}/fixture?example=private")}),

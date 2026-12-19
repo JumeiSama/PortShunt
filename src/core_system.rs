@@ -86,6 +86,29 @@ fn spare() -> Result<TcpListener, String> {
     TcpListener::bind("127.0.0.1:0").map_err(|e| format!("无法为系统代理分配回环地址：{e}"))
 }
 impl CoreManager {
+    #[cfg(target_os = "macos")]
+    pub fn manage_service(
+        &self,
+        action: crate::network_service::Action,
+    ) -> Result<serde_json::Value, String> {
+        use crate::network_service::{Action, manage};
+        if action == Action::Status {
+            return manage(action);
+        }
+        // 与托盘开关共用生命周期锁，防止在启动网卡或修改系统偏好时卸载服务。
+        let _guard = self.lifecycle.lock().unwrap();
+        if self.has_system_proxy() || self.tun_active() {
+            return Err("请先关闭系统代理和 TUN，再操作网络服务".into());
+        }
+        if let Some(mut idle) = self.idle_tun.lock().unwrap().take() {
+            idle.close()?;
+        }
+        if action == Action::Remove && self.system.lock().unwrap().status().pending {
+            return Err("请先恢复上次的系统代理设置".into());
+        }
+        manage(action)
+    }
+
     pub fn tun_active(&self) -> bool {
         self.tun.lock().unwrap().is_some()
     }
@@ -186,7 +209,7 @@ impl CoreManager {
         #[cfg(target_os = "macos")]
         let closed = if resume {
             let result = session.pause();
-            if result.is_ok() {
+            if result.is_ok() && session.still_running() {
                 *self.idle_tun.lock().unwrap() = Some(session);
             }
             result
@@ -776,7 +799,7 @@ async fn relay_owner_on_real_macos_mixed_port() {
         .unwrap()
         .unwrap();
     let mut buf = [0; 8192];
-    sock.read(&mut buf).await.unwrap();
+    assert!(sock.read(&mut buf).await.unwrap() > 0, "未收到本机代理请求");
     sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 80001\r\n\r\n")
         .await
         .unwrap();

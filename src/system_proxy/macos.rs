@@ -157,6 +157,18 @@ impl Backend for Mac {
         let (_, name, dict) = protocol(&prefs, id)?;
         Ok((name, dict))
     }
+    fn apply(
+        &self,
+        id: &str,
+        expected: &Dictionary,
+        next: &Dictionary,
+        port: Option<u16>,
+    ) -> Result<(), String> {
+        if unsafe { libc::geteuid() } != 0 && crate::network_service::installed() {
+            return crate::network_service::change_proxy(id, port.unwrap_or_default());
+        }
+        self.replace(id, expected, next)
+    }
     fn replace(&self, id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String> {
         static WRITER: std::sync::OnceLock<std::sync::mpsc::Sender<ProxyChange>> =
             std::sync::OnceLock::new();
@@ -184,28 +196,36 @@ impl Mac {
     fn commit(id: &str, expected: &Dictionary, next: &Dictionary) -> Result<(), String> {
         let data = encode(next)?;
         unsafe {
-            // 请求由 macOS 管理的权限。应用不接触密码，也不以管理员身份启动整个代理程序。
-            let auth = SESSION.with(|slot| -> Result<Auth, String> {
-                let mut slot = slot.borrow_mut();
-                if let Some(a) = slot.as_ref() {
-                    return Ok(a.0);
-                }
-                let mut raw = null_mut();
-                if AuthorizationCreate(null(), null(), 0, &mut raw) != 0 || raw.is_null() {
-                    return Err("未获得网络设置授权".into());
-                }
-                *slot = Some(Authorization(raw));
-                Ok(raw)
-            })?;
-            let prefs = owned(
-                SCPreferencesCreateWithAuthorization(
-                    null(),
-                    CFString::new("PortShunt").as_CFTypeRef(),
-                    null(),
-                    auth,
-                ),
-                "无法访问网络偏好设置",
-            )?;
+            // launchd 服务已有写入权限，不创建交互式授权句柄，也不依赖桌面登录会话。
+            let prefs = if libc::geteuid() == 0 {
+                owned(
+                    SCPreferencesCreate(null(), CFString::new("PortShunt").as_CFTypeRef(), null()),
+                    "无法访问网络偏好设置",
+                )?
+            } else {
+                // 请求由 macOS 管理的权限。应用不接触密码，也不以管理员身份启动整个代理程序。
+                let auth = SESSION.with(|slot| -> Result<Auth, String> {
+                    let mut slot = slot.borrow_mut();
+                    if let Some(a) = slot.as_ref() {
+                        return Ok(a.0);
+                    }
+                    let mut raw = null_mut();
+                    if AuthorizationCreate(null(), null(), 0, &mut raw) != 0 || raw.is_null() {
+                        return Err("未获得网络设置授权".into());
+                    }
+                    *slot = Some(Authorization(raw));
+                    Ok(raw)
+                })?;
+                owned(
+                    SCPreferencesCreateWithAuthorization(
+                        null(),
+                        CFString::new("PortShunt").as_CFTypeRef(),
+                        null(),
+                        auth,
+                    ),
+                    "无法访问网络偏好设置",
+                )?
+            };
             let p = prefs.as_CFTypeRef();
             if SCPreferencesLock(p, 0) == 0 {
                 return Err(format!("网络设置正忙或授权被取消，请重试（{}）", SCError()));
