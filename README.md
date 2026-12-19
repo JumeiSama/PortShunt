@@ -4,7 +4,7 @@ PortShunt 是一款独立的 Rust 桌面应用，用于把代理节点整理成�
 
 macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
-[下载 Windows 和 macOS 最新正式版](https://github.com/JumeiSama/PortShunt/releases/latest) · [配置指南](https://jumeisama.github.io/PortShunt/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
+[下载 Windows 和 macOS 最新正式版](https://github.com/JumeiSama/PortShunt/releases/latest) · [配置指南](https://portshunt.luxsylva.tech/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
@@ -76,7 +76,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 切换代理组无需再次授权。启停 TUN 时，正在运行的固定端口会短暂重连，保留节点和端口号。程序每 20 秒检查路由。如果切换 Wi-Fi 或有线网络后出现「需检查」，请关闭并重新开启 TUN。更改 IPv6 设置前也要先关闭 TUN。
 
-关闭系统代理不会关闭 TUN。macOS 的系统代理和 TUN 分别申请权限：系统代理复用当前授权句柄，关闭 TUN 会撤销网卡和路由、保留当前进程中的授权会话。系统授权过期、IPv6 设置变更或应用完全退出后可能再次提示。应用不保存密码，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
+关闭系统代理不会关闭 TUN。macOS 的系统代理和 TUN 分别申请权限：系统代理复用当前授权句柄，关闭 TUN 会撤销网卡和路由、保留当前进程中的授权会话。系统授权过期、IPv6 设置变更或应用完全退出后可能再次提示。应用不保存密码，不安装常驻特权服务。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
 ![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=traffic-067)
 
@@ -84,7 +84,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 在「订阅管理」导入远程订阅或本地 YAML。使用 `type: file` 时，同时选择同名的集合附件。配置可以只列出 `proxy-providers`，代理组通过 `use` 选择集合。应用按订阅声明顺序合并同名节点。远程集合按各自的 `interval` 刷新，最小周期 60 秒。更新失败且有可用缓存时，界面会标记回退状态。
 
-系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://jumeisama.github.io/PortShunt/providers/)。
+系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
 ![代理集合、规则集和地理库](docs/assets/resources.png?v=traffic-067)
 

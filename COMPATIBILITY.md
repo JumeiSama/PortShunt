@@ -26,12 +26,12 @@
 
 在 GitHub 托管的 Windows x64 与 macOS Apple Silicon 环境中，测试通过真实虚拟网卡向两个受控出口发送 IPv4 TCP 请求，核对切换线路、固定端口与关闭行为。Windows 使用安装后的程序，覆盖系统代理与 TUN 同开、关闭系统代理后继续使用 TUN。macOS 通过 runner 的管理员权限调用网卡会话入口，验证主动退出和主进程断开后恢复路由，未自动点击图形授权对话框。
 
-实际路由还受其他 VPN 和操作系统设置影响。UDP、IPv6 需要上游支持，未在所有网络环境验证。遇到路由变化时可参考 [TUN 设置与恢复指南](https://jumeisama.github.io/PortShunt/tun/)。
+实际路由还受其他 VPN 和操作系统设置影响。UDP、IPv6 需要上游支持，未在所有网络环境验证。遇到路由变化时可参考 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
 ## 导入后如何核对
 
 1. 在「订阅管理 → 资源与检查」选中来源并运行「检查配置」。这会检查生成给 mihomo 的配置，不会建立系统代理或验证远端节点能否联网。
 2. 在「系统代理」选择同一来源和规则模式。核对代理组成员、跳过的项目和「系统规则」中的原始规则。系统自定义规则优先，其次是订阅覆写，最后是原始规则。
-3. 在「实时连接」查看实际命中的规则和出口。参考[外部集合和地理规则指南](https://jumeisama.github.io/PortShunt/providers/)。
+3. 在「实时连接」查看实际命中的规则和出口。参考[外部集合和地理规则指南](https://portshunt.luxsylva.tech/providers/)。
 
 参考资料包括 [代理集合](https://wiki.metacubex.one/config/proxy-providers/)、[规则集合](https://wiki.metacubex.one/config/rule-providers/)、[代理组](https://wiki.metacubex.one/config/proxy-groups/)、[路由规则](https://wiki.metacubex.one/config/rules/) 和 [TUN](https://wiki.metacubex.one/config/inbound/tun/)。
