@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt</title>
+    <meta
+      name="description"
+      content="在 Windows 或 macOS 上用 PortShunt 同时运行多个 Clash 节点。按两个浏览器环境的示例填写本机地址和端口，检查出口 IP，排查连接失败。"
+    />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/browser-proxy/" />
+    <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=editor-069" />
+    <meta name="theme-color" content="#070912" />
+    <link rel="icon" href="../assets/mark.svg?v=editor-069" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site.css?v=editor-069" />
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="logo" href="../"
+          ><img src="../assets/mark.svg?v=editor-069" width="40" height="40" alt="" />PortShunt</a
+        ><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      </nav>
+    </header>
+    <main class="guide-page">
+      <div class="kicker">PORTSHUNT / 网络指南</div>
+      <h1>指纹浏览器如何设置独立代理？</h1>
+      <p>在同一台电脑上，两个浏览器环境都可以填 <code>127.0.0.1</code>。要让它们使用不同节点，关键是分别填写节点对应的本地端口。只配置这两个环境时，无需打开系统代理或 TUN。</p>
+      <h2>把两个节点加入固定端口</h2>
+      <ol>
+        <li>在「订阅管理」导入 Clash 订阅。已有订阅时，直接进入「多端口代理 → 全部节点」。</li>
+        <li>展开订阅组，勾选两个节点，点击「加入端口」。可以从同一订阅选择，也可以跨订阅选择。</li>
+        <li>在「已选节点」记下节点名称和端口，打开侧栏下方的「多端口代理」开关。</li>
+      </ol>
+      <h2>主机、协议和端口怎么填？</h2>
+      <p>打开每个环境的手动代理设置。假设节点 A 和 B 分别监听 20001 和 20002，设置如下。请用「已选节点」里的实际端口替换示例数字。</p>
+      <ul>
+        <li>环境 A 选择 SOCKS5，主机填 <code>127.0.0.1</code>，端口填 <code>20001</code>。</li>
+        <li>环境 B 选择 HTTP，主机填 <code>127.0.0.1</code>，端口填 <code>20002</code>。</li>
+      </ul>
+      <p>两个环境也可以都选 SOCKS5。主机和端口分开填写时，主机栏只填 IP，端口栏只填数字。订阅中的远端服务器端口由 PortShunt 使用。</p>
+      <h2>端口不同，为什么出口 IP 一样？</h2>
+      <p>在仪表盘依次选择两个固定端口检测出口 IP，再分别运行浏览器环境里的代理检测。如果仪表盘显示不同 IP，但浏览器结果相同，先核对两个环境保存的端口和手动代理设置。如果仪表盘也显示相同 IP，两个节点可能共用一个公网出口，可换一个节点再测。</p>
+      <h2>连接失败时怎么排查？</h2>
+      <p>只有一个环境失败时，在「已选节点」测试对应节点的延迟，检查是否改过端口。全部失败时先确认多端口代理已开启。云端浏览器或虚拟机中的 127.0.0.1 指向它自己，无法直接使用这组本机设置。</p>
+      <p><a href="../#download">下载 PortShunt</a>　<a href="../providers/">从外部集合选择节点</a>　<a href="../tun/">为其他应用配置 TUN</a></p>
+    </main>
+  </body>
+</html>

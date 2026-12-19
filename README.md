@@ -1,6 +1,10 @@
-# PortShunt
+# PortShunt · Windows 和 macOS 多端口代理
 
-PortShunt 是一款独立的 Rust 桌面应用，用于把代理节点整理成独立的本地端口，方便指纹浏览器、自动化工具和其他应用分别配置连接。
+PortShunt 可以同时运行多个 Clash 订阅中的节点，为每个节点分配独立的本地 HTTP / SOCKS5 端口。指纹浏览器的不同环境和自动化工具可以各用一条线路，其他应用可通过系统代理或 TUN 虚拟网卡按规则分流。
+
+PortShunt is a multi-port proxy manager for Windows and macOS. Assign a local HTTP or SOCKS5 port to each browser profile and route other apps through system proxy or TUN mode.
+
+[指纹浏览器独立代理设置](https://portshunt.luxsylva.tech/browser-proxy/) · [TUN 设置与网络恢复](https://portshunt.luxsylva.tech/tun/) · [Clash 节点与规则集合](https://portshunt.luxsylva.tech/providers/)
 
 macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
 
