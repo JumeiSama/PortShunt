@@ -8,11 +8,11 @@ macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 至 0.6.7 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.6.8。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 至 0.6.8 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.6.9。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-![PortShunt 0.6.8 仪表盘与示例数据](docs/assets/dashboard.png?v=service-068)
+![PortShunt 0.6.9 仪表盘与示例数据](docs/assets/dashboard.png?v=editor-069)
 
-[**0.6.8 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.8) 把「保存设置」固定在应用设置页右上角。Mac 用户可在「应用设置 → macOS 网络服务」授权安装一次，之后切换系统代理和 TUN 无需重复输入密码。[查看安装与修复步骤](https://portshunt.luxsylva.tech/tun/#macos-service)。
+[**0.6.9 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.9) 支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
 ## 仪表盘与网络诊断
 
@@ -42,7 +42,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=service-068)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=editor-069)
 
 ## 订阅管理
 
@@ -55,7 +55,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 为启用的代理节点提供独立 HTTP 与 SOCKS5 本地端口。
 - 导入 Clash YAML、V2Ray 分享链接与 Base64 订阅内容。
 - 同时管理多个订阅，并自由组合其中的节点。
-- 在「订阅管理」点「重命名」，为导入时未填写名称的订阅补上名字，或修改已有名称。无需重新下载，改名会同步到节点列表和系统代理选择器。
+- 在「订阅管理 → 编辑 → 编辑信息」修改名称和链接。单独修改规则或代理组后，刷新订阅会保留这些修改，也可恢复原始内容。
+- 编辑远程订阅的完整文件后，定时刷新会暂停。手动刷新前请确认是否覆盖本地修改。文件可能包含密钥，请勿分享。
+- 在「运行日志」中查看应用、入口端口和代理组，支持暂停显示、筛选和清除。采样可能遗漏短连接，TUN 推断的应用会标注「推断」。
 - 支持自动测速、定时刷新、菜单栏或托盘驻留。Windows 使用可拖拽的自绘标题栏，可最小化、最大化或还原、全屏和关闭。F11 可切换全屏。
 - 内置 mihomo 与 Xray，无需自行安装或选择内核路径。
 - 从 0.6.5 起，应用支持自动下载并校验后续更新，经确认后安装并重启。可在「应用设置 → 软件更新」关闭自动更新，或手动检查。
@@ -78,7 +80,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=service-068)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=editor-069)
 
 ## 外部集合和地理规则
 
@@ -86,7 +88,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=service-068)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=editor-069)
 
 ## 网络与备份
 

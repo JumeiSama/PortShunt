@@ -32,7 +32,7 @@ function state(platform = 'macos') {
     version, platform, running: true, pendingRestart: false, nodes,
     settings: { allowLan: false, basePort: 20001, theme: 'black', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
       network: { ipv6: false, tcpConcurrent: true, unifiedDelay: true, sniff: true, geoAuto: true, guard: false, dns: '' },
-      rules: [{ kind: 'suffix', value: 'office.example', action: 'direct' }, { kind: 'cidr', value: '192.168.0.0/16', action: 'direct' }],
+      rules: [{ kind: 'suffix', value: 'ads.example', action: 'drop' }, { kind: 'cidr', value: '192.168.0.0/16', action: 'direct' }],
     },
     subscriptions: ['personal', 'office'].map((id, i) => ({
       id, name: i ? '办公网络' : '个人网络', host: `${id}.example`, updatedAt: capturedAt,
@@ -63,6 +63,13 @@ function response(url, body = {}, platform) {
   switch (url) {
     case '/api/autostart': return { enabled: false };
     case '/api/network-service': return { installed: true, ready: true };
+    case '/api/logs': return { logs: [
+      '10:32:01 [连接] Safari → 固定端口 :10001 → 香港 01 · 目标端口 443',
+      '10:32:03 [连接] Mail → TUN → 直连 · 目标端口 993',
+      '10:32:06 [连接] Firefox → TUN → 亚洲线路 → 新加坡 02 · 目标端口 443',
+      '10:32:08 [连接] Safari → TUN → 丢弃 · 目标端口 443',
+      '10:32:12 [连接] 音乐（推断） → TUN → 自动选择 → 东京 01 · 目标端口 443',
+    ] };
     case '/api/state': return state(platform);
     case '/api/traffic': return traffic();
     case '/api/monitor': return body.action === 'groups'

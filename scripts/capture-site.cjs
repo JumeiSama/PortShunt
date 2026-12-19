@@ -97,6 +97,9 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('#connectionRows .connection').length > 0);
     await page.locator('#pauseLive').click();
     await save('connections');
+    await page.locator('[data-view="logs"]').click();
+    await page.waitForFunction(() => document.getElementById('logOutput').textContent.includes('[连接]'));
+    await save('logs');
     // 截取已就绪状态，只使用示例接口，避免截图流程触发本机服务安装。
     await page.locator('[data-view="settings"]').click();
     await page.getByText('服务已就绪', { exact: true }).waitFor();
