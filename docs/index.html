@@ -10,19 +10,19 @@
     />
     <meta name="google-site-verification" content="XPx2f8XADNTlALhEVgmMiWzHKoRJBDTTPPwJSqIns1E" />
     <link rel="canonical" href="https://jumeisama.github.io/PortShunt/" />
-    <link rel="icon" href="assets/mark.svg?v=anonymous-066" type="image/svg+xml" />
+    <link rel="icon" href="assets/mark.svg?v=traffic-067" type="image/svg+xml" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="PortShunt · 一个节点，一个端口" />
     <meta property="og:url" content="https://jumeisama.github.io/PortShunt/" />
-    <meta property="og:image" content="https://jumeisama.github.io/PortShunt/assets/cover.png?v=anonymous-066" />
+    <meta property="og:image" content="https://jumeisama.github.io/PortShunt/assets/cover.png?v=traffic-067" />
     <meta
       property="og:description"
       content="系统按规则选路，多个浏览器环境各用一个固定端口。适用于 macOS 与 Windows。"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#070912" />
-    <link rel="stylesheet" href="site.css?v=anonymous-066" />
+    <link rel="stylesheet" href="site.css?v=traffic-067" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -30,11 +30,11 @@
         "name": "PortShunt",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "macOS arm64, Windows x64",
-        "softwareVersion": "0.6.6",
+        "softwareVersion": "0.6.7",
         "url": "https://jumeisama.github.io/PortShunt/",
-        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.6",
-        "image": "https://jumeisama.github.io/PortShunt/assets/cover.png?v=anonymous-066",
-        "screenshot": "https://jumeisama.github.io/PortShunt/assets/dashboard.png?v=anonymous-066",
+        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.7",
+        "image": "https://jumeisama.github.io/PortShunt/assets/cover.png?v=traffic-067",
+        "screenshot": "https://jumeisama.github.io/PortShunt/assets/dashboard.png?v=traffic-067",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
@@ -42,7 +42,7 @@
   <body class="home">
     <header>
       <nav class="wrap">
-        <a class="logo" href="./"><img src="assets/mark.svg?v=anonymous-066" width="40" height="40" alt="" />PortShunt</a>
+        <a class="logo" href="./"><img src="assets/mark.svg?v=traffic-067" width="40" height="40" alt="" />PortShunt</a>
         <div class="links">
           <a href="#demo">分流演示</a><a href="#features">功能预览</a><a href="#guide">快速上手</a
           ><a href="providers/">规则指南</a><a href="#faq">常见问题</a>
@@ -54,8 +54,8 @@
     <main>
       <section class="hero" aria-labelledby="headline">
         <div class="intro wrap">
-          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.6"
-            >PortShunt 0.6.6<span></span>查看更新 ↗</a
+          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.7"
+            >PortShunt 0.6.7<span></span>查看更新 ↗</a
           >
           <h1 id="headline">一个节点，<span>一个端口。</span></h1>
           <p>给每个浏览器环境一条固定线路。<br />系统应用按规则分流，随时切换，互不影响。</p>
@@ -74,7 +74,7 @@
               <i></i><i></i><i></i>
               <div class="face">
                 <!-- 首屏与导航共用源图，避免展示旧版分流符号。 -->
-                <img src="assets/mark.svg?v=anonymous-066" width="256" height="256" alt="" />
+                <img src="assets/mark.svg?v=traffic-067" width="256" height="256" alt="" />
               </div>
             </div>
           </div>
@@ -156,7 +156,7 @@
           <figure>
             <img
               loading="lazy"
-              src="assets/system.png?v=anonymous-066"
+              src="assets/system.png?v=traffic-067"
               width="1300"
               height="1000"
               alt="PortShunt 的系统代理和 TUN 独立开关，示例中关闭系统代理，保持虚拟网卡与固定端口运行"
@@ -176,7 +176,7 @@
               <b>多端口代理</b><span>按订阅展开、搜索和跨组勾选节点。加入时分配端口，移出时释放。</span>
             </button>
             <button data-image="dashboard" aria-pressed="false">
-              <b>仪表盘</b><span>查看本次用量、应用流量排行和订阅余量，核对出口 IP 评分与流媒体、AI 服务的访问情况。</span>
+              <b>仪表盘</b><span>默认查看系统代理与 TUN 的应用用量排行，也能切换到多端口，检查出口 IP 和服务可用性。</span>
             </button>
             <button data-image="system" aria-pressed="false">
               <b>系统代理</b><span>用准星定位当前节点，只打开所在组。可自定义测速网址，对比统一延迟与首次请求。</span>
@@ -195,18 +195,18 @@
             </button>
           </div>
           <figure>
-            <a id="full" href="assets/ports.png?v=anonymous-066" target="_blank" rel="noopener"
+            <a id="full" href="assets/ports.png?v=traffic-067" target="_blank" rel="noopener"
               ><img
                 width="1300"
                 height="1000"
                 id="screen"
                 loading="lazy"
-                src="assets/ports.png?v=anonymous-066"
+                src="assets/ports.png?v=traffic-067"
                 alt="PortShunt 多端口代理界面"
             /></a>
             <figcaption>
-              <span id="caption">多端口代理 · 0.6.6 · 示例数据</span>
-              <a href="assets/ports.png?v=anonymous-066" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
+              <span id="caption">多端口代理 · 0.6.7 · 示例数据</span>
+              <a href="assets/ports.png?v=traffic-067" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
             </figcaption>
           </figure>
         </div>
@@ -261,6 +261,10 @@
             </p>
           </details>
           <details>
+            <summary>在哪看各个应用用了多少流量？</summary>
+            <p>仪表盘默认显示「系统代理 / TUN」。如果只开了固定端口，请把「流量范围」切到「多端口」或「全部代理」。在「总用量」里可以按应用查看本次运行的上传和下载合计。短连接可能在采样前就已结束，这些字节仍计入总量，无法确认来源时显示为「未识别」。</p>
+          </details>
+          <details>
             <summary>已有 Clash 配置能导入吗？</summary>
             <p>
               支持内联节点、proxy-providers、rule-providers、代理组和常用规则。引用本地文件时，请将对应附件与主配置一起导入。应用自行管理本地监听和控制接口。<a
@@ -305,27 +309,27 @@
       </section>
       <section class="wrap end" id="download">
         <div>
-          <div class="kicker">PortShunt 0.6.6 正式版</div>
+          <div class="kicker">PortShunt 0.6.7 正式版</div>
           <h2>选择你的桌面版本</h2>
-          <p>0.6.5 用户可在「应用设置 → 软件更新」检查更新。从 0.6.3 或更早版本升级，请先退出应用，再手动安装 0.6.6。</p>
+          <p>0.6.5 和 0.6.6 用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.6.7。</p>
           <p>Windows 版无发布者签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.6"
+          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.6.7"
             >发行说明与 SHA-256 校验值 ↗</a
           >
         </div>
         <div class="packages">
           <a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.6.6/PortShunt_0.6.6_windows_x64_setup.exe"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.6.7/PortShunt_0.6.7_windows_x64_setup.exe"
             ><b>Windows</b><small>x64 · EXE</small><span>↓</span></a
           ><a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.6.6/PortShunt_0.6.6_arm64_adhoc.dmg"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.6.7/PortShunt_0.6.7_arm64_adhoc.dmg"
             ><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a
           >
         </div>
       </section>
     </main>
     <footer class="wrap">
-      <a class="logo" href="./"><img src="assets/mark.svg?v=anonymous-066" alt="" width="32" height="32" />PortShunt</a
+      <a class="logo" href="./"><img src="assets/mark.svg?v=traffic-067" alt="" width="32" height="32" />PortShunt</a
       ><a href="tun/">TUN 设置与恢复</a><a href="providers/">外部集合与地理规则</a
       ><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a
       ><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a
