@@ -38,13 +38,14 @@ export function choices(group, size) {
   });
 }
 
-export function action(source) {
+export function action(source, size = 'sm') {
   enhance(source, 'press', host => {
     host.hidden = source.hidden;
+    // 真正的表单提交由原按钮触发。显式使用普通按钮，避免组件位于 form 内时重复提交。
     const link = source instanceof HTMLAnchorElement;
-    return <GlassButton size={link ? 'lg' : 'sm'} asChild={link} material="tinted"
+    return <GlassButton size={link ? 'lg' : size} type="button" asChild={link} material="tinted"
       className="glass-primary text-white" tempo="quick" disabled={source.disabled}
-      onClick={link ? undefined : () => source.click()}>
+      onClick={link ? undefined : () => { if (!source.disabled) source.click(); }}>
       {link ? <a href={source.getAttribute('href')}>{source.textContent.trim()}</a> : source.textContent}
     </GlassButton>;
   });

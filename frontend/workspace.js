@@ -83,7 +83,8 @@ $("nodeRows").addEventListener('click',async event=>{
   const button=event.target.closest('[data-star]');if(!button)return;
   button.disabled=true;
   try {await api('/nodes/favorite',{method:'POST',body:{id:button.dataset.star,favorite:button.getAttribute('aria-pressed')!=='true'}}); await refresh();}
-  catch(error){notify(error.message);button.disabled=false;}
+  catch(error){notify(error.message);}
+  finally {button.disabled=false;}
 });
 
 

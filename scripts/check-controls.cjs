@@ -18,6 +18,12 @@ module.exports = async function checkControls(page) {
     await page.mouse.move(x+width/2+dx,y+height/2,{steps:8});
     await page.mouse.up();
   }
+  // 玻璃分段控件通过原来的 change 回调工作，验证方向键及作用域回读。
+  const scope = page.getByRole('radiogroup', {name:'流量范围'});
+  await scope.getByRole('radio', {checked:true}).press('ArrowRight');
+  assert.equal(await page.locator('#trafficScope').inputValue(), 'all');
+  await scope.getByRole('radio', {name:'系统代理 / TUN'}).click();
+  assert.equal(await page.locator('#trafficScope').inputValue(), 'system');
   const service = page.locator('.rail [role=switch]').last();
   await drag(service,-26);
   await page.waitForFunction(() => !document.getElementById('serviceButton').disabled);
@@ -41,17 +47,32 @@ module.exports = async function checkControls(page) {
   assert.equal(await page.locator('#allowLan').isChecked(),false);
   assert.equal(await page.locator('#settingsForm.dirty').count(),1);
   await page.locator('[data-view=nodes]').click();
-  await page.locator('[data-scope=all]').click();
+  await page.getByRole('radio', {name:/全部节点/}).click();
   const group = page.locator('[data-fold=personal]');
   const node = page.locator('[data-node="personal-0"] .node-toggle');
   if (!await node.isVisible()) await group.click();
   await node.scrollIntoViewIfNeeded();
+  await node.focus();
+  await page.evaluate(() => refresh());
+  assert.equal(await node.evaluate(el => el === document.activeElement), true);
   await drag(node,16);
   assert.equal(calls.length,4);
   await drag(node,-18);
   await page.waitForFunction(() => !document.querySelector('[data-node="personal-0"] .node-toggle').disabled);
   assert.deepEqual(calls.slice(4),[['/api/nodes/enabled',{ids:['personal-0'], enabled:false}]]);
+  assert.equal(await node.isChecked(),true);
   await page.unroute(pattern,fake);
+  // 模拟写入失败，验证回滚、重新启用和键盘焦点。预期错误由浏览器拦截，避免发送真实请求。
+  const reject = route => route.abort('failed');
+  await page.route('**/api/nodes/enabled',reject);
+  await node.press('Space');
+  await page.waitForFunction(() => !document.querySelector('[data-node="personal-0"] .node-toggle').disabled);
+  assert.equal(await node.isChecked(),true);
+  assert.equal(await node.evaluate(el => el === document.activeElement),true);
+  await page.unroute('**/api/nodes/enabled',reject);
+  await page.locator('[data-view=connections]').click();
+  await page.getByRole('radio',{name:'多端口代理',exact:true}).click();
+  assert.equal(await page.locator('[data-scope-id=ports]').getAttribute('aria-pressed'),'true');
   await page.emulateMedia({reducedMotion:'reduce'});
   console.log('开关拖动、键盘、回读、模式切换及请求次数检查通过');
 };

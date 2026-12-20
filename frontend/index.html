@@ -95,27 +95,29 @@
         <div class="page-heading traffic-controls">
           <label for="trafficScope">流量范围</label>
           <select id="trafficScope"><option value="system" selected>系统代理 / TUN</option><option value="all">全部代理</option><option value="ports">多端口</option></select>
-          <span>近 5 秒速率</span>
         </div>
         <div class="deck">
-          <section class="tile outlet">
-            <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
-            <strong id="systemOverview">未选择节点</strong>
-            <p id="routeDetail"></p>
-            <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
+          <!-- 入口与控制条共用一块面板，先看到系统出口和固定端口，再决定要调整哪条线路。 -->
+          <section class="route-console" aria-label="网络入口">
+            <section class="tile outlet">
+              <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
+              <strong id="systemOverview">未选择节点</strong>
+              <p id="routeDetail"></p>
+              <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
+            </section>
+            <section class="tile wide dash-ports">
+              <div class="tile-head"><h2>固定端口 <span id="dashboardCount"></span></h2><button class="link-button" data-goto="nodes" data-tab="selected">管理端口 ↗</button></div>
+              <div id="dashboardRows"></div>
+              <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
+            </section>
+            <div class="tile route-bar" role="group" aria-label="系统分流">
+              <div class="switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
+              <button class="switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
+              <button class="switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
+            </div>
           </section>
-          <section class="tile wide dash-ports">
-            <div class="tile-head"><h2>固定端口 <span id="dashboardCount"></span></h2><button class="link-button" data-goto="nodes" data-tab="selected">管理端口 ↗</button></div>
-            <div id="dashboardRows"></div>
-            <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
-          </section>
-          <div class="tile route-bar" role="group" aria-label="系统分流">
-            <div class="switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
-            <button class="switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
-            <button class="switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
-          </div>
-          <section class="tile speed down">
-            <div class="tile-head"><h2><i>↓</i> 下载</h2><span id="downPeak"></span></div>
+          <section class="tile speed down" aria-label="下载速率，近 5 秒平均">
+            <div class="tile-head"><h2><i aria-hidden="true">↓</i> 下载</h2><span id="downPeak"></span></div>
             <strong id="downloadRate">—</strong><small id="downloadTotal">累计 —</small>
             <svg viewBox="0 0 300 62" preserveAspectRatio="none" aria-hidden="true">
               <defs><linearGradient id="downFill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity=".03"/></linearGradient></defs>
@@ -123,8 +125,8 @@
               <path id="downArea" fill="url(#downFill)"/><path id="downLine" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
             </svg>
           </section>
-          <section class="tile speed up">
-            <div class="tile-head"><h2><i>↑</i> 上传</h2><span id="upPeak"></span></div>
+          <section class="tile speed up" aria-label="上传速率，近 5 秒平均">
+            <div class="tile-head"><h2><i aria-hidden="true">↑</i> 上传</h2><span id="upPeak"></span></div>
             <strong id="uploadRate">—</strong><small id="uploadTotal">累计 —</small>
             <svg viewBox="0 0 300 62" preserveAspectRatio="none" aria-hidden="true">
               <defs><linearGradient id="upFill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity=".03"/></linearGradient></defs>
@@ -212,14 +214,14 @@
       <section class="view" id="view-nodes">
         <div class="page-heading"><button class="button" data-goto="subscriptions">管理订阅 ↗</button></div>
         <section class="panel">
-          <div class="port-head"><div class="segments" id="nodeTabs"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
+          <div class="port-head"><div class="segments" id="nodeTabs" aria-label="节点范围"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
             <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
-          <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
+          <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
@@ -275,7 +277,7 @@
       </section>
 
         <section class="view" id="view-connections">
-        <div class="page-heading"><div class="segments" id="connectionScopes"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
+        <div class="page-heading"><div class="segments" id="connectionScopes" aria-label="连接入口"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
           <section class="panel assets"><div id="liveStats" aria-live="polite"></div><div class="panel-heading compact"><input type="search" class="search-input" id="connectionFilter" placeholder="搜索目标、规则或线路…" aria-label="搜索连接"><div class="button-row"><button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button></div></div><div id="connectionRows"></div></section>
         </section>
       <section class="view" id="view-logs">

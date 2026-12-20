@@ -1,5 +1,6 @@
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { getGlassRuntime } from '@/components/liquid-glass/controls/glass/runtime';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { enhance, choices, action } from './controls';
 
 const byId = id => document.getElementById(id);
@@ -56,4 +57,19 @@ function mountSwitches() {
 try { mountSwitches(); }
 catch (error) { console.warn('无法初始化滑动开关',error); }
 for (const id of ['dashModes','modes']) choices(byId(id), 'sm');
-for (const id of ['dashDelay','addPort']) action(byId(id));
+for (const id of ['nodeTabs', 'subscriptionTabs', 'connectionScopes']) choices(byId(id), 'md');
+for (const id of ['dashDelay', 'addPort', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
+for (const id of ['saveSettings', 'addSubscription']) action(byId(id), 'md');
+
+// 网卡选项由首次有效采样动态加入。按 option.value 对齐选择，追加选项不会改动当前口径。
+// 由原生 change 统一清空历史曲线和重新采样，键盘、鼠标都只触发一次。
+const scope = byId('trafficScope');
+const syncScope = enhance(scope, 'choice scope-picker', () =>
+  <GlassTabs size="md" aria-label="流量范围" value={scope.value}
+    options={Array.from(scope.options, item => ({value: item.value, label: item.text}))}
+    onValueChange={value => {
+      if (value === scope.value) return;
+      scope.value = value;
+      scope.dispatchEvent(new Event('change', {bubbles: true}));
+    }} />);
+scope.addEventListener('change', syncScope);

@@ -97,6 +97,9 @@ function syncExitSelection(menu) {
     clearTimeout(exitTimer); exitTimer = null;
     exitRequest?.abort(); exitRequest = null; nextExit = 0;
     serviceRequest?.abort(); serviceRequest=null; nextServices=0;
+    // 请求被换线取消时立即撤下忙碌提示，旧请求的 finally 不能清除新请求的状态。
+    $('refreshServices').removeAttribute('aria-busy');
+    $('inspectExit').removeAttribute('aria-busy');
     $('refreshServices').disabled = !!closed || offline;
     $('serviceScope').textContent = select.selectedOptions[0]?.text || '';
     $('serviceScope').title = $('serviceScope').textContent;
@@ -123,6 +126,7 @@ async function inspectServices() {
   if (!canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
   const run = serviceRequest = new AbortController();
   $('refreshServices').disabled=true;
+  $('refreshServices').setAttribute('aria-busy','true');
   $('serviceResults').textContent='正在检测服务…';
   $('serviceNote').textContent='';
   try {
@@ -188,6 +192,7 @@ async function inspectExit(manual=true) {
   if (!offline && (manual || Date.now()>=nextServices)) void inspectServices();
   const run = exitRequest = new AbortController();
   $('inspectExit').disabled = true;
+  $('inspectExit').setAttribute('aria-busy','true');
   $('exitResult').textContent = offline ? '正在查询本地网段库…' : '正在检测出口…';
   $('exitNote').textContent = offline ? '仅在本机处理' : '分别检测 IPv4 和 IPv6';
   try {
@@ -210,7 +215,7 @@ async function inspectExit(manual=true) {
     $('exitNote').textContent = offline?'地址不会发送给外部服务':autoExit.checked?'一分钟后自动重试':'请检查所选入口。';
     nextExit = Date.now()+60000;
   } finally {
-    if (run === exitRequest) { exitRequest=null; $('inspectExit').disabled=false; }
+    if (run === exitRequest) { exitRequest=null; $('inspectExit').disabled=false; $('inspectExit').removeAttribute('aria-busy'); }
   }
 }
 $('exitScope').onchange = () => {
@@ -222,6 +227,7 @@ $('offlineCheck').onsubmit = e => {e.preventDefault(); inspectExit();};
 function resetOffline() {
   // 输入或文件改变时，过期响应不能再覆盖新地址。
   exitRequest?.abort(); exitRequest=null;
+  $('inspectExit').removeAttribute('aria-busy');
   $('exitResult').textContent='等待查询';
   $('exitNote').textContent='仅在本机处理';
   $('exitNote').title='';

@@ -57,6 +57,7 @@ for (const heading of document.querySelectorAll('.page-heading')) {
 function navigate(view) {
   const page = $(`view-${view}`);
   if (!page) return;
+  const previous = document.querySelector(".nav-item.active");
   document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element === page));
   document.querySelectorAll(".nav-item").forEach((item) => {
     const selected = item.dataset.view === view;
@@ -65,6 +66,10 @@ function navigate(view) {
     else item.removeAttribute("aria-current");
   });
   const nav = document.querySelector('.nav-item.active');
+  // 只移动导航旁的短线。点击区域和文字留在原位，连续切页也不影响命中。
+  if (previous && nav !== previous) {
+    nav.style.setProperty('--from-row', (previous.offsetTop - nav.offsetTop) + 'px');
+  }
   $("viewName").textContent = [...nav.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()).textContent.trim();
   for(const heading of pageActions.values()) heading.hidden = heading !== pageActions.get(page.id);
   if(view==='dashboard') refreshTraffic();
@@ -244,13 +249,27 @@ function renderNodes() {
   for (const id of picked) if (!eligible.has(id)) picked.delete(id);
   const table = $("nodeRows");
   table.closest(".table-wrap").classList.toggle("grouped-table",!selected);
+  // 定时轮询常常拿到完全相同的节点。复用原 DOM，防止丢失键盘焦点或打断拖动。
+  // 只有渲染结果变化才重建行。发生写入的行另外从进行中的请求表恢复禁用态。
+  let markup;
   if (selected) {
     shownNodes = visible;
     $("foldNodes").hidden = true;
-    table.innerHTML = visible.map(node=>nodeRow(node,true)).join("");
+    markup = visible.map(node=>nodeRow(node,true)).join("");
   } else {
     const criteria = filter || query || favorites ? JSON.stringify([filter,query,favorites]) : "";
-    table.innerHTML = groupedRows(sources,visible,criteria);
+    markup = groupedRows(sources,visible,criteria);
+  }
+  if (markup !== lastNodeMarkup) {
+    const focus = document.activeElement;
+    const restore = focus.matches('.node-toggle') ? focus.closest('tr').dataset.node : null;
+    table.innerHTML = markup;
+    lastNodeMarkup = markup;
+    if (restore) nodeSwitch(restore)?.focus({preventScroll:true});
+    for (const [id, enabled] of pendingNodes) {
+      const field = nodeSwitch(id);
+      if (field) { field.disabled = true; field.checked = enabled; }
+    }
   }
   syncPicks();
   $("emptyNodes").textContent = visible.length ? "" : selected && !active.length ? "还没有固定端口。切换至「全部节点」选择线路。" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
@@ -260,24 +279,53 @@ function renderNodes() {
   $("enabledCount").textContent = `已启用 ${enabled} 个`;
   $("nodeCountNav").textContent = enabled;
   renderPorts(active);
-  document.querySelectorAll("#nodeRows .node-toggle").forEach((toggle) => toggle.addEventListener("change", async (event) => {
-    const node = appState.nodes.find((candidate) => candidate.id === event.target.closest("tr").dataset.node);
-    if (!node) return;
-    event.target.disabled=true;
-    await api("/nodes/enabled", { method: "POST", body: { ids: [node.id], enabled: event.target.checked } }).then(refresh).catch((error) => { event.target.disabled=false;event.target.checked = !event.target.checked; notify(error.message); });
-  }));
-  document.querySelectorAll("[data-copy]").forEach((button) => button.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(button.dataset.copy); notify("代理地址已复制"); }
-    catch { notify(`代理地址：${button.dataset.copy}`); }
-  }));
 }
+
+// 只注册一次事件。用节点 ID 回读当前行，避免请求期间切换筛选后把结果写到旧控件。
+let lastNodeMarkup;
+const pendingNodes = new Map();
+const nodeSwitch = id => $("nodeRows").querySelector(`[data-node="${CSS.escape(id)}"] .node-toggle`);
+$("nodeRows").addEventListener("change", async ({target}) => {
+  if (!target.matches('.node-toggle')) return;
+  const id = target.closest('tr').dataset.node;
+  if (pendingNodes.has(id)) return;
+  pendingNodes.set(id, target.checked);
+  const hadFocus = document.activeElement === target;
+  target.disabled = true;
+  try {
+    await api('/nodes/enabled', {method:'POST', body:{ids:[id], enabled:target.checked}});
+    await refresh();
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    pendingNodes.delete(id);
+    const field = nodeSwitch(id);
+    if (field) {
+      field.disabled = false;
+      field.checked = !!appState.nodes.find(n => n.id === id)?.enabled;
+      if (hadFocus && document.activeElement === document.body) field.focus({preventScroll:true});
+    }
+  }
+});
+
+// 点击成功后才标记复制结果。提示使用原有 status 区，便于键盘与读屏用户获知结果。
+document.querySelector('.main-area').addEventListener('click', async event => {
+  const button = event.target.closest('[data-copy]');
+  if (!button) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.copy);
+    button.classList.add('copied');
+    notify('代理地址已复制');
+    setTimeout(() => button.classList.remove('copied'), 1200);
+  } catch { notify(`代理地址：${button.dataset.copy}`); }
+});
 
 function renderSubscriptions() {
   const target = $("subscriptionCards");
   target.innerHTML = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon">◉</div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   $("emptySubscriptions").textContent = appState.subscriptions.length ? "" : "尚未添加订阅。";
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
@@ -756,7 +804,9 @@ function enableNodeDragging(rows) {
     if (!drag.moved && Math.abs(dx) < 4) return;
     drag.moved = true;
     const start = drag.field.checked ? 18 : 0;
-    drag.field.style.setProperty('--slide', Math.max(0, Math.min(18, start + dx)) + 'px');
+    const offset = Math.max(0, Math.min(18, start + dx));
+    drag.field.style.setProperty('--slide', offset + 'px');
+    drag.field.dataset.drag = offset >= 9 ? 'on' : 'off';
   });
   function end(event) {
     if (drag?.id !== event.pointerId) return;
@@ -764,6 +814,7 @@ function enableNodeDragging(rows) {
     drag = null;
     const next = parseFloat(field.style.getPropertyValue('--slide')) >= 9;
     field.style.removeProperty('--slide');
+    delete field.dataset.drag;
     if (!moved || event.type !== 'pointerup') return;
     // 原生 click 会无条件翻转。只有拖过中点才改值，抑制本次指针生成的重复 click。
     const cancel = e => { if (e.detail) e.preventDefault(); };
