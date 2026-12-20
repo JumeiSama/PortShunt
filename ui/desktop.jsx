@@ -39,7 +39,6 @@ function toggle(source, label, kind) {
 // Switch 只把轨道绘在共享画布上。先初始化上游渲染器，初始化异常时保留现有原生控件，
 // 避免禁用硬件加速的 WebView 出现看不见的网络开关。
 function mountSwitches() {
-  getGlassRuntime();
   const switches = [
     toggle(byId('proxyButton'), '系统代理', 'rail'),
     toggle(byId('serviceButton'), '多端口代理', 'rail'),
@@ -54,8 +53,9 @@ function mountSwitches() {
     {attributes:true, attributeFilter:['data-theme']});
 }
 
-try { mountSwitches(); }
-catch (error) { console.warn('无法初始化滑动开关',error); }
+// 初始化返回 Promise。同步 try/catch 无法捕获 WebGL2 不可用导致的异步拒绝。
+// 成功前不挂载画布开关，保留原生的键盘、点击和无障碍状态。
+getGlassRuntime().then(mountSwitches).catch(error => console.warn('无法初始化滑动开关',error));
 for (const id of ['dashModes','modes']) choices(byId(id), 'sm');
 for (const id of ['nodeTabs', 'subscriptionTabs', 'connectionScopes']) choices(byId(id), 'md');
 for (const id of ['dashDelay', 'addPort', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
