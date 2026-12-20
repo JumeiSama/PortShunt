@@ -7,6 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { chromium } = require('playwright');
+const checkAppearance = require('./check-appearance.cjs');
 const fixture = require('./site-fixture.cjs');
 const root = path.resolve(__dirname, '..');
 const assets = path.join(root, 'docs/assets');
@@ -36,7 +37,7 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ headless: true, ...(fs.existsSync(chromium.executablePath()) ? {} : { executablePath: process.env.PORTSHUNT_BROWSER || fallback }) });
-    const context = await browser.newContext({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 1, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark', reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 1, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block' });
     let platform = 'macos';
     await context.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
@@ -71,13 +72,30 @@ async function main() {
         showTraffic(sample);
       }
     }, fixture.traffic());
+    const appearances = {};
+    async function inspect(name) {
+      const report = await page.evaluate(checkAppearance);
+      appearances[name] = report;
+      if (report.overflow) errors.push('页面横向溢出 ' + name);
+      if (report.small.length) errors.push('触控尺寸不足 ' + name + ' ' + report.small.join(','));
+      for (const [pair, info] of Object.entries(report.pairs)) {
+        if (info.ratio < 4.5) errors.push([name, info.element, pair, info.ratio].join(' '));
+      }
+    }
     async function save(name) {
+      await inspect(name);
       await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
       await page.screenshot({ path: path.join(assets, `${name}.png`), animations: 'disabled' });
       captured.push({ file: `${name}.png`, width: 1300, height: 1000, platform, version: await page.locator('#sideVersion').innerText() });
       console.log(`已重截 ${name} · ${platform} · ${fixture.version}`);
     }
     await save('dashboard');
+    // 用系统配色切换真实前端，深色预览与浅色图共享同一批采样。
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'black');
+    await save('dashboard-dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'white');
     await page.locator('[data-view="nodes"]').click();
     await page.locator('[data-scope="all"]').click();
     await page.locator('[data-fold="personal"]').click();
@@ -114,17 +132,37 @@ async function main() {
     await page.locator('[data-expand="asia"]').click();
     await page.locator('[data-expand="global"]').click();
     await save('system');
+    // 按应用实际的最小窗口尺寸检查 Windows 标题栏和各页滚动范围。
+    await page.setViewportSize({ width:920, height:640 });
+    for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','logs','settings']) {
+      await page.locator('[data-view="' + view + '"]').click();
+      await inspect('compact-' + view);
+      await page.screenshot({ path:path.join(artifacts, 'compact-' + view + '.png') });
+    }
+    for (const theme of ['black', 'green']) {
+      await page.evaluate(theme => applyTheme(theme),theme);
+      for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','logs','settings']) {
+        await page.locator('[data-view="' + view + '"]').click();
+        await inspect(theme + '-' + view);
+      }
+    }
+    await page.locator('[data-view="dashboard"]').click();
+    await page.evaluate(() => { document.documentElement.style.fontSize='200%'; });
+    await inspect('large-dashboard');
+    await page.screenshot({ path:path.join(artifacts,'large-dashboard.png'),fullPage:true });
+    await page.setViewportSize({ width:1440, height:1000 });
 
     const cover = await context.newPage();
     await cover.setViewportSize({ width: 1200, height: 630 });
     await cover.goto(origin + '/PortShunt/');
     // 分享封面是独立宣传图片，嵌入同批次真实前端截图；与产品截图明确分开。
-    await cover.setContent(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;width:1200px;height:630px;background:radial-gradient(ellipse at 80% 10%,#202b62,#070912 65%);color:#fff;font-family:-apple-system,'PingFang SC',sans-serif;overflow:hidden}.brand{position:absolute;left:56px;top:52px;display:flex;gap:15px;align-items:center;font-size:30px;font-weight:650}.brand img{width:65px;height:65px}h1{position:absolute;top:175px;left:60px;font-size:56px;line-height:1.25;letter-spacing:-2px;margin:0}h1 span{color:#7ee5c5}p{position:absolute;left:62px;top:337px;font-size:20px;line-height:1.8;color:#a7b1c8}.meta{position:absolute;left:62px;bottom:45px;font-size:15px;color:#a7b1c8}.screen{position:absolute;left:555px;top:104px;width:755px;box-shadow:0 32px 80px #0009;border:1px solid #ffffff26;border-radius:16px}.tag{position:absolute;left:560px;top:64px;color:#adb6cb;font-size:13px;letter-spacing:1px}</style><div class="brand"><img src="${origin}/PortShunt/assets/mark.svg">PortShunt</div><h1>一个节点，<br><span>一个端口。</span></h1><p>独立端口 · 系统分流 · TUN<br>让每个环境使用自己的线路。</p><div class="tag">${fixture.version} · 仪表盘 · 示例数据</div><img class="screen" src="${origin}/PortShunt/assets/dashboard.png"><div class="meta">macOS Apple Silicon　 /　 Windows x64</div></html>`);
+    await cover.setContent(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;width:1200px;height:630px;background:linear-gradient(120deg,#fff,#d8e9ff);color:#152239;font-family:-apple-system,'PingFang SC',sans-serif;overflow:hidden}.brand{position:absolute;left:56px;top:52px;display:flex;gap:15px;align-items:center;font-size:30px;font-weight:650}.brand img{width:65px;height:65px}h1{position:absolute;top:175px;left:60px;font-size:56px;line-height:1.25;letter-spacing:-2px;margin:0}h1 span{color:#155ada}p{position:absolute;left:62px;top:337px;font-size:20px;line-height:1.8;color:#516078}.meta{position:absolute;left:62px;bottom:45px;font-size:15px;color:#516078}.screen{position:absolute;left:555px;top:104px;width:755px;box-shadow:0 32px 80px #1e477632;border:1px solid #ffffff26;border-radius:16px}.tag{position:absolute;left:560px;top:64px;color:#516078;font-size:13px;letter-spacing:1px}</style><div class="brand"><img src="${origin}/PortShunt/assets/mark.svg">PortShunt</div><h1>一个节点，<br><span>一个端口。</span></h1><p>独立端口 · 系统分流 · TUN<br>让每个环境使用自己的线路。</p><div class="tag">${fixture.version} · 仪表盘 · 示例数据</div><img class="screen" src="${origin}/PortShunt/assets/dashboard.png"><div class="meta">macOS Apple Silicon　 /　 Windows x64</div></html>`);
     await cover.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
     await cover.screenshot({ path: path.join(assets, 'cover.png') });
     await cover.close();
 
     await page.setViewportSize({ width: 1440, height: 1050 });
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(origin + '/PortShunt/');
     await page.evaluate(() => Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); })));
     await page.screenshot({ path: path.join(artifacts, 'homepage.png'), fullPage: true });
@@ -139,15 +177,37 @@ async function main() {
     await page.locator('[data-image="dashboard"]').click();
     await page.locator('#screen').evaluate(img => img.decode());
     await page.locator('.tour').screenshot({ path: path.join(artifacts, 'website-gallery.png') });
-    for (const pathname of ['/PortShunt/', '/PortShunt/tun/', '/PortShunt/providers/']) {
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 1000 });
-        await page.goto(origin + pathname);
-        await page.evaluate(() => Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); })));
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-        if (overflow) errors.push(`页面横向溢出：${pathname} ${width}`);
+    for (const pathname of ['/PortShunt/', '/PortShunt/tun/', '/PortShunt/providers/', '/PortShunt/browser-proxy/']) {
+      for (const colorScheme of ['light','dark']) {
+        await page.emulateMedia({ colorScheme });
+        for (const width of [1440, 390, 320]) {
+          await page.setViewportSize({ width, height: 1000 });
+          await page.goto(origin + pathname);
+          await page.evaluate(() => Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); })));
+          await page.evaluate(() => document.querySelectorAll('details').forEach(el => el.open = true));
+          await inspect(pathname + width + colorScheme);
+          if (width === 390) {
+            const zoom = await page.addStyleTag({content:':root{font-size:200%!important}'});
+            await inspect(pathname + 'large-' + colorScheme);
+            await zoom.evaluate(el => el.remove());
+          }
+          if (pathname !== '/PortShunt/') continue;
+          await page.screenshot({path:path.join(artifacts, 'home-' + width + '-' + colorScheme + '.png')});
+          if (width < 500) {
+            await page.locator('#menu').click();
+            await page.locator('#links').waitFor();
+            await page.keyboard.press('Escape');
+            if (await page.locator('#links').isVisible()) errors.push('菜单未收起');
+          }
+          await page.locator('.stepper button').nth(1).click();
+          await page.locator('#routes button').last().click();
+          if (await page.locator('#exit').innerText() !== '本机直连') errors.push('出口切换失败');
+          await page.locator('.stepper button').last().click();
+          if (await page.locator('#via').innerText() !== 'TUN') errors.push('TUN 演示失败');
+        }
       }
     }
+    fs.writeFileSync(path.join(artifacts,'appearance.json'),JSON.stringify(appearances,null,2));
     const hash = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
     const sourceFiles = fs.readdirSync(path.join(root, 'frontend')).filter(f => /\.(html|css|js|svg)$/.test(f));
     fs.writeFileSync(path.join(assets, 'screenshots.json'), JSON.stringify({ version: fixture.version, data: 'isolated-example-fixture', captured, frontend: Object.fromEntries(sourceFiles.map(f => [`frontend/${f}`, hash(`frontend/${f}`)])), images: Object.fromEntries([...captured.map(f => f.file), 'cover.png'].map(f => [f, hash(`docs/assets/${f}`)])) }, null, 2) + '\n');

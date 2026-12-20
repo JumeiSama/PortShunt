@@ -2,7 +2,7 @@
 
 这里以 [mihomo 配置文档](https://wiki.metacubex.one/config/)核对内核语法，以 [Clash Verge Rev 公开功能清单](https://github.com/clash-verge-rev/clash-verge-rev#features)核对桌面操作。PortShunt 使用独立的应用代码，使用内置的 mihomo 和 Xray 处理网络连接。下表以本版可操作的功能为准。
 
-| 使用场景 | PortShunt 0.6.9 正式版 | 边界或差异 |
+| 使用场景 | PortShunt 0.7.0 正式版 | 边界或差异 |
 | --- | --- | --- |
 | 订阅和本地配置 | Clash YAML、V2Ray 链接、Base64、文件附件、重命名、更换链接、后台更新 | 配额、剩余流量和到期时间取决于服务商上报 |
 | 仪表盘 | 上传与下载曲线、本次运行总用量、应用排行、活动连接、内核内存、剩余配额、系统代理和 TUN 快捷开关 | 默认显示系统代理 / TUN。Mac 可按网卡统计含直连的流量。短连接和无法取得进程名的流量可能显示为未识别 |

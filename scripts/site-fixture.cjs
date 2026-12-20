@@ -30,7 +30,7 @@ const rules = [
 function state(platform = 'macos') {
   return {
     version, platform, running: true, pendingRestart: false, nodes,
-    settings: { allowLan: false, basePort: 20001, theme: 'black', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
+    settings: { allowLan: false, basePort: 20001, theme: 'system', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
       network: { ipv6: false, tcpConcurrent: true, unifiedDelay: true, sniff: true, geoAuto: true, guard: false, dns: '' },
       rules: [{ kind: 'suffix', value: 'ads.example', action: 'drop' }, { kind: 'cidr', value: '192.168.0.0/16', action: 'direct' }],
     },

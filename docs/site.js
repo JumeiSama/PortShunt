@@ -11,14 +11,8 @@ function selectButton(id, onSelect) {
   });
 }
 const byId = (id) => document.getElementById(id);
-const demo = byId('demo'),
-  board = demo.querySelector('.board'),
-  scene = demo.querySelector('.scene');
-const hero = document.querySelector('.hero'),
-  object = hero.querySelector('.object'),
-  lights = hero.querySelector('.lights');
-const shot = document.querySelector('.split figure');
-const steps = [...demo.querySelectorAll('.stepper button')];
+const board = byId('demo').querySelector('.board');
+const steps = [...byId('demo').querySelectorAll('.stepper button')];
 const routes = [...byId('routes').querySelectorAll('button')];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stories = [
@@ -26,10 +20,7 @@ const stories = [
   ['系统换线，端口照旧。', '切换下方的系统出口，看看浏览器 A 和 B 分别走哪条线路。'],
   ['没有代理选项，也能分流。', '开启 TUN 后，使用虚拟网卡的应用也能按规则选择出口。两个端口仍绑定原节点。'],
 ];
-let current = -1,
-  choice = 0,
-  motion = false,
-  tick = 0;
+let current = -1, choice = 0;
 function animateIn(element) {
   if (!reduced.matches && element.animate)
     element.animate(
@@ -44,7 +35,7 @@ function selectExit(index) {
   choice = index;
   const name = ['新加坡 03', '伦敦 04', '本机直连'][index];
   routes.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)));
-  // 解说与当前选择同步。访客手动改成直连时，不再复述滚动演示预设的城市。
+  // 解说与当前选择同步。访客手动改成直连时，不再复述步骤预设的城市。
   if (current === 1) byId('sceneCopy').textContent = `系统当前使用${name}。浏览器 A 仍走香港，B 仍走东京。`;
   byId('exit').textContent = name;
   animateIn(byId('exit'));
@@ -67,66 +58,40 @@ function stage(index) {
   } else selectExit(index === 1 ? 1 : choice);
 }
 selectButton('routes', (_, i) => selectExit(i));
-// 只在滚动跨过分段边界时更换出口，保证访客手动选择后不会被下一帧覆盖。
-steps.forEach(
-  (button, i) =>
-    (button.onclick = () => {
-      if (!motion) {
-        stage(i);
-        return;
-      }
-      const top = demo.getBoundingClientRect().top + scrollY;
-      window.scrollTo({
-        top: top + (demo.offsetHeight - scene.offsetHeight) * [0.05, 0.48, 0.91][i],
-        behavior: 'smooth',
-      });
-    }),
-);
-const clamp = (v) => Math.min(1, Math.max(0, v));
-function paint() {
-  tick = 0;
-  if (!motion) return;
-  const rect = demo.getBoundingClientRect(),
-    h = scene.offsetHeight;
-  const progress = clamp(-rect.top / Math.max(1, rect.height - h));
-  const depth = clamp(scrollY / hero.offsetHeight);
-  lights.style.transform = `translate(-50%, -50%) translateY(${depth * 74}px) scale(${1 + depth * 0.1})`;
-  object.style.transform = `translateY(${depth * 133}px) scale(${1 + depth * 0.32}) rotate(${depth * 23}deg)`;
-  if (rect.top < innerHeight && rect.bottom > 0) {
-    stage(progress < 0.29 ? 0 : progress < 0.68 ? 1 : 2);
-    const entry = 1 - clamp(rect.top / innerHeight);
-    board.style.transform = `translateY(${(1 - entry) * 78}px) scale(${0.91 + 0.09 * entry + 0.035 * progress})`;
-    board.style.opacity = String(0.15 + 0.85 * entry);
-  }
-  const distance = shot.parentElement.getBoundingClientRect().top / innerHeight;
-  shot.style.transform = `translateY(${Math.min(1, Math.max(-1, distance)) * 62}px)`;
-}
-function schedule() {
-  if (!tick && motion) tick = requestAnimationFrame(paint);
-}
-function layout() {
-  // 小高度横屏、放大文字和减弱动态效果时保留直接点击，防止固定的舞台遮住内容。
-  motion =
-    !reduced.matches && innerHeight > 650 && scene.firstElementChild.offsetHeight + 102 < innerHeight;
-  document.documentElement.classList.toggle('motion', motion);
-  if (!motion) {
-    for (const item of [board, object, lights, shot]) item.removeAttribute('style');
-  }
-  schedule();
-}
+// 演示完全由用户控制。滚动去读说明时，不会意外改掉刚选的线路。
+steps.forEach((button, i) => button.addEventListener('click', () => stage(i)));
 stage(0);
-layout();
-addEventListener('scroll', schedule, { passive: true });
-addEventListener('resize', layout);
-reduced.addEventListener('change', layout);
+const menu = byId('menu');
+function setMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+}
+menu.onclick = () => setMenu(menu.getAttribute('aria-expanded') !== 'true');
+document.addEventListener('click', e => {
+  if (!menu.contains(e.target)) setMenu(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    setMenu(false);
+    menu.focus();
+  }
+});
+// 打开大图时与当前系统外观保持一致。
+const preview = document.querySelector('.showcase img');
+const syncPreview = () => { preview.closest('a').href = preview.currentSrc || preview.src; };
+preview.addEventListener('load', syncPreview);
+syncPreview();
+// 窄屏把功能说明放在预览图上方，切换时不会改变按钮排列。
+const describe = b => { byId('featureCopy').textContent = b.querySelector('span').textContent; };
+describe(document.querySelector('#tabs [aria-pressed=true]'));
 selectButton('tabs', (b) => {
+  describe(b);
   const img = document.getElementById('screen');
   const name = b.querySelector('b').textContent;
   animateIn(img);
-  img.src = `assets/${b.dataset.image}.png?v=editor-069`;
+  img.src = `assets/${b.dataset.image}.png?v=cross-070`;
   img.alt = `PortShunt ${name}界面`;
   document.getElementById('full').href = document.getElementById('zoom').href = img.src;
-  document.getElementById('caption').textContent = `${name} · 0.6.9 · 示例数据`;
+  document.getElementById('caption').textContent = `${name} · 0.7.0 · 示例数据`;
 });
 document.getElementById('copy').onclick = async function () {
   try {
