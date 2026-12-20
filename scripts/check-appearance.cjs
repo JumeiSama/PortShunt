@@ -20,6 +20,14 @@ module.exports = function checkAppearance() {
     const layers = [];
     for (let node = el; node; node = node.parentElement) {
       const css = getComputedStyle(node);
+      // 玻璃引擎接管背景后，DOM 背景变成透明。用与引擎同源的底色测文字对比度。
+      if (node.matches('.glass-primary')) {
+        const fill = css.getPropertyValue('--button-fill').trim();
+        if (/^#[0-9a-f]{6}$/i.test(fill)) {
+          layers.push(fill.slice(1).match(/../g).map(pair => parseInt(pair,16)));
+          break;
+        }
+      }
       if (node.matches('.hero')) {
         // 保守地取天空渐变最深（深色模式下最浅）的背景。
         layers.push(matchMedia('(prefers-color-scheme:dark)').matches ? [20,41,82] : [222,236,255]);

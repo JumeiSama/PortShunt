@@ -27,3 +27,10 @@ The [DROP datasets](https://www.spamhaus.org/blocklists/do-not-route-or-peer/)
 are copyright The Spamhaus Project SLU, subject to the [DROP terms](https://www.spamhaus.org/drop/terms/).
 The app caches the original files with their metadata, not individual IP lookup results.
 These lists are not included in the installers.
+
+### Interface controls
+
+The desktop application and website bundle [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass) by Bilal Abdullah Gürşen (MIT).
+The source files used by PortShunt are copied unchanged under `ui/components/liquid-glass/`.
+React, React DOM and Scheduler (MIT), UI SDK (Apache-2.0), Tailwind CSS (MIT)
+and the controls' license texts are distributed in [glass-licenses.txt](frontend/glass-licenses.txt).

@@ -106,7 +106,7 @@ function nodeRow(node, selectable) {
   const source = node.subscriptionId ? appState.subscriptions.find((sub) => sub.id === node.subscriptionId)?.name || "订阅" : "手动导入";
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
-    ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
+    ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
     <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div></td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span></td>
     <td class="server-cell" title="${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.server)}:${escapeHtml(node.remotePort)}</td>
@@ -395,7 +395,7 @@ function syncPortsSwitch() {
   button.disabled = portsBusy;
   button.setAttribute('aria-checked',String(on));
   button.title = on ? '停止多端口代理' : '启动多端口代理';
-  $("serviceBadge").textContent = portsBusy ? '切换中…' : on ? `已开启 · ${count} 个端口` : '已关闭';
+  $("serviceBadge").textContent = portsBusy ? '切换中…' : on ? `已开启 · ${count} 个` : '已关闭';
 }
 function renderState() {
   syncPortsSwitch();
@@ -412,6 +412,7 @@ function renderState() {
     $("basePort").value = appState.settings.basePort || 20001;
     $("allowLan").checked = Boolean(appState.settings.allowLan);
     $("settingsForm").classList.remove("dirty");
+    document.dispatchEvent(new Event("portshunt:settings"));
     // 后端配置是最终来源，本地缓存只负责首次绘制时避免主题闪烁。
     applyTheme(appState.settings.theme || "system");
   }
@@ -516,7 +517,7 @@ const settingsForm = $("settingsForm");
 let settingsRevision = 0;
 let noticeTimer;
 function markPreferencesDirty(event) {
-  if (event.target === $("autoStart") || event.target === $("autoExit")) return;
+  if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit")) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;
@@ -738,3 +739,41 @@ async function networkService(action="status") {
 }
 $("installService").onclick=()=>networkService("install");
 $("removeService").onclick=()=>networkService("remove");
+
+// 大型订阅可能同时展开数千行。表格保留原生复选框，只在容器绑定一次拖动事件，
+// 让鼠标、触屏拖动与键盘共享 change 请求，且无需为每行创建画布。
+function enableNodeDragging(rows) {
+  let drag = null;
+  rows.addEventListener('pointerdown', event => {
+    const field = event.target.closest('.node-toggle:enabled');
+    if (!field || drag || event.button !== 0) return;
+    field.setPointerCapture(event.pointerId);
+    drag = { field, id: event.pointerId, start: event.clientX, moved: false };
+  });
+  rows.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.start;
+    if (!drag.moved && Math.abs(dx) < 4) return;
+    drag.moved = true;
+    const start = drag.field.checked ? 18 : 0;
+    drag.field.style.setProperty('--slide', Math.max(0, Math.min(18, start + dx)) + 'px');
+  });
+  function end(event) {
+    if (drag?.id !== event.pointerId) return;
+    const {field, moved} = drag;
+    drag = null;
+    const next = parseFloat(field.style.getPropertyValue('--slide')) >= 9;
+    field.style.removeProperty('--slide');
+    if (!moved || event.type !== 'pointerup') return;
+    // 原生 click 会无条件翻转。只有拖过中点才改值，抑制本次指针生成的重复 click。
+    const cancel = e => { if (e.detail) e.preventDefault(); };
+    field.addEventListener('click', cancel, {once:true});
+    setTimeout(() => field.removeEventListener('click', cancel), 0);
+    if (field.checked !== next && !field.disabled) {
+      field.checked = next;
+      field.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+  }
+  for (const name of ['pointerup','pointercancel','lostpointercapture']) rows.addEventListener(name, end);
+}
+enableNodeDragging($('nodeRows'));

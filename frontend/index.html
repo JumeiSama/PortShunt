@@ -7,6 +7,8 @@
   <title>PortShunt · 多端口代理</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/glass.css">
+  <link rel="stylesheet" href="/workspace.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -107,7 +109,7 @@
             <div id="dashboardRows"></div>
             <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
           </section>
-          <div class="tile route-bar">
+          <div class="tile route-bar" role="group" aria-label="系统分流">
             <div class="switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
             <button class="switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
             <button class="switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
@@ -393,5 +395,6 @@
   <script src="/diagnostics.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/workspace.js" defer></script>
+  <script src="/glass.js" defer></script>
 </body>
 </html>

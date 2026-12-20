@@ -1,0 +1,6 @@
+/* 只生成控件实际引用的工具类。避免全局 preflight 改写原生表格、表单和窗口标题栏。 */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source(none);
+@source "./components/liquid-glass";
+@source "./controls.jsx";
+@custom-variant dark (&:where([data-theme="black"], [data-theme="black"] *, .dark, .dark *));

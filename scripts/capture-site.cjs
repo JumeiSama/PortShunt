@@ -89,6 +89,8 @@ async function main() {
       captured.push({ file: `${name}.png`, width: 1300, height: 1000, platform, version: await page.locator('#sideVersion').innerText() });
       console.log(`已重截 ${name} · ${platform} · ${fixture.version}`);
     }
+    await page.locator('.rail [role=switch]').first().waitFor();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await save('dashboard');
     // 用系统配色切换真实前端，深色预览与浅色图共享同一批采样。
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -152,6 +154,7 @@ async function main() {
     await page.screenshot({ path:path.join(artifacts,'large-dashboard.png'),fullPage:true });
     await page.setViewportSize({ width:1440, height:1000 });
 
+    await require('./check-controls.cjs')(page);
     const cover = await context.newPage();
     await cover.setViewportSize({ width: 1200, height: 630 });
     await cover.goto(origin + '/PortShunt/');

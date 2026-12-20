@@ -56,3 +56,9 @@ PortShunt 的主要使用场景是同时管理多个浏览器环境。原仪表�
 - `accessibility › Vision`、`accessibility › Mobility` 和 `web-build › Verify` 用于检查文字和触控区域。全部文字对比度至少 4.5:1 是技能建议的统一门槛。当前技能只附有材质整理稿及参考摘要，未逐字核对 Apple 原文。
 
 运行 `npm run media:capture` 后，`target/site-preview/appearance.json` 按页面列出采样的前景、背景及对比度。检查覆盖三种应用主题、920×640 最小窗口、官网 320 / 390 / 1440px 宽度、手机触控目标和 200% 根字号下的仪表盘与网页。渐变背景使用预设取样值。检查不覆盖图片中文字、所有弹窗、辅助技术实机行为或系统原生控件绘制。
+
+## 重新构建交互控件
+
+修改 `ui/` 或锁定依赖后，在项目根目录运行 `npm ci`、`npm run build:ui` 和 `npm run media:capture`。
+脚本分别为客户端和官网生成离线 JS、CSS 和许可证。把生成文件一起提交，Rust 和 Pages 构建无需从 CDN 加载依赖。
+共享代码在 `ui/controls.jsx`，两个入口只负责对接各自的界面状态。上游组件保持原样，版本见 THIRD_PARTY_NOTICES.md。
