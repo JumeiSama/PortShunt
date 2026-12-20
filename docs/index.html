@@ -13,20 +13,20 @@
     <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/" />
     <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/" />
     <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/" />
-    <link rel="icon" href="assets/mark.svg?v=glass-071" type="image/svg+xml" />
+    <link rel="icon" href="assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="PortShunt 多端口代理 · 一个节点，一个端口" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/cover.png?v=glass-071" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/cover.png?v=glass-072" />
     <meta
       property="og:description"
       content="系统按规则选路，多个浏览器环境各用一个固定端口。适用于 macOS 与 Windows。"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="stylesheet" href="site.css?v=glass-071" />
-    <link rel="stylesheet" href="assets/glass.css?v=glass-071" />
+    <link rel="stylesheet" href="site.css?v=glass-072" />
+    <link rel="stylesheet" href="assets/glass.css?v=glass-072" />
     <meta name="robots" content="max-image-preview:large" />
     <meta property="og:image:alt" content="PortShunt 多端口代理的固定端口与系统出口" />
     <script type="application/ld+json">
@@ -41,11 +41,11 @@
         "description": "为多个浏览器环境分配独立的 HTTP 或 SOCKS5 端口，支持 Clash 订阅、系统代理和 TUN 规则分流。",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "macOS arm64, Windows x64",
-        "softwareVersion": "0.7.1",
+        "softwareVersion": "0.7.2",
         "url": "https://portshunt.luxsylva.tech/",
-        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.1",
-        "image": "https://portshunt.luxsylva.tech/assets/cover.png?v=glass-071",
-        "screenshot": "https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-071",
+        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.2",
+        "image": "https://portshunt.luxsylva.tech/assets/cover.png?v=glass-072",
+        "screenshot": "https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-072",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
@@ -53,7 +53,7 @@
   <body class="home">
     <header>
       <nav class="wrap">
-        <a class="logo" href="./"><img src="assets/mark.svg?v=glass-071" width="40" height="40" alt="" />PortShunt</a>
+        <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a>
         <button id="menu" aria-expanded="false" aria-controls="links">菜单</button>
         <div class="links" id="links">
           <a href="#demo">分流演示</a><a href="#features">功能预览</a><a href="#guide">快速上手</a>
@@ -68,90 +68,93 @@
       <section class="hero" aria-labelledby="headline">
         <div class="wrap hero-layout">
           <div class="hero-copy">
-            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.1">
-              PortShunt 0.7.1 <span>发行说明 ↗</span>
+            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.2">
+              PortShunt 0.7.2 <span>发行说明 ↗</span>
             </a>
-            <h1 id="headline">多端口代理<span>一个节点，<br />一个端口。</span></h1>
-            <p>为浏览器环境分配独立的 HTTP 或 SOCKS5 端口。系统代理换线，固定端口的节点保持不变。</p>
+            <h1 id="headline">一个节点，<span>一个端口。</span></h1>
+            <p>用 PortShunt 多端口代理，给每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口。切换系统线路时，各个端口仍走原来的节点。</p>
             <div class="actions">
               <a class="cta" href="#download">免费下载</a>
-              <a class="secondary" href="#demo">试试分流 <span aria-hidden="true">↓</span></a>
+              <a class="secondary" href="#demo">体验分流 <span aria-hidden="true">↓</span></a>
             </div>
             <div class="platforms">Windows x64　/　macOS Apple Silicon</div>
           </div>
           <figure class="showcase">
-            <a href="assets/dashboard.png?v=glass-071" aria-label="查看仪表盘大图（示例数据）">
+            <div id="previewModes" class="optics" hidden></div>
+            <a href="assets/dashboard.png?v=glass-072" aria-label="查看仪表盘大图（示例数据）">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png?v=glass-071" />
-                <img src="assets/dashboard.png?v=glass-071" alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002" width="1300" height="1000" fetchpriority="high" />
+                <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png?v=glass-072" />
+                <img src="assets/dashboard.png?v=glass-072" alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002" width="1300" height="1000" fetchpriority="high" />
               </picture>
             </a>
-            <figcaption>仪表盘 · 示例数据 <a href="#features">浏览全部界面 ↘</a></figcaption>
+            <figcaption>界面使用示例数据 <a href="#features">全部 9 个界面 ↘</a></figcaption>
           </figure>
         </div>
       </section>
       <section id="demo" aria-label="多端口代理分流演示">
         <div class="scene">
           <div class="wrap canvas">
-            <div class="kicker">交互演示 · 仅在此页面模拟</div>
-            <noscript
-              ><p>
-                系统应用可换线，两个浏览器分别固定使用香港和东京。开启 TUN
-                后，其他应用也能使用系统分流规则。
-              </p>
-              <style>
-                .stepper,
-                .switch,
-                #hint,
-                #copy {
-                  display: none;
-                }
-              </style></noscript
-            >
-            <div class="stepper" role="group" aria-label="演示步骤">
-              <button aria-pressed="true">分配端口</button
-              ><button aria-pressed="false">切换出口</button
-              ><button aria-pressed="false">启用 TUN</button>
+            <div class="story">
+              <div class="kicker">交互演示 · 仅在此页面模拟</div>
+              <noscript
+                ><p>
+                  系统应用可换线，两个浏览器分别固定使用香港和东京。开启 TUN
+                  后，其他应用也能使用系统分流规则。
+                </p>
+                <style>
+                  .stepper,
+                  .switch,
+                  #hint,
+                  #copy {
+                    display: none;
+                  }
+                </style></noscript
+              >
+              <h2 id="sceneTitle">两个浏览器，两条线路。</h2>
+              <p id="sceneCopy">从不同订阅里各选一个节点，让浏览器 A 和 B 使用各自的本地端口。</p>
+              <div class="stepper" role="group" aria-label="演示步骤">
+                <button aria-pressed="true">分配端口</button
+                ><button aria-pressed="false">切换出口</button
+                ><button aria-pressed="false">启用 TUN</button>
+              </div>
             </div>
-            <h2 id="sceneTitle">两个浏览器，两条线路。</h2>
-            <p id="sceneCopy">从不同订阅里各选一个节点，让浏览器 A 和 B 使用各自的本地端口。</p>
             <div class="sandbox">
-            <div class="board" data-stage="0">
-              <div class="lane sys">
-                <div class="source">
-                  <i
-                    ><svg viewBox="0 0 24 24">
-                      <circle cx="12" cy="12" r="10" />
-                      <ellipse cx="12" cy="12" rx="4" ry="10" />
-                      <path d="M2 12h20" /></svg></i
-                  ><b id="source">系统应用</b>
+              <div class="board" data-stage="0">
+                <div class="lane sys">
+                  <div class="source">
+                    <i
+                      ><svg viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" />
+                        <ellipse cx="12" cy="12" rx="4" ry="10" />
+                        <path d="M2 12h20" /></svg></i
+                    ><b id="source">系统应用</b>
+                  </div>
+                  <div class="track"><i></i><span class="packet" aria-hidden="true"></span><code id="via">代理组</code></div>
+                  <div class="dest">
+                    <strong id="exit">新加坡 03</strong><small class="sysLabel">可切换</small>
+                  </div>
                 </div>
-                <div class="track"><i></i><code id="via">代理组</code></div>
-                <div class="dest">
-                  <strong id="exit">新加坡 03</strong><small class="sysLabel">可切换</small>
+                <div class="lane mint">
+                  <div class="source"><i>A</i><b>浏览器 A</b></div>
+                  <div class="track"><i></i><code>20001</code></div>
+                  <div class="dest"><strong>香港 01</strong><small>固定节点</small></div>
+                </div>
+                <div class="lane lilac">
+                  <div class="source"><i>B</i><b>浏览器 B</b></div>
+                  <div class="track"><i></i><code>20002</code></div>
+                  <div class="dest"><strong>东京 02</strong><small>固定节点</small></div>
                 </div>
               </div>
-              <div class="lane mint">
-                <div class="source"><i>A</i><b>浏览器 A</b></div>
-                <div class="track"><i></i><code>20001</code></div>
-                <div class="dest"><strong>香港 01</strong><small>固定节点</small></div>
+              <div class="switch">
+                <div id="demoTun" class="optics"></div>
+                <span>系统出口</span>
+                <div id="routes" role="group" aria-label="模拟系统代理出口">
+                  <button aria-pressed="true">新加坡</button><button aria-pressed="false">伦敦</button
+                  ><button aria-pressed="false">直连</button>
+                </div>
               </div>
-              <div class="lane lilac">
-                <div class="source"><i>B</i><b>浏览器 B</b></div>
-                <div class="track"><i></i><code>20002</code></div>
-                <div class="dest"><strong>东京 02</strong><small>固定节点</small></div>
-              </div>
+              <p id="hint" aria-live="polite">交互演示 · 试着切换系统出口，观察两个固定端口。</p>
             </div>
-            <div class="switch">
-              <div id="demoTun" class="optics"></div>
-              <span>系统出口</span>
-              <div id="routes" role="group" aria-label="模拟系统代理出口">
-                <button aria-pressed="true">新加坡</button><button aria-pressed="false">伦敦</button
-                ><button aria-pressed="false">直连</button>
-              </div>
-            </div>
-            </div>
-            <p id="hint" aria-live="polite">交互演示 · 试着切换系统出口，观察两个固定端口。</p>
           </div>
         </div>
       </section>
@@ -169,7 +172,7 @@
           <figure>
             <img
               loading="lazy"
-              src="assets/system.png?v=glass-071"
+              src="assets/system.png?v=glass-072"
               width="1300"
               height="1000"
               alt="PortShunt 的系统代理和 TUN 独立开关，示例中关闭系统代理，保持虚拟网卡与固定端口运行"
@@ -178,7 +181,7 @@
         </div>
       </section>
       <section class="wrap section" id="features">
-        <div class="kicker">PortShunt 0.7.1 · 功能预览</div>
+        <div class="kicker">PortShunt 0.7.2 · 功能预览</div>
         <h2>查看每个端口的节点、延迟和用量</h2>
         <p class="lede">
           多个指纹浏览器环境共用一个代理地址时，换一次节点，所有环境都会跟着变。为每个环境单独指定端口，就可以同时使用不同线路。
@@ -215,18 +218,18 @@
           </div>
           <figure>
             <p id="featureCopy" aria-live="polite"></p>
-            <a id="full" href="assets/ports.png?v=glass-071" target="_blank" rel="noopener"
+            <a id="full" href="assets/ports.png?v=glass-072" target="_blank" rel="noopener"
               ><img
                 width="1300"
                 height="1000"
                 id="screen"
                 loading="lazy"
-                src="assets/ports.png?v=glass-071"
+                src="assets/ports.png?v=glass-072"
                 alt="PortShunt 多端口代理界面"
             /></a>
             <figcaption>
-              <span id="caption">多端口代理 · 0.7.1 · 示例数据</span>
-              <a href="assets/ports.png?v=glass-071" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
+              <span id="caption">多端口代理 · 0.7.2 · 示例数据</span>
+              <a href="assets/ports.png?v=glass-072" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
             </figcaption>
           </figure>
         </div>
@@ -260,7 +263,7 @@
           </div>
           <div class="example">
             <span>浏览器 A</span><code>SOCKS5</code><code>127.0.0.1</code><code>20001</code
-            ><button id="copy">复制示例地址</button>
+            ><button id="copy" aria-live="polite">复制示例地址</button>
           </div>
           <p class="aside">
             <a href="browser-proxy/">指纹浏览器如何设置独立代理和检查出口 IP？</a><br />
@@ -345,33 +348,33 @@
       </section>
       <section class="wrap end" id="download">
         <div>
-          <div class="kicker">PortShunt 0.7.1 正式版</div>
+          <div class="kicker">PortShunt 0.7.2 正式版</div>
           <h2>选择你的桌面版本</h2>
-          <p>0.6.5 至 0.7.0 用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.7.1。</p>
+          <p>0.6.5 至 0.7.1 用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.7.2。</p>
           <p>Windows 版无发布者签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.1"
+          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.2"
             >发行说明与 SHA-256 校验值 ↗</a
           >
         </div>
         <div class="packages">
           <a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.1/PortShunt_0.7.1_windows_x64_setup.exe"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.2/PortShunt_0.7.2_windows_x64_setup.exe"
             ><b>Windows</b><small>x64 · EXE</small><span>↓</span></a
           ><a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.1/PortShunt_0.7.1_arm64_adhoc.dmg"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.2/PortShunt_0.7.2_arm64_adhoc.dmg"
             ><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a
           >
         </div>
       </section>
     </main>
     <footer class="wrap">
-      <a class="logo" href="./"><img src="assets/mark.svg?v=glass-071" alt="" width="32" height="32" />PortShunt</a
+      <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" alt="" width="32" height="32" />PortShunt</a
       ><a href="en/" hreflang="en">English</a><a href="tun/">TUN 设置与恢复</a><a href="providers/">外部集合与地理规则</a
       ><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a
       ><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a
       ><a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md">开源许可 ↗</a>
     </footer>
-    <script src="site.js?v=glass-071"></script>
-    <script defer src="assets/glass.js?v=glass-071"></script>
+    <script src="site.js?v=glass-072"></script>
+    <script defer src="assets/glass.js?v=glass-072"></script>
   </body>
 </html>

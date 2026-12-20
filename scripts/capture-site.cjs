@@ -218,6 +218,47 @@ async function main() {
         }
       }
     }
+    // 双语首屏既要切换图片，也要同步大图链接。横屏打开动画、竖屏减少动态效果。
+    for (const lang of ['', 'en/']) {
+      for (const [width,height,colorScheme] of [[844,390,'light'],[375,812,'dark']]) {
+        await page.setViewportSize({width,height});
+        await page.emulateMedia({colorScheme,reducedMotion:width>height?'no-preference':'reduce'});
+        await page.goto(origin + '/PortShunt/' + lang);
+        const options = page.locator('#previewModes [role=radio]');
+        await options.first().waitFor({timeout:4000});
+        await inspect('preview-' + lang + width);
+        for (const index of [1,2,0]) {
+          await options.nth(index).click();
+          const expected = [colorScheme==='light'?'dashboard':'dashboard-dark','ports','system'][index];
+          await page.waitForFunction(file => {
+            const image = document.querySelector('.showcase img');
+            return image.complete && image.naturalWidth === 1300 && image.currentSrc.includes('/'+file+'.png')
+              && image.closest('a').href === image.currentSrc;
+          }, expected, {timeout:4000});
+        }
+        await page.locator('.actions .glass-primary').click();
+        if (!page.url().endsWith('#download')) errors.push('站点下载链接失效 ' + lang);
+      }
+    }
+    // 把 WebGL2 不可用与关闭脚本分开验证，前者仍可通过原生开关操作。
+    const plain = await context.newPage();
+    plain.on('pageerror', e => errors.push('无 WebGL ' + e.message));
+    await plain.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type,...args) {
+        return type === 'webgl2' ? null : get.call(this,type,...args);
+      };
+    });
+    await plain.goto(origin);
+    await plain.locator('.scope-picker [role=radio]').first().waitFor({timeout:4000});
+    await plain.locator('#serviceButton:enabled').waitFor({timeout:4000});
+    await plain.locator('[data-view=settings]').click();
+    await plain.locator('.setting-toggle:has(#allowLan)').click();
+    if (!await plain.locator('#allowLan').isChecked()) errors.push('无 WebGL 原生偏好开关失效');
+    await plain.goto(origin+'/PortShunt/');
+    await plain.locator('.stepper button').last().click();
+    if (await plain.locator('#via').innerText() !== 'TUN') errors.push('无 WebGL 演示失败');
+    await plain.close();
     fs.writeFileSync(path.join(artifacts,'appearance.json'),JSON.stringify(appearances,null,2));
     const hash = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
     const sourceFiles = fs.readdirSync(path.join(root, 'frontend')).filter(f => /\.(html|css|js|svg)$/.test(f));

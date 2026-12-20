@@ -12,15 +12,15 @@
     <meta property="og:title" content="PortShunt · 外部集合与地理规则指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-071" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-071" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-071" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-072" />
+    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site.css?v=glass-072" />
   </head>
   <body>
     <header>
       <nav class="wrap">
         <a class="logo" href="../"
-          ><img src="../assets/mark.svg?v=glass-071" width="40" height="40" alt="" />PortShunt</a
+          ><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a
         ><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
       </nav>
     </header>
@@ -32,7 +32,13 @@
         <code>proxy-providers</code> 指向的文件里，域名和 IP 网段则由
         <code>rule-providers</code> 提供。PortShunt 可以读取这些集合，也可以把其中的单个节点加入固定端口。
       </p>
-      <h2>先导入，再检查配置</h2>
+      <nav class="contents" aria-label="本页目录">
+        <a href="#import">先导入，再检查配置</a>
+        <a href="#yaml">看懂一份带集合的 YAML</a>
+        <a href="#geo">什么时候需要下载地理库？</a>
+        <a href="#rules">规则没生效时，先检查这三处</a>
+      </nav>
+      <h2 id="import">先导入，再检查配置</h2>
       <ol>
         <li>
           打开「订阅管理」。使用远程订阅时粘贴链接。使用本地 YAML 时，展开「导入本地配置及附件」，把
@@ -49,14 +55,14 @@
       </ol>
       <figure>
         <img
-          src="../assets/resources.png?v=glass-071"
+          src="../assets/resources.png?v=glass-072"
           width="1300"
           height="1000"
           alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
         />
         <figcaption>资源与检查 · 示例数据</figcaption>
       </figure>
-      <h2>看懂一份带集合的 YAML</h2>
+      <h2 id="yaml">看懂一份带集合的 YAML</h2>
       <p>
         这份示例把远程节点加入「工作线路」组。办公域名通过该组连接，匹配中国域名或 IP
         的请求直接连接，其他请求由工作线路处理。使用前请把两处示例网址换成自己的资源地址。
@@ -88,14 +94,14 @@ rules:
         <code>domain</code> 和 <code>ipcidr</code>，组合规则请使用 <code>classical</code> 的 YAML
         或文本格式。
       </p>
-      <h2>什么时候需要下载地理库？</h2>
+      <h2 id="geo">什么时候需要下载地理库？</h2>
       <p>
         <strong>GEOSITE</strong> 匹配域名分类，<strong>GEOIP</strong> 匹配 IP 所属国家或地区，<strong
           >IP-ASN</strong
         >
         匹配网络的自治系统编号。应用在首次用到对应规则时下载并校验数据库。已有缓存时可以离线加载。需要定期更新可在「应用设置」开启「每日更新地理库」。
       </p>
-      <h2>规则没生效时，先检查这三处</h2>
+      <h2 id="rules">规则没生效时，先检查这三处</h2>
       <ol>
         <li>
           <strong>入口。</strong> 固定端口始终走选中的单个节点。系统代理与 TUN

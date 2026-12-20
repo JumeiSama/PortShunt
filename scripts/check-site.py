@@ -57,10 +57,23 @@ def check(live):
                     assert (ROOT / parts.path[1:]).is_file(), target
                     files.add(parts.path[1:])
         files.add(url[len(BASE):])
+    # 预览切换时才请求的图片和 CSS 背景不在初始 HTML 中。也检查这些资源，防止部署混入旧图。
+    captures = json.loads((ROOT / 'assets/screenshots.json').read_text())
+    for path, digest in captures['frontend'].items():
+        assert hashlib.sha256((ROOT.parent / path).read_bytes()).hexdigest() == digest, path
+    for name, digest in captures['images'].items():
+        assert hashlib.sha256((ROOT / 'assets' / name).read_bytes()).hexdigest() == digest, name
+        files.add('assets/' + name)
+    files.update({'assets/screenshots.json', 'assets/streams.svg', 'assets/glass-licenses.txt'})
     # 校验 JSON-LD 可解析并与当前安装包版本一致，不依赖脚本执行后补写。
     html = (ROOT / 'index.html').read_text()
     app = json.loads(html.split('<script type="application/ld+json">', 1)[1].split('</script>', 1)[0])
     assert app['softwareVersion'] == json.loads((ROOT.parent / 'tauri.conf.json').read_text())['version']
+    assert captures['version'] == app['softwareVersion']
+    for url in [BASE, BASE+'en/']:
+        downloads = [a['href'] for a in pages[url].tags_for('a') if '/releases/download/' in a.get('href','')]
+        version = captures['version']
+        assert len(downloads) == 2 and all(f'/v{version}/PortShunt_{version}_' in u for u in downloads)
     if live:
         for path in sorted(files):
             local = ROOT / path

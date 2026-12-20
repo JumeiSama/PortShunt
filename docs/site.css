@@ -56,29 +56,27 @@ nav a,footer a,#menu { display:flex; align-items:center; min-height:44px; }
 .hero {
   position:relative; isolation:isolate; overflow:hidden;
   background:radial-gradient(ellipse at 85% 58%,var(--sky),transparent 68%),linear-gradient(var(--bg),var(--bg-grouped));
-  padding:clamp(3.5rem,6.5vw,7rem) 0 clamp(3rem,5vw,5rem);
+  padding-block:clamp(2.4rem,4.6vw,5.5rem);
 }
 .hero::before {
   content:""; position:absolute; z-index:-1; inset:0 -12% 0 26%; pointer-events:none;
   background:url("assets/streams.svg") center/100% 100% no-repeat; opacity:.72;
   mask-image:linear-gradient(to right,transparent 8%,black 21%);
 }
-.hero-layout { display:grid; align-items:center; grid-template-columns: minmax(0, 38fr) minmax(0,62fr); gap:4%; }
+.hero-layout { display:grid; align-items:center; grid-template-columns:minmax(0,36fr) minmax(0,64fr); gap:4%; }
 .version { width:fit-content; gap:.7rem; color:var(--label-2); font-weight:600; font-size:.9rem; min-height:44px; }
 .version::before { content:""; display:block; width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 11%,transparent); }
 .version span { border-left:1px solid var(--separator); padding-left:.7rem; color:var(--accent); }
-.hero h1 { margin:.9rem 0 1.3rem; font-size:clamp(2.1rem,3.7vw,3.4rem); letter-spacing:-.06em; line-height:1.14; }
+.hero h1 { margin:.8rem 0 1.55rem; font-size:clamp(2.65rem,5.2vw,4.8rem); letter-spacing:-.06em; line-height:1.12; }
 .hero h1 span { display:block; margin-top:.13em; }
-@media(max-width:50rem) { .hero h1 br { display:none; } }
 .hero p { max-width:24em; font-size:clamp(1rem,1.25vw,1.18rem); text-wrap:pretty; }
 .actions { gap:.85rem; margin-top:1.9rem; flex-wrap:wrap; }
 .actions .secondary,.cta { gap:.45rem; height:48px; padding-inline:1.5rem; }
 .secondary { background:var(--bg-cell); color:var(--accent); border:1px solid var(--separator); }
 .platforms { color:var(--label-2); margin-top:1rem; font-size:.86rem; }
-.showcase { position:relative; min-width:0; }
-.showcase>a:first-child { display:block; border-radius:1.4rem; box-shadow:0 2px 4px #182e5d14,0 30px 66px -16px #13376f50; }
+.showcase { position:relative; display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:14px; }
 .showcase img { border-radius:inherit; border:1px solid var(--separator); box-shadow:none; }
-.showcase figcaption { font-size:.8rem; margin:6px 6px 0; }
+.showcase figcaption { font-size:.8rem; margin:0 .4rem; min-height:24px; }
 picture { display:block; border-radius:inherit; }
 .enhanced-source { display:none!important; }
 .optics { display:flex; align-items:center; }
@@ -93,7 +91,6 @@ picture { display:block; border-radius:inherit; }
 .language { justify-content:center; min-width:44px; font-weight:650; }
 .section,.scene,.tunnel,.end { padding-block:clamp(4rem,7.4vw,7.5rem); }
 .scene { text-align:center; padding-top:2.5rem; }
-.canvas { max-width:900px; }
 .stepper,#routes { display:inline-flex; padding:4px; background:var(--bg-grouped); border-radius:1rem; max-width:100%; }
 .stepper { margin-bottom:2rem; }
 .stepper button,#routes button { flex:1 1 auto; padding:.65rem 1.35rem; min-height:44px; font-weight:560; border-radius:.8rem; color:var(--label-2); }
@@ -176,11 +173,10 @@ footer { flex-wrap:wrap; padding:3rem 0; }
   .hero-copy p,.version { margin-inline:auto; }
   .hero { padding:2.5rem 0 0; }
   .hero .actions,.platforms { justify-content:center; }
-  .hero h1 { font-size:clamp(1.75rem,8.95vw,4.1rem); margin:.65rem 0 1.15rem; }
+  .hero h1 { margin:.65rem 0 1.15rem; }
 
   .hero p { font-size:1rem; }
   .showcase { margin-top:2.25rem; padding-bottom:2rem; }
-  .showcase>a:first-child { border-radius:.8rem; }
 
   nav { gap:.65rem; }
   .home .repo { display:none; }
@@ -226,7 +222,6 @@ footer { flex-wrap:wrap; padding:3rem 0; }
 
 /* 操作先于说明。线路图在两种主题下都能独立阅读，颜色仅用来辅助区分。 */
 .scene { padding-top:clamp(4rem,6vw,6rem); }
-.canvas { max-width:960px; }
 .sandbox { border:1px solid var(--separator); border-radius:2rem; box-shadow:var(--shadow); background:var(--bg-cell); margin-top:2rem; padding:12px; }
 .board { background:#122650 linear-gradient(130deg,#122650,#0c1831); border-radius:1.45rem; margin:0; color:#fff; }
 .lane { --route:#8dc7ff; }
@@ -286,3 +281,73 @@ footer { border-top:1px solid var(--separator); margin-top:4rem; }
 html[lang=en] .hero h1 { letter-spacing:-.045em; }
 .guide-page .packages a { display:grid; color:var(--label); }
 .guide-page .packages a:hover { text-decoration:none; box-shadow:var(--shadow); }
+
+/* 先看实际界面，再试线路。两种语言共用相同布局，预览控件和客户端使用同一组分段选择器。 */
+html[lang=en] .hero h1 { font-size:clamp(2.3rem,4vw,3.45rem); }
+.hero p { font-size:clamp(1rem,1.2vw,1.14rem); line-height:1.8; }
+.hero .version { letter-spacing:.01em; }
+.showcase>a { display:block; border-radius:1.25rem; box-shadow:0 24px 60px -18px #09285752; }
+.showcase>a[aria-busy=true] { cursor:progress; }
+#previewModes { justify-content:center; flex-wrap:wrap; gap:8px; font-size:14px; }
+#previewModes[hidden] { display:block; height:48px; visibility:hidden; }
+#previewModes [role=radiogroup] { background:var(--bg-cell); box-shadow:0 0 0 1px var(--separator),0 4px 12px #00165009; }
+#previewModes [data-glass-highlight] { background:var(--tint); box-shadow:none; }
+.optics button:focus-visible,.optics a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.showcase figcaption a { min-height:24px; }
+.actions .glass-primary { min-width:8.5rem; }
+.actions .secondary { font-size:1rem; }
+.story { text-align:left; }
+.story h2 { max-width:7em; line-height:1.22; }
+.canvas { display:grid; grid-template-columns:minmax(0,37fr) minmax(0,63fr); gap:5%; align-items:center; max-width:1240px; }
+#sceneCopy { max-width:24em; min-height:5.4em; text-wrap:pretty; }
+.stepper { gap:4px; margin:0; border-radius:1.5rem; flex-wrap:wrap; }
+.stepper button { padding:.52rem clamp(.6rem,1.2vw,1.2rem); font-size:.94rem; border-radius:1.4rem; }
+.sandbox { margin:0; }
+.sandbox .board { padding-block:.75rem; }
+.sandbox .lane { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr); }
+.sandbox .source { gap:.65rem; }
+.sandbox .switch { padding:18px 0 2px; }
+#hint { margin:.8rem .5rem .6rem; font-size:.88rem; }
+.packet { position:absolute; top:calc(50% - 5px); left:0; width:10px; height:10px; opacity:0; border-radius:50%; background:white; box-shadow:0 0 12px 3px var(--route); }
+.guide-page .contents {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px; padding:14px;
+  margin-top:2rem; border-radius:1.2rem; background:var(--bg-grouped); counter-reset:chapter;
+}
+.guide-page .contents a { gap:.75rem; padding:.6rem .8rem; border-radius:.8rem; font-weight:550; font-size:.96rem; }
+.contents a::before { counter-increment:chapter; content:counter(chapter,decimal-leading-zero); font:600 .85rem ui-monospace,monospace; color:var(--label-2); }
+.contents a:hover,.contents a:focus-visible { background:var(--bg-cell); text-decoration:none; }
+:is(.contents a,.links a,.language,.logo,#menu):active { opacity:.65; }
+@media(prefers-reduced-motion:no-preference) {
+  .links a { position:relative; }
+  .links a::after { content:""; position:absolute; inset:auto 0 3px; height:2px; border-radius:2px; background:var(--accent); transform:scaleX(0); transition:transform .18s; }
+  .links a:is(:hover,:focus-visible)::after { transform:scaleX(1); }
+  #menu[aria-expanded=true] + .links { animation:reveal .18s ease-out; }
+  .packages a span { transition:translate .2s; }
+  .packages a:hover span { translate:0 3px; }
+}
+@media(max-width:68rem) {
+  .canvas { grid-template-columns:minmax(0,1fr); gap:1.8rem; max-width:740px; }
+  .story { text-align:center; }
+  .story h2,#sceneCopy { margin-inline:auto; max-width:32em; }
+  #sceneCopy { min-height:3.6em; }
+}
+@media(max-width:50rem) {
+  .hero-layout,.guide-page .contents { grid-template-columns:minmax(0,1fr); }
+  .hero { padding-block:2.2rem 0; }
+  .hero h1,html[lang=en] .hero h1 { font-size:clamp(2.35rem,9.8vw,3.6rem); }
+  .hero-copy p { font-size:1rem; }
+  .actions { margin-top:1.4rem; }
+  .actions .glass-primary { min-width:0; }
+  .showcase { padding-bottom:1rem; gap:12px; }
+  .showcase>a { border-radius:.85rem; }
+  .showcase figcaption a { min-height:44px; }
+  .scene { padding-block:3.5rem; }
+  .sandbox .lane { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .stepper button { font-size:.875rem; padding-inline:.58rem; }
+  #previewModes [role=radio] { padding-inline:clamp(9px,3vw,16px); }
+  .guide-page .contents { padding:8px; }
+}
+@media(max-width:23rem) {
+  .stepper button { padding-inline:.42rem; }
+  .optics [role=radiogroup] { flex-wrap:wrap; justify-content:center; }
+}

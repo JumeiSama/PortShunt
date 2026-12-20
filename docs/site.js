@@ -16,8 +16,8 @@ const steps = [...byId('demo').querySelectorAll('.stepper button')];
 const routes = [...byId('routes').querySelectorAll('button')];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stories = [
-  ['两个浏览器，两条线路。', '从不同订阅里各选一个节点，让浏览器 A 和 B 使用各自的本地端口。'],
-  ['系统换线，端口照旧。', '切换下方的系统出口，看看浏览器 A 和 B 分别走哪条线路。'],
+  ['两个浏览器，两条线路。', '给浏览器 A 填入端口 20001，连接香港。给浏览器 B 填入 20002，连接东京。'],
+  ['系统换线，端口照旧。', '切换系统出口，看看浏览器 A 和 B 分别走哪条线路。'],
   ['没有代理选项，也能分流。', '开启 TUN 后，使用虚拟网卡的应用也能按规则选择出口。两个端口仍绑定原节点。'],
 ];
 let current = -1, choice = 0;
@@ -32,6 +32,14 @@ function animateIn(element) {
     );
 }
 function selectExit(index) {
+  // 只有系统线路变化时才示意一次数据传递。固定端口保持静止，避免暗示浏览器跟着换线。
+  if (!reduced.matches && (choice !== index || current === 2)) {
+    const packet = board.querySelector('.packet');
+    packet.getAnimations().forEach(animation => animation.cancel());
+    packet.animate([{opacity:0, transform:'translateX(0)'}, {opacity:1, offset:.2},
+      {opacity:0, transform:'translateX(' + (packet.parentElement.clientWidth - 10) + 'px)'}],
+      {duration:620, easing:'ease-in-out'});
+  }
   choice = index;
   const name = ['新加坡 03', '伦敦 04', '本机直连'][index];
   routes.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)));
@@ -76,11 +84,6 @@ document.addEventListener('keydown', e => {
     menu.focus();
   }
 });
-// 打开大图时与当前系统外观保持一致。
-const preview = document.querySelector('.showcase img');
-const syncPreview = () => { preview.closest('a').href = preview.currentSrc || preview.src; };
-preview.addEventListener('load', syncPreview);
-syncPreview();
 // 窄屏把功能说明放在预览图上方，切换时不会改变按钮排列。
 const describe = b => { byId('featureCopy').textContent = b.querySelector('span').textContent; };
 describe(document.querySelector('#tabs [aria-pressed=true]'));
@@ -89,10 +92,10 @@ selectButton('tabs', (b) => {
   const img = document.getElementById('screen');
   const name = b.querySelector('b').textContent;
   animateIn(img);
-  img.src = `assets/${b.dataset.image}.png?v=glass-071`;
+  img.src = `assets/${b.dataset.image}.png?v=glass-072`;
   img.alt = `PortShunt ${name}界面`;
   document.getElementById('full').href = document.getElementById('zoom').href = img.src;
-  document.getElementById('caption').textContent = `${name} · 0.7.1 · 示例数据`;
+  document.getElementById('caption').textContent = `${name} · 0.7.2 · 示例数据`;
 });
 document.getElementById('copy').onclick = async function () {
   try {
