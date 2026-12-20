@@ -1,6 +1,6 @@
 # PortShunt 图标
 
-F「交汇」用白色和薄荷绿两条独立线路表示分流。交叉处透明，菜单栏模板加宽间隙。macOS 分层图标使用深蓝底板，由系统绘制光影。
+「交汇」沿用 F 方案的交叉双线和两个圆形出口，搭配新版蓝色渐变底板。薄荷色线路在白色线路上方通过，单色模板加宽交叉处的间隙。macOS 分层图标使用蓝色底板，由系统绘制光影。
 
 图形定义在 `scripts/generate-branding.cjs`，生成的 `icons/mark.svg` 是通用矢量资源。官网 `docs/assets/mark.svg` 和应用 `frontend/mark.svg` 保持逐字节一致。
 

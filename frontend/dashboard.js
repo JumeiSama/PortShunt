@@ -11,10 +11,14 @@ function renderPorts(active) {
   $('listeningCount').textContent = `${active.filter(n=>n.listening).length} / ${active.length}`;
   $('dashboardCount').textContent = active.length;
   $('dashboardRows').innerHTML = active.slice(0,4).map(n=>`<div class="mini-port">
-    <i class="status-dot ${n.listening?'':'offline'}" title="${n.listening?'已监听':'未监听'}"></i>
+    <i role="img" aria-label="${n.listening?'已监听':'未监听'}" class="status-dot ${n.listening?'':'offline'}" title="${n.listening?'已监听':'未监听'}">${n.listening?'':'–'}</i>
     <b title="${escapeHtml(n.name)}">${escapeHtml(n.name)}</b>
     <button class="copy-address" data-copy="${escapeHtml(addressFor(n))}" title="复制代理地址">${escapeHtml(addressFor(n))} ⧉</button>
     <span>${escapeHtml(delayLabel(n))}</span></div>`).join('');
+  // 空配置也留出可执行的下一步，区分尚未导入和已有节点但尚未分配端口。
+  if (!active.length) $('dashboardRows').textContent = appState.nodes.length
+    ? '选择节点后，在这里复制各自的代理地址。'
+    : '先导入订阅，再为节点分配独立端口。';
   $('addPort').hidden = active.length >= 4;
   $('addPort').textContent = appState.nodes.length ? '＋ 选择节点' : '＋ 添加订阅';
   $('addPort').dataset.goto = appState.nodes.length ? 'nodes' : 'subscriptions';

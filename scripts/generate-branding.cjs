@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// 统一从选定的 F 方案几何生成各平台资源。所有图标只在此维护，避免官网、托盘与安装包漂移。
+// 统一从同一矢量母版生成各平台资源。所有图标只在此维护，避免官网、托盘与安装包漂移。
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -14,12 +14,16 @@ const rising = 'M56 174H76C126 174 130 82 180 82H200';
 const falling = 'M56 82H76C126 82 130 174 180 174H200';
 const line = (d,color,width=30) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/>`;
 const terminal = (y,color) => `<circle cx="200" cy="${y}" r="21" fill="${color}"/>`;
-const back = mono => `<defs><mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/>${line(rising,'black',mono?58:49)}</mask></defs><g mask="url(#under)">${line(falling,mono||'#F2F6FF')}${terminal(174,mono||'#F2F6FF')}</g>`;
-const front = mono => `<defs><linearGradient id="aqua" x2="1" y2="0"><stop offset="0" stop-color="#13D3BD"/><stop offset="1" stop-color="#8CFFD3"/></linearGradient></defs>${line(rising,mono||'url(#aqua)')}${terminal(82,mono||'#8CFFD3')}`;
+const back = mono => `<defs><mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/>${line(rising,'black',mono ? 60 : 51)}</mask></defs><g mask="url(#under)">${line(falling,mono||'#ffffff')}${terminal(174,mono||'#ffffff')}</g>`;
+const front = mono => `<defs><linearGradient id="aqua" x2="1" y2="0"><stop offset="0" stop-color="#40f3dd"/><stop offset="1" stop-color="#adffde"/></linearGradient></defs>${line(rising,mono||'url(#aqua)')}${terminal(82,mono||'#adffde')}`;
 const mark = svg(`<desc>交汇 · 两路交叉通过，入口和出口各自独立。</desc>
-<defs><linearGradient id="tile" x2="0.5" y2="1"><stop offset="0" stop-color="#243758"/><stop offset="1" stop-color="#09142B"/></linearGradient></defs>
-<rect x="12" y="12" width="232" height="232" rx="53" fill="url(#tile)"/>
-<rect x="12.5" y="12.5" width="231" height="231" rx="52.5" fill="none" stroke="white" stroke-opacity=".14"/>
+<defs>
+  <linearGradient id="tile" x1=".2" y1="0" x2=".72" y2="1">
+    <stop stop-color="#409efa"/><stop offset=".47" stop-color="#1059e4"/><stop offset="1" stop-color="#3032d0"/>
+  </linearGradient>
+  <linearGradient id="edge" x2="0" y2="1"><stop stop-color="white" stop-opacity=".62"/><stop offset="1" stop-color="#041583" stop-opacity=".32"/></linearGradient>
+</defs>
+<rect x="10" y="10" width="236" height="236" rx="56" fill="url(#tile)" stroke="url(#edge)" stroke-width="3"/>
 ${back()}${front()}`);
 const mono = svg(back('black')+front('black'));
 async function main() {

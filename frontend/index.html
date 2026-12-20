@@ -31,11 +31,12 @@
     <aside class="sidebar">
       <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="PortShunt 仪表盘">
         <img class="brand-mark" src="/mark.svg" alt="">
-        <span><strong>Port<em>Shunt</em></strong></span>
+        <strong>PortShunt</strong>
       </a>
 
       <nav class="nav-list" aria-label="主菜单">
         <!-- 使用同尺寸的线性图标，避免系统字体回退让图标错位或显示成方框。 -->
+        <span class="nav-group">网络</span>
         <button class="nav-item active" data-view="dashboard" aria-current="page">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
           仪表盘
@@ -56,6 +57,7 @@
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="18.5" r="1.5"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4a15.5 15.5 0 0 1 15.5 15.5"/></svg>
           订阅管理<span id="subscriptionCountNav" class="nav-count" title="订阅数量">0</span>
         </button>
+        <span class="nav-group">监控</span>
         <button class="nav-item" data-view="connections">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3.5-8L15 20l3-8h4"/></svg>
           实时连接
@@ -64,6 +66,7 @@
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>
           运行日志
         </button>
+        <span class="nav-group">偏好</span>
         <button class="nav-item" data-view="settings">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 18h10m5 0h3M3 12h9m5 0h4"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="14.5" cy="12" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></svg>
           应用设置
@@ -97,12 +100,18 @@
             <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
             <strong id="systemOverview">未选择节点</strong>
             <p id="routeDetail"></p>
-            <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
-            <svg viewBox="0 0 112 112" class="globe" aria-hidden="true">
-              <circle cx="56" cy="56" r="44"/><ellipse cx="56" cy="56" rx="24" ry="44"/><path d="M12 56h88M56 12v88M21 29Q56 49 91 29M21 83Q56 63 91 83"/>
-              <path class="arc" d="M11 73Q36 12 94 42"/><circle class="pin" cx="11" cy="73" r="4"/><circle class="pin" cx="94" cy="42" r="4"/>
-            </svg>
+            <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
           </section>
+          <section class="tile wide dash-ports">
+            <div class="tile-head"><h2>固定端口 <span id="dashboardCount"></span></h2><button class="link-button" data-goto="nodes" data-tab="selected">管理端口 ↗</button></div>
+            <div id="dashboardRows"></div>
+            <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
+          </section>
+          <div class="tile route-bar">
+            <div class="switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
+            <button class="switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
+            <button class="switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
+          </div>
           <section class="tile speed down">
             <div class="tile-head"><h2><i>↓</i> 下载</h2><span id="downPeak"></span></div>
             <strong id="downloadRate">—</strong><small id="downloadTotal">累计 —</small>
@@ -121,9 +130,11 @@
               <path id="upArea" fill="url(#upFill)"/><path id="upLine" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
             </svg>
           </section>
-          <div class="tile switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
-          <button class="tile switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
-          <button class="tile switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
+          <section class="tile wide runtime">
+            <div class="tile-head"><h2>实时状态</h2><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
+            <div id="liveNumbers"><div><small>活动连接</small><b id="activeCount">—</b></div><div><small>内核内存</small><b id="coreMemory">—</b></div><div><small>监听端口</small><b id="listeningCount">—</b></div></div>
+            <div class="traffic-controls"><span id="trafficNote"></span></div>
+          </section>
           <section class="tile wide quality">
             <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="IP 与服务检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测 IP 与服务" aria-label="重新检测 IP 与服务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <form id="offlineCheck" hidden>
@@ -154,16 +165,6 @@
             <div class="tile-head"><h2>当前订阅</h2><button class="link-button" data-goto="subscriptions">管理订阅 ↗</button></div>
             <div id="quotaOverview"></div>
           </section>
-          <section class="tile wide dash-ports">
-            <div class="tile-head"><h2>固定端口 <span id="dashboardCount"></span></h2><button class="link-button" data-goto="nodes" data-tab="selected">管理端口 ↗</button></div>
-            <div id="dashboardRows"></div>
-            <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
-          </section>
-          <section class="tile wide runtime">
-            <div class="tile-head"><h2>实时状态</h2><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
-            <div id="liveNumbers"><div><small>活动连接</small><b id="activeCount">—</b></div><div><small>内核内存</small><b id="coreMemory">—</b></div><div><small>监听端口</small><b id="listeningCount">—</b></div></div>
-            <div class="traffic-controls"><span id="trafficNote"></span></div>
-          </section>
         </div>
       </section>
 
@@ -192,7 +193,7 @@
         <div class="group-head">
           <h2>代理组 <span id="groupCount"></span></h2>
           <input class="search-input" id="groupSearch" type="search" placeholder="搜索代理组或节点" aria-label="搜索代理组或节点">
-          <button class="icon-action" id="locateCurrent" aria-label="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button>
+          <button class="icon-action" id="locateCurrent" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button>
           <button class="button button-primary button-small" id="groupTest">全部测速</button>
         </div>
         <div class="action-strip" id="delayTools">
@@ -216,7 +217,7 @@
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
-          <div class="toolbar"><input id="searchNodes" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
+          <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
