@@ -43,6 +43,7 @@ function selectExit(index) {
 }
 function stage(index) {
   if (index === current) return;
+  const previous = current;
   current = index;
   board.dataset.stage = index;
   steps.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)));
@@ -55,7 +56,7 @@ function stage(index) {
   if (index === 0) {
     selectExit(0);
     byId('hint').textContent = '交互演示 · 试着切换系统出口，观察两个固定端口。';
-  } else selectExit(index === 1 ? 1 : choice);
+  } else selectExit(index === 1 && previous !== 2 ? 1 : choice);
 }
 selectButton('routes', (_, i) => selectExit(i));
 // 演示完全由用户控制。滚动去读说明时，不会意外改掉刚选的线路。
@@ -88,10 +89,10 @@ selectButton('tabs', (b) => {
   const img = document.getElementById('screen');
   const name = b.querySelector('b').textContent;
   animateIn(img);
-  img.src = `assets/${b.dataset.image}.png?v=cross-070`;
+  img.src = `assets/${b.dataset.image}.png?v=glass-071`;
   img.alt = `PortShunt ${name}界面`;
   document.getElementById('full').href = document.getElementById('zoom').href = img.src;
-  document.getElementById('caption').textContent = `${name} · 0.7.0 · 示例数据`;
+  document.getElementById('caption').textContent = `${name} · 0.7.1 · 示例数据`;
 });
 document.getElementById('copy').onclick = async function () {
   try {

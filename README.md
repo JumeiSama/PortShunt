@@ -1,22 +1,35 @@
-# PortShunt · Windows 和 macOS 多端口代理
+# PortShunt · 多端口代理（MultiPortProxy）
 
-PortShunt 可以同时运行多个 Clash 订阅中的节点，为每个节点分配独立的本地 HTTP / SOCKS5 端口。指纹浏览器的不同环境和自动化工具可以各用一条线路，其他应用可通过系统代理或 TUN 虚拟网卡按规则分流。
+[官网下载](https://portshunt.luxsylva.tech/#download) · [GitHub Releases](https://github.com/JumeiSama/PortShunt/releases/latest) · [分流演示](https://portshunt.luxsylva.tech/#demo) · [English setup guide](https://portshunt.luxsylva.tech/en/)
 
-PortShunt is a multi-port proxy manager for Windows and macOS. Assign a local HTTP or SOCKS5 port to each browser profile and route other apps through system proxy or TUN mode.
+PortShunt 是面向 **Windows x64 和 macOS Apple Silicon** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
 
-[指纹浏览器独立代理设置](https://portshunt.luxsylva.tech/browser-proxy/) · [TUN 设置与网络恢复](https://portshunt.luxsylva.tech/tun/) · [Clash 节点与规则集合](https://portshunt.luxsylva.tech/providers/)
+PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop interface is in Chinese.
 
-macOS Apple Silicon 和 Windows x64 版本均内置 mihomo 与 Xray 内核。应用代码、构建配置和 Git 仓库历史均独立维护。项目只复用这两个代理内核的发行程序，并在 `THIRD_PARTY_NOTICES.md` 与 `resources/cores/` 中保留对应许可信息。
+## 如何同时使用两个 Clash 节点
 
-[下载 Windows 和 macOS 最新正式版](https://github.com/JumeiSama/PortShunt/releases/latest) · [配置指南](https://portshunt.luxsylva.tech/) · [Clash 配置兼容性与功能对照](COMPATIBILITY.md)
+1. 在「订阅管理」中导入自己的订阅。应用内置 mihomo 和 Xray，不提供代理节点。
+2. 打开「多端口代理 → 全部节点」，跨订阅选择两个节点，点击「加入端口」。也可以拖动节点旁的开关逐个加入。
+3. 在「已选节点」查看实际分配的端口，打开侧栏「多端口代理」。将下面的示例端口替换成你看到的数字。
+
+| 浏览器环境 | 代理协议 | 主机 | 本地端口 | 示例节点 |
+| --- | --- | --- | --- | --- |
+| A | SOCKS5 | `127.0.0.1` | `20001` | 香港 01 |
+| B | HTTP | `127.0.0.1` | `20002` | 东京 02 |
+
+每个端口都支持 HTTP 和 SOCKS5。两个节点可能共用公网 IP，可在仪表盘分别选择固定端口核对出口。
+
+[指纹浏览器独立代理设置](https://portshunt.luxsylva.tech/browser-proxy/) · [TUN 设置与网络恢复](https://portshunt.luxsylva.tech/tun/) · [Clash 节点与规则集合](https://portshunt.luxsylva.tech/providers/) · [配置兼容性与功能对照](COMPATIBILITY.md)
+
+## 下载与升级
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 至 0.6.9 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.0。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 至 0.7.0 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.1。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-[**0.7.0 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.0) 更新了「交汇」图标和桌面界面。系统出口与固定端口在仪表盘顶部并排显示，可直接核对节点、复制地址和查看延迟。下图使用示例数据。
+[**0.7.1 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.1) 更新了仪表盘、侧栏和设置页。拖动或点击 Liquid Glass 开关即可切换系统代理、多端口代理和 TUN，也可用键盘空格键操作。下图使用示例数据。
 
-![PortShunt 仪表盘与示例数据](docs/assets/dashboard.png?v=cross-070)
+![PortShunt 仪表盘与示例数据](docs/assets/dashboard.png?v=glass-071)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -48,7 +61,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=cross-070)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-071)
 
 ## 订阅管理
 
@@ -86,7 +99,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=cross-070)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-071)
 
 ## 外部集合和地理规则
 
@@ -94,7 +107,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=cross-070)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-071)
 
 ## 网络与备份
 

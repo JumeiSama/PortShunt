@@ -180,10 +180,10 @@ async function main() {
     await page.locator('[data-image="dashboard"]').click();
     await page.locator('#screen').evaluate(img => img.decode());
     await page.locator('.tour').screenshot({ path: path.join(artifacts, 'website-gallery.png') });
-    for (const pathname of ['/PortShunt/', '/PortShunt/tun/', '/PortShunt/providers/', '/PortShunt/browser-proxy/']) {
+    for (const pathname of ['/PortShunt/', '/PortShunt/tun/', '/PortShunt/providers/', '/PortShunt/browser-proxy/', '/PortShunt/en/']) {
       for (const colorScheme of ['light','dark']) {
         await page.emulateMedia({ colorScheme });
-        for (const width of [1440, 390, 320]) {
+        for (const width of [1440, 1024, 768, 390, 375, 320]) {
           await page.setViewportSize({ width, height: 1000 });
           await page.goto(origin + pathname);
           await page.evaluate(() => Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); })));
@@ -203,10 +203,18 @@ async function main() {
             if (await page.locator('#links').isVisible()) errors.push('菜单未收起');
           }
           await page.locator('.stepper button').nth(1).click();
-          await page.locator('#routes button').last().click();
+          await page.locator('.choice [role=radio]').last().click({timeout:4000});
           if (await page.locator('#exit').innerText() !== '本机直连') errors.push('出口切换失败');
           await page.locator('.stepper button').last().click();
           if (await page.locator('#via').innerText() !== 'TUN') errors.push('TUN 演示失败');
+          await page.locator('#demoTun [role=switch][aria-checked=true]').click({timeout:4000});
+          if (await page.locator('#via').innerText() !== '代理组' || await page.locator('#exit').innerText() !== '本机直连')
+            errors.push('关闭 TUN 演示时未保留所选出口');
+          if (width === 1440 && colorScheme === 'light') {
+            await page.locator('#demo').screenshot({path:path.join(artifacts,'demo.png')});
+            await page.locator('.actions .glass-primary').click();
+            if (!page.url().endsWith('#download')) errors.push('首屏下载入口失效');
+          }
         }
       }
     }

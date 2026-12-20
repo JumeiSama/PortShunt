@@ -48,10 +48,21 @@ module.exports = function checkAppearance() {
     const key = hex(fg) + '/' + hex(bg);
     pairs[key] = { ratio: +ratio.toFixed(3), element:el.id || el.className || el.tagName };
   }
+  const savedY = scrollY;
   const small = innerWidth <= 500 ? [...document.querySelectorAll('a,button,summary')].filter(el => {
     const rect = el.getBoundingClientRect();
-    return rect.width && rect.height && (rect.width < 44 || rect.height < 44);
+    if (!rect.width || !rect.height) return false;
+    // 部分按钮通过绝对定位的透明伪元素扩大命中区。实际在两侧命中测试，
+    // 既计入有效触控区域，也检测父容器裁切、其他按钮覆盖和 pointer-events。
+    if (rect.width >= 44 && rect.height >= 44) return false;
+    if (rect.width < 44 || !el.matches('.optics button')) return true;
+    el.scrollIntoView({block:'center', behavior:'instant'});
+    const box = el.getBoundingClientRect();
+    return [-21.5,21.5].some(dy => !el.contains(document.elementFromPoint(
+      box.left + box.width/2, box.top + box.height/2 + dy)));
+
   }).map(el => el.id || el.textContent.trim().slice(0,20)) : [];
+  if (scrollY !== savedY) scrollTo({top:savedY,behavior:'instant'});
   const rail = document.querySelector('.sidebar');
   return { pairs, small, overflow:document.documentElement.scrollWidth > innerWidth || !!(rail && rail.scrollWidth > rail.clientWidth) };
 };
