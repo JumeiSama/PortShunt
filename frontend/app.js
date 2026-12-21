@@ -76,7 +76,9 @@ function navigate(view) {
   if(appState.catalog) syncExitSelection(appState.catalog);
   if(view==='system'||view==='dashboard') pollGroups();
   if (view === "subscriptions") showSubscriptionSection("subscriptionList");
-  window.scrollTo(0, 0);
+  const scrollArea = document.querySelector(".windows .app-shell") || window;
+  scrollArea.scrollTo(0, 0);
+  refreshLan();
   if(view==="connections") pollConnections();
   if(view==="routing") loadRules();
   if(view==="settings") { loginItem(); networkService(); }
@@ -102,11 +104,50 @@ $("autoStart").onchange = event => loginItem(event.target.checked);
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach((button) => button.addEventListener("click", () => { if (button.dataset.tab) setScope(button.dataset.tab); navigate(button.dataset.goto); }));
 
-function addressFor(node) { return node.localPort ? `127.0.0.1:${node.localPort}` : "未分配"; }
+// 网卡可能在睡眠、换 Wi-Fi 后改变。只在相关页面随状态轮询读取，不把地址写进配置或备份。
+let readingLan = false;
+async function refreshLan() {
+  if (readingLan || !document.querySelector("#view-settings.active, #view-nodes.active")) return;
+  readingLan = true;
+  let entries = [], error = "";
+  try { entries = await api("/lan"); }
+  catch (e) { error = e.message; }
+  finally { readingLan = false; }
+
+  const list = $("lanAddresses"), select = $("addressHost"), previous = select.value;
+  const choices = [["127.0.0.1", "本机 · 127.0.0.1"]];
+  if (appState.settings.allowLan) {
+    for (const item of entries) choices.push([item.ip, item.interface + " · " + item.ip]);
+  }
+  updateOptions(select, choices);
+  $("addressPicker").hidden = choices.length === 1;
+  // 选中的地址消失或关闭共享时，表格回到回环地址，不能静默换成另一块网卡。
+  if (previous !== select.value) renderNodes();
+  const signature = JSON.stringify(entries);
+  if (list.dataset.signature !== signature) {
+    list.dataset.signature = signature;
+    list.innerHTML = entries.map(item =>
+      `<button type="button" class="lan-copy" data-copy="${escapeHtml(item.ip)}" title="复制局域网 IP">
+        <span>${escapeHtml(item.interface)}</span><code>${escapeHtml(item.ip)}</code><span aria-hidden="true">⧉</span>
+      </button>`).join("");
+  }
+  $("lanHint").textContent = error || (!entries.length ? "未找到私有 IPv4，请检查 Wi-Fi 或有线网络。"
+    : !appState.settings.allowLan ? "点击复制。仅在可信网络中开启访问并保存设置。"
+    : appState.pendingRestart ? "请重启多端口代理，使端口设置生效。"
+    : "点击复制。可在多端口代理页选择网卡，复制带端口的地址。");
+}
+$("addressHost").onchange = () => renderNodes();
+$("showLan").onclick = () => {
+  navigate("settings");
+  $("lanRow").scrollIntoView({block:"center"});
+  $("lanRow").focus({preventScroll:true});
+};
+function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
 function delayLabel(node) { return node.delayMs == null ? "未测试" : node.delayMs < 0 ? "连接失败" : `${node.delayMs} ms`; }
 function nodeRow(node, selectable) {
   const id = escapeHtml(node.id);
-  const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node))}" title="复制代理地址">${escapeHtml(addressFor(node))} ⧉</button>` : "<span class=muted>未分配</span>";
+  const host = $("addressHost").value;
+  const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node, host))}" title="复制代理地址">${escapeHtml(addressFor(node, host))} ⧉</button>` : "<span class=muted>未分配</span>";
   const delayClass = node.delayMs == null ? "" : node.delayMs < 0 ? "delay-bad" : "delay-good";
   const source = node.subscriptionId ? appState.subscriptions.find((sub) => sub.id === node.subscriptionId)?.name || "订阅" : "手动导入";
   return `<tr data-node="${id}">
@@ -315,38 +356,128 @@ document.querySelector('.main-area').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
     button.classList.add('copied');
-    notify('代理地址已复制');
+    notify(button.classList.contains('lan-copy') ? '局域网 IP 已复制' : '代理地址已复制');
     setTimeout(() => button.classList.remove('copied'), 1200);
   } catch { notify(`代理地址：${button.dataset.copy}`); }
 });
 
+// 耗时只反映本次请求已经等待的时间。订阅可能还要排队或下载外部集合，
+// 后端不提供总字节数，所以不显示虚构的百分比。独立计时也不依赖状态轮询。
+function subscriptionProgress(status, label) {
+  const start = performance.now();
+  status.dataset.state = "pending";
+  status.replaceChildren(document.createTextNode(label + "… "));
+  const elapsed = document.createElement("span");
+  elapsed.setAttribute("aria-hidden", "true");
+  status.append(elapsed);
+  const tick = () => {
+    const seconds = Math.floor((performance.now() - start) / 1000);
+    elapsed.textContent = seconds + " 秒" + (seconds >= 10 ? " · 网络较慢或订阅包含外部资源，请稍候" : "");
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  return (message = "", failed = false) => {
+    clearInterval(timer);
+    status.dataset.state = failed ? "error" : "done";
+    status.textContent = message;
+  };
+}
+
+// 使用应用内模态框。确认前捕获订阅 ID，不依赖轮询可能替换的按钮或系统确认框。
+const subConfirm = $("subscriptionConfirm");
+function confirmSubscription(title, details, action) {
+  $("confirmTitle").textContent = title;
+  $("confirmDetails").textContent = details;
+  $("confirmAction").textContent = action;
+  $("confirmAction").classList.toggle("danger", action !== "前往系统代理");
+  subConfirm.returnValue = "";
+  subConfirm.showModal();
+  return new Promise(resolve => {
+    subConfirm.addEventListener("close", () => resolve(subConfirm.returnValue === "yes"), {once:true});
+  });
+}
+$("confirmCancel").onclick = () => subConfirm.close();
+$("confirmAction").onclick = () => subConfirm.close("yes");
+
+// 请求状态与卡片的生命周期分开。即使轮询更新配额，仍能找到正确的进度和禁用态。
+const subscriptionTasks = new Map();
+function syncSubscriptionTasks() {
+  for (const card of $("subscriptionCards").children) {
+    const task = subscriptionTasks.get(card.querySelector("[data-sub-id]").dataset.subId);
+    for (const button of card.querySelectorAll("[data-sub-action]")) {
+      button.disabled = !!task?.pending;
+      const action = button.dataset.subAction;
+      const label = action === "refresh" ? "刷新" : action === "delete" ? "删除" : "编辑";
+      const text = task?.pending && task.action === action ? label + "中…" : label;
+      if (button.textContent !== text) button.textContent = text;
+    }
+    if (task && !card.contains(task.status)) card.querySelector(".subscription-details").append(task.status);
+  }
+}
+
+$("subscriptionCards").addEventListener("click", async event => {
+  const button = event.target.closest("[data-sub-action]");
+  if (!button) return;
+  const {subId:id, subAction:action} = button.dataset;
+  const sub = appState.subscriptions.find(s => s.id === id);
+  if (!sub || subscriptionTasks.get(id)?.pending) return;
+  if (action === "edit") return editSubscription(sub);
+  const deleting = action === "delete";
+  if (deleting) {
+    // 不自动中断现有连接。提前给出可操作的入口，服务端仍会在提交时再次检查。
+    if (appState.catalog?.source === id && appState.catalog.mode !== "direct" && hasSystem()) {
+      if (await confirmSubscription("订阅正在使用", `系统代理或 TUN 正在使用「${sub.name}」。请先切换订阅来源，或关闭系统代理和 TUN，再返回删除。`, "前往系统代理")) {
+        navigate("system");
+        $("systemSource").focus();
+      }
+      return;
+    }
+    const nodes = appState.nodes.filter(n => n.subscriptionId === id);
+    const ports = nodes.filter(n => n.localPort).length;
+    if (!await confirmSubscription("删除订阅？", `将删除「${sub.name}」及其 ${nodes.length} 个节点，释放 ${ports} 个固定端口。此操作无法撤销。`, "确认删除")) return;
+  } else if (sub.localFile && !await confirmSubscription("覆盖本地文件？", "刷新将覆盖手动修改的文件，单独编辑的规则和代理组会保留。", "继续刷新")) return;
+
+  const status = subscriptionTasks.get(id)?.status || document.createElement("div");
+  status.className = "subscription-status";
+  status.setAttribute("role", "status");
+  const task = {action, status, pending:true};
+  subscriptionTasks.set(id, task);
+  syncSubscriptionTasks();
+  const finish = subscriptionProgress(status, deleting ? "正在删除订阅" : sub.local ? "正在更新本地配置" : "正在下载并更新订阅");
+  try {
+    const result = await api("/subscriptions/" + action, {method:"POST", body:deleting ? {id} : {id, discardFile:!!sub.localFile}});
+    const message = deleting ? "订阅及其节点已删除" : result.stale
+      ? `${result.stale} 个集合更新失败，已使用缓存` : `已更新 ${result.updated} 个节点`;
+    finish(message, !!result.stale);
+    notify(message);
+    await refresh();
+  } catch (error) {
+    finish(error.message, true);
+    notify(error.message);
+  } finally {
+    task.pending = false;
+    syncSubscriptionTasks();
+  }
+});
+
+let lastSubscriptionMarkup = "";
 function renderSubscriptions() {
   const target = $("subscriptionCards");
-  target.innerHTML = appState.subscriptions.map((subscription) => {
+  const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
     return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
+  if (markup !== lastSubscriptionMarkup) {
+    target.innerHTML = markup;
+    lastSubscriptionMarkup = markup;
+    for (const id of subscriptionTasks.keys()) {
+      if (!appState.subscriptions.some(sub => sub.id === id)) subscriptionTasks.delete(id);
+    }
+  }
+  syncSubscriptionTasks();
   $("emptySubscriptions").textContent = appState.subscriptions.length ? "" : "尚未添加订阅。";
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
-  target.querySelectorAll("[data-sub-action]").forEach((button) => button.addEventListener("click", async () => {
-    const action = button.dataset.subAction;
-    const sub=appState.subscriptions.find(s=>s.id===button.dataset.subId);
-    if (!sub) return;
-    if (action==="edit") return editSubscription(sub);
-    try {
-      if (action === "refresh") {
-        if(sub.localFile && !confirm("刷新将用远程订阅覆盖手动修改的文件，独立编辑的规则和代理组会保留。继续吗？"))return;
-        const result = await api("/subscriptions/refresh", { method: "POST", body: { id: sub.id, discardFile:!!sub.localFile } });
-        notify(result.stale?`${result.stale} 个集合更新失败，已使用缓存`:`订阅已更新，获取 ${result.updated} 个节点`);
-      } else {
-        if (!confirm("删除这个订阅及其所有节点和固定端口？")) return;
-        await api("/subscriptions/delete", { method: "POST", body: { id: button.dataset.subId } });
-        notify("订阅及其节点已删除");
-      }
-      await refresh();
-    } catch (error) { notify(error.message); }
-  }));
 }
 
 // 每次只提交当前区块，订阅 ID 独立于系统代理选中的来源。慢请求不能跨标签写入。
@@ -419,12 +550,13 @@ async function saveSubscription(reset){
     const url=$("editUrl").value.trim();
     if(!url)endpoint="/subscriptions/rename";
     else{
-      if(editingSub.localFile && !confirm("更换链接将覆盖手动修改的文件，继续吗？"))return;
+      if(editingSub.localFile && !await confirmSubscription("覆盖本地文件？", "更换链接将覆盖手动修改的文件。", "继续更换"))return;
       body.url=url;body.discardFile=!!editingSub.localFile;
     }
   }else body.edit={section:subSection,revision:subRevision,text:reset?null:subText.value};
   subSaving=true;
   subForm.inert=true;
+  const finish = subscriptionProgress($("editStatus"), body.url ? "正在下载并校验新订阅" : "正在保存订阅");
   $("renameError").textContent="";
   try{
     await api(endpoint,{method:"POST",body});
@@ -432,7 +564,7 @@ async function saveSubscription(reset){
     await refresh();
     notify("订阅已保存");
   }catch(e){$("renameError").textContent=e.message;}
-  finally{subSaving=false;subForm.inert=false;}
+  finally{finish();subSaving=false;subForm.inert=false;}
 }
 
 // 状态文字与开关都从后端回读，避免授权取消或托盘操作时界面先行显示成功。
@@ -447,6 +579,7 @@ function syncPortsSwitch() {
 }
 function renderState() {
   syncPortsSwitch();
+  refreshLan();
   $("sideVersion").textContent = appState.version || "";
   renderWorkspace();
   if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
@@ -549,15 +682,24 @@ $("addSubscription").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   const url = $("subscriptionUrl").value.trim();
   if (!url) return notify("请填写订阅链接");
-  button.disabled = true;
+  const name = $("subscriptionName").value.trim();
+  const finish = subscriptionProgress($("importStatus"), "正在下载并导入订阅");
+  button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("localLoad").disabled = true;
+  button.textContent = "导入中…";
   try {
-    const result = await api("/subscriptions/add", { method: "POST", body: { name: $("subscriptionName").value.trim(), url } });
-    $("subscriptionName").value = "";
-    $("subscriptionUrl").value = "";
-    notify(`已添加订阅，导入 ${result.imported} 个候选节点`);
+    const result = await api("/subscriptions/add", { method: "POST", body: { name, url } });
+    $("subscriptionName").value = $("subscriptionUrl").value = "";
+    const message = `已添加订阅，导入 ${result.imported} 个候选节点`;
+    finish(message);
+    notify(message);
     await refresh();
-  } catch (error) { notify(error.message); }
-  finally { button.disabled = false; }
+  } catch (error) {
+    finish(error.message, true);
+    notify(error.message);
+  } finally {
+    button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("localLoad").disabled = false;
+    button.textContent = "导入订阅";
+  }
 });
 
 // 登录启动直接写入操作系统，不属于待保存的应用偏好。只有后者需要防止五秒轮询覆盖。

@@ -94,7 +94,13 @@ pub async fn bounded(mut response: reqwest::Response, limit: usize) -> Result<Ve
         return Err(format!("服务器返回 {}", response.status()));
     }
     let mut data = vec![];
-    while let Some(chunk) = response.chunk().await.map_err(|_| "资源读取中断")? {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        if error.is_timeout() {
+            "下载超时，请检查网络后重试"
+        } else {
+            "资源读取中断"
+        }
+    })? {
         if data.len() + chunk.len() > limit {
             return Err("资源超过大小限制".into());
         }

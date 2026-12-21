@@ -223,7 +223,7 @@ function syncPlatform(){
   }};
   $('dragZone').onpointerup=()=>{$('dragZone').onpointermove=null};
   document.addEventListener('keydown',e=>{
-    if(e.key==='F11' || (e.key==='Escape' && document.querySelector('[data-window=fullscreen]').getAttribute('aria-pressed')==='true' && !$('renameDialog').open)){e.preventDefault();control('fullscreen');}
+    if(e.key==='F11' || (e.key==='Escape' && document.querySelector('[data-window=fullscreen]').getAttribute('aria-pressed')==='true' && !document.querySelector('dialog[open]'))){e.preventDefault();control('fullscreen');}
   });
   let timer;
   window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()=>control('status'),120)});

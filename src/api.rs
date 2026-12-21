@@ -36,6 +36,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
     router
         .route("/api/health", get(health))
         .route("/api/state", get(get_state))
+        .route("/api/lan", get(lan_addresses))
         .route("/api/logs", get(get_logs))
         .route(
             "/api/logs/clear",
@@ -141,6 +142,15 @@ async fn local_request(
 
 async fn health() -> Json<Value> {
     Json(json!({"name":"PortShunt","version":env!("CARGO_PKG_VERSION")}))
+}
+
+// Windows 枚举网卡可能阻塞，在独立线程按需读取，避免拖慢普通状态轮询。
+async fn lan_addresses() -> Result<Json<Vec<crate::lan::Address>>, ApiError> {
+    tokio::task::spawn_blocking(crate::lan::addresses)
+        .await
+        .map_err(|_| ApiError::internal("读取网卡中断"))?
+        .map(Json)
+        .map_err(ApiError::internal)
 }
 
 async fn get_state(State(context): State<AppContext>) -> Json<Value> {
@@ -1021,6 +1031,10 @@ async fn delete_subscription(
     context
         .cores
         .edit_nodes(|state| {
+            // 轮询和确认弹窗之间来源可能已经变化，不能把无效 ID 报告为删除成功。
+            if !state.subscriptions.iter().any(|sub| sub.id == id) {
+                return Err("找不到该订阅，请刷新列表".into());
+            }
             state.selection.choices.remove(&id);
             state
                 .subscriptions
@@ -1039,11 +1053,13 @@ async fn fetch_subscription(url: &str) -> Result<(String, crate::profile::Quota)
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(ApiError::bad_request("订阅链接需使用 HTTP(S)"));
     }
-    let response = subscription_client()?
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| ApiError::bad_request(format!("获取订阅失败，{}", e.without_url())))?;
+    let response = subscription_client()?.get(url).send().await.map_err(|e| {
+        if e.is_timeout() {
+            ApiError::bad_request("订阅下载超时，请检查网络或订阅地址后重试")
+        } else {
+            ApiError::bad_request(format!("获取订阅失败，{}", e.without_url()))
+        }
+    })?;
     let quota = crate::profile::Quota::parse(response.headers());
     let data = resources::bounded(response, 8 * 1024 * 1024)
         .await
@@ -1771,6 +1787,23 @@ mod tests {
                     crate::profile::alias("group:Work")
                 )
             ]
+        );
+        // 重新读盘，确认删除同时释放持久化的节点、端口和分组选择，重复删除须返回错误。
+        post("subscriptions/delete", json!({"id":id}))
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let deleted = StateStore::from_file(file.clone()).snapshot();
+        assert!(deleted.subscriptions.is_empty());
+        assert!(deleted.nodes.is_empty());
+        assert!(!deleted.selection.choices.contains_key(id.as_str().unwrap()));
+        assert!(
+            post("subscriptions/delete", json!({"id":id}))
+                .await
+                .unwrap()
+                .status()
+                .is_client_error()
         );
         server.abort();
         std::fs::remove_file(file).unwrap();

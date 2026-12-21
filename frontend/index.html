@@ -212,7 +212,11 @@
         <div id="groupList"></div>
       </section>
       <section class="view" id="view-nodes">
-        <div class="page-heading"><button class="button" data-goto="subscriptions">管理订阅 ↗</button></div>
+        <div class="page-heading">
+          <label id="addressPicker" hidden>代理地址 <select id="addressHost" aria-label="代理地址主机"><option value="127.0.0.1">本机 · 127.0.0.1</option></select></label>
+          <button class="button" id="showLan">局域网 IP</button>
+          <button class="button" data-goto="subscriptions">管理订阅 ↗</button>
+        </div>
         <section class="panel">
           <div class="port-head"><div class="segments" id="nodeTabs" aria-label="节点范围"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
             <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
@@ -237,6 +241,7 @@
           <section class="panel">
             <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div></div>
             <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details><div class="subscription-form"><label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
+            <div class="subscription-status" id="importStatus" role="status"></div>
           </section>
           <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div></div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
         </div>
@@ -325,6 +330,10 @@
             <h2 id="portsTitle">多端口代理</h2>
             <label class="preference-row"><span><b>端口起始值</b><small>只用于新加入的节点，已分配的端口保持不变。</small></span><input id="basePort" type="number" min="1024" max="60000" value="20001" required></label>
             <label class="setting-toggle"><span><b>允许局域网访问</b><small>允许同一网络的设备通过本机 IP 使用端口。运行中修改需重启端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
+            <div class="preference-row" id="lanRow" tabindex="-1">
+              <span><b>局域网 IP</b><small id="lanHint">正在读取本机网卡…</small></span>
+              <div id="lanAddresses"></div>
+            </div>
           </section>
           <section class="panel settings-panel" aria-labelledby="timerTitle">
             <h2 id="timerTitle">定时任务</h2>
@@ -371,7 +380,16 @@
       <div class="button-row"><button id="editCancel" class="button" type="button">取消</button><button class="button button-primary" id="editSave" type="submit">保存</button></div>
     </form>
   </dialog>
+  <dialog id="subscriptionConfirm" aria-labelledby="confirmTitle" aria-describedby="confirmDetails">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmDetails"></p>
+    <div class="button-row">
+      <button class="button" id="confirmCancel" autofocus>取消</button>
+      <button class="button danger" id="confirmAction"></button>
+    </div>
+  </dialog>
   <dialog id="renameDialog" aria-labelledby="renameHeading">
+    <div id="editStatus" class="subscription-status" role="status"></div>
     <form id="renameForm">
       <h2 id="renameHeading">编辑订阅</h2>
       <div class="segments" id="subTabs" aria-label="订阅编辑选项">

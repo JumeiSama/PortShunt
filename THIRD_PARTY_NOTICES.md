@@ -15,7 +15,7 @@ source corresponding to each bundled engine version is available at the tagged
 source links above.
 
 The application uses Rust crates including Axum (MIT), Tauri (Apache-2.0/MIT),
-Serde (Apache-2.0/MIT), Reqwest (Apache-2.0/MIT), and related transitive
+Serde (Apache-2.0/MIT), Reqwest (Apache-2.0/MIT), local-ip-address (MIT/Apache-2.0), and related transitive
 components. Their licenses are supplied by the Rust package registry.
 
 Geographic data is fetched on demand from [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat).

@@ -715,7 +715,7 @@ impl CoreManager {
             && old.selection.source == next.selection.source
             && before.mode != Mode::Direct
         {
-            return Err("该订阅正在用于系统代理，请先切换来源或关闭系统代理".into());
+            return Err("系统代理或 TUN 正在使用该订阅，请先切换来源，或关闭系统代理和 TUN 后重试".into());
         }
         let fingerprint = |state: &AppState, menu: &Catalog| -> Result<Value, String> {
             let xray = state

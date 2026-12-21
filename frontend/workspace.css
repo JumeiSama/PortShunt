@@ -215,3 +215,56 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
   .node-toggle::after,.node-toggle:checked::after,.sidebar .nav-item,.toast { transition:none; }
   .app-shell .node-toggle:active::after { scale:1; }
 }
+
+/* IP 的复制按钮独立于共享开关，查看或复制时不会改动偏好设置。 */
+.page-heading:has(#addressPicker) { gap:10px; flex-wrap:wrap; }
+#addressPicker { color:var(--muted); font-size:13px; }
+#addressHost {
+  background:var(--surface); color:var(--ink); max-width:220px; height:35px;
+  border:1px solid var(--line); border-radius:12px; padding-inline:9px; margin-left:4px;
+}
+#lanRow:focus { outline:2px solid var(--primary); outline-offset:4px; border-radius:10px; }
+#lanAddresses { display:grid; gap:6px; min-width:0; }
+.lan-copy {
+  display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:36px;
+  padding:5px 12px; border:1px solid var(--line); border-radius:12px;
+  background:var(--surface-soft); color:var(--primary); font-size:13px;
+}
+.lan-copy span:first-child { color:var(--muted); overflow-wrap:anywhere; }
+.lan-copy:hover { background:var(--primary-soft); }
+.lan-copy code { font-weight:600; user-select:text; }
+#confirmDetails,.subscription-status { overflow-wrap:anywhere; }
+.subscription-status { color:var(--green); font-size:13px; margin-top:6px; font-variant-numeric:tabular-nums; }
+.subscription-status:empty { display:none; }
+.subscription-status[data-state=error] { color:var(--red); }
+.subscription-status[data-state=pending] { color:var(--primary); }
+.subscription-status[data-state=pending]::before {
+  content:""; display:inline-block; width:10px; height:10px; border:2px solid currentColor;
+  border-right-color:transparent; border-radius:50%; margin-right:8px; vertical-align:-2px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .subscription-status[data-state=pending]::before { animation:subscription-spin .9s linear infinite; }
+}
+@keyframes subscription-spin { to { transform:rotate(360deg); } }
+#importStatus { padding:0 26px 20px; margin-top:-10px; }
+#editStatus:not(:empty) { margin-bottom:12px; }
+
+/* Windows 内容区和嵌套列表使用相同的滚动条。保留浏览器原生滚动、拖拽和键盘行为，
+   用透明边框把可见滑块收窄，鼠标仍有 14px 的命中范围。高对比度模式交回系统绘制。 */
+@media (forced-colors:none) {
+  .windows *::-webkit-scrollbar {
+    width:14px; height:14px; background:transparent;
+  }
+  .windows *::-webkit-scrollbar-button { display:none; }
+  .windows *::-webkit-scrollbar-thumb {
+    background:color-mix(in srgb,var(--muted) 64%,transparent);
+    background-clip:padding-box; border:4px solid transparent; border-radius:999px; min-height:38px;
+  }
+  .windows *::-webkit-scrollbar-thumb:hover {
+    background-color:var(--muted); border-width:3px;
+  }
+  .windows *::-webkit-scrollbar-thumb:active {
+    background-color:var(--primary);
+  }
+  .windows *::-webkit-scrollbar-corner { background:transparent; }
+}

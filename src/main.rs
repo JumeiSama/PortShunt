@@ -3,6 +3,7 @@ mod api;
 mod backup;
 mod core;
 mod jobs;
+mod lan;
 #[cfg(target_os = "macos")]
 mod network_service;
 mod parser;

@@ -70,6 +70,7 @@ function response(url, body = {}, platform) {
       '10:32:08 [连接] Safari → TUN → 丢弃 · 目标端口 443',
       '10:32:12 [连接] 音乐（推断） → TUN → 自动选择 → 东京 01 · 目标端口 443',
     ] };
+    case '/api/lan': return [{interface:platform === 'windows' ? 'Wi-Fi' : 'en0', ip:'192.168.1.24'}];
     case '/api/state': return state(platform);
     case '/api/traffic': return traffic();
     case '/api/monitor': return body.action === 'groups'

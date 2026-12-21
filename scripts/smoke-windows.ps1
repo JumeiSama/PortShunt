@@ -8,6 +8,18 @@ function Invoke-PortShuntPost([string]$Path, [hashtable]$Payload = @{}) {
 function Get-PortShuntState {
     Invoke-RestMethod -Uri "$origin/api/state" -NoProxy -TimeoutSec 8
 }
+# 运行安装包中的真实网卡枚举和订阅删除，不要求 CI 机器接入指定局域网。
+$lan = Invoke-RestMethod -Uri "$origin/api/lan" -NoProxy -TimeoutSec 8
+foreach ($entry in $lan) {
+    $ip = [ipaddress]::Parse($entry.ip)
+    if ($ip.AddressFamily -ne 'InterNetwork' -or [ipaddress]::IsLoopback($ip)) {throw 'Invalid LAN address'}
+}
+$testSub = Invoke-PortShuntPost 'api/subscriptions/local' @{name='Remove fixture';text="proxies:`n  - {name: Local, type: http, server: 127.0.0.1, port: 9898}"}
+if (!$testSub.id -or $testSub.imported -ne 1) {throw 'Local subscription import failed'}
+$removed = Invoke-PortShuntPost 'api/subscriptions/delete' @{id=$testSub.id}
+$clean = Get-PortShuntState
+if (!$removed.deleted -or $testSub.id -in $clean.subscriptions.id -or $testSub.id -in $clean.nodes.subscriptionId) {throw 'Subscription deletion failed'}
+Write-Host 'LAN addresses and subscription deletion passed'
 # 等待 WebView 初始化，再通过自绘按钮使用的原生动作执行最大化、还原和全屏。
 Start-Sleep -Seconds 3
 foreach ($action in @('maximize','fullscreen')) {

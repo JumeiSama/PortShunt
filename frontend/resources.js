@@ -6,7 +6,9 @@ const geoLabels={GEOIP:'IP 所属国家和地区',GEOSITE:'域名分类','IP-ASN
 // 文件从系统选择器传入。不给远程配置开放按路径读取用户磁盘的能力。
 $('localLoad').onclick=async()=>{
   const main=$('localYaml').files[0];if(!main)return notify('请先选择主配置');
-  const button=$('localLoad');button.disabled=true;
+  const button=$('localLoad');
+  const finish=subscriptionProgress($('importStatus'), '正在导入配置及附件');
+  button.disabled=$('addSubscription').disabled=true;
   try{
     const files=Object.create(null);
     for(const file of $('localAssets').files){
@@ -15,8 +17,9 @@ $('localLoad').onclick=async()=>{
     }
     const result=await postData('/subscriptions/local',{name:$('subscriptionName').value.trim()||main.name,text:await main.text(),files});
     $('localYaml').value=$('localAssets').value=$('subscriptionName').value='';
+    finish(`已导入 ${result.imported} 个节点`);
     await refresh();notify(`已导入 ${result.imported} 个节点`);
-  }catch(e){notify(e.message)}finally{button.disabled=false}
+  }catch(e){finish(e.message,true);notify(e.message)}finally{button.disabled=$('addSubscription').disabled=false}
 };
 // 两个面板都保留在订阅页，来回查看资源不丢失尚未提交的订阅链接或文件。
 const subscriptionTabs = $('subscriptionTabs').querySelectorAll('button');
