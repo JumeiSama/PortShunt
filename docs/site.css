@@ -344,7 +344,8 @@ html[lang=en] .hero h1 { font-size:clamp(2.3rem,4vw,3.45rem); }
   .scene { padding-block:3.5rem; }
   .sandbox .lane { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .stepper button { font-size:.875rem; padding-inline:.58rem; }
-  #previewModes [role=radio] { padding-inline:clamp(9px,3vw,16px); }
+  /* 四个预览项在小屏上共享一行。短标签仍保留最小点击宽度。 */
+  #previewModes [role=radio] { min-width:44px; padding-inline:clamp(6px,calc(8vw - 19px),16px); }
   .guide-page .contents { padding:8px; }
 }
 @media(max-width:23rem) {

@@ -38,7 +38,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(fs.existsSync(chromium.executablePath()) ? {} : { executablePath: process.env.PORTSHUNT_BROWSER || fallback }) });
     const context = await browser.newContext({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 1, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block' });
-    let platform = 'macos';
+    let platform = 'macos', savedTheme = 'system';
     await context.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
       if (url.origin !== origin) { errors.push(`外部请求：${url.origin}`); return route.abort(); }
@@ -47,7 +47,10 @@ async function main() {
         requests.push(url.pathname);
         try {
           const body = req.postDataJSON() || {};
-          return route.fulfill({ json: fixture.response(url.pathname, body, platform) });
+          const result = fixture.response(url.pathname, body, platform);
+          // 模拟用户保存后的外观，定时刷新与首次读取保持一致，避免截图出现未保存提示。
+          if (url.pathname === '/api/state') result.settings.theme = savedTheme;
+          return route.fulfill({ json: result });
         } catch (e) { errors.push(e.message); return route.fulfill({ status: 500, json: { error: e.message } }); }
       }
       return route.continue();
@@ -96,6 +99,12 @@ async function main() {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'black');
     await save('dashboard-dark');
+    savedTheme = 'pure-black';
+    await page.evaluate(() => refresh());
+    await page.locator('html[data-theme=pure-black] .switch-tile [data-theme=dark]').first().waitFor();
+    await save('dashboard-black');
+    savedTheme = 'system';
+    await page.evaluate(() => refresh());
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'white');
     await page.locator('[data-view="nodes"]').click();
@@ -124,7 +133,15 @@ async function main() {
     await page.locator('[data-view="settings"]').click();
     await page.getByText('服务已就绪', { exact: true }).waitFor();
     await page.getByRole('button', {name:'保存设置'}).waitFor();
+    savedTheme = 'pure-black';
+    await page.evaluate(() => refresh());
+    await page.locator('[data-pick-theme=pure-black][aria-pressed=true]').waitFor();
+    await page.mouse.move(2,2);
     await save('settings');
+    // 真实悬停到更新开关，让官网大图也能展示文字、开关和高亮层的留白。
+    await page.locator('.update-panel .flip.preference').hover();
+    await save('settings-update');
+    savedTheme = 'system';
     await require('./check-settings.cjs')(page, artifacts);
     // TUN 指南原本展示 Windows；保留对应平台的实际标题栏和关闭系统代理的示例状态。
     platform = 'windows';
@@ -229,9 +246,9 @@ async function main() {
         const options = page.locator('#previewModes [role=radio]');
         await options.first().waitFor({timeout:4000});
         await inspect('preview-' + lang + width);
-        for (const index of [1,2,0]) {
+        for (const index of [1,2,3,0]) {
           await options.nth(index).click();
-          const expected = [colorScheme==='light'?'dashboard':'dashboard-dark','ports','system'][index];
+          const expected = [colorScheme==='light'?'dashboard':'dashboard-dark','ports','system','dashboard-black'][index];
           await page.waitForFunction(file => {
             const image = document.querySelector('.showcase img');
             return image.complete && image.naturalWidth === 1300 && image.currentSrc.includes('/'+file+'.png')

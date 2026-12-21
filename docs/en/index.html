@@ -11,16 +11,16 @@
     <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/" />
     <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-072" />
+    <link rel="stylesheet" href="../site.css?v=glass-075" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/en/" />
     <meta property="og:title" content="PortShunt | Multi-port HTTP and SOCKS5 proxy manager" />
     <meta property="og:description" content="Give each browser profile a fixed local proxy port on Windows or macOS." />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-074" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-075" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="stylesheet" href="../assets/glass.css?v=glass-072" />
-    <script defer src="../assets/glass.js?v=glass-072"></script>
+    <link rel="stylesheet" href="../assets/glass.css?v=glass-075" />
+    <script defer src="../assets/glass.js?v=glass-075"></script>
   </head>
   <body>
     <header>
@@ -34,7 +34,7 @@
       <section class="hero" aria-labelledby="headline">
         <div class="wrap hero-layout">
           <div class="hero-copy">
-            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.4">PortShunt 0.7.4 <span>Release notes ↗</span></a>
+            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.5">PortShunt 0.7.5 <span>Release notes ↗</span></a>
             <h1 id="headline">One port per<span>browser profile.</span></h1>
             <p>Run multiple Clash nodes with one multi-port proxy. Keep each browser profile on its own HTTP or SOCKS5 port while other apps follow your system proxy rules.</p>
             <div class="actions"><a class="cta" href="#download">Download</a><a class="secondary" href="#setup">Setup guide ↓</a></div>
@@ -42,10 +42,10 @@
           </div>
           <figure class="showcase">
             <div id="previewModes" class="optics" hidden></div>
-            <a href="../assets/dashboard.png?v=glass-074">
+            <a href="../assets/dashboard.png?v=glass-075">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=glass-074" />
-                <img src="../assets/dashboard.png?v=glass-074" alt="PortShunt dashboard showing two fixed local ports and a separate system route" width="1300" height="1000" fetchpriority="high" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=glass-075" />
+                <img src="../assets/dashboard.png?v=glass-075" alt="PortShunt dashboard showing two fixed local ports and a separate system route" width="1300" height="1000" fetchpriority="high" />
               </picture>
             </a>
             <figcaption>Chinese desktop interface · sample data</figcaption>
@@ -68,13 +68,15 @@
         <p>Neither is required for apps with an explicit local proxy. Use the system proxy for apps that respect OS proxy settings. TUN routes other traffic through a virtual interface. Toggling TUN can briefly reconnect active fixed ports while keeping their node assignments.</p>
         <h2>How do I connect another device on my LAN?</h2>
         <p>Open 多端口代理 → 局域网 IP to copy a private IPv4 address. On a trusted network, enable 允许局域网访问, save the settings and restart the ports if prompted. Return to 多端口代理 and select the network adapter to copy the address and port for each node.</p>
-        <h2 id="download">Download PortShunt 0.7.4</h2>
+        <h2 id="download">Download PortShunt 0.7.5</h2>
+        <p>To use the new <a href="../assets/dashboard-black.png?v=glass-075">pure black theme</a>, open 应用设置 → 界面主题, choose 纯黑色 and click 保存设置. The <a href="../assets/settings-update.png?v=glass-075">update settings</a> now have aligned labels and wider hover highlights.</p>
+        <p>Users of versions 0.6.5 through 0.7.4 can check for updates under 应用设置 → 软件更新. For earlier versions, quit the app before installing manually.</p>
         <p>The Windows installer is unsigned. The Mac build is ad hoc signed and has not been notarized by Apple. The desktop interface is in Chinese.</p>
         <div class="packages">
-          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.4/PortShunt_0.7.4_windows_x64_setup.exe"><b>Windows</b><small>x64 · EXE</small><span>↓</span></a>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.4/PortShunt_0.7.4_arm64_adhoc.dmg"><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a>
+          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.5/PortShunt_0.7.5_windows_x64_setup.exe"><b>Windows</b><small>x64 · EXE</small><span>↓</span></a>
+          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.5/PortShunt_0.7.5_arm64_adhoc.dmg"><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a>
         </div>
-        <p><a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.4">Release notes and SHA-256 checksums ↗</a></p>
+        <p><a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.5">Release notes and SHA-256 checksums ↗</a></p>
       </article>
     </main>
     <footer class="wrap"><a href="https://github.com/JumeiSama/PortShunt">GitHub ↗</a><a href="../browser-proxy/">Browser setup (Chinese)</a><a href="../tun/">TUN guide (Chinese)</a></footer>

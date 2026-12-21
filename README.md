@@ -27,11 +27,13 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 至 0.7.3 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.4。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 至 0.7.4 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.5。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-[**0.7.4 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.4) 增加局域网 IP 查看和复制入口。订阅导入、刷新和更换链接会显示等待时间及处理结果。删除前可核对节点和端口数量，正在使用的订阅会提示先切换来源。Windows 滚动条移到标题栏下方，配色跟随应用主题。下图使用示例数据。
+[**0.7.5 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.5) 新增纯黑色主题。在「应用设置 → 外观与启动 → 界面主题」选择「纯黑色」，点击「保存设置」即可。原来的「黑色」更名为「深蓝色」，保留原配色和跟随系统的切换方式。
 
-![PortShunt 仪表盘与示例数据](docs/assets/dashboard.png?v=glass-074)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-075)
+
+[查看主题选择](docs/assets/settings.png?v=glass-075) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-075)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -63,7 +65,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-074)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-075)
 
 ## 订阅管理
 
@@ -82,7 +84,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 支持自动测速、定时刷新、菜单栏或托盘驻留。Windows 使用可拖拽的自绘标题栏，可最小化、最大化或还原、全屏和关闭。F11 可切换全屏。
 - 内置 mihomo 与 Xray，无需自行安装或选择内核路径。
 - 从 0.6.5 起，应用支持自动下载并校验后续更新，经确认后安装并重启。可在「应用设置 → 软件更新」关闭自动更新，或手动检查。
-- 支持白色、黑色、绿色主题，或跟随系统外观自动切换黑白主题。
+- 支持白色、深蓝色、纯黑色和绿色主题。跟随系统时，自动切换白色或深蓝色。
 - 连接测试显示失败原因，帮助定位节点、网络或本地端口问题。
 
 ## 系统代理
@@ -101,7 +103,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-074)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-075)
 
 ## 外部集合和地理规则
 
@@ -109,7 +111,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-074)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-075)
 
 ## 网络与备份
 

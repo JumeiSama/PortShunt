@@ -21,7 +21,8 @@ const previewHost = document.getElementById('previewModes');
 const previews = [
   {value:'dashboard', label:en ? 'Overview' : '仪表盘'},
   {value:'ports', label:en ? 'Ports' : '多端口', alt:en ? 'Nodes with assigned proxy ports' : '按订阅分组的节点和固定端口'},
-  {value:'system', label:en ? 'Routing' : '系统代理', alt:en ? 'System proxy, TUN and routing groups' : '系统代理、TUN 开关和代理组'}
+  {value:'system', label:en ? 'Routing' : '系统代理', alt:en ? 'System proxy, TUN and routing groups' : '系统代理、TUN 开关和代理组'},
+  {value:'dashboard-black', label:en ? 'Black' : '纯黑', alt:en ? 'Dashboard with the pure black theme' : '纯黑色主题下的仪表盘'}
 ];
 function followImage(img) {
   // picture 在系统外观变化时会自行更换资源，查看大图也要跟随实际显示的文件。
