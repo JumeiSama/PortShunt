@@ -3,4 +3,4 @@
 @import "tailwindcss/utilities.css" source(none);
 @source "./components/liquid-glass";
 @source "./controls.jsx";
-@custom-variant dark (&:where([data-theme="black"], [data-theme="black"] *, .dark, .dark *));
+@custom-variant dark (&:where([data-theme="black"], [data-theme="black"] *, [data-theme="pure-black"], [data-theme="pure-black"] *, .dark, .dark *));

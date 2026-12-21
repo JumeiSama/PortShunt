@@ -23,7 +23,7 @@ function toggle(source, label, kind) {
     host.dataset.on = String(checked);
     return <Switch key={revision} label={label} labelSide="left" description={note?.textContent}
       size={field ? 'md' : 'sm'} color="#087f65"
-      theme={document.documentElement.dataset.theme === 'black' || kind === 'rail' ? 'dark' : 'light'}
+      theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) || kind === 'rail' ? 'dark' : 'light'}
       checked={checked} disabled={disabled()} onChange={next => {
         if (read() === next || disabled()) return;
         requested = next;

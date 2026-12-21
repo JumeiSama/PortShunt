@@ -125,6 +125,7 @@ async function main() {
     await page.getByText('服务已就绪', { exact: true }).waitFor();
     await page.getByRole('button', {name:'保存设置'}).waitFor();
     await save('settings');
+    await require('./check-settings.cjs')(page, artifacts);
     // TUN 指南原本展示 Windows；保留对应平台的实际标题栏和关闭系统代理的示例状态。
     platform = 'windows';
     await page.reload();
@@ -141,8 +142,9 @@ async function main() {
       await inspect('compact-' + view);
       await page.screenshot({ path:path.join(artifacts, 'compact-' + view + '.png') });
     }
-    for (const theme of ['black', 'green']) {
-      await page.evaluate(theme => applyTheme(theme),theme);
+    for (const theme of ['black', 'pure-black', 'green']) {
+      // 从真实入口切换并标记为待保存，避免定时回读把检查中的配色重置成系统主题。
+      await page.locator('[data-pick-theme="' + theme + '"]').click();
       for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','logs','settings']) {
         await page.locator('[data-view="' + view + '"]').click();
         await inspect(theme + '-' + view);
@@ -255,6 +257,7 @@ async function main() {
     await plain.locator('[data-view=settings]').click();
     await plain.locator('.setting-toggle:has(#allowLan)').click();
     if (!await plain.locator('#allowLan').isChecked()) errors.push('无 WebGL 原生偏好开关失效');
+    await require('./check-settings.cjs')(plain, artifacts, true);
     await plain.goto(origin+'/PortShunt/');
     await plain.locator('.stepper button').last().click();
     if (await plain.locator('#via').innerText() !== 'TUN') errors.push('无 WebGL 演示失败');

@@ -225,7 +225,6 @@
 .node-group-toggle[aria-expanded=true] svg { transform:rotate(90deg); }
 .node-group-toggle .group-size { color:var(--primary); background:var(--primary-soft); padding:3px 9px; border-radius:14px; }
 .group-picked { margin-left:auto; color:var(--primary); }
-.update-panel .setting-toggle { margin:0 var(--pad) 12px; }
 #updateDialog { max-width:420px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:24px; }
 #updateDialog h2 { margin:0; font-size:18px; }
 #updateDialog p { white-space:normal; color:var(--muted); }

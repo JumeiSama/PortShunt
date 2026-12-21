@@ -486,7 +486,7 @@ async fn save_settings(
     }
     if !matches!(
         payload.theme.as_str(),
-        "system" | "white" | "black" | "green"
+        "system" | "white" | "black" | "pure-black" | "green"
     ) {
         return Err(ApiError::bad_request("界面主题无效"));
     }
@@ -1522,6 +1522,28 @@ async fn monitor(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 直接走保存接口并从磁盘重新加载，确保纯黑和旧版深蓝不会在重启时互相覆盖。
+    #[tokio::test]
+    async fn dark_themes_round_trip_independently() {
+        let file = std::env::temp_dir().join(format!("{}.json", new_id()));
+        let store = StateStore::from_file(file.clone());
+        let context = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store,
+        };
+        for theme in ["black", "pure-black", "black"] {
+            let mut settings = context.store.snapshot().settings;
+            settings.theme = theme.into();
+            let _ = save_settings(State(context.clone()), Json(settings))
+                .await
+                .unwrap();
+            let saved = StateStore::from_file(file.clone()).snapshot();
+            assert_eq!(saved.settings.theme, theme);
+        }
+        std::fs::remove_file(file).unwrap();
+    }
+
     // 用临时文件和本机订阅源走一遍完整接口，确认改名无需重新下载，刷新后还能留住名称及端口。
     #[tokio::test]
     async fn unnamed_import_rename_refresh_and_restart() {

@@ -16,7 +16,7 @@ const MAX_LOG_LINES: usize = 500;
 pub struct AppSettings {
     pub allow_lan: bool,
     pub base_port: u16,
-    /// "system" 由前端监听系统深浅色，白/黑/绿则固定使用对应色板。
+    /// system 跟随系统。保留 black 对应原来的深蓝色，pure-black 单独保存，避免升级时改变已有偏好。
     pub theme: String,
     // 旧版没有这些字段。使用零值关闭后台请求，升级不会自动花费订阅流量。
     #[serde(default)]

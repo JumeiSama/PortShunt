@@ -14,6 +14,15 @@
   background:var(--rail) linear-gradient(160deg,#2763e422,transparent 45%);
   color:#f6faff; border:0; --muted:#bacce4; --line:#ffffff20; --surface:#ffffff12;
 }
+/* 纯黑主题去掉导航底色上的蓝色渐变，仅保留选中项与状态的强调色。 */
+:root[data-theme=pure-black] .sidebar {
+  background:var(--rail); color:var(--ink); --muted:#bebebe;
+  box-shadow:inset -1px 0 var(--line);
+}
+:root[data-theme=pure-black] .nav-item:not(.active,:hover) { color:#e4e4e4; }
+:root[data-theme=pure-black] .nav-item:not(.active) .nav-symbol { color:var(--muted); }
+:root[data-theme=pure-black] .log-panel { background:var(--bg); color:var(--ink); }
+:root[data-theme=pure-black] .toast { background:var(--surface-soft); border:1px solid var(--line); }
 .sidebar .brand { gap:11px; }
 .sidebar .brand-mark { background:none; box-shadow:none; }
 .sidebar .nav-group { font-size:12px; letter-spacing:.1em; padding:20px 13px 6px; }
@@ -52,7 +61,7 @@
 .subscription-card,.settings-panel,.system-panel { border-radius:var(--radius); }
 .subscription-card { background:var(--surface); box-shadow:var(--shadow); }
 .subscription-icon { border-radius:13px; }
-tbody tr:not(.node-group):hover td,.preference:hover { background-color:var(--primary-soft); }
+tbody tr:not(.node-group):hover td { background-color:var(--primary-soft); }
 thead th,.node-group td { font-weight:600; }
 td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .node-toggle { touch-action:pan-y; background:var(--faint); cursor:pointer; }
@@ -106,7 +115,21 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .flip label span:first-child { color:var(--ink); font-weight:600; font-size:14px; }
 .flip label span+span { color:var(--muted); margin-top:3px; font-size:12px; font-weight:400; line-height:1.55; }
 .flip.preference { padding:15px 0; }
-.update-panel .flip.preference { margin-inline:var(--pad); }
+/* 高亮独立于内容排版，向两侧各延伸最多 14px，窄窗口仍保留 8px 外沿。
+   隔离层叠顺序让底色位于文字和开关下方，避免改变分隔线、点击区域或键盘焦点。 */
+#view-settings :is(.setting-toggle, .flip.preference) {
+  position:relative; isolation:isolate;
+}
+#view-settings :is(.setting-toggle, .flip.preference)::before {
+  content:""; position:absolute; z-index:-1; pointer-events:none;
+  inset:2px max(-14px, calc(8px - var(--inset))); border-radius:12px;
+}
+#view-settings :is(.setting-toggle, .flip.preference):is(:hover, :has(:focus-visible))::before {
+  background:var(--primary-soft);
+}
+@media(prefers-reduced-motion:no-preference) {
+  #view-settings :is(.setting-toggle, .flip.preference)::before { transition:background-color .15s; }
+}
 .flip.rail { flex:1; padding:10px 0; --ink:#fff; --primary:white; }
 .rail+.enhanced-source+.rail { border-top:1px solid var(--line); }
 .rail label span:first-child { font-size:13px; }
@@ -159,6 +182,10 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
   background:radial-gradient(ellipse at 100% 8%,#16c4bb,transparent 44%),
     linear-gradient(120deg,#0c234e,#133f9d 53%,#136cdc);
 }
+/* 出口卡片沿用线路图与连接状态，底色与其他黑色面板保持一致。 */
+:root[data-theme=pure-black] .route-console .outlet { background:var(--bg); }
+:root[data-theme=pure-black] .outlet .state-pill { background:var(--surface-soft); }
+:root[data-theme=pure-black] .outlet .online { background:var(--green-soft); }
 :root[data-theme=green] .route-console .outlet { background:linear-gradient(120deg,#092c35,#075657 55%,#087d79); }
 .route-console .dash-ports { padding-block:12px; padding-right:calc(var(--pad) - 7px); }
 .route-console .mini-port:last-child { border:0; }
@@ -184,7 +211,7 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 
 .flip.rail { transition:background-color .15s; }
 .flip.rail:hover { background-color:#ffffff08; }
-.preference,.rail { border-radius:10px; }
+.rail { border-radius:10px; }
 
 .choice [role=radio]:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 .choice [role=radio] { font-variant-numeric:tabular-nums; }

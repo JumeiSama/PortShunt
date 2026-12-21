@@ -33,7 +33,7 @@ module.exports = function checkAppearance() {
         layers.push(matchMedia('(prefers-color-scheme:dark)').matches ? [20,41,82] : [222,236,255]);
         break;
       }
-      if (node.matches('.outlet')) {
+      if (node.matches('.outlet') && css.backgroundImage !== 'none') {
         // 文字截止在出口卡片宽度 54% 内，取该区域最亮的渐变色。
         layers.push([19,87,206]);
         break;
