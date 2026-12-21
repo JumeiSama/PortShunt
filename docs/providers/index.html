@@ -12,9 +12,9 @@
     <meta property="og:title" content="PortShunt · 外部集合与地理规则指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-079" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-0710" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-079" />
+    <link rel="stylesheet" href="../site.css?v=glass-0710" />
   </head>
   <body>
     <header>
@@ -33,11 +33,20 @@
         <code>rule-providers</code> 提供。PortShunt 可以读取这些集合，也可以把其中的单个节点加入固定端口。
       </p>
       <nav class="contents" aria-label="本页目录">
+        <a href="#route">如何选择订阅下载路线？</a>
         <a href="#import">先导入，再检查配置</a>
         <a href="#yaml">看懂一份带集合的 YAML</a>
         <a href="#geo">什么时候需要下载地理库？</a>
         <a href="#rules">规则没生效时，先检查这三处</a>
       </nav>
+      <h2 id="route">如何选择订阅下载路线？</h2>
+      <p>添加订阅时可在链接旁选择「下载路线」。每条订阅单独保存，手动和定时刷新沿用同一选择。已有订阅可进入「编辑 → 编辑信息」修改，保留原链接时不用重新下载。</p>
+      <ul>
+        <li><strong>直连</strong>适合首次安装、尚未配置代理，或订阅服务商只允许直连的情况。新添加的链接默认直连。应用会忽略系统及环境代理，TUN 和 VPN 仍可能接管流量。</li>
+        <li><strong>仅用代理</strong>使用当前系统或环境变量中匹配的 HTTP(S) 代理。没有匹配的代理、命中代理例外或连接失败时，下载会停止，不会改为直连。</li>
+        <li><strong>跟随系统</strong>按系统和环境配置下载。未配置代理或命中代理例外时会直连。旧版订阅升级后默认保留这种行为。</li>
+      </ul>
+      <p>此选项只影响订阅主链接。外部集合仍需可直连或有可用缓存，地理库独立下载。更改下载路线不会切换系统代理、改变节点出口或重新分配固定端口。</p>
       <h2 id="import">先导入，再检查配置</h2>
       <ol>
         <li>
@@ -56,7 +65,7 @@
       <p>导入、刷新和更换订阅链接时，界面会显示已等待的时间。外部集合较多时可能需要更久，遇到超时可检查网络后重试。删除订阅前请核对确认框中的节点与端口数量。系统代理或 TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。</p>
       <figure>
         <img
-          src="../assets/resources.png?v=glass-079"
+          src="../assets/resources.png?v=glass-0710"
           width="1300"
           height="1000"
           alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
