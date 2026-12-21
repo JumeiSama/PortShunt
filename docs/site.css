@@ -352,3 +352,13 @@ html[lang=en] .hero h1 { font-size:clamp(2.3rem,4vw,3.45rem); }
   .stepper button { padding-inline:.42rem; }
   .optics [role=radiogroup] { flex-wrap:wrap; justify-content:center; }
 }
+
+/* 与发布包同一套 36 像素图标。文字标识保留在图标旁，便于识别多种服务叠加的状态。 */
+.tray-legend { display:flex; flex-wrap:wrap; gap:.75rem 1.1rem; margin:1.25rem 0; }
+.tray-legend span { display:inline-flex; align-items:center; gap:.4rem; font-size:.9rem; font-weight:550; }
+.tray-legend img { width:28px; height:28px; }
+@media (max-width:540px) {
+  .tray-legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .tray-legend span { min-width:0; }
+  .tray-legend img { flex:none; }
+}

@@ -27,15 +27,27 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 至 0.7.5 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.6。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 至 0.7.6 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.7。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-[**0.7.6 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.6) 修复了侧栏误触。点击左下角「系统代理」或「多端口代理」的名称、状态可进入对应页面。只有右侧开关会启停代理。Windows 用户左键单击托盘图标可显示或还原主窗口，右键单击打开菜单。
+[**0.7.7 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.7) 支持在 macOS 菜单栏和 Windows 托盘切换订阅、代理组内的节点与代理模式。仪表盘的地球改用真实海岸线和对称经纬网，航线仅为示意。
+
+### 托盘与全局快捷键
+
+- **快速切换**。单击 Mac 菜单栏图标，或右键单击 Windows 托盘图标。展开订阅或代理组，当前项带 ✓，收藏项优先显示，测过的节点会显示已有延迟。自动组仍由内核选路。Windows 左键单击可还原窗口。
+- **大订阅**。菜单优先展示规则兜底组或默认出口，最多列出 12 个组，每组最多 18 个成员。更多线路请进入「系统代理页面」搜索。直连模式下选节点只更新预选项。切换系统出口不会改绑固定端口。
+- **运行状态**。绿色圆点代表系统代理，紫色菱形代表 TUN，黄色短线代表多端口代理。标记可同时出现，悬停查看当前服务与合计上下行速率。
+- **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
+- **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
+
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-077) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-077)
+
+### 界面主题
 
 在「应用设置 → 外观与启动 → 界面主题」选择「纯黑色」，点击「保存设置」即可。原来的「黑色」更名为「深蓝色」，保留原配色和跟随系统的切换方式。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-076)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-077)
 
-[查看主题选择](docs/assets/settings.png?v=glass-076) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-076)
+[查看主题选择](docs/assets/settings.png?v=glass-077) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-077)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -67,7 +79,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-076)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-077)
 
 ## 订阅管理
 
@@ -105,7 +117,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-076)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-077)
 
 ## 外部集合和地理规则
 
@@ -113,7 +125,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-076)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-077)
 
 ## 网络与备份
 
