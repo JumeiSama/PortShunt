@@ -108,6 +108,8 @@ async function main() {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'white');
     await page.locator('[data-view="nodes"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-meter]')?.textContent.includes('活跃') && document.querySelector('[data-meter] i')?.style.width === '100%');
+    await save('fixed-ports');
     await page.getByRole('radio', {name:/全部节点/}).click();
     await page.locator('[data-fold="personal"]').click();
     await page.locator('[data-fold="office"]').click();

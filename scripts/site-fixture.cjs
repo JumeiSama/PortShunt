@@ -30,6 +30,7 @@ const rules = [
 function state(platform = 'macos') {
   return {
     version, platform, running: true, pendingRestart: false, nodes,
+    portInfo: { 20001: { note: '浏览器环境 A', tags: ['个人'] }, 20002: { note: '浏览器环境 B', tags: ['办公'] } },
     settings: { allowLan: false, basePort: 20001, theme: 'system', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
       network: { ipv6: false, tcpConcurrent: true, unifiedDelay: true, sniff: true, geoAuto: true, guard: false, dns: '' },
       rules: [{ kind: 'suffix', value: 'ads.example', action: 'drop' }, { kind: 'cidr', value: '192.168.0.0/16', action: 'direct' }],
@@ -55,7 +56,10 @@ function traffic() {
   return {
     system: { available: true, up: 95000, down: 3400000, uploadTotal: 4 * MB, downloadTotal: 120 * MB, memory: 62 * MB, connections: 21 },
     ports: { available: true, up: 45000, down: 1800000, uploadTotal: 2 * MB, downloadTotal: 74 * MB, memory: 35 * MB, connections: 12 },
-    usage: { system: { total: 124 * MB, upload: 4 * MB, download: 120 * MB, apps: { Safari: 110 * MB, Mail: 10 * MB } }, ports: { total: 76 * MB, upload: 2 * MB, download: 74 * MB, apps: { '浏览器环境 A': 45 * MB, '浏览器环境 B': 30 * MB } },
+    usage: { fixed: {
+      20001: { upload: MB, download: 44 * MB, active: 7, connections: 83 },
+      20002: { upload: MB, download: 30 * MB, active: 5, connections: 62 },
+    }, system: { total: 124 * MB, upload: 4 * MB, download: 120 * MB, apps: { Safari: 110 * MB, Mail: 10 * MB } }, ports: { total: 76 * MB, upload: 2 * MB, download: 74 * MB, apps: { '浏览器环境 A': 45 * MB, '浏览器环境 B': 30 * MB } },
       device: { available: true, up: 182000, down: 6200000, uploadTotal: 6 * MB, downloadTotal: 320 * MB } },
   };
 }

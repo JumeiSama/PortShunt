@@ -27,9 +27,17 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 至 0.7.9 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.10。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 及以上旧版的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.0。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-[**0.7.10 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.10) 支持为每条订阅选择独立的[下载路线](https://portshunt.luxsylva.tech/providers/#route)。手动和定时刷新都会使用该订阅保存的选择。
+### 0.8.0 的故障恢复与诊断
+
+- **系统入口**可从仪表盘、系统代理页或托盘重启。先验证新规则内核，再切换系统代理和 TUN 的转发目标。系统代理端口保持不变。多端口代理可单独重启。重启会中断对应的活动连接。
+- **自动恢复**会检查本机握手和进程退出状态。系统内核连续无响应或退出时会受限重试。定时器间隔达到 30 秒时，默认在网络稳定后重连系统规则内核，可在设置中关闭「唤醒后重连」。
+- **上游超时**说明请求可能已到达本机代理。如果多个端口连接同一服务器均超时，先尝试不同主机的节点，再检查网络和服务状态。此类失败不会触发反复重启。
+- **订阅编辑**优先使用本地副本。即使更新失败，也能查看已保存的文件、代理组与规则。「导出文件」只导出主文件，不合并单独的覆写。旧版缺少原文时使用本地数据重建，注释和未保存字段可能缺失。请妥善保管文件中的凭据。
+- **网络与外观**支持分流 DNS、Fake-IP 排除、清理缓存、系统代理绕过列表、Terminal / PowerShell / CMD 代理命令，以及强调色、字号、侧栏模糊与玻璃强度。可选 DNS 查询记录保留系统规则内核最近 200 条 A / AAAA 记录，默认关闭，仅驻留内存。
+
+[**0.8.0 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.0) 支持为每条订阅选择独立的[下载路线](https://portshunt.luxsylva.tech/providers/#route)。手动和定时刷新都会使用该订阅保存的选择。
 
 - **直连**适合新安装或只接受直连的订阅。新链接默认直连，忽略系统和环境代理。TUN、VPN 仍可能接管流量。
 - **仅用代理**通过系统或环境中匹配的 HTTP(S) 代理下载。代理不可用时停止，不自动切换到直连。
@@ -37,7 +45,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 在「订阅管理 → 编辑 → 编辑信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
 
-[实时连接](docs/assets/connections.png?v=glass-0710) · [连接详情](docs/assets/connection-detail.png?v=glass-0710) · [历史流量](docs/assets/history.png?v=glass-0710)
+[实时连接](docs/assets/connections.png?v=glass-080) · [连接详情](docs/assets/connection-detail.png?v=glass-080) · [历史流量](docs/assets/history.png?v=glass-080)
 
 ### 托盘与全局快捷键
 
@@ -47,15 +55,15 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-0710) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-0710)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-080) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-080)
 
 ### 界面主题
 
 在「应用设置 → 外观与启动 → 界面主题」选择「纯黑色」，点击「保存设置」即可。原来的「黑色」更名为「深蓝色」，保留原配色和跟随系统的切换方式。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-0710)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-080)
 
-[查看主题选择](docs/assets/settings.png?v=glass-0710) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-0710)
+[查看主题选择](docs/assets/settings.png?v=glass-080) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-080)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -87,7 +95,11 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-0710)
+在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可按 TXT、CSV、HTTP 或 SOCKS5 导出。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
+
+![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-080)
+
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-080)
 
 ## 订阅管理
 
@@ -125,11 +137,11 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 在「系统代理」选择订阅和模式，点击「开启 TUN」，按需完成 macOS 管理员授权或 Windows UAC 确认。等到界面显示虚拟网卡和当前物理接口，在「实时连接」核对新请求的命中规则与出口。无需先打开系统代理，也可以同时开启三种入口。
 
-切换代理组无需再次授权。启停 TUN 时，正在运行的固定端口会短暂重连，保留节点和端口号。程序每 20 秒检查路由。如果切换 Wi-Fi 或有线网络后出现「需检查」，请关闭并重新开启 TUN。更改 IPv6 设置前也要先关闭 TUN。
+切换代理组无需再次授权。启停 TUN 时，正在运行的固定端口会短暂重连，保留节点和端口号。程序每 20 秒检查路由。连续确认物理出口变化后会尝试重新绑定。若仍显示「需检查」，请关闭并重新开启 TUN。更改 IPv6 设置前也要先关闭 TUN。
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-0710)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-080)
 
 ## 外部集合和地理规则
 
@@ -137,7 +149,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-0710)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-080)
 
 ## 网络与备份
 
