@@ -18,7 +18,7 @@ $('localLoad').onclick=async()=>{
     const result=await postData('/subscriptions/local',{name:$('subscriptionName').value.trim()||main.name,text:await main.text(),files});
     $('localYaml').value=$('localAssets').value=$('subscriptionName').value='';
     finish(`已导入 ${result.imported} 个节点`);
-    await refresh();notify(`已导入 ${result.imported} 个节点`);
+    await refresh();notify(geoHint(result) || `已导入 ${result.imported} 个节点`);
   }catch(e){finish(e.message,true);notify(e.message)}finally{button.disabled=$('addSubscription').disabled=false}
 };
 // 两个面板都保留在订阅页，来回查看资源不丢失尚未提交的订阅链接或文件。
@@ -55,6 +55,7 @@ function renderResources() {
   $('refreshAssets').hidden = !entries.some(a => a.kind === 'http');
   $('refreshAssets').disabled = !!busyResource;
   $('assetHint').textContent = !sub ? '请先在「我的订阅」中添加订阅。'
+    : geoHint(sub) ? geoHint(sub)
     : !entries.length ? '该订阅不含外部集合，日常使用只需刷新订阅。'
     : '检查规则与代理组配置，不改变当前线路。';
   $('assetRows').innerHTML=entries.map(a=>{
@@ -64,7 +65,7 @@ function renderResources() {
   }).join('');
   $('geoRows').innerHTML=Object.entries(geoLabels).map(([kind,label])=>{
     const a=appState.databases?.find(a=>a.name===kind);
-    return `<div class="asset"><span class="protocol-tag">${kind}</span><div><b>${label}</b><small>${a?`${bytes(a.size)} · ${formatDate(a.updated*1000,true)} · 已校验`:'按需下载'}</small></div><button class="button button-small" data-geo="${kind}" ${busyResource?'disabled':''}>${busyResource===kind?'下载中…':a?'更新':'下载'}</button></div>`;
+    return `<div class="asset"><span class="protocol-tag">${kind}</span><div><b>${label}</b><small>${a?`${bytes(a.size)} · ${formatDate(a.updated*1000,true)} · 已校验`:sub?.missingGeo?.includes(kind)?'当前订阅规则需要下载':'按需下载'}</small></div><button class="button button-small" data-geo="${kind}" ${busyResource?'disabled':''}>${busyResource===kind?'下载中…':a?'更新':'下载'}</button></div>`;
   }).join('');
 }
 // 检查和更新共用操作状态。订阅可能在等待期间被删除，旧响应不能覆盖新来源的提示。

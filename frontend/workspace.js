@@ -65,7 +65,7 @@ $("ruleRows").onclick = ({target}) => {
 $("rulesForm").onsubmit = async event => {
   event.preventDefault();
   try {
-    await api('/settings',{method:'POST',body:{...appState.settings,rules:ruleDraft}});
+    await api('/settings/rules',{method:'POST',body:ruleDraft});
     rulesDirty=false; await refresh();
     $("ruleNotice").textContent='已保存，适用于系统代理与 TUN 的规则模式';
   } catch(error){ $("ruleNotice").textContent=error.message; }

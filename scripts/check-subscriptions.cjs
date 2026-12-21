@@ -19,6 +19,7 @@ async function check() {
     state.settings.allowLan = true;
     let addresses = [{interface:'Wi-Fi', ip:'192.168.1.24'}, {interface:'Ethernet', ip:'10.0.0.2'}];
     let resolveRequest;
+    const preferences = [];
     const origin = 'http://127.0.0.1:23456';
     page.setDefaultTimeout(6000);
     page.on('pageerror', e => errors.push(e.message));
@@ -32,6 +33,10 @@ async function check() {
       if (key === '/window') return route.fulfill({json:{}});
       if (key === '/api/state') return route.fulfill({json:state});
       if (key === '/api/lan') return route.fulfill({json:addresses});
+      if (key === '/api/settings') {
+        preferences.push(request.postDataJSON());
+        return route.fulfill(await new Promise(resolve => { resolveRequest = resolve; }));
+      }
       if (key.startsWith('/api/subscriptions/')) {
         calls.push([key, request.postDataJSON()]);
         return route.fulfill(await new Promise(resolve => { resolveRequest = resolve; }));
@@ -40,8 +45,13 @@ async function check() {
       const file = key === '/' ? 'index.html' : path.basename(key);
       return route.fulfill({path:path.join(__dirname,'../frontend',file)});
     });
-    const respond = async result => {
+    // 浏览器发出 request 事件可能早于 Playwright 的路由处理，等待模拟服务器接收请求。
+    const received = async () => {
+      for (let i=0; !resolveRequest && i<200; ++i) await new Promise(resolve => setTimeout(resolve, 10));
       assert.ok(resolveRequest);
+    };
+    const respond = async result => {
+      await received();
       resolveRequest(result);
       resolveRequest = null;
     };
@@ -87,8 +97,13 @@ async function check() {
     const retry = page.waitForRequest('**/api/subscriptions/add');
     await click('.subscription-form .press button');
     await retry;
-    await respond({json:{imported:6}});
+    state.subscriptions[0].missingGeo = ['GEOIP'];
+    await respond({json:{imported:6,missingGeo:['GEOIP']}});
     await page.waitForSelector('#importStatus[data-state=done]');
+    await page.waitForFunction(() => document.querySelector('#subscriptionCards').textContent.includes('下载 GEOIP'));
+    state.subscriptions[0].missingGeo = [];
+    await refresh();
+    assert.doesNotMatch(await page.innerText('#subscriptionCards'), /下载 GEOIP/);
     const office = '[data-sub-id=office]';
     const updating = page.waitForRequest('**/api/subscriptions/refresh');
     await click(office+'[data-sub-action=refresh]');
@@ -129,8 +144,51 @@ async function check() {
     await respond({status:400,json:{error:'订阅地址不可用'}});
     await page.waitForFunction(() => document.querySelector('#renameError').textContent.includes('不可用'));
     assert.ok(await page.isHidden('#editStatus'));
+    await page.fill('#editUrl','');
+    await click('#renameCancel');
+    await navigate('settings');
+    // 慢保存时再次编辑，旧请求回包前允许提交新版，后端只能依次收到两份明确提交的快照。
+    const save = '.settings-actions .press button';
+    const submit = async () => {
+      const sent = page.waitForRequest('**/api/settings');
+      await click(save);
+      await sent;
+      await received();
+      await page.waitForSelector(save + ':disabled');
+      assert.doesNotMatch(await page.innerText('#settingsNotice'), /未保存/);
+    };
+    await page.fill('#basePort','22001');
+    await submit();
+    await page.fill('#basePort','22002');
+    await page.waitForSelector(save + ':enabled');
+    assert.match(await page.innerText('#settingsNotice'), /未保存/);
+    await click(save);
+    await page.waitForSelector(save + ':disabled');
+    assert.equal(preferences.length,1);
+    const second = page.waitForRequest('**/api/settings');
+    Object.assign(state.settings,preferences[0]);
+    await respond({json:{saved:true}});
+    await second;
+    await received();
+    assert.deepEqual(preferences.map(p => p.basePort),[22001,22002]);
+    assert.ok(preferences.every(p => !('rules' in p)));
+    await page.fill('#basePort','22003');
+    Object.assign(state.settings,preferences[1]);
+    await respond({json:{saved:true}});
+    await refresh();
+    assert.equal(await page.inputValue('#basePort'),'22003');
+    await submit();
+    await respond({status:400,json:{error:'校验失败'}});
+    await page.waitForSelector(save + ':enabled');
+    assert.equal(await page.inputValue('#basePort'),'22003');
+    await submit();
+    Object.assign(state.settings, preferences.at(-1));
+    await respond({json:{saved:true}});
+    await page.waitForSelector(save + ':enabled');
+    assert.equal(await page.innerText('#settingsNotice'),'设置已保存');
+    assert.equal(await page.locator('#settingsForm.dirty').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('Windows 滚动条拖动、局域网地址、慢下载、重试、卡片轮询和订阅删除检查通过');
+    console.log('Windows 滚动条拖动、局域网地址、慢下载、地理库补齐、卡片轮询、订阅删除和并发保存重试检查通过');
   } finally { await browser.close(); }
 }
 check().catch(error=>{ console.error(error); process.exitCode=1; });

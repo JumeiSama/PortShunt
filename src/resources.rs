@@ -217,34 +217,161 @@ async fn download(raw: &str, definition: &Value, limit: usize) -> Result<(Vec<u8
     Err("资源重定向次数过多".into())
 }
 
-// 只下载实际引用的库。仓库发布的摘要与文件需完全匹配，发布切换期间不混用两个版本。
+// 地理库的 URL 全部由本程序指定。允许它们使用系统代理，避免直连 GitHub
+// 不可达时卡住首次导入。订阅提供的集合仍走上面的公网校验和逐跳固定地址。
+const GEO_SOURCES: [&str; 2] = [
+    "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release",
+    "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest",
+];
+
+async fn geo_pair(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
+    let get = |url: String, limit| async move {
+        let response = client.get(url).send().await.map_err(|e| {
+            if e.is_timeout() {
+                "下载超时"
+            } else {
+                "无法连接地理库下载服务器，请检查网络或系统代理"
+            }
+        })?;
+        bounded(response, limit).await
+    };
+    // 摘要与数据必须来自同一发布入口。发布切换或内容损坏时整对重试，
+    // 绝不将未通过校验的字节写入缓存。
+    let (digest, data) = tokio::try_join!(
+        get(format!("{url}.sha256sum"), 4096),
+        get(url.to_owned(), 128 * MIB)
+    )?;
+    if String::from_utf8_lossy(&digest).split_whitespace().next() != Some(hash(&data).as_str()) {
+        return Err("SHA-256 不一致，请稍后重试".into());
+    }
+    Ok(data)
+}
+
+async fn fetch_geo(file: &'static str) -> Result<Vec<u8>, String> {
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            // GitHub Release 会重定向到签名下载地址。只跟随官方 HTTPS 主机，
+            // 错误信息不包含重定向参数，也不转发任何订阅请求头。
+            let url = attempt.url();
+            if attempt.previous().len() < 5
+                && url.scheme() == "https"
+                && matches!(
+                    url.host_str(),
+                    Some(
+                        "github.com"
+                            | "raw.githubusercontent.com"
+                            | "release-assets.githubusercontent.com"
+                            | "objects.githubusercontent.com"
+                    )
+                )
+            {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(45))
+        .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| "无法创建地理库请求")?;
+    let [primary, backup] = GEO_SOURCES;
+    match geo_pair(&client, &format!("{primary}/{file}")).await {
+        Ok(data) => Ok(data),
+        Err(first) => geo_pair(&client, &format!("{backup}/{file}"))
+            .await
+            .map_err(|second| format!("主下载源{first}，备用源{second}")),
+    }
+}
+
+fn references_geo(rules: &[String], kind: &str) -> bool {
+    let marker = format!("{kind},");
+    rules.iter().any(|rule| rule.contains(&marker))
+}
+
+// 用已保存的规则和缓存索引推导缺项。手动补齐地理库后提示自动消失，
+// 不需要重下订阅，也不在五秒一次的状态查询中读取几十 MB 的文件。
+pub fn missing_geo(profile: &Profile, db: &Databases) -> Vec<&'static str> {
+    GEO.into_iter()
+        .filter_map(|(kind, _)| {
+            (!db.contains_key(kind)
+                && (references_geo(&profile.rules, kind)
+                    || references_geo(&profile.overrides, kind)
+                    || profile
+                        .assets
+                        .iter()
+                        .any(|a| a.dependencies.iter().any(|d| d == kind))))
+            .then_some(kind)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum GeoMode {
+    Import,
+    Required,
+    Update,
+}
+
 pub async fn geo(
     root: &Path,
     previous: &Databases,
     rules: &[String],
     force: bool,
 ) -> Result<Databases, String> {
+    let mode = if force {
+        GeoMode::Update
+    } else {
+        GeoMode::Required
+    };
+    prepare_geo(root, previous, rules, mode, fetch_geo).await
+}
+
+async fn prepare_geo<F, Fut>(
+    root: &Path,
+    previous: &Databases,
+    rules: &[String],
+    mode: GeoMode,
+    fetch: F,
+) -> Result<Databases, String>
+where
+    F: Fn(&'static str) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, String>>,
+{
     let mut next = previous.clone();
+    // 三个库互不依赖。并发等待使首次导入最多等待一轮，单项失败不丢弃其他成功的库。
+    let mut pending = futures_util::stream::FuturesUnordered::new();
     for (kind, file) in GEO {
-        if !rules.iter().any(|s| s.contains(&format!("{kind},"))) {
+        if !references_geo(rules, kind) {
             continue;
         }
-        if !force && next.get(kind).is_some_and(|a| a.read(root).is_ok()) {
+        if mode != GeoMode::Update && next.get(kind).is_some_and(|a| a.read(root).is_ok()) {
             continue;
         }
-        let url =
-            format!("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/{file}");
-        let check_url = format!("{url}.sha256sum");
-        let (digest, data) = tokio::try_join!(
-            download(&check_url, &Value::Null, 4096),
-            download(&url, &Value::Null, 128 * MIB)
-        )
-        .map_err(|e| format!("{kind} 更新失败，{e}"))?;
-        if String::from_utf8_lossy(&digest.0).split_whitespace().next()
-            != Some(hash(&data.0).as_str())
-        {
-            return Err(format!("{kind} SHA-256 不一致，请稍后重试"));
-        }
+        let request = fetch(file);
+        pending.push(async move {
+            let result = if mode == GeoMode::Import {
+                tokio::time::timeout(Duration::from_secs(15), request)
+                    .await
+                    .unwrap_or_else(|_| Err("下载超时".into()))
+            } else {
+                request.await
+            };
+            (kind, file, result)
+        });
+    }
+    while let Some((kind, file, result)) = pending.next().await {
+        let data = match result {
+            Ok(data) => data,
+            Err(_) if mode == GeoMode::Import => {
+                // 只允许导入阶段暂缺数据库。移除已损坏的索引，原规则保留，
+                // 启用规则模式时 configure 仍会拒绝缺库配置，防止悄悄改变分流。
+                next.remove(kind);
+                continue;
+            }
+            Err(e) => return Err(format!("{kind} 更新失败，{e}")),
+        };
         let mut asset = Asset {
             name: kind.into(),
             category: "geo".into(),
@@ -253,7 +380,7 @@ pub async fn geo(
             interval: 86400,
             ..Default::default()
         };
-        asset.save(root, &data.0)?;
+        asset.save(root, &data)?;
         next.insert(kind.into(), asset);
     }
     Ok(next)
@@ -517,6 +644,19 @@ pub struct Import<'a> {
 }
 impl Import<'_> {
     pub async fn load(&self, body: &str) -> Result<(Vec<ProxyNode>, Profile, Databases), String> {
+        self.load_with_geo(body, fetch_geo).await
+    }
+
+    // 允许离线测试模拟 GitHub 无法访问，不改变系统代理，也不需要真实订阅。
+    async fn load_with_geo<F, Fut>(
+        &self,
+        body: &str,
+        fetch: F,
+    ) -> Result<(Vec<ProxyNode>, Profile, Databases), String>
+    where
+        F: Fn(&'static str) -> Fut,
+        Fut: Future<Output = Result<Vec<u8>, String>>,
+    {
         let text = parser::decode_subscription(body.trim());
         let mut yaml = serde_yaml::from_str::<serde_yaml::Value>(&text).unwrap_or_default();
         yaml.apply_merge().map_err(|_| "YAML 合并字段无效")?;
@@ -682,7 +822,14 @@ impl Import<'_> {
                 return Err(format!("规则引用的集合 {name} 不存在"));
             }
         }
-        let databases = geo(self.root, &self.state.databases, &rules, false).await?;
+        let databases = prepare_geo(
+            self.root,
+            &self.state.databases,
+            &rules,
+            GeoMode::Import,
+            fetch,
+        )
+        .await?;
         Ok((nodes, profile, databases))
     }
 }
@@ -724,10 +871,9 @@ pub fn configure(
                 .any(|r| r.as_str().is_some_and(|s| s.contains(&format!("{kind},"))))
         {
             put(
-                state
-                    .databases
-                    .get(kind)
-                    .ok_or_else(|| format!("缺少 {kind}，请先更新地理库"))?,
+                state.databases.get(kind).ok_or_else(|| {
+                    format!("规则模式缺少 {kind}，请到「订阅管理 → 资源与检查」下载")
+                })?,
                 file,
             )?;
         }
@@ -795,6 +941,93 @@ mod tests {
         state::{StateStore, Subscription},
     };
     use axum::{Router, routing::get};
+    #[tokio::test]
+    async fn offline_geo_keeps_nodes_and_blocks_incomplete_rule_mode() {
+        let root = std::env::temp_dir().join(new_id());
+        let mut state = AppState::default();
+        // 模拟损坏的旧索引和一个仍然可用的缓存。只应请求缺失或损坏的库。
+        state.databases.insert("GEOIP".into(), Asset::default());
+        let mut cached = Asset::default();
+        cached.save(&root, b"cached").unwrap();
+        state.databases.insert("GEOSITE".into(), cached);
+        let text = "proxies: [{name: A, type: http, server: localhost, port: 9099}]\nrules:\n - GEOIP,CN,DIRECT,no-resolve\n - GEOSITE,cn,DIRECT\n - IP-ASN,13335,DIRECT,no-resolve\n - MATCH,A";
+        let (nodes, profile, db) = Import {
+            root: &root,
+            id: "demo",
+            state: &state,
+            files: &Files::new(),
+            force: true,
+            target: None,
+        }
+        .load_with_geo(text, |file| async move {
+            match file {
+                "geoip.dat" => Err("连接失败".into()),
+                "GeoLite2-ASN.mmdb" => Ok(b"asn".to_vec()),
+                _ => panic!("不应重新下载有效缓存"),
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(profile.rules.len(), 4);
+        assert_eq!(missing_geo(&profile, &db), ["GEOIP"]);
+        assert_eq!(db["IP-ASN"].read(&root).unwrap(), b"asn");
+        state.nodes = nodes;
+        state.databases = db;
+        state.subscriptions.push(Subscription {
+            id: "demo".into(),
+            name: "demo".into(),
+            url: String::new(),
+            node_ids: vec![],
+            updated_at: None,
+            profile,
+            quota: Default::default(),
+        });
+        let config = |s: &AppState| Catalog::new(s).config(s, 0, &Default::default());
+        assert!(config(&state).unwrap_err().contains("GEOIP"));
+        state.selection.mode = crate::profile::Mode::Global;
+        assert!(config(&state).is_ok());
+        state.selection.mode = crate::profile::Mode::Rule;
+        let rules = &state.subscriptions[0].profile.rules;
+        let failed = prepare_geo(
+            &root,
+            &state.databases,
+            rules,
+            GeoMode::Required,
+            |_| async { Err("离线".into()) },
+        )
+        .await;
+        assert!(failed.is_err());
+        state.databases = prepare_geo(
+            &root,
+            &state.databases,
+            rules,
+            GeoMode::Required,
+            |_| async { Ok(b"geo".to_vec()) },
+        )
+        .await
+        .unwrap();
+        assert!(missing_geo(&state.subscriptions[0].profile, &state.databases).is_empty());
+        assert!(config(&state).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn geo_pair_rejects_a_mismatched_checksum() {
+        let server = Router::new()
+            .route("/db", get(|| async { "data" }))
+            .route("/db.sha256sum", get(|| async { hash(b"different") }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let error = geo_pair(&client, &format!("http://{addr}/db"))
+            .await
+            .unwrap_err();
+        assert!(error.contains("SHA-256"));
+        task.abort();
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn provider_only_real_route_and_offline_refresh() {
         let dir = std::env::temp_dir().join(new_id());

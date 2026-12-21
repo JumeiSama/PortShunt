@@ -79,6 +79,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/system-proxy", post(set_system_proxy))
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
+        .route("/api/settings/rules", post(save_rules))
         .route("/api/update", get(check_update))
         .route("/api/update/preference", post(update::preference))
         .route("/api/update/prepare", post(update::prepare))
@@ -165,6 +166,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
         .map(|sub| {
             json!({
                 "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),"localFile":sub.profile.local_file,
+                "missingGeo":resources::missing_geo(&sub.profile, &snapshot.databases),
                 "assets":sub.profile.assets.iter().map(resources::Asset::view).collect::<Vec<_>>(),"local":sub.url.is_empty(),"host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
             })
         })
@@ -503,8 +505,26 @@ async fn save_settings(
         .network
         .apply(&mut json!({}))
         .map_err(ApiError::bad_request)?;
-    let rules =
-        crate::routing::compile(&payload.rules, "default").map_err(ApiError::bad_request)?;
+    // 偏好不依赖订阅下载锁。提交时从最新状态保留规则，防止较早的页面快照
+    // 在下载完成后覆盖另一页刚保存的分流规则，反方向也一样。
+    context
+        .cores
+        .edit_nodes(|state| {
+            let rules = std::mem::take(&mut state.settings.rules);
+            state.settings = AppSettings { rules, ..payload };
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
+    context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"saved":true})))
+}
+
+async fn save_rules(
+    State(context): State<AppContext>,
+    Json(draft): Json<Vec<crate::routing::Rule>>,
+) -> Result<Json<Value>, ApiError> {
+    // 只有真正修改规则才需要检查地理库。仍与资源更新互斥，确保数据库索引不互相覆盖。
+    let rules = crate::routing::compile(&draft, "default").map_err(ApiError::bad_request)?;
     let _guard = context.cores.refreshing.lock().await;
     let db = resources::geo(
         context.store.directory(),
@@ -518,15 +538,15 @@ async fn save_settings(
         .cores
         .edit_nodes(|state| {
             // 即使代理尚未开启也要拒绝已删除的目标，不能等到下一次启动才报错。
-            if state.settings.rules != payload.rules {
+            if state.settings.rules != draft {
                 crate::routing::compile_for(
-                    &payload.rules,
+                    &draft,
                     "default",
                     Some(&crate::profile::Catalog::new(state)),
                 )?;
             }
             state.databases = db;
-            state.settings = payload;
+            state.settings.rules = draft;
             Ok(())
         })
         .map_err(ApiError::bad_request)?;
@@ -643,6 +663,7 @@ async fn add_subscription(
     .await
     .map_err(ApiError::bad_request)?;
 
+    let missing = resources::missing_geo(&profile, &db);
     let node_ids = nodes.iter().map(|node| node.id.clone()).collect::<Vec<_>>();
     let name = payload
         .name
@@ -673,7 +694,7 @@ async fn add_subscription(
         .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(
-        json!({"id":subscription.id,"imported":subscription.node_ids.len()}),
+        json!({"id":subscription.id,"imported":subscription.node_ids.len(),"missingGeo":missing}),
     ))
 }
 
@@ -934,6 +955,7 @@ async fn refresh_subscription(
     .load(&body)
     .await
     .map_err(ApiError::bad_request)?;
+    let missing = resources::missing_geo(&profile, &db);
     profile.local_file =
         !old.url.is_empty() && (editing_file || (partial && old.profile.local_file));
     if payload.edit.is_some() {
@@ -1032,7 +1054,9 @@ async fn refresh_subscription(
         })
         .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
-    Ok(Json(json!({"updated":count,"stale":stale})))
+    Ok(Json(
+        json!({"updated":count,"stale":stale,"missingGeo":missing}),
+    ))
 }
 
 async fn delete_subscription(
@@ -1655,6 +1679,50 @@ async fn monitor(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn preferences_save_while_refreshing_without_overwriting_rules() {
+        let file = std::env::temp_dir().join(format!("{}.json", new_id()));
+        let store = StateStore::from_file(file.clone());
+        let context = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store,
+        };
+        let mut stale = context.store.snapshot().settings;
+        let rules = vec![crate::routing::Rule {
+            kind: crate::routing::Kind::Domain,
+            value: "example.org".into(),
+            action: crate::routing::Action::Direct,
+        }];
+        let _ = save_rules(State(context.clone()), Json(rules.clone()))
+            .await
+            .unwrap();
+        // 模拟订阅在网络上等待。偏好保存必须先返回，且旧表单中的空规则不能清掉新规则。
+        let _downloading = context.cores.refreshing.lock().await;
+        stale.network.geo_auto = true;
+        let _ = tokio::time::timeout(
+            Duration::from_secs(2),
+            save_settings(State(context.clone()), Json(stale)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let result = StateStore::from_file(file.clone()).snapshot();
+        assert!(result.settings.network.geo_auto);
+        assert_eq!(result.settings.rules, rules);
+        drop(_downloading);
+        let _ = save_rules(State(context.clone()), Json(vec![]))
+            .await
+            .unwrap();
+        assert!(
+            StateStore::from_file(file.clone())
+                .snapshot()
+                .settings
+                .network
+                .geo_auto
+        );
+        std::fs::remove_file(file).unwrap();
+    }
 
     // 直接走保存接口并从磁盘重新加载，确保纯黑和旧版深蓝不会在重启时互相覆盖。
     #[tokio::test]

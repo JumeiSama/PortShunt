@@ -450,7 +450,7 @@ $("subscriptionCards").addEventListener("click", async event => {
     const message = deleting ? "订阅及其节点已删除" : result.stale
       ? `${result.stale} 个集合更新失败，已使用缓存` : `已更新 ${result.updated} 个节点`;
     finish(message, !!result.stale);
-    notify(message);
+    notify(geoHint(result) || message);
     await refresh();
   } catch (error) {
     finish(error.message, true);
@@ -461,13 +461,20 @@ $("subscriptionCards").addEventListener("click", async event => {
   }
 });
 
+// 提示跟随当前缓存状态。用户补齐地理库后无需刷新订阅，下一次状态回读即可清除。
+function geoHint(item) {
+  return item.missingGeo?.length
+    ? `固定端口和全局模式可用。使用规则模式前，请到「资源与检查」下载 ${item.missingGeo.join("、")}。`
+    : "";
+}
+
 let lastSubscriptionMarkup = "";
 function renderSubscriptions() {
   const target = $("subscriptionCards");
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small></div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -560,10 +567,10 @@ async function saveSubscription(reset){
   const finish = subscriptionProgress($("editStatus"), body.url ? "正在下载并校验新订阅" : "正在保存订阅");
   $("renameError").textContent="";
   try{
-    await api(endpoint,{method:"POST",body});
+    const result = await api(endpoint,{method:"POST",body});
     subDialog.close();
     await refresh();
-    notify("订阅已保存");
+    notify(geoHint(result) || "订阅已保存");
   }catch(e){$("renameError").textContent=e.message;}
   finally{finish();subSaving=false;subForm.inert=false;}
 }
@@ -692,7 +699,7 @@ $("addSubscription").addEventListener("click", async (event) => {
     $("subscriptionName").value = $("subscriptionUrl").value = "";
     const message = `已添加订阅，导入 ${result.imported} 个候选节点`;
     finish(message);
-    notify(message);
+    notify(geoHint(result) || message);
     await refresh();
   } catch (error) {
     finish(error.message, true);
@@ -707,13 +714,24 @@ $("addSubscription").addEventListener("click", async (event) => {
 const settingsForm = $("settingsForm");
 let settingsRevision = 0;
 let noticeTimer;
+const saveButton = $("saveSettings");
+let savingPreferences = false;
+let queuedPreferences = null;
+
+// 只锁住已提交的那一版。若用户继续编辑，新草稿可以再次点击保存。
+// 原生按钮和增强按钮共享这一个状态，避免显示“有未保存的修改”却无法操作。
+function showSaveState(pending) {
+  saveButton.disabled = pending;
+  saveButton.textContent = pending ? "保存中…" : "保存设置";
+  $("settingsNotice").textContent = pending ? "" : settingsDirty ? "有未保存的修改" : "设置已保存";
+}
 function markPreferencesDirty(event) {
   if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit")) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;
   settingsForm.classList.add("dirty");
-  $("settingsNotice").textContent = "有未保存的修改";
+  showSaveState(false);
 }
 settingsForm.addEventListener("input", markPreferencesDirty);
 settingsForm.addEventListener("change", markPreferencesDirty);
@@ -725,12 +743,10 @@ document.querySelectorAll("[data-pick-theme]").forEach((button) => button.addEve
 
 settingsForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const save = $("saveSettings");
-  if (save.disabled) return;
-  save.disabled = true;
-  const revision = settingsRevision;
+  if (saveButton.disabled) return;
+  clearTimeout(noticeTimer);
+  // 在禁用按钮前读取完整表单。快照只包含偏好，避免把旧的规则编辑结果一起发回。
   const settings = {
-    ...appState.settings,
     network: {
       dns: $("dns").value.trim(),
       ...Object.fromEntries(networkFields.map(key => [key, $(key).checked])),
@@ -742,23 +758,39 @@ settingsForm.addEventListener("submit", async (event) => {
     basePort: Number($("basePort").value),
     theme: $("themeMode").value,
   };
+  queuedPreferences = {revision: settingsRevision, settings};
+  showSaveState(true);
+  if (savingPreferences) return;
+  savingPreferences = true;
   try {
-    await api("/settings", { method: "POST", body: settings });
-    // 保存进行中允许继续修改。仅当草稿仍是本次提交的版本，才撤销保护并回读设置。
-    if (revision === settingsRevision) {
-      settingsDirty = false;
-      settingsForm.classList.remove("dirty");
-      $("settingsNotice").textContent = "设置已保存";
-      clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
-      if (!$("view-settings").classList.contains("active")) notify("设置已保存");
+    // 只排队明确点击过保存的最新快照。请求串行，防止慢响应把新值覆盖成旧值。
+    while (queuedPreferences) {
+      const {revision, settings} = queuedPreferences;
+      queuedPreferences = null;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20000);
+      try {
+        await api("/settings", {method:"POST", body:settings, signal:controller.signal});
+        if (revision === settingsRevision) {
+          settingsDirty = false;
+          settingsForm.classList.remove("dirty");
+          noticeTimer = setTimeout(() => { $("settingsNotice").textContent = ""; }, 2200);
+          if (!$("view-settings").classList.contains("active")) notify("设置已保存");
+        }
+      } catch (error) {
+        // 校验错误或本地服务无响应都保留草稿。超时不能证明后端没有写入。
+        settingsDirty = true;
+        settingsForm.classList.add("dirty");
+        if (!queuedPreferences) notify(controller.signal.aborted ? "保存超时，请核对设置或重试" : error.message);
+      } finally {
+        clearTimeout(timeout);
+      }
     }
-    await refresh();
-  } catch (error) {
-    // 保留未通过校验的输入，便于用户只修改错误项。
-    notify(error.message);
   } finally {
-    save.disabled = false;
+    savingPreferences = false;
+    showSaveState(false);
+    // /state 还会读取系统代理和端口，慢查询不应延长保存按钮的禁用时间。
+    void refresh();
   }
 });
 
