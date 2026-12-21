@@ -1,6 +1,6 @@
 [package]
 name = "portshunt"
-version = "0.7.7"
+version = "0.7.8"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"
@@ -11,9 +11,10 @@ signed-helpers = []
 
 [dependencies]
 ring = "0.17"
+png = "0.18"
 axum = "0.8"
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { version = "0.4", default-features = false, features = ["clock","serde"] }
 flate2 = "1"
 futures-util = "0.3"
 sha2 = "0.10"
@@ -45,8 +46,6 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Threading"] }
 
-[target.'cfg(target_os = "macos")'.build-dependencies]
-cc = "1"
-
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }

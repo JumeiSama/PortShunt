@@ -126,6 +126,15 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('#connectionRows .connection').length > 0);
     await page.locator('#pauseLive').click();
     await save('connections');
+    await page.locator('.live-row').first().click();
+    await page.mouse.move(0,0);
+    await save('connection-detail');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-view=history]').click();
+    await page.getByRole('radio',{name:'本周',exact:true}).click();
+    await page.locator('.daily-series>div').nth(4).waitFor({timeout:5000});
+    await save('history');
+    await require('./check-monitor.cjs')(page);
     await page.locator('[data-view="logs"]').click();
     await page.waitForFunction(() => document.getElementById('logOutput').textContent.includes('[连接]'));
     await save('logs');
@@ -161,7 +170,7 @@ async function main() {
     await save('system');
     // 按应用实际的最小窗口尺寸检查 Windows 标题栏和各页滚动范围。
     await page.setViewportSize({ width:920, height:640 });
-    for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','logs','settings']) {
+    for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','history','logs','settings']) {
       await page.locator('[data-view="' + view + '"]').click();
       await inspect('compact-' + view);
       await page.screenshot({ path:path.join(artifacts, 'compact-' + view + '.png') });
@@ -169,7 +178,7 @@ async function main() {
     for (const theme of ['black', 'pure-black', 'green']) {
       // 从真实入口切换并标记为待保存，避免定时回读把检查中的配色重置成系统主题。
       await page.locator('[data-pick-theme="' + theme + '"]').click();
-      for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','logs','settings']) {
+      for (const view of ['dashboard','nodes','system','routing','subscriptions','connections','history','logs','settings']) {
         await page.locator('[data-view="' + view + '"]').click();
         await inspect(theme + '-' + view);
       }

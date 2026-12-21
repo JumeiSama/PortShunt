@@ -405,6 +405,7 @@ checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
  "num-traits",
+ "serde",
  "windows-link 0.2.1",
 ]
 
@@ -2702,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "portshunt"
-version = "0.7.7"
+version = "0.7.8"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2718,6 +2719,7 @@ dependencies = [
  "maxminddb",
  "mime_guess",
  "plist",
+ "png",
  "regex",
  "reqwest 0.12.28",
  "ring",

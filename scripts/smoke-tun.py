@@ -80,6 +80,14 @@ def verify_owner(read_apps, port=None):
         assert len(resp.read(65536)) == 65536
         time.sleep(1.5)
         assert count() > before, 'TCP client was not identified in usage'
+        if sys.platform == 'win32' and port:
+            # 系统代理入口有确定的发起进程，可以核对端口和进程，不对 TUN 的推断强加同一条件。
+            rows = api('monitor', scope='system', action='list')['connections']
+            assert any('python' in (row['process'] or '').lower() and str(port) in row['entry'] for row in rows)
+            history = api('history', scope='system', period='today', action='list')['totals']
+            assert history['download'] >= 65536 and any('python' in app.lower() for app in history['apps'])
+            assert sum(history['nodes'].values()) <= history['download'] + history['upload']
+            print('Live application, entry and traffic history passed', flush=True)
         assert resp.read() == b'!'
         print('Verified originating application via', 'system proxy' if port else 'TUN', flush=True)
     finally:

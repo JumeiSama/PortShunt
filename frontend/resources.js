@@ -112,31 +112,6 @@ $('geoRows').onclick = event => {
   if (event.target.dataset.geo) syncAssets(event.target.dataset.geo);
 };
 
-// 只在连接页请求目标信息，切换入口后废弃先前请求和计时基准，避免把两个内核的流量相减。
-let liveScope='system',lastSample=null,liveBusy=false,paused=false;
-function drawLive(){
-  const d=lastSample||{};const rows=d.connections||[];const query=$('connectionFilter').value.trim().toLowerCase();
-  $('closeAll').disabled=!rows.length;
-  $('liveStats').innerHTML=[['当前连接',rows.length],['下载',bytes(d.down||0)+'/s'],['上传',bytes(d.up||0)+'/s'],['本次传输',bytes((d.download||0)+(d.upload||0))],['内核内存',bytes(d.memory||0)]].map(([key,v])=>`<div><small>${key}</small><b>${v}</b></div>`).join('');
-  $('connectionRows').innerHTML=rows.filter(r=>[r.host,r.ip,r.rule,...r.route].join(' ').toLowerCase().includes(query)).map(r=>`<div class="asset connection"><div><b>${escapeHtml(r.host||r.ip)}:${escapeHtml(r.port)}</b><small>${escapeHtml([r.network,r.rule,r.route.join(' ← ')].filter(Boolean).join(' · '))}</small></div><div class="right"><b>↓ ${bytes(r.download)}</b><small>↑ ${bytes(r.upload)}</small></div><button class="button button-small" data-cut="${escapeHtml(r.id)}">断开</button></div>`).join('')||`<div class="empty-state">${d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理或 TUN':'请先启动多端口代理'}</div>`;
-}
-async function pollConnections(){
-  if(paused||liveBusy||document.hidden||!$('view-connections').classList.contains('active'))return;
-  liveBusy=true;const scope=liveScope;
-  try{
-    const d=await monitor(scope,'list');if(scope!==liveScope||paused)return;
-    d.time=performance.now();if(d.active&&lastSample?.active){const interval=Math.max(.01,(d.time-lastSample.time)/1000);d.down=Math.max(0,d.download-lastSample.download)/interval;d.up=Math.max(0,d.upload-lastSample.upload)/interval}
-    lastSample=d;drawLive();
-  }catch(e){$('connectionRows').textContent=e.message}finally{liveBusy=false}
-}
-$('connectionScopes').onclick=e=>{if(!e.target.dataset.scopeId)return;liveScope=e.target.dataset.scopeId;lastSample=null;paused=false;$('pauseLive').textContent='暂停刷新';for(const b of $('connectionScopes').children)b.setAttribute('aria-pressed',String(b===e.target));drawLive();pollConnections()};
-$('connectionFilter').oninput=drawLive;
-$('pauseLive').onclick=()=>{paused=!paused;$('pauseLive').textContent=paused?'恢复刷新':'暂停刷新';pollConnections()};
-async function disconnect(id){try{await monitor(liveScope,id?'close':'clear',id);paused=false;$('pauseLive').textContent='暂停刷新';await pollConnections()}catch(e){notify(e.message)}}
-$('connectionRows').onclick=e=>{if(e.target.dataset.cut)disconnect(e.target.dataset.cut)};
-$('closeAll').onclick=()=>{if(confirm('断开当前入口的所有活动连接？'))disconnect()};
-setInterval(pollConnections,1500);
-
 // 原始顺序是规则优先级。只对显示结果分页，检索后仍保留原行号。
 let imported=[],rulePage=0;
 async function loadRules(){

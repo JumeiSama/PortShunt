@@ -161,6 +161,11 @@ impl StateStore {
         })
     }
 
+    // 独立实例与测试使用各自配置对应的历史，自动备份不会打包本机用量。
+    pub fn history_path(&self) -> PathBuf {
+        self.file.with_extension("traffic.json")
+    }
+
     pub fn directory(&self) -> &std::path::Path {
         self.file.parent().expect("应用配置必须具有父目录")
     }

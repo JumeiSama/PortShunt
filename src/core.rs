@@ -52,6 +52,7 @@ pub struct CoreManager {
     pub traffic: Mutex<crate::traffic::Meter>,
     // 运行期间更换节点会重建内核，累计用量不能随内核的瞬时速率一起重置。
     pub usage: Mutex<crate::traffic::Usage>,
+    pub history: Mutex<crate::history::History>,
     // 测速临时实例与实际系统入口分离。并行测试共享一次启动，退出时同步回收子进程。
     probes: Mutex<Option<system_runtime::ProbeRun>>,
     // 只缓存本次运行的手动测速，避免覆盖多端口的独立定时检测结果。
@@ -80,6 +81,7 @@ impl CoreManager {
             generation: AtomicU64::new(0),
             traffic: Mutex::default(),
             usage: Mutex::default(),
+            history: Mutex::new(crate::history::History::open(store.history_path())),
             probes: Mutex::default(),
             tray_delays: Mutex::default(),
             testing: Default::default(),

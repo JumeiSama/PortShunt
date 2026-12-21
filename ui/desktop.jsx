@@ -58,7 +58,7 @@ function mountSwitches() {
 // 成功前不挂载画布开关，保留原生的键盘、点击和无障碍状态。
 getGlassRuntime().then(mountSwitches).catch(error => console.warn('无法初始化滑动开关',error));
 for (const id of ['dashModes','modes']) choices(byId(id), 'sm');
-for (const id of ['nodeTabs', 'subscriptionTabs', 'connectionScopes']) choices(byId(id), 'md');
+for (const id of ['nodeTabs', 'subscriptionTabs', 'connectionScopes', 'periods', 'rankBy']) choices(byId(id), 'md');
 for (const id of ['dashDelay', 'addPort', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
 for (const id of ['saveSettings', 'addSubscription']) action(byId(id), 'md');
 

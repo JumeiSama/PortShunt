@@ -1,7 +1,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod api;
+mod app_icon;
 mod backup;
 mod core;
+mod history;
 mod jobs;
 mod lan;
 #[cfg(target_os = "macos")]
@@ -154,10 +156,14 @@ fn main() {
                 tray::show(handle);
                 store.log(format!("[系统代理] 请恢复原设置后再退出：{error}"));
             }
-        } else if matches!(event, tauri::RunEvent::Exit)
-            && let Err(e) = cores.shutdown()
-        {
-            eprintln!("退出时未能恢复系统代理：{e}");
+        } else if matches!(event, tauri::RunEvent::Exit) {
+            if let Err(e) = cores.shutdown() {
+                eprintln!("退出时未能恢复系统代理：{e}");
+            }
+            // 真正退出时提交最后不足 30 秒的增量。隐藏到托盘时采样保持运行。
+            if let Err(e) = cores.history.lock().unwrap().flush() {
+                eprintln!("{e}");
+            }
         }
     });
 }

@@ -1,5 +1,6 @@
 //! 使用仅当前用户可进入的短路径目录。macOS 的 Unix 套接字路径有长度限制，
 //! 放在用户数据目录里可能超长。控制接口无需另开 TCP 端口，也不向网页返回访问目标。
+use crate::history::{Totals, add};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -352,14 +353,15 @@ impl Sample {
                     .filter(|s| !udp && s.ip().is_loopback())
                     .and_then(|s| clients.get(&s.port()));
                 m.process_path.clear();
-                m.process = client
+                m.process.clear();
+                m.process_path = client
                     .and_then(|s| owners.lookup(*s, *listener, false))
                     .unwrap_or_default();
             } else if m.label().is_none()
                 && let Some(addr) = m.source()
             {
                 // 对 TUN 来说 inboundPort 不是本机代理端口，匹配原始连接的本地端点即可。
-                m.process = owners
+                m.process_path = owners
                     .lookup(addr, port(&m.inbound_port).unwrap_or_default(), udp)
                     .unwrap_or_default();
             }
@@ -369,6 +371,9 @@ impl Sample {
 
 #[derive(Default, Serialize)]
 pub struct Usage {
+    // 仅用于当前活动连接，随连接移除。绝不向流量 API 返回可执行文件路径。
+    #[serde(skip)]
+    pub owners: [HashMap<String, Owner>; 2],
     ports: Counters,
     system: Counters,
     #[cfg(target_os = "macos")]
@@ -381,6 +386,14 @@ struct Counters {
     download: u64,
     apps: HashMap<String, u64>,
 }
+#[derive(Default, Clone)]
+pub struct Owner {
+    pub app: String,
+    pub process: String,
+    pub path: String,
+    pub inferred: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Baseline {
     previous: (u64, u64),
@@ -391,6 +404,15 @@ pub(crate) struct Baseline {
 }
 impl Baseline {
     fn update(&mut self, usage: &mut Counters, sample: &Sample) {
+        self.measure(usage, sample, |_, _, _| {});
+    }
+    // 复用已按方向限额的增量，历史和仪表盘使用完全相同的内核计数基线。
+    fn measure(
+        &mut self,
+        usage: &mut Counters,
+        sample: &Sample,
+        mut observe: impl FnMut(&Connection, Option<&str>, u64),
+    ) {
         let totals = (sample.totals.upload_total, sample.totals.download_total);
         if totals.0 < self.previous.0 || totals.1 < self.previous.1 {
             *self = Self::default();
@@ -415,6 +437,7 @@ impl Baseline {
             active.insert(c.id.clone(), (c.upload, c.download, label.clone()));
             let sent = c.upload.saturating_sub(old.0).min(up);
             let received = c.download.saturating_sub(old.1).min(down);
+            observe(c, label.as_deref(), sent.saturating_add(received));
             up -= sent;
             down -= received;
             if let Some(name) = label
@@ -450,6 +473,144 @@ impl Baseline {
             }
             *n > 0
         });
+    }
+}
+
+// 仅对发生流量的出口解析一次显示名。订阅和节点以当时的名称分组，删除订阅后仍可查看之前的用量。
+fn classify(
+    delta: &mut Totals,
+    state: &crate::state::AppState,
+    exits: HashMap<String, u64>,
+    system: bool,
+) {
+    use base64::Engine;
+    for (key, n) in exits {
+        let node = if system {
+            let id = key.strip_prefix("sys-").and_then(|s| {
+                base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(s)
+                    .ok()
+            });
+            state
+                .nodes
+                .iter()
+                .find(|v| Some(v.id.as_bytes()) == id.as_deref())
+        } else {
+            let port = key.strip_prefix("ps-").and_then(|s| s.parse::<u16>().ok());
+            state
+                .nodes
+                .iter()
+                .find(|v| v.enabled && Some(v.local_port) == port)
+        };
+        if let Some(node) = node {
+            let source = match &node.subscription_id {
+                Some(id) => state
+                    .subscriptions
+                    .iter()
+                    .find(|s| s.id == *id)
+                    .map_or("已移除订阅", |s| s.name.as_str()),
+                None => "手动导入",
+            };
+            add(&mut delta.nodes, &format!("{} · {source}", node.name), n);
+            add(&mut delta.subscriptions, source, n);
+        } else if key == "DIRECT" {
+            add(&mut delta.nodes, "直连", n);
+            add(&mut delta.subscriptions, "直连", n);
+        }
+    }
+}
+
+impl Baseline {
+    fn capture(
+        &mut self,
+        manager: &crate::core::CoreManager,
+        sample: &Sample,
+        tun: Option<TunReport>,
+    ) -> Totals {
+        let system = tun.is_some();
+        let mut delta = Totals::default();
+        let mut exits = HashMap::new();
+        let mut usage = manager.usage.lock().unwrap();
+        let mut owners = std::mem::take(&mut usage.owners[system as usize]);
+        let mut next = HashMap::new();
+        let current = if system {
+            &mut usage.system
+        } else {
+            &mut usage.ports
+        };
+        let before = (current.upload, current.download);
+        self.measure(current, sample, |c, label, amount| {
+            let m = &c.metadata;
+            let mut owner = owners.remove(&c.id).unwrap_or_default();
+            if owner.app.is_empty() || owner.inferred {
+                if let Some(name) = label {
+                    let process = if m.process.is_empty() {
+                        &m.process_path
+                    } else {
+                        &m.process
+                    };
+                    owner = Owner {
+                        app: name.into(),
+                        process: process.rsplit(['/', '\\']).next().unwrap_or("").to_string(),
+                        path: m.process_path.clone(),
+                        inferred: false,
+                    };
+                } else if let Some(report) = &tun {
+                    // 多个应用同时访问同一目标时撤销推断，不将上次匹配当作确定的进程。
+                    owner = Owner::default();
+                    if let Some(name) = m
+                        .destination_key()
+                        .and_then(|k| report.owners.get(&k))
+                        .and_then(Option::as_ref)
+                    {
+                        owner.app = name.clone();
+                        owner.inferred = true;
+                    }
+                }
+            }
+            if amount > 0 {
+                if !owner.app.is_empty() && !owner.inferred {
+                    add(&mut delta.apps, &owner.app, amount);
+                }
+                if let Some(exit) = c.chains.first() {
+                    add(&mut exits, exit, amount);
+                }
+                if !system
+                    && let Some(port) = port(&m.inbound_port)
+                        .or_else(|| c.chains.first()?.strip_prefix("ps-")?.parse().ok())
+                {
+                    add(&mut delta.ports, &port.to_string(), amount);
+                }
+            }
+            next.insert(c.id.clone(), owner);
+        });
+        delta.upload = current.upload - before.0;
+        delta.download = current.download - before.1;
+        if let Some(report) = tun {
+            // TUN 历史使用网卡实测的应用增量，不用目标相同这一推断来记账。
+            // 两个采样时钟存在偏差，只分配本轮剩余字节，不把跨日或暂停前的余额带入新记录。
+            let mut remaining = delta
+                .upload
+                .saturating_add(delta.download)
+                .saturating_sub(delta.apps.values().sum::<u64>());
+            for (app, amount) in &report.apps {
+                let used = remaining.min(*amount);
+                add(&mut delta.apps, app, used);
+                remaining -= used;
+            }
+            self.assign_tun(current, report.apps);
+        }
+        usage.owners[system as usize] = next;
+        drop(usage);
+        if !exits.is_empty() {
+            classify(
+                &mut delta,
+                &manager.store.data.read().unwrap(),
+                exits,
+                system,
+            );
+        }
+        delta
     }
 }
 
@@ -568,6 +729,12 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             let sample = device.read();
             manager.usage.lock().unwrap().device = sample;
         }
+        if manager.history.lock().unwrap().due() {
+            // 文件同步放到阻塞线程，不占用网络执行器，也不持有用量或配置锁。
+            let writer = manager.clone();
+            let _ =
+                tokio::task::spawn_blocking(move || writer.history.lock().unwrap().flush()).await;
+        }
         let path = manager
             .traffic
             .lock()
@@ -577,6 +744,12 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             .map(|c| c.0.clone());
         // TUN 和系统代理共用同一个内核，只采一次。两个计数器各自做差，切换时不会出现流量尖峰。
         let ep = manager.system_endpoint();
+        if path.is_none() {
+            manager.usage.lock().unwrap().owners[0].clear();
+        }
+        if ep.is_none() {
+            manager.usage.lock().unwrap().owners[1].clear();
+        }
         let tun = manager.clone();
         // 授权通道使用阻塞 I/O。单独采集并且只尝试获取锁，避免与网卡切换互相等待。
         let apps = async move {
@@ -593,10 +766,10 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             data.log_connections(&manager.store, &ports.1, None, None);
             let mut meter = manager.traffic.lock().unwrap();
             if meter.channel.as_ref().is_some_and(|c| c.0 == path) {
-                ports
-                    .1
-                    .update(&mut manager.usage.lock().unwrap().ports, &data);
                 meter.record(data.totals, Instant::now());
+                drop(meter);
+                let delta = ports.1.capture(&manager, &data, None);
+                manager.history.lock().unwrap().record(false, delta);
             }
         }
         if let Some((path, mut data)) = b
@@ -605,11 +778,8 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         {
             data.identify(Some(&clients), &system.1);
             data.log_connections(&manager.store, &system.1, Some(&clients), Some(&apps));
-            {
-                let mut usage = manager.usage.lock().unwrap();
-                system.1.update(&mut usage.system, &data);
-                system.1.assign_tun(&mut usage.system, apps.apps);
-            }
+            let delta = system.1.capture(&manager, &data, Some(apps));
+            manager.history.lock().unwrap().record(true, delta);
             manager.record_system(&path, data.totals);
         }
     }
@@ -671,6 +841,68 @@ mod tests {
         store.clear_logs();
         assert!(store.logs().is_empty());
     }
+    #[test]
+    fn daily_delta_excludes_private_metadata_and_repeated_samples() {
+        let store =
+            crate::state::StateStore::from_file(std::env::temp_dir().join(crate::state::new_id()));
+        let manager = crate::core::CoreManager::new(store);
+        let sample:Sample=serde_json::from_value(serde_json::json!({"uploadTotal":20,"downloadTotal":30,"connections":[
+            {"id":"test","upload":42,"download":12,"chains":["ps-20001"],"metadata":{"host":"private.test","processPath":"/secret/Example.app/Contents/Example","inboundPort":"20001"}}
+        ]})).unwrap();
+        let mut base = Baseline::default();
+        let d = base.capture(&manager, &sample, None);
+        assert_eq!(d.apps["Example"], 32);
+        assert_eq!(d.ports["20001"], 32);
+        assert_eq!(d.upload + d.download, 50);
+        let json = serde_json::to_string(&d).unwrap();
+        assert!(!json.contains("secret") && !json.contains("private.test"));
+        assert!(base.capture(&manager, &sample, None).apps.is_empty());
+        assert!(
+            !serde_json::to_string(&*manager.usage.lock().unwrap())
+                .unwrap()
+                .contains("secret")
+        );
+    }
+    #[test]
+    fn history_uses_actual_exit_and_caps_tun_at_shared_total() {
+        let store =
+            crate::state::StateStore::from_file(std::env::temp_dir().join(crate::state::new_id()));
+        let mut nodes = crate::parser::parse_import(
+            "proxies:\n  - {name: Example, type: http, server: 127.0.0.1, port: 9898}",
+            None,
+        )
+        .unwrap();
+        let key = crate::profile::alias(&nodes[0].id);
+        nodes[0].enabled = true;
+        nodes[0].local_port = 20001;
+        store.data.write().unwrap().nodes = nodes;
+        let manager = crate::core::CoreManager::new(store);
+        let sample: Sample = serde_json::from_value(
+            serde_json::json!({"uploadTotal":0,"downloadTotal":50,"connections":[
+                {"id":"a","download":20,"chains":[key,"group"],"metadata":{"process":"Mail"}},
+                {"id":"b","download":30,"chains":["DIRECT"]}
+            ]}),
+        )
+        .unwrap();
+        let report = TunReport {
+            apps: HashMap::from([("Safari".into(), 55)]),
+            ..Default::default()
+        };
+        let delta = Baseline::default().capture(&manager, &sample, Some(report));
+        assert_eq!(delta.apps["Safari"], 30);
+        assert_eq!(delta.apps["Mail"], 20);
+        assert_eq!(delta.nodes["Example · 手动导入"], 20);
+        assert_eq!(delta.subscriptions["直连"], 30);
+        let mut fixed = Totals::default();
+        classify(
+            &mut fixed,
+            &manager.store.snapshot(),
+            HashMap::from([("ps-20001".into(), 16)]),
+            false,
+        );
+        assert_eq!(fixed.nodes["Example · 手动导入"], 16);
+    }
+
     #[test]
     fn mixed_tun_and_system_do_not_double_count() {
         let mut b = Baseline::default();

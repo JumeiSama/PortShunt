@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/glass.css">
   <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/monitor.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -63,6 +64,10 @@
         <button class="nav-item" data-view="connections">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3.5-8L15 20l3-8h4"/></svg>
           实时连接
+        </button>
+        <button class="nav-item" data-view="history">
+          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V4m5 12V8"/></svg>
+          历史流量
         </button>
         <button class="nav-item" data-view="logs">
           <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>
@@ -288,10 +293,43 @@
         <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2>当前订阅的原始规则</h2><p id="importedCount"></p></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
       </section>
 
-        <section class="view" id="view-connections">
-        <div class="page-heading"><div class="segments" id="connectionScopes" aria-label="连接入口"><button data-scope-id="system" aria-pressed="true">系统代理</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
-          <section class="panel assets"><div id="liveStats" aria-live="polite"></div><div class="panel-heading compact"><input type="search" class="search-input" id="connectionFilter" placeholder="搜索目标、规则或线路…" aria-label="搜索连接"><div class="button-row"><button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button></div></div><div id="connectionRows"></div></section>
+      <section class="view" id="view-connections">
+        <div class="page-heading"><div class="segments" id="connectionScopes" aria-label="连接入口"><button data-scope-id="system" aria-pressed="true">系统代理 / TUN</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
+        <section class="panel monitor-panel">
+          <div id="liveStats"></div>
+          <div class="monitor-tools">
+            <input type="search" class="search-input" id="connectionFilter" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
+            <select id="protocolFilter" aria-label="协议"><option value="">全部协议</option><option>TCP</option><option>UDP</option></select>
+            <select id="liveOrder" aria-label="排序"><option value="start">最新连接</option><option value="download">下载最多</option><option value="upload">上传最多</option><option value="duration">时长最长</option></select>
+            <button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button>
+          </div>
+          <div class="monitor-strip"><span id="liveStatus"></span><button class="link-button" id="showFailures" hidden></button></div>
+          <div id="connectionRows"></div>
+          <button class="link-button" id="moreLive" hidden>显示更多连接</button>
         </section>
+        <dialog id="connectionDetail" aria-labelledby="detailsTitle">
+          <header><h2 id="detailsTitle">连接详情</h2><button class="button button-small" id="dismissDetail" aria-label="关闭详情">关闭</button></header>
+          <div id="detailBody"></div>
+          <p id="copyNote" role="status"></p>
+        </dialog>
+      </section>
+      <section class="view" id="view-history">
+        <div class="page-heading"><div class="segments" id="periods" aria-label="统计周期"><button data-period="today" aria-pressed="true">今日</button><button data-period="week" aria-pressed="false">本周</button><button data-period="month" aria-pressed="false">本月</button></div></div>
+        <section class="panel monitor-panel">
+          <div class="history-head">
+            <h2 id="historyRange">流量概览</h2>
+            <select id="historyScope" aria-label="统计入口"><option value="all">全部代理</option><option value="system">系统代理 / TUN</option><option value="ports">多端口代理</option></select>
+          </div>
+          <div id="historyTotals"></div>
+          <div id="dailyBars" aria-label="每日上传与下载"></div>
+          <div class="history-head">
+            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button></div>
+            <span id="rankHint"></span>
+          </div>
+          <div id="historyRows"></div>
+        </section>
+        <div class="history-bottom"><p id="historyNote" role="status"></p><button class="button" id="pauseHistory">暂停记录</button><button class="button danger" id="clearHistory">清空历史</button></div>
+      </section>
       <section class="view" id="view-logs">
         <div class="page-heading"><button id="pauseLogs" aria-pressed="false" class="button">暂停</button><button id="clearLogs" class="button danger">清除</button><button id="refreshLogs" class="button">刷新日志</button></div>
         <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><span id="logCount"></span></div>
@@ -442,6 +480,7 @@
   <script src="/shortcuts.js" defer></script>
   <script src="/system.js" defer></script>
   <script src="/resources.js" defer></script>
+  <script src="/monitor.js" defer></script>
   <script src="/diagnostics.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/workspace.js" defer></script>

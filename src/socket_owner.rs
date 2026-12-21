@@ -43,7 +43,7 @@ impl Owners {
         }
         self.names
             .entry(pid)
-            .or_insert_with(|| super::app_label("", &platform::path(pid)?))
+            .or_insert_with(|| platform::path(pid))
             .clone()
     }
 }

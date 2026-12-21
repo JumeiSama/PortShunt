@@ -715,7 +715,9 @@ impl CoreManager {
             && old.selection.source == next.selection.source
             && before.mode != Mode::Direct
         {
-            return Err("系统代理或 TUN 正在使用该订阅，请先切换来源，或关闭系统代理和 TUN 后重试".into());
+            return Err(
+                "系统代理或 TUN 正在使用该订阅，请先切换来源，或关闭系统代理和 TUN 后重试".into(),
+            );
         }
         let fingerprint = |state: &AppState, menu: &Catalog| -> Result<Value, String> {
             let xray = state
@@ -813,6 +815,30 @@ async fn relay_owner_on_real_macos_mixed_port() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     let usage = serde_json::to_value(&*manager.usage.lock().unwrap()).unwrap();
 
+    // 历史与活动列表都应能识别真正的请求进程，不允许直接把中继程序当作发起者。
+    let history = manager
+        .history
+        .lock()
+        .unwrap()
+        .query("list", "today", "system", chrono::Local::now().date_naive())
+        .unwrap();
+    assert!(
+        history["totals"]["apps"]["curl"]
+            .as_u64()
+            .unwrap_or_default()
+            >= 65536
+    );
+    assert!(
+        history["totals"]["nodes"]["直连"]
+            .as_u64()
+            .unwrap_or_default()
+            >= 65536
+    );
+    assert!(
+        manager.usage.lock().unwrap().owners[1]
+            .values()
+            .any(|o| o.process == "curl")
+    );
     sock.write_all(b"!").await.unwrap();
     curl.wait().unwrap();
     sampler.abort();

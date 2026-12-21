@@ -49,6 +49,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
         .route("/api/monitor", post(monitor))
+        .route("/api/history", post(history))
         .route("/api/diagnostics/services", post(exit_quality::services))
         // 离线名单来自用户选择的 JSONL。JSON 传输时引号和换行会转义，原文上限另行检查。
         .route(
@@ -1420,6 +1421,98 @@ async fn tun(
 mod diagnostics;
 #[path = "exit_quality.rs"]
 mod exit_quality;
+#[derive(Deserialize)]
+struct HistoryRequest {
+    action: String,
+    period: String,
+    scope: String,
+}
+async fn history(
+    State(ctx): State<AppContext>,
+    Json(req): Json<HistoryRequest>,
+) -> Result<Json<Value>, ApiError> {
+    // 变更记录偏好或清空时需要同步落盘，避免阻塞 API 的异步执行器。
+    tokio::task::spawn_blocking(move || {
+        ctx.cores.history.lock().unwrap().query(
+            &req.action,
+            &req.period,
+            &req.scope,
+            chrono::Local::now().date_naive(),
+        )
+    })
+    .await
+    .map_err(|_| ApiError::internal("历史查询失败"))?
+    .map(Json)
+    .map_err(ApiError::bad_request)
+}
+
+// 拨号失败时内核通常还未分配连接 ID。按入口展示近期错误，不将它猜测性地绑定到同域名的活动连接。
+// 只提取时间、受限的目标字段和原因分类，避免把原始警告中的上游地址或凭据传给详情页。
+fn recent_failures(lines: Vec<String>, system: bool) -> Vec<Value> {
+    let prefix = if system {
+        "[系统 mihomo] "
+    } else {
+        "[mihomo] "
+    };
+    lines
+        .iter()
+        .rev()
+        .filter_map(|line| {
+            let (time, entry) = line.split_once("  ")?;
+            let message = entry.strip_prefix(prefix)?;
+            let (network, tail) = if let Some((_, s)) = message.split_once("[TCP] dial ") {
+                ("TCP", s)
+            } else if let Some((_, s)) = message.split_once("[UDP] dial ") {
+                ("UDP", s)
+            } else {
+                return None;
+            };
+            let (target, reason) = tail.split_once(" --> ")?.1.split_once(" error: ")?;
+            if target.len() > 260
+                || !target
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || ".:-_[]".contains(c))
+            {
+                return None;
+            }
+            let reason = reason.to_ascii_lowercase();
+            let cause = if reason.contains("no such host")
+                || reason.contains("dns")
+                || reason.contains("resolve")
+            {
+                "域名解析失败"
+            } else if reason.contains("refused") {
+                "连接被拒绝"
+            } else if reason.contains("timeout")
+                || reason.contains("timed out")
+                || reason.contains("deadline exceeded")
+            {
+                "连接超时"
+            } else if reason.contains("unreachable") || reason.contains("no route") {
+                "网络不可达"
+            } else if reason.contains("certificate") || reason.contains("tls") {
+                "TLS 握手或证书错误"
+            } else if reason.contains("reset by peer") {
+                "对端重置连接"
+            } else if reason.contains("eof") {
+                "对端提前关闭连接"
+            } else {
+                "拨号失败，详见运行日志"
+            };
+            Some(json!({"time":time,"network":network,"target":target,"cause":cause}))
+        })
+        .take(20)
+        .collect()
+}
+#[test]
+fn failure_summary_is_scoped_and_omits_raw_error() {
+    let lines=vec!["12:34:56  [系统 mihomo] warning \"[TCP] dial DIRECT (match Match/) 127.0.0.1:3000 --> test.example:443 error: private:80 connect: connection refused\"".into()];
+    assert!(recent_failures(lines.clone(), false).is_empty());
+    let result = recent_failures(lines, true);
+    assert_eq!(result[0]["cause"], "连接被拒绝");
+    assert!(!result[0].to_string().contains("private"));
+}
+
 // 监控和主动检测分开。前者只允许查看或关闭本机内核的连接。
 #[derive(Deserialize)]
 struct MonitorRequest {
@@ -1522,13 +1615,40 @@ async fn monitor(
             json!({"active":true,"source":catalog.source,"groups":groups,"delays":delays}),
         ));
     }
+    let system = req.scope == "system";
+    let relay = if system {
+        context.cores.relay_clients()
+    } else {
+        None
+    };
+    let tun = system && context.cores.tun_active();
+    let owners = context.cores.usage.lock().unwrap().owners[system as usize].clone();
+    let mut paths = std::collections::HashMap::new();
     let connections=data["connections"].as_array().into_iter().flatten().map(|c|{
         let m=&c["metadata"];
         let route=c["chains"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|v|labels.get(v).map_or(v,|(_,name)|name.as_str())).collect::<Vec<_>>();
-        json!({"id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],"network":m["network"],"rule":c["rule"],"route":route,"upload":c["upload"],"download":c["download"],"start":c["start"]})
+        let port=|v:&Value|v.as_str().and_then(|s|s.parse::<u16>().ok()).or_else(||u16::try_from(v.as_u64()?).ok()).filter(|p|*p!=0);
+        let entry=match &relay {
+            Some((listen,clients)) if port(&m["sourcePort"]).is_some_and(|p|clients.contains_key(&p))=>format!("系统代理 :{listen}"),
+            Some(_) if tun=>"TUN".into(),
+            Some((listen,_))=>format!("系统代理 :{listen}"),
+            _=>port(&m["inboundPort"]).map_or("固定端口".into(),|p|format!("固定端口 :{p}")),
+        };
+        // 网络入口和实时列表异步刷新。没有同一 ID 的可靠记录时等待下轮采样，
+        // 不能直接把中继进程（PortShunt 或 mihomo）当成来源应用。
+        let owner=c["id"].as_str().and_then(|id|owners.get(id));
+        if let Some(owner)=owner && !owner.path.is_empty(){paths.insert(owner.app.clone(),owner.path.clone());}
+        json!({"id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],"network":m["network"],
+            "app":owner.map(|o|&o.app),"process":owner.map(|o|&o.process),"inferred":owner.is_some_and(|o|o.inferred),
+            "entry":entry,"rule":c["rule"],"payload":c["rulePayload"],"route":route,
+            "upload":c["upload"],"download":c["download"],"start":c["start"]})
     }).collect::<Vec<_>>();
+    let icons = tokio::task::spawn_blocking(move || crate::app_icon::icons(paths))
+        .await
+        .unwrap_or_default();
+    let failures = recent_failures(context.store.logs(), system);
     Ok(Json(
-        json!({"active":true,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":data["memory"]}),
+        json!({"active":true,"icons":icons,"failures":failures,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":data["memory"]}),
     ))
 }
 

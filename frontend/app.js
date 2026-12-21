@@ -80,6 +80,7 @@ function navigate(view) {
   scrollArea.scrollTo(0, 0);
   refreshLan();
   if(view==="connections") pollConnections();
+  if(view==="history") loadHistory();
   if(view==="routing") loadRules();
   if(view==="settings") { loginItem(); networkService(); }
 }

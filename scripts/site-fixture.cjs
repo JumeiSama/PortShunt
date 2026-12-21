@@ -75,11 +75,28 @@ function response(url, body = {}, platform) {
     case '/api/lan': return [{interface:platform === 'windows' ? 'Wi-Fi' : 'en0', ip:'192.168.1.24'}];
     case '/api/state': return state(platform);
     case '/api/traffic': return traffic();
+    case '/api/history': {
+      // 所有维度都来自同一批示例总数，避免图表和排行榜的统计口径不一致。
+      const count=body.period==='month'?18:body.period==='week'?5:1;
+      const days=Array.from({length:count},(_,i)=>({
+        date:'2026-12-'+(19-count+i),upload:[80,54,122,95,82][i%5]*MB,download:[340,680,550,780,490][i%5]*MB,
+      }));
+      const upload=days.reduce((s,d)=>s+d.upload,0),download=days.reduce((s,d)=>s+d.download,0);
+      const split=(names,values)=>Object.fromEntries(names.map((name,i)=>[name,Math.floor((upload+download)*values[i]/100)]));
+      return {days,paused:body.action==='pause',totals:{upload,download,
+        apps:split(['Safari','Mail','Firefox','音乐','终端'],[48,24,16,8,3]),
+        nodes:split(['香港 01 · 个人网络','东京 02 · 工作网络','直连'],[61,28,10]),
+        subscriptions:split(['个人网络','工作网络','直连'],[61,28,10]),ports:split(['20001','20002'],[60,40])}};
+    }
     case '/api/monitor': return body.action === 'groups'
       ? { active: true, source: 'personal', groups: { auto: 'personal-0' }, delays: {} }
       : { active: true, download: 120 * MB, upload: 4 * MB, memory: 62 * MB,
+        failures:[{time:'10:24:12',network:'TCP',target:'updates.example.org:443',cause:'连接超时'}],
         connections: ['docs.example.org', 'cdn.example', 'sync.office.example', 'images.example.org', 'api.example.org'].map((host, i) => ({
-          id: `connection-${i}`, host, ip: `192.0.2.${20 + i}`, port: 443, network: 'TCP',
+          id: `connection-${i}`, host, ip: `192.0.2.${20 + i}`, port: 443, network: i===1?'UDP':'TCP',
+          app:['Safari','Firefox','Mail','音乐','终端'][i],process:['Safari','firefox','Mail','Music','curl'][i],
+          entry:body.scope==='ports'?'固定端口 :20001':i%2?'TUN':'系统代理 :10809',inferred:i===3,
+          start:new Date(Date.parse(capturedAt)-(48+63*i)*1000).toISOString(),payload:i===2?'office.example':'',
           rule: i === 2 ? 'DOMAIN-SUFFIX' : 'MATCH', route: i === 2 ? ['DIRECT'] : ['香港 01', '亚洲线路'], download: (18 - i * 3) * MB, upload: (200 + i * 42) * 1024,
         })) };
     case '/api/rules': return { source: 'personal', overrides: ['DOMAIN-SUFFIX,team.example,全球线路'], rules };
