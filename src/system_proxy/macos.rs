@@ -163,9 +163,10 @@ impl Backend for Mac {
         expected: &Dictionary,
         next: &Dictionary,
         port: Option<u16>,
+        extra: &[String],
     ) -> Result<(), String> {
         if unsafe { libc::geteuid() } != 0 && crate::network_service::installed() {
-            return crate::network_service::change_proxy(id, port.unwrap_or_default());
+            return crate::network_service::change_proxy(id, port.unwrap_or_default(), extra);
         }
         self.replace(id, expected, next)
     }

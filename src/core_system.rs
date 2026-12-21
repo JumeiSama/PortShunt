@@ -524,10 +524,12 @@ impl CoreManager {
             run.engine = next;
         } else {
             let relay = Relay::open(next.port)?;
-            self.system
-                .lock()
-                .unwrap()
-                .enable("system".into(), relay.port)?;
+            self.system.lock().unwrap().enable_for_network(
+                "system".into(),
+                relay.port,
+                None,
+                state.settings.network.bypass_list()?,
+            )?;
             *running = Some(SystemRun {
                 relay,
                 engine: next,
@@ -545,10 +547,12 @@ impl CoreManager {
                 if self.tun_active() {
                     let active = self.system_run.lock().unwrap();
                     let run = active.as_ref().ok_or("虚拟网卡入口不可用")?;
-                    self.system
-                        .lock()
-                        .unwrap()
-                        .enable("system".into(), run.relay.port)?;
+                    self.system.lock().unwrap().enable_for_network(
+                        "system".into(),
+                        run.relay.port,
+                        None,
+                        state.settings.network.bypass_list()?,
+                    )?;
                 } else {
                     self.replace_system(&state)?;
                 }

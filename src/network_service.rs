@@ -22,6 +22,8 @@ const BACKUP: &str = "/Library/PrivilegedHelperTools/io.jumeisama.portshunt.netw
 const REPAIR: &str = "网络服务不可用，请在「应用设置 → macOS 网络服务」修复服务";
 const PING: u8 = 0;
 const PROXY: u8 = 1;
+// 扩展协议使用独立操作码。旧服务会拒绝未知帧，避免把列表长度误读为代理端口。
+const WITH_BYPASS: u8 = 3;
 const TUN: u8 = 2;
 static PROXY_LINK: Mutex<Option<UnixStream>> = Mutex::new(None);
 
@@ -198,10 +200,19 @@ pub fn open_tun() -> Result<UnixStream, String> {
 }
 
 // 连接的生命周期就是代理的生命周期。若桌面端崩溃，服务收到 EOF 后仍会主动恢复。
-pub fn change_proxy(id: &str, port: u16) -> Result<(), String> {
+pub fn change_proxy(id: &str, port: u16, extra: &[String]) -> Result<(), String> {
     let mut link = PROXY_LINK.lock().unwrap();
     if link.is_none() {
-        *link = Some(connect(PROXY)?);
+        let mut session = connect(if extra.is_empty() { PROXY } else { WITH_BYPASS })?;
+        if !extra.is_empty() {
+            let list = extra.join("\n");
+            let n = u16::try_from(list.len()).map_err(|_| "绕过列表过长")?;
+            session
+                .write_all(&n.to_be_bytes())
+                .and_then(|_| session.write_all(list.as_bytes()))
+                .map_err(|_| REPAIR)?;
+        }
+        *link = Some(session);
     }
     let stream = link.as_mut().unwrap();
     let mut answer = [0];
@@ -233,12 +244,16 @@ unsafe extern "C" {
     fn portshunt_verify_peer(fd: i32, owner: u32) -> bool;
 }
 
-fn proxy_session(stream: UnixStream) {
+fn proxy_session(stream: UnixStream, extra: Vec<String>) {
     // 不信任客户端提交的旧代理地址或恢复路径。由管理员端独立读取、备份、逐字段恢复。
     let mut proxy = Controller::new(Platform, BACKUP.into());
-    proxy_protocol(stream, &mut proxy);
+    proxy_protocol(stream, &mut proxy, extra);
 }
-pub(crate) fn proxy_protocol<B: Backend>(mut stream: UnixStream, proxy: &mut Controller<B>) {
+pub(crate) fn proxy_protocol<B: Backend>(
+    mut stream: UnixStream,
+    proxy: &mut Controller<B>,
+    extra: Vec<String>,
+) {
     let mut buf = [0u8; 2];
     let mut network = [0u8; 32];
     if proxy.restore().is_err() {
@@ -253,7 +268,7 @@ pub(crate) fn proxy_protocol<B: Backend>(mut stream: UnixStream, proxy: &mut Con
         let result = match port {
             0 => proxy.restore(),
             1024.. if proxy.status().port == Some(port) => proxy.guard().map(|_| ()),
-            1024.. => proxy.enable_for_network("system".into(), port, Some(network)),
+            1024.. => proxy.enable_for_network("system".into(), port, Some(network), extra.clone()),
             _ => break,
         };
         if stream.write_all(&[u8::from(result.is_ok())]).is_err() || port == 0 {
@@ -273,13 +288,30 @@ fn handle(mut stream: UnixStream) -> std::io::Result<()> {
     stream.read_exact(&mut op)?;
     match op[0] {
         PING => stream.write_all(&[1])?,
-        PROXY => {
+        PROXY | WITH_BYPASS => {
             let Ok(_exclusive) = PROXY_SLOT.try_lock() else {
                 return Ok(());
             };
-            stream.set_read_timeout(None)?;
             stream.write_all(&[1])?;
-            proxy_session(stream);
+            let mut extra = vec![];
+            if op[0] == WITH_BYPASS {
+                // 管理员端独立校验长度与字符，协议只允许域名及地址，不接受任意网络配置字典。
+                let mut n = [0; 2];
+                stream.read_exact(&mut n)?;
+                let mut bytes = vec![0; u16::from_be_bytes(n) as usize];
+                stream.read_exact(&mut bytes)?;
+                let Ok(text) = String::from_utf8(bytes) else {
+                    return Ok(());
+                };
+                for host in text.lines() {
+                    if extra.len() >= 128 || !crate::dns::bypass_valid(host) {
+                        return Ok(());
+                    }
+                    extra.push(host.to_owned());
+                }
+            }
+            stream.set_read_timeout(None)?;
+            proxy_session(stream, extra);
         }
         TUN => {
             let Ok(_exclusive) = TUN_SLOT.try_lock() else {

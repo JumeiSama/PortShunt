@@ -3,6 +3,7 @@ mod api;
 mod app_icon;
 mod backup;
 mod core;
+mod dns;
 mod history;
 mod jobs;
 mod lan;

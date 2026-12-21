@@ -528,6 +528,7 @@ fn filter(nodes: &mut Vec<ProxyNode>, d: &Value) -> Result<(), String> {
     Ok(())
 }
 struct Loader<'a> {
+    editing: bool,
     root: &'a Path,
     id: &'a str,
     old: &'a [Asset],
@@ -584,7 +585,9 @@ impl Loader<'_> {
             return restore(previous, previous.stale);
         }
         if let Some(o) = old
-            && ((kind == "file" && self.files.is_empty()) || (!self.force && !o.due() && !o.stale))
+            && ((kind == "file" && self.files.is_empty())
+                || self.editing
+                || (!self.force && !o.due() && !o.stale))
             && let Ok(pair) = restore(o, o.stale)
         {
             return Ok(pair);
@@ -647,11 +650,27 @@ impl Import<'_> {
         self.load_with_geo(body, fetch_geo).await
     }
 
+    // 本地编辑复用相同定义的集合，包括已过期的缓存，避免保存规则触发一次额外刷新。
+    pub async fn edit(&self, body: &str) -> Result<(Vec<ProxyNode>, Profile, Databases), String> {
+        self.parse_body(body, fetch_geo, true).await
+    }
     // 允许离线测试模拟 GitHub 无法访问，不改变系统代理，也不需要真实订阅。
     async fn load_with_geo<F, Fut>(
         &self,
         body: &str,
         fetch: F,
+    ) -> Result<(Vec<ProxyNode>, Profile, Databases), String>
+    where
+        F: Fn(&'static str) -> Fut,
+        Fut: Future<Output = Result<Vec<u8>, String>>,
+    {
+        self.parse_body(body, fetch, false).await
+    }
+    async fn parse_body<F, Fut>(
+        &self,
+        body: &str,
+        fetch: F,
+        editing: bool,
     ) -> Result<(Vec<ProxyNode>, Profile, Databases), String>
     where
         F: Fn(&'static str) -> Fut,
@@ -687,6 +706,7 @@ impl Import<'_> {
             .map(|s| s.profile.assets.as_slice())
             .unwrap_or_default();
         let loader = Loader {
+            editing,
             root: self.root,
             id: self.id,
             files: self.files,
@@ -822,6 +842,9 @@ impl Import<'_> {
                 return Err(format!("规则引用的集合 {name} 不存在"));
             }
         }
+        if editing {
+            return Ok((nodes, profile, self.state.databases.clone()));
+        }
         let databases = prepare_geo(
             self.root,
             &self.state.databases,
@@ -889,6 +912,11 @@ pub fn configure(
 #[serde(default, rename_all = "camelCase")]
 pub struct Network {
     pub dns: String,
+    pub dns_policy: String,
+    pub fake_ip: bool,
+    pub fake_filter: String,
+    pub dns_log: bool,
+    pub bypass: String,
     pub ipv6: bool,
     pub tcp_concurrent: bool,
     pub unified_delay: bool,
@@ -897,6 +925,18 @@ pub struct Network {
     pub guard: bool,
 }
 impl Network {
+    pub fn bypass_list(&self) -> Result<Vec<String>, String> {
+        let mut list = vec![];
+        for host in self.bypass.lines().map(str::trim).filter(|v| !v.is_empty()) {
+            if !crate::dns::bypass_valid(host) || list.len() >= 128 {
+                return Err("绕过列表最多 128 条，仅支持域名、*.域名或 IP 地址".into());
+            }
+            if !list.iter().any(|s: &String| s.eq_ignore_ascii_case(host)) {
+                list.push(host.to_owned());
+            }
+        }
+        Ok(list)
+    }
     pub fn apply(&self, cfg: &mut Value) -> Result<(), String> {
         let servers = self
             .dns
@@ -904,23 +944,65 @@ impl Network {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>();
-        if !servers.is_empty() {
-            if servers.len() > 12
-                || servers.iter().any(|s| {
-                    s.parse::<std::net::IpAddr>().is_err()
-                        && !url::Url::parse(s).is_ok_and(|u| {
-                            matches!(u.scheme(), "https" | "tls" | "quic" | "tcp" | "udp")
-                                && u.has_host()
-                                && u.username().is_empty()
-                                && u.password().is_none()
-                                && u.query().is_none()
-                                && u.fragment().is_none()
-                        })
+        let valid = |s: &str| {
+            s.parse::<std::net::IpAddr>().is_ok()
+                || url::Url::parse(s).is_ok_and(|u| {
+                    matches!(u.scheme(), "https" | "tls" | "quic" | "tcp" | "udp")
+                        && u.has_host()
+                        && u.username().is_empty()
+                        && u.password().is_none()
+                        && u.query().is_none()
+                        && u.fragment().is_none()
+                        && !s.chars().any(char::is_whitespace)
+                        && !s.contains(['#', '?', '@'])
                 })
-            {
-                return Err("请每行填写一个 DNS IP 或 DNS 服务网址，不含账户和查询参数".into());
+        };
+        if servers.len() > 12 || servers.iter().any(|s| !valid(s)) {
+            return Err("请每行填写一个 DNS IP 或 DNS 服务网址，不含账户和查询参数".into());
+        }
+        let mut policy = json!({});
+        for line in self
+            .dns_policy
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let (host, resolver) = line.split_once('=').ok_or("DNS 分流需使用 域名=服务器")?;
+            let key = host.trim().to_ascii_lowercase();
+            if !crate::dns::domain(&key) || !valid(resolver.trim()) || policy.get(&key).is_some() {
+                return Err("DNS 分流包含重复域名、无效域名或服务器".into());
             }
-            cfg["dns"] = json!({"enable":true,"ipv6":self.ipv6,"enhanced-mode":"redir-host","nameserver":servers});
+            policy[&key] = json!(resolver.trim());
+        }
+        let filters = self
+            .fake_filter
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>();
+        if filters.len() > 256
+            || policy.as_object().unwrap().len() > 256
+            || filters.iter().any(|h| !crate::dns::domain(h))
+        {
+            return Err("DNS 列表最多各 256 条，请检查 Fake-IP 排除域名".into());
+        }
+        self.bypass_list()?;
+        if !servers.is_empty() || self.fake_ip || self.dns_log || !self.dns_policy.trim().is_empty()
+        {
+            // 不为开启日志指定额外公共解析器。没有显式上游时沿用系统解析。
+            let servers = if servers.is_empty() {
+                vec!["system"]
+            } else {
+                servers
+            };
+            cfg["dns"] = json!({"enable":true,"ipv6":self.ipv6,"enhanced-mode":if self.fake_ip{"fake-ip"}else{"redir-host"},
+                "nameserver":servers,"nameserver-policy":policy});
+            if self.fake_ip {
+                cfg["dns"]["fake-ip-filter"] = json!(filters);
+            }
+            if self.dns_log {
+                cfg["log-level"] = json!("debug");
+            }
         }
         cfg["ipv6"] = json!(self.ipv6);
         cfg["tcp-concurrent"] = json!(self.tcp_concurrent);

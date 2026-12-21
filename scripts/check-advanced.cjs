@@ -1,0 +1,80 @@
+'use strict';
+// 用同样的大列表在多种窗口下测量表头和分组位置；所有网络请求与剪贴板均隔离。
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
+(async()=>{
+  const browser=await chromium.launch({executablePath:fs.existsSync(chromium.executablePath())?undefined:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+  try{
+    const page=await browser.newPage({viewport:{width:920,height:640},colorScheme:'dark',reducedMotion:'reduce'});
+    const errors=[],state=fixture.response('/api/state',{},'windows'),calls=[];
+    state.portInfo={20001:{note:"个人环境",tags:["A01"]},20999:{missing:"旧订阅 · 节点 1",tags:[]}};
+    state.nodes.push(...Array.from({length:682},(_,i)=>({...state.nodes[2],id:'n'+i,name:"示例节点 "+i,subscriptionId:i<226?'personal':i<451?'office':'third'})));
+    state.subscriptions.push({...state.subscriptions[0],id:'third',name:'第三组'});
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('dialog',d=>d.accept());
+    page.setDefaultTimeout(6000);
+    await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
+    await page.route('**/*',async r=>{
+      const req=r.request(),url=new URL(req.url()),key=url.pathname,b=req.postDataJSON();
+      if(url.origin!=='http://127.0.0.1:23456')return r.abort();
+      const send=json=>r.fulfill({json});
+      if(key==='/window')return send({});
+      if(key==='/api/state')return send(state);
+      if(key.startsWith('/api/ports/')||key==='/api/settings'||key.endsWith('/document'))calls.push([key,b]);
+      if(key==='/api/ports/ip')return send({port:state.nodes.find(n=>n.id===b.id).localPort,addresses:['192.0.2.7']});
+      if(key==='/api/ports/change')return send({saved:true});
+      if(key.endsWith('/export'))return send({path:'sample.txt'});
+      if(key.endsWith('/document'))return send({text:'proxies: []',revision:'saved',recovered:true,path:'sample.yaml'});
+      if(key==='/api/settings'){Object.assign(state.settings,b);return send({saved:true});}
+      if(key==='/api/monitor'&&b.action==='dns')return send({rows:[{time:'10:00:00',kind:'A',host:'sample.example',addresses:['192.0.2.3'],server:'udp://127.0.0.1:5353',ms:35}]});
+      if(key.startsWith('/api/'))return send(fixture.response(key,b,'windows'));
+      return r.fulfill({path:path.join(__dirname,'../frontend',key==='/'?'index.html':path.basename(key))});
+    });
+    await page.goto('http://127.0.0.1:23456');
+    const click=s=>page.locator(s).first().click();
+    await click('[data-view=nodes]');
+    await click('#scanPorts');
+    await page.waitForFunction(()=>document.querySelector('#scanSummary').textContent.includes('1 个重复'));
+    assert.equal(await page.locator('.exit-ip.delay-bad').count(),2);
+    for(const f of ['txt','csv','http','socks5']){
+      await page.selectOption('#portFormat',f);await click('#exportPorts');
+      assert.equal(calls.at(-1)[1].format,f);
+    }
+    await click('[data-manage="20001"]');
+    for(const k of ['Terminal','PowerShell','CMD']){
+      await click('#portCommands [data-shell='+k+']');
+      assert.match(await page.evaluate(()=>window.copied),/127.0.0.1:20001/);
+    }
+    await page.fill('#portQuery','示例节点 1');
+    await page.selectOption('#portTarget','n1');
+    await click('#portSave');
+    assert.equal(calls.at(-1)[1].target,'n1');
+    assert.equal(calls.at(-1)[1].port,20001);
+    await click('#lostPorts button');
+    assert.ok(await page.isVisible('#releasePort'));await click('#portCancel');
+    await page.getByRole('radio',{name:/全部节点/}).click();
+    const fold='[data-fold="personal"]';
+    for(const width of [920,1024,1051,1191,1300,1440]){
+      await page.setViewportSize({width,height:800});
+      const measure=()=>page.evaluate(()=>[...document.querySelectorAll('#portsTable th,[data-fold=personal] strong')].map(el=>Math.round(el.getBoundingClientRect().left)));
+      const before=await measure();await click(fold);
+      assert.deepEqual(await measure(),before,'列偏移 '+width);
+      await click(fold);assert.deepEqual(await measure(),before);
+    }
+    await page.locator('.rail [data-goto=system]').hover();
+    await page.screenshot({path:'target/advanced-preview.png'});
+    await click('[data-view=subscriptions]');await click('[data-sub-action=edit]');await click('[data-section=file]');
+    await page.waitForSelector('#exportSub:visible');
+    assert.equal(await page.inputValue('#subText'),'proxies: []');
+    await click('#exportSub');assert.equal(calls.at(-1)[1].section,'export');await click('#renameCancel');
+    await click('[data-view=settings]');await click('.look-box summary');
+    await page.fill('#fontSize','16');
+    await page.fill('#bypass','*.example.org\n192.0.2.3');await click('#bypassPills button');
+    await page.fill('#dnsPolicy','+.example.org=1.1.1.1');
+    await click('.settings-actions .press button');
+    assert.equal(calls.at(-1)[1].appearance.fontSize,16);
+    assert.equal(calls.at(-1)[1].network.bypass,'192.0.2.3');
+    await click('#openDns');await page.locator('#dnsRows').getByText('35 ms').waitFor();
+    assert.deepEqual(errors,[]);console.log('694 个节点、6 种窗口、端口操作、IP 重复、四种导出、订阅恢复、DNS、绕过与外观通过');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

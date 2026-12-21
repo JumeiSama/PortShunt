@@ -56,7 +56,7 @@ function drawLive(){
   liveRows.innerHTML=shown.slice(0,liveLimit).map(r=>{
     const esc=escapeHtml;
     return '<div class="connection"><button class="live-row" data-detail="'+esc(r.id)+'">'+
-      badge(r)+'<span><b>'+esc(appLabel(r))+'</b><small>'+esc(r.entry)+'</small></span>'+
+      badge(r)+'<span><b>'+esc(appLabel(r))+'</b>'+(r.process&&r.process!==r.app?'<small title="'+esc(r.process)+'">'+esc(r.process)+'</small>':'')+'<small>' +esc(r.entry)+'</small></span>'+
       '<span><b>'+esc(targetLabel(r))+'</b><small>'+esc([r.network?.toUpperCase(),ruleLabel(r)].join(' · '))+'</small></span>'+
       '<span><b>'+esc(r.route[0]||'等待选路')+'</b><small>'+elapsed(r)+'</small></span>'+
       '<span class="live-bytes"><b>↓ '+bytes(r.download)+'</b><small>↑ '+bytes(r.upload)+'</small></span></button>'+
@@ -124,7 +124,7 @@ function openDetail(r){
     detail={...r,summary};
   }else{
     $('detailBody').innerHTML='<p>当前入口最近的拨号错误，来自运行日志。未建立的连接没有活动连接编号。</p>'+
-      liveData.failures.map(f=>'<div class="failure-row"><b>'+escapeHtml(f.target)+'</b><small>'+escapeHtml([f.time,f.network,f.cause].join(' · '))+'</small></div>').join('');
+      liveData.failures.map(f=>'<div class="failure-row"><b>'+escapeHtml(f.target)+'</b><small>'+escapeHtml([f.time,f.port?'端口 '+f.port:'',f.network,f.cause].filter(Boolean).join(' · '))+'</small></div>').join('');
   }
   detailDialog.showModal();detailDialog.scrollTop=0;
 }

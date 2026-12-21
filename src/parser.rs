@@ -77,6 +77,16 @@ fn parse_clash(text: &str, subscription_id: Option<String>) -> Result<Vec<ProxyN
         let Some(object) = proxy.as_object() else {
             continue;
         };
+        // 旧版只保留了 Xray 的出站参数。重建时使用受限分享链接重新解析，
+        // 不允许将任意 Xray 配置从订阅原样注入本地内核。
+        if let Some(link) = object.get("portshunt-xhttp").and_then(Value::as_str) {
+            let node = parse_link(link, subscription_id.clone())?;
+            if node.xray_outbound.is_none() {
+                return Err("重建的 XHTTP 节点无效".into());
+            }
+            nodes.push(node);
+            continue;
+        }
         let protocol = object
             .get("type")
             .and_then(Value::as_str)

@@ -1,0 +1,90 @@
+/* 保留文字起点，悬浮背景四周内缩，不盖住分隔线或相邻开关。 */
+.sidebar .rail {padding:4px 0; gap:5px}
+.sidebar .rail > [data-goto]{margin-left:-5px;padding:6px 6px;line-height:1.4;border-radius:10px}
+.sidebar .rail > [data-goto]:hover span{text-decoration:none}
+.sidebar .rail > [data-goto]:hover{background:#ffffff19}
+/* 表头决定宽度。折叠后即使只剩一个跨列单元格，列宽也不会重算。 */
+#portsTable{table-layout:fixed;min-width:884px}
+#portsTable :is(td,th){padding-inline:9px}
+#portsTable th:nth-child(1){width:43px}
+#portsTable th:nth-child(2){width:60px}
+#portsTable th:nth-child(4){width:90px}
+#portsTable th:nth-child(5){width:153px}
+#portsTable th:nth-child(6){width:96px}
+#portsTable th:nth-child(7){width:175px}
+#portsTable th:nth-child(8){width:86px}
+#portsTable :is(.node-name,.node-meta,.protocol-tag,.copy-address,.exit-ip,.manage-port){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#portsTable .node-group-toggle{gap:10px}
+#portsTable .node-group-toggle strong{white-space:nowrap}
+#portsTable .node-meta{margin-top:1px}
+#portsTable .node-name{min-width:0}
+#portsTable .star{margin-left:0}
+#portsTable .port-live,.exit-ip,.port-tools small,#portForm small,.meter-cell{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+#portsTable .exit-ip.delay-bad{color:var(--danger,#c85639);font-weight:650}
+#portsTable .meter-cell{display:table-cell;font-size:12px}
+.meter-cell b{color:var(--ink)}
+.meter-line{height:4px;width:100%;border-radius:4px;background:var(--line);margin-top:7px;overflow:hidden}
+.meter-line i{display:block;height:100%;background:linear-gradient(90deg,var(--fill),#22b9a7)}
+.manage-port{display:block;color:var(--primary);background:var(--primary-soft);padding:3px 7px;border:none;border-radius:7px;font-size:12px;text-align:left;margin:3px 0}
+.manage-port:hover{box-shadow:inset 0 0 0 1px var(--primary)}
+.port-tools,#lostPorts>div,#portCommands,.env-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.port-tools,#lostPorts>div{padding:10px 20px;border-top:1px solid var(--line);font-size:13px}
+.port-tools>div,#lostPorts span{flex:1;min-width:130px;overflow-wrap:anywhere}
+#lostPorts>div{background:color-mix(in srgb,#dc8624 10%,var(--surface))}
+#portFormat{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px}
+#portDialog{background:var(--surface);color:var(--ink);max-height:90vh;overflow:auto;width:min(500px,94vw);border:1px solid var(--line);border-radius:20px;padding:22px}
+#portForm .setting-field{margin:12px 0}
+#portForm :is(input,select){width:100%;min-width:0;color:var(--ink)}
+#portTitle{font-size:18px;overflow-wrap:anywhere}
+#portError{color:var(--danger,#c85639)}
+#portStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--surface-soft);border-radius:12px;padding:12px}
+#portStats>small{grid-column:1/-1;overflow-wrap:anywhere}
+#portStats b{font-variant-numeric:tabular-nums}
+#view-nodes .grouped-table{scrollbar-gutter:stable}
+@media(max-width:1190px){#portsTable{min-width:770px}}
+@media(max-width:1050px){
+  #view-nodes #portsTable tr>:nth-child(5){display:table-cell}
+  #view-nodes .grouped-table #portsTable tr>:nth-child(5){display:none}
+  #portsTable{min-width:658px}
+  .grouped-table #portsTable{min-width:610px}
+  #portsTable th:nth-child(1){width:36px}
+  #portsTable th:nth-child(2){width:57px}
+  #portsTable th:nth-child(4){width:78px}
+  #portsTable th:nth-child(5){width:130px}
+  #portsTable th:nth-child(7){width:155px}
+  #portsTable th:nth-child(8){width:74px}
+}
+[hidden]{display:none!important}
+.env-row,#portCommands,.dns-actions,#bypassPills{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+#portCommands{justify-content:flex-start}
+.env-row small,.dns-actions small,#dnsJournal small,#dnsJournal p{color:var(--muted);font-size:12px}
+#dnsJournal,.look-box{padding:14px 18px;margin-bottom:14px}
+#dnsJournal summary,.look-box summary{cursor:pointer;font-weight:650}
+#dnsRows{max-height:320px;overflow:auto}
+.dns-item{display:grid;grid-template-columns:68px minmax(0,1.2fr) minmax(0,1fr) 76px;padding:12px 0;gap:12px;align-items:center;border-top:1px solid var(--line);overflow-wrap:anywhere;font-size:13px;font-variant-numeric:tabular-nums}
+.dns-item small{display:block}
+.dns-item>b{text-align:right;color:var(--primary)}
+#bypassPills button{border:none;border-radius:20px;padding:5px 10px;overflow-wrap:anywhere;background:var(--primary-soft);color:var(--primary)}
+.look-box{background:var(--surface-soft);border-radius:12px}
+.look-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.look-grid label{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;gap:8px}
+.look-grid input{width:100%;grid-column:1/-1;accent-color:var(--fill)}
+.look-grid output{color:var(--primary);font-variant-numeric:tabular-nums}
+.look-grid input[type=color]{background:none;border:0;cursor:pointer}
+:root[data-accent=custom]{--primary:color-mix(in srgb,var(--chosen),#07162d 42%);--fill:color-mix(in srgb,var(--chosen),#07162d 36%);--primary-soft:color-mix(in srgb,var(--chosen) 12%,var(--surface))}
+:root[data-accent=custom]:is([data-theme=black],[data-theme=pure-black]){--primary:color-mix(in srgb,var(--chosen),white 55%)}
+:root[data-accent=custom] .glass-primary{--glass-tint:var(--fill)}
+body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view .node-name,.sidebar .nav-item,.view .live-row,.view button.button,.view input.search-input,.view .panel p{font-size:var(--ui-size,14px)}
+.view .node-meta,.view .port-live,.view table,.view .panel small{font-size:calc(var(--ui-size,14px) - 1px)}
+:root:not([data-theme=pure-black]) .sidebar{
+  background:linear-gradient(155deg,color-mix(in srgb,var(--fill) var(--glass-opacity,65%),transparent) -160%,transparent 45%),color-mix(in srgb,var(--rail) 94%,transparent);
+  -webkit-backdrop-filter:blur(var(--rail-blur,18px));backdrop-filter:blur(var(--rail-blur,18px))
+}
+:root:not([data-theme=pure-black]) :is(.topbar,dialog,.panel.settings-panel,.panel.system-panel){
+  background:rgba(var(--panel-rgb,255,255,255),var(--panel-alpha,.86));
+  -webkit-backdrop-filter:blur(var(--frost,16px));backdrop-filter:blur(var(--frost,16px))
+}
+:root[data-theme=black]{--panel-rgb:23,35,55}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root{--panel-alpha:1!important;--rail-blur:0px!important;--frost:0px!important;--glass-opacity:0%!important}
+}

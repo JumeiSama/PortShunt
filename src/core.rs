@@ -114,14 +114,20 @@ impl CoreManager {
             generate_configs(&state, &channel.0, self.uplink.lock().unwrap().as_deref())?;
 
         // 在启动之前先排除已有监听者，避免连到其他进程的端口并误判为启动成功。
-        for node in state.nodes.iter().filter(|node| node.enabled) {
+        for port in state
+            .nodes
+            .iter()
+            .filter(|node| node.enabled)
+            .map(|n| n.local_port)
+            .chain(state.blocked())
+        {
             let bind = if state.settings.allow_lan {
                 "0.0.0.0"
             } else {
                 "127.0.0.1"
             };
-            std::net::TcpListener::bind((bind, node.local_port))
-                .map_err(|_| format!("本地端口 {} 已占用，请先释放端口", node.local_port))?;
+            std::net::TcpListener::bind((bind, port))
+                .map_err(|_| format!("本地端口 {port} 已占用，请先释放端口"))?;
         }
         let runtime = self.store.directory().join("runtime");
         fs::create_dir_all(&runtime).map_err(|e| format!("创建运行目录失败：{e}"))?;
@@ -175,6 +181,7 @@ impl CoreManager {
             .iter()
             .filter(|node| node.enabled)
             .map(|node| node.local_port)
+            .chain(state.blocked())
             .collect();
         let started = Instant::now();
         loop {
@@ -252,6 +259,15 @@ impl CoreManager {
         let mut state = self.store.data.write().expect("state lock poisoned");
         let mut next = state.clone();
         let result = edit(&mut next)?;
+        // 主动移出/删除时清理备注，后续分配同一个号码不能继承上一个账号的标记。
+        let assigned: std::collections::HashSet<_> = next
+            .nodes
+            .iter()
+            .filter(|n| n.enabled)
+            .map(|n| n.local_port)
+            .collect();
+        next.ports
+            .retain(|p, meta| meta.missing.is_some() || assigned.contains(p));
         self.sync_system(&state, &next)?;
         // 删除或取消选择必须释放真实监听。只在固定入口集合变化时重载，系统切换不触碰它。
         let ports = |s: &AppState| {
@@ -264,7 +280,7 @@ impl CoreManager {
         // 编辑文件时同名同地址节点仍保留原端口，但凭据或传输参数可能已经变化。
         // 仅比较正在监听的节点，普通规则、组名与收藏修改不需要重连固定入口。
         let rebind = state.running
-            && (ports(&state) != ports(&next) || {
+            && (state.blocked() != next.blocked() || ports(&state) != ports(&next) || {
                 let old = state
                     .nodes
                     .iter()
@@ -277,7 +293,7 @@ impl CoreManager {
                     })
                 })
             });
-        let any = next.nodes.iter().any(|n| n.enabled);
+        let any = !next.blocked().is_empty() || next.nodes.iter().any(|n| n.enabled);
         let previous = std::mem::replace(&mut *state, next);
         drop(state);
         if rebind {
@@ -473,6 +489,17 @@ where
                     if text.is_empty() {
                         continue;
                     }
+                    // 调试输出可能包含域名。只解析 DNS 事件，丢弃其余调试行，避免进入普通日志。
+                    if label == "系统 mihomo" && text.contains("level=debug ") {
+                        if let Some((_, event)) = text.split_once("msg=\"[DNS] ") {
+                            store
+                                .dns
+                                .lock()
+                                .unwrap()
+                                .observe(event.trim_end_matches('"'));
+                        }
+                        continue;
+                    }
                     // 只处理已知内核的结构化前缀，保留警告级别和真正的错误说明。
                     let text = text
                         .strip_prefix("time=\"")
@@ -501,11 +528,14 @@ fn generate_configs(
     uplink: Option<&str>,
 ) -> Result<(String, Option<String>, bool), String> {
     let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
-    if enabled_nodes.is_empty() {
+    if enabled_nodes.is_empty() && state.blocked().is_empty() {
         return Err("请先启用至少一个代理节点".into());
     }
 
-    let mut occupied_ports = std::collections::HashSet::new();
+    let mut occupied_ports = state
+        .blocked()
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
     for node in &enabled_nodes {
         if node.local_port == 0 {
             return Err(format!("节点「{}」尚未分配本地端口", node.name));
@@ -539,6 +569,17 @@ fn generate_configs(
         }
         // 使用已验证唯一的本地端口作内部标识，订阅中的重名、逗号及保留字不会影响规则。
         let name = format!("ps-{}", node.local_port);
+        // 固定入口只能交给具体远端代理。拒绝伪装成节点的直连适配器和跨节点拨号。
+        let kind = proxy["type"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if matches!(kind.as_str(), "direct" | "pass" | "compatible" | "dns")
+            || proxy.get("dialer-proxy").is_some()
+        {
+            return Err(format!("端口 {} 需要独立的远端代理节点", node.local_port));
+        }
         proxy["name"] = json!(name);
 
         if let Some(outbound) = node.xray_outbound.as_ref() {
@@ -578,6 +619,13 @@ fn generate_configs(
         .iter()
         .map(|p| format!("IN-NAME,listener-{p},ps-{p}"))
         .collect::<Vec<_>>();
+    // 缺失节点继续占住原入口，显式拒绝请求。其他代理、系统规则和自动分配均不能接管它。
+    for port in state.blocked() {
+        listeners.push(
+            json!({"name":format!("blocked-{port}"),"type":"mixed","listen":bind,"port":port}),
+        );
+        routes.push(format!("IN-NAME,blocked-{port},REJECT"));
+    }
     routes.push("MATCH,REJECT".into());
     let mut mihomo = json!({"mode":"rule","log-level":"warning","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
     crate::tun::bind_outbound(&mut mihomo, uplink);
@@ -1078,5 +1126,25 @@ mod engine_tests {
             request(ports[1], "http://route.invalid".into()).await,
             "second"
         );
+        // 模拟订阅刷新后最后一个节点消失。用真正可访问的本地目标验证内核没有直连。
+        manager
+            .edit_nodes(|s| {
+                let lost = s.nodes.remove(1);
+                s.ports.entry(lost.local_port).or_default().missing = Some(lost.name);
+                Ok(())
+            })
+            .unwrap();
+        assert!(std::net::TcpStream::connect(("127.0.0.1", ports[1])).is_ok());
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{}", ports[1])).unwrap())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap();
+        let response = client
+            .get(format!("http://127.0.0.1:{}", ports[2]))
+            .send()
+            .await;
+        assert!(!response.is_ok_and(|r| r.status().is_success()));
     }
 }

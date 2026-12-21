@@ -374,10 +374,19 @@ pub struct Usage {
     // 仅用于当前活动连接，随连接移除。绝不向流量 API 返回可执行文件路径。
     #[serde(skip)]
     pub owners: [HashMap<String, Owner>; 2],
+    // 以入口端口累计会话采样值。重绑后的浏览器仍使用同一端口，短连接不猜测归属。
+    fixed: HashMap<u16, PortMeter>,
     ports: Counters,
     system: Counters,
     #[cfg(target_os = "macos")]
     device: Option<Traffic>,
+}
+#[derive(Default, Serialize)]
+struct PortMeter {
+    upload: u64,
+    download: u64,
+    active: usize,
+    connections: u64,
 }
 #[derive(Default, Serialize)]
 struct Counters {
@@ -404,14 +413,14 @@ pub(crate) struct Baseline {
 }
 impl Baseline {
     fn update(&mut self, usage: &mut Counters, sample: &Sample) {
-        self.measure(usage, sample, |_, _, _| {});
+        self.measure(usage, sample, |_, _, _, _, _| {});
     }
     // 复用已按方向限额的增量，历史和仪表盘使用完全相同的内核计数基线。
     fn measure(
         &mut self,
         usage: &mut Counters,
         sample: &Sample,
-        mut observe: impl FnMut(&Connection, Option<&str>, u64),
+        mut observe: impl FnMut(&Connection, Option<&str>, u64, u64, bool),
     ) {
         let totals = (sample.totals.upload_total, sample.totals.download_total);
         if totals.0 < self.previous.0 || totals.1 < self.previous.1 {
@@ -432,12 +441,14 @@ impl Baseline {
                 continue;
             }
             // 连接 ID 在同一个内核里唯一。进程先退出或查询临时失败时沿用已确认的名称。
-            let old = self.active.remove(&c.id).unwrap_or_default();
+            let prior = self.active.remove(&c.id);
+            let first = prior.is_none();
+            let old = prior.unwrap_or_default();
             let label = old.2.or_else(|| c.metadata.label());
             active.insert(c.id.clone(), (c.upload, c.download, label.clone()));
             let sent = c.upload.saturating_sub(old.0).min(up);
             let received = c.download.saturating_sub(old.1).min(down);
-            observe(c, label.as_deref(), sent.saturating_add(received));
+            observe(c, label.as_deref(), sent, received, first);
             up -= sent;
             down -= received;
             if let Some(name) = label
@@ -533,13 +544,31 @@ impl Baseline {
         let mut usage = manager.usage.lock().unwrap();
         let mut owners = std::mem::take(&mut usage.owners[system as usize]);
         let mut next = HashMap::new();
+        let mut fixed = std::mem::take(&mut usage.fixed);
+        if !system {
+            for v in fixed.values_mut() {
+                v.active = 0;
+            }
+        }
         let current = if system {
             &mut usage.system
         } else {
             &mut usage.ports
         };
         let before = (current.upload, current.download);
-        self.measure(current, sample, |c, label, amount| {
+        self.measure(current, sample, |c, label, sent, received, first| {
+            let amount = sent.saturating_add(received);
+            if !system
+                && let Some(p) = port(&c.metadata.inbound_port)
+                    .filter(|p| *p > 0)
+                    .or_else(|| c.chains.first()?.strip_prefix("ps-")?.parse().ok())
+            {
+                let v = fixed.entry(p).or_default();
+                v.active += 1;
+                v.connections += u64::from(first);
+                v.upload = v.upload.saturating_add(sent);
+                v.download = v.download.saturating_add(received);
+            }
             let m = &c.metadata;
             let mut owner = owners.remove(&c.id).unwrap_or_default();
             if owner.app.is_empty() || owner.inferred {
@@ -600,6 +629,7 @@ impl Baseline {
             }
             self.assign_tun(current, report.apps);
         }
+        usage.fixed = fixed;
         usage.owners[system as usize] = next;
         drop(usage);
         if !exits.is_empty() {
@@ -745,7 +775,11 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         // TUN 和系统代理共用同一个内核，只采一次。两个计数器各自做差，切换时不会出现流量尖峰。
         let ep = manager.system_endpoint();
         if path.is_none() {
-            manager.usage.lock().unwrap().owners[0].clear();
+            let mut u = manager.usage.lock().unwrap();
+            u.owners[0].clear();
+            for v in u.fixed.values_mut() {
+                v.active = 0;
+            }
         }
         if ep.is_none() {
             manager.usage.lock().unwrap().owners[1].clear();
@@ -857,6 +891,14 @@ mod tests {
         let json = serde_json::to_string(&d).unwrap();
         assert!(!json.contains("secret") && !json.contains("private.test"));
         assert!(base.capture(&manager, &sample, None).apps.is_empty());
+        {
+            let usage = manager.usage.lock().unwrap();
+            let port = &usage.fixed[&20001];
+            assert_eq!(
+                (port.upload, port.download, port.active, port.connections),
+                (20, 12, 1, 1)
+            );
+        }
         assert!(
             !serde_json::to_string(&*manager.usage.lock().unwrap())
                 .unwrap()

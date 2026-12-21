@@ -70,6 +70,9 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         )
         .route("/api/assign", post(assign_ports))
         .route("/api/nodes/enabled", post(set_nodes_enabled))
+        .route("/api/ports/change", post(ports::change))
+        .route("/api/ports/export", post(ports::export))
+        .route("/api/ports/ip", post(exit_quality::port_ip))
         .route("/api/nodes/edit", post(edit_node))
         .route("/api/nodes/favorite", post(favorite))
         .route("/api/traffic", get(traffic))
@@ -186,7 +189,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -311,9 +314,13 @@ async fn edit_node(
                         .nodes
                         .iter()
                         .any(|n| n.enabled && n.local_port == port)
+                        || state.blocked().contains(&port)
                         || std::net::TcpListener::bind((bind, port)).is_err()
                     {
                         return Err(format!("端口 {port} 已占用，请选择其他端口"));
+                    }
+                    if let Some(meta) = state.ports.remove(&state.nodes[index].local_port) {
+                        state.ports.insert(port, meta);
                     }
                     state.nodes[index].local_port = port;
                 }
@@ -501,6 +508,18 @@ async fn save_settings(
     {
         return Err(ApiError::bad_request("请选择有效的时间间隔"));
     }
+    let look = &payload.appearance;
+    if !(12..=18).contains(&look.font_size)
+        || look.blur > 40
+        || look.glass > 100
+        || (!look.accent.is_empty()
+            && !(look.accent.len() == 7
+                && look.accent.starts_with('#')
+                && look.accent[1..].bytes().all(|b| b.is_ascii_hexdigit())))
+    {
+        return Err(ApiError::bad_request("外观设置无效"));
+    }
+    let logging = payload.network.dns_log;
     payload
         .network
         .apply(&mut json!({}))
@@ -515,6 +534,9 @@ async fn save_settings(
             Ok(())
         })
         .map_err(ApiError::bad_request)?;
+    if !logging {
+        *context.store.dns.lock().unwrap() = Default::default();
+    }
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
 }
@@ -755,22 +777,22 @@ async fn document(
     {
         return Err(ApiError::bad_request("请从应用窗口编辑订阅"));
     }
-    let sub = ctx
-        .store
-        .snapshot()
+    let snapshot = ctx.store.snapshot();
+    let sub = snapshot
         .subscriptions
-        .into_iter()
+        .iter()
         .find(|s| s.id == req.id)
         .ok_or_else(|| ApiError::bad_request("订阅已删除"))?;
     let key = req.section.as_str();
-    let raw = if sub.profile.template.is_empty() && !sub.url.is_empty() {
-        // 旧版没有缓存普通远程订阅的原文。读取时只下载预览，不修改现有节点或端口。
-        crate::parser::decode_subscription(
-            &fetch_subscription(&sub.url, sub.download_route).await?.0,
-        )
-    } else {
-        crate::parser::decode_subscription(&sub.profile.template)
-    };
+    let raw = ports::local_document(&snapshot, sub)?;
+    if key == "export" {
+        let ext = if serde_yaml::from_str::<serde_yaml::Value>(&raw).is_ok_and(|v| v.is_mapping()) {
+            "yaml"
+        } else {
+            "txt"
+        };
+        return ports::write_export("subscription", ext, &raw);
+    }
     let text = match key {
         "file" => raw,
         "rules" | "proxy-groups" => {
@@ -800,7 +822,7 @@ async fn document(
         _ => return Err(ApiError::bad_request("未知编辑类型")),
     };
     Ok(Json(
-        json!({"text":text,"revision":revision(&sub),"custom":sub.profile.sections.contains_key(key)}),
+        json!({"text":text,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.sections.contains_key(key)}),
     ))
 }
 
@@ -946,27 +968,28 @@ async fn refresh_subscription(
     {
         return Err(ApiError::bad_request("请先确认覆盖手动修改的订阅文件"));
     }
-    let partial = payload.resources_only
-        || old.url.is_empty()
-        || (payload.edit.is_some() && !old.profile.template.is_empty());
+    let partial = payload.resources_only || old.url.is_empty() || payload.edit.is_some();
     let editing_file = file.is_some();
     let (body, quota) = if let Some(text) = file {
         (text, old.quota.clone())
     } else if partial {
-        (old.profile.template.clone(), old.quota.clone())
+        (ports::local_document(&snapshot, &old)?, old.quota.clone())
     } else {
         fetch_subscription(replacement.unwrap_or(&old.url), route).await?
     };
-    let (mut fresh, mut profile, db) = resources::Import {
+    let import = resources::Import {
         root: context.store.directory(),
         id: &id,
         state: &snapshot,
         files: &payload.files,
         force: !payload.scheduled && payload.edit.is_none(),
         target,
+    };
+    let (mut fresh, mut profile, db) = if payload.edit.is_some() {
+        import.edit(&body).await
+    } else {
+        import.load(&body).await
     }
-    .load(&body)
-    .await
     .map_err(ApiError::bad_request)?;
     let missing = resources::missing_geo(&profile, &db);
     profile.local_file =
@@ -988,7 +1011,22 @@ async fn refresh_subscription(
             .profile = profile.clone();
         tokio::task::spawn_blocking(move || {
             crate::profile::validate_edit(&snapshot, &candidate_id)?;
-            manager.validate_snapshot(snapshot, candidate_id)
+            // 地理库缺失时仍可离线保存，通过引用校验后由启动流程拦截不完整规则。
+            if resources::missing_geo(
+                &snapshot
+                    .subscriptions
+                    .iter()
+                    .find(|s| s.id == candidate_id)
+                    .unwrap()
+                    .profile,
+                &snapshot.databases,
+            )
+            .is_empty()
+            {
+                manager.validate_snapshot(snapshot, candidate_id)
+            } else {
+                Ok(0)
+            }
         })
         .await
         .map_err(|_| ApiError::internal("订阅校验中断"))?
@@ -1001,7 +1039,7 @@ async fn refresh_subscription(
             a.stale && target.is_none_or(|key| key == (a.category.as_str(), a.name.as_str()))
         })
         .count();
-    let count = context
+    let (count, protected) = context
         .cores
         .edit_nodes(|state| {
             // 等待网络响应时用户可能已经删除订阅，不能把它的节点重新写入。
@@ -1033,6 +1071,15 @@ async fn refresh_subscription(
                     node.local_port = existing.local_port;
                 }
             }
+            let mut protected = 0;
+            for lost in previous
+                .into_iter()
+                .filter(|n| n.enabled && n.local_port != 0)
+            {
+                protected += 1;
+                state.ports.entry(lost.local_port).or_default().missing =
+                    Some(format!("{} · {}", old.name, lost.name));
+            }
             let count = fresh.len();
             state
                 .nodes
@@ -1051,7 +1098,7 @@ async fn refresh_subscription(
                 subscription.node_ids = node_ids;
                 subscription.profile = profile;
                 subscription.quota = quota;
-                if !payload.resources_only {
+                if !partial || (old.url.is_empty() && payload.edit.is_some()) {
                     subscription.updated_at = Some(chrono_now());
                 }
             }
@@ -1064,12 +1111,17 @@ async fn refresh_subscription(
             {
                 crate::profile::validate_edit(state, &id)?;
             }
-            Ok(count)
+            Ok((count, protected))
         })
         .map_err(ApiError::bad_request)?;
     context.store.save().map_err(ApiError::internal)?;
+    if protected > 0 {
+        context.store.log(format!(
+            "[订阅] 更新后已保护 {protected} 个端口，请在多端口代理页重新绑定"
+        ));
+    }
     Ok(Json(
-        json!({"updated":count,"stale":stale,"missingGeo":missing}),
+        json!({"updated":count,"protected":protected,"stale":stale,"missingGeo":missing}),
     ))
 }
 
@@ -1114,28 +1166,79 @@ async fn fetch_subscription(
         route,
         hyper_util::client::proxy::matcher::Matcher::from_system,
     )?;
-    let response = client.get(url).send().await.map_err(|e| {
-        // 不把请求地址、重定向参数或代理认证信息带回界面和日志。
-        let cause = if e.is_timeout() {
-            "下载超时"
-        } else {
-            "请求失败"
-        };
-        let hint = match route {
-            DownloadRoute::Direct => "直连，请检查网络或订阅地址",
-            DownloadRoute::Proxy => "仅用代理，请检查系统代理是否可用",
-            DownloadRoute::System => "跟随系统，请检查网络和代理设置",
-        };
-        ApiError::bad_request(format!("订阅{cause}（{hint}）"))
-    })?;
+    let response = client
+        .get(url)
+        .header(header::ACCEPT_ENCODING, "gzip")
+        .send()
+        .await
+        .map_err(|e| {
+            // 不把请求地址、重定向参数或代理认证信息带回界面和日志。
+            let cause = if e.is_timeout() {
+                "下载超时"
+            } else {
+                "请求失败"
+            };
+            let hint = match route {
+                DownloadRoute::Direct => "直连，请检查网络或订阅地址",
+                DownloadRoute::Proxy => "仅用代理，请检查系统代理是否可用",
+                DownloadRoute::System => "跟随系统，请检查网络和代理设置",
+            };
+            ApiError::bad_request(format!("订阅{cause}（{hint}）"))
+        })?;
+    match response.status().as_u16() {
+        401 => {
+            return Err(ApiError::bad_request(
+                "HTTP 401 · 订阅鉴权失败，请检查链接是否过期或需要更换令牌。已有本地副本仍可编辑。",
+            ));
+        }
+        403 => {
+            return Err(ApiError::bad_request(
+                "HTTP 403 · 服务商拒绝访问，请核对订阅权限和下载路线，部分订阅仅允许直连。",
+            ));
+        }
+        407 => {
+            return Err(ApiError::bad_request(
+                "HTTP 407 · 代理要求身份验证，请检查系统代理。",
+            ));
+        }
+        _ => {}
+    }
     let quota = crate::profile::Quota::parse(response.headers());
     let data = resources::bounded(response, 8 * 1024 * 1024)
         .await
         .map_err(ApiError::bad_request)?;
-    Ok((
-        String::from_utf8(data).map_err(|_| ApiError::bad_request("订阅文本编码无效"))?,
-        quota,
-    ))
+    Ok((subscription_text(data)?, quota))
+}
+
+// 部分订阅即使没有协商压缩仍会返回 gzip。压缩前后分别限长，避免异常响应过量占用内存。
+fn subscription_text(mut data: Vec<u8>) -> Result<String, ApiError> {
+    if data.starts_with(&[0x1f, 0x8b]) {
+        use std::io::Read;
+        let mut decoded = vec![];
+        const LIMIT: usize = 8 * 1024 * 1024;
+        flate2::read::MultiGzDecoder::new(&data[..])
+            .take((LIMIT + 1) as u64)
+            .read_to_end(&mut decoded)
+            .map_err(|_| ApiError::bad_request("订阅压缩数据损坏，请重新下载"))?;
+        if decoded.len() > LIMIT {
+            return Err(ApiError::bad_request("订阅解压后超过 8 MB"));
+        }
+        data = decoded;
+    }
+    let text = String::from_utf8(data).map_err(|_| ApiError::bad_request("订阅文本编码无效"))?;
+    let trimmed = text.trim_start_matches('\u{feff}').trim_start();
+    if trimmed
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case("<html"))
+        || trimmed
+            .get(..14)
+            .is_some_and(|p| p.eq_ignore_ascii_case("<!doctype html"))
+    {
+        return Err(ApiError::bad_request(
+            "服务商返回了网页，请检查是否使用了订阅链接，或需要先登录、验证",
+        ));
+    }
+    Ok(text)
 }
 #[derive(Deserialize)]
 struct GeoRequest {
@@ -1175,6 +1278,7 @@ fn subscription_client(
     let builder = reqwest::Client::builder()
         .user_agent(concat!("clash.meta PortShunt/", env!("CARGO_PKG_VERSION")))
         .referer(false)
+        .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30));
     let builder = match route {
         // 直连不读取环境变量和平台代理。该设置只作用于当前客户端，不会关闭其他应用的代理。
@@ -1511,6 +1615,8 @@ async fn tun(
 mod diagnostics;
 #[path = "exit_quality.rs"]
 mod exit_quality;
+#[path = "ports.rs"]
+mod ports;
 #[derive(Deserialize)]
 struct HistoryRequest {
     action: String,
@@ -1589,7 +1695,17 @@ fn recent_failures(lines: Vec<String>, system: bool) -> Vec<Value> {
             } else {
                 "拨号失败，详见运行日志"
             };
-            Some(json!({"time":time,"network":network,"target":target,"cause":cause}))
+            // 只取应用分配的数字入口，不把任意内核错误、凭据或上游名称带到摘要。
+            let port = (!system)
+                .then(|| {
+                    tail.split_whitespace()
+                        .next()?
+                        .strip_prefix("ps-")?
+                        .parse::<u16>()
+                        .ok()
+                })
+                .flatten();
+            Some(json!({"time":time,"network":network,"target":target,"cause":cause,"port":port}))
         })
         .take(20)
         .collect()
@@ -1615,6 +1731,13 @@ async fn monitor(
     Json(req): Json<MonitorRequest>,
 ) -> Result<Json<Value>, ApiError> {
     use crate::profile::{Catalog, alias};
+    if req.scope == "system" && matches!(req.action.as_str(), "dns" | "dns-clear") {
+        let mut journal = context.store.dns.lock().unwrap();
+        if req.action == "dns-clear" {
+            *journal = Default::default();
+        }
+        return Ok(Json(json!({"rows":journal.rows})));
+    }
     let endpoint = match req.scope.as_str() {
         "system" => context.cores.system_endpoint(),
         "ports" => context
@@ -1646,6 +1769,20 @@ async fn monitor(
     let state = context.store.snapshot();
     let catalog = Catalog::new(&state);
     let (method, path) = match req.action.as_str() {
+        "dns-query" if req.scope == "system" => {
+            let host = req.id.as_deref().unwrap_or_default();
+            if !crate::dns::plain_domain(host) || host.parse::<std::net::IpAddr>().is_ok() {
+                return Err(ApiError::bad_request("请输入需要解析的域名"));
+            }
+            (
+                reqwest::Method::GET,
+                format!("dns/query?name={host}&type=A"),
+            )
+        }
+        "dns-flush" if req.scope == "system" => (reqwest::Method::POST, "cache/dns/flush".into()),
+        "fake-flush" if req.scope == "system" => {
+            (reqwest::Method::POST, "cache/fakeip/flush".into())
+        }
         "list" => (reqwest::Method::GET, "connections".into()),
         "groups" if req.scope == "system" => (reqwest::Method::GET, "proxies".into()),
         "close" => {
@@ -1668,13 +1805,21 @@ async fn monitor(
         .await
         .and_then(|r| r.error_for_status())
         .map_err(|_| ApiError::bad_request("内核未响应"))?;
-    if matches!(req.action.as_str(), "clear" | "close") {
+    if matches!(
+        req.action.as_str(),
+        "clear" | "close" | "dns-flush" | "fake-flush"
+    ) {
         return Ok(Json(json!({"active":true})));
     }
     let data = response
         .json::<Value>()
         .await
         .map_err(|_| ApiError::internal("内核返回无效数据"))?;
+    if req.action == "dns-query" {
+        return Ok(Json(
+            json!({"result":data["Answer"].as_array().into_iter().flatten().filter_map(|a|a["data"].as_str()).collect::<Vec<_>>(),"status":data["Status"]}),
+        ));
+    }
     let mut labels = state
         .nodes
         .iter()
@@ -1905,6 +2050,102 @@ mod tests {
     }
 
     // 用临时文件和本机订阅源走一遍完整接口，确认改名无需重新下载，刷新后还能留住名称及端口。
+    #[tokio::test]
+    async fn offline_edit_after_unauthorized_and_port_recovery() {
+        let dir = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(dir.join("state.json"));
+        let context = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store: store.clone(),
+        };
+        let sock = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = sock.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(
+                sock,
+                Router::new().route("/expired", get(|| async { StatusCode::UNAUTHORIZED })),
+            )
+            .await
+            .unwrap();
+        });
+        let body = "proxies:\n  - {name: Sample, type: http, server: localhost, port: 8443}\nproxy-groups:\n  - {name: Main, type: select, proxies: [Sample, DIRECT]}\nrules: [\"MATCH,Main\"]";
+        let added = add_subscription(
+            State(context.clone()),
+            Json(SubscriptionRequest {
+                text: Some(body.into()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let id = added["id"].as_str().unwrap().to_string();
+        {
+            let mut s = store.data.write().unwrap();
+            s.subscriptions[0].profile.template.clear();
+            s.subscriptions[0].url = format!("http://{addr}/expired?secret=private");
+            s.nodes[0].enabled = true;
+            s.nodes[0].local_port = 20001;
+            s.ports.entry(20001).or_default().note = "browser".into();
+        }
+        let err = refresh_subscription(
+            State(context.clone()),
+            Json(SubscriptionRequest {
+                id: Some(id.clone()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.message.contains("401") && !err.message.contains("private"));
+        server.abort();
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("x-portshunt-editor", document_key().parse().unwrap());
+        for (key, expected) in [
+            ("file", "Sample"),
+            ("rules", "MATCH,Main"),
+            ("proxy-groups", "Main"),
+        ] {
+            let doc = document(
+                State(context.clone()),
+                headers.clone(),
+                Json(DocumentRequest {
+                    id: id.clone(),
+                    section: key.into(),
+                }),
+            )
+            .await
+            .unwrap()
+            .0;
+            assert!(doc["text"].as_str().unwrap().contains(expected));
+            assert_eq!(doc["recovered"], true);
+        }
+        for (key, text) in [
+            ("rules", "MATCH,DIRECT"),
+            ("file", &body.replace("Sample", "New")),
+        ] {
+            let req=serde_json::from_value(json!({"id":id,"edit":{"section":key,"revision":revision(&store.snapshot().subscriptions[0]),"text":text}})).unwrap();
+            let _ = refresh_subscription(State(context.clone()), Json(req))
+                .await
+                .unwrap();
+        }
+        let mut state = StateStore::from_file(dir.join("state.json")).snapshot();
+        assert_eq!(state.blocked(), vec![20001]);
+        state.nodes[0].enabled = true;
+        state.assign_selected().unwrap();
+        assert_ne!(state.nodes[0].local_port, 20001);
+        let req = serde_json::from_value(
+            json!({"port":20001,"note":"browser","tags":["work"],"target":state.nodes[0].id}),
+        )
+        .unwrap();
+        let _ = ports::change(State(context), Json(req)).await.unwrap();
+        let state = store.snapshot();
+        assert!(state.blocked().is_empty());
+        assert_eq!(state.nodes[0].local_port, 20001);
+        assert_eq!(state.ports[&20001].tags, ["work"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[tokio::test]
     async fn unnamed_import_rename_refresh_and_restart() {
         let file = std::env::temp_dir().join(format!("{}.json", new_id()));

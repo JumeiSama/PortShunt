@@ -18,6 +18,8 @@ pub struct AppSettings {
     pub base_port: u16,
     /// system 跟随系统。保留 black 对应原来的深蓝色，pure-black 单独保存，避免升级时改变已有偏好。
     pub theme: String,
+    #[serde(default)]
+    pub appearance: Appearance,
     // 旧版没有这些字段。使用零值关闭后台请求，升级不会自动花费订阅流量。
     #[serde(default)]
     pub refresh_minutes: u32,
@@ -31,12 +33,31 @@ pub struct AppSettings {
     pub rules: Vec<crate::routing::Rule>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Appearance {
+    pub accent: String,
+    pub font_size: u8,
+    pub blur: u8,
+    pub glass: u8,
+}
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            accent: String::new(),
+            font_size: 14,
+            blur: 18,
+            glass: 65,
+        }
+    }
+}
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             allow_lan: false,
             base_port: 20_001,
             theme: "system".into(),
+            appearance: Default::default(),
             refresh_minutes: 0,
             test_minutes: 0,
             hide_on_close: false,
@@ -104,6 +125,10 @@ pub struct Subscription {
 #[serde(rename_all = "camelCase")]
 #[derive(Default)]
 pub struct AppState {
+    // 备注归本地端口所有，切换上游不搬动浏览器身份。失效记录只存展示信息，
+    // 不保留可被路由选中的旧凭据，防止刷新后误连已经撤销的节点。
+    #[serde(default)]
+    pub ports: std::collections::BTreeMap<u16, PortInfo>,
     pub settings: AppSettings,
     pub nodes: Vec<ProxyNode>,
     pub subscriptions: Vec<Subscription>,
@@ -114,7 +139,20 @@ pub struct AppState {
     pub selection: crate::profile::Selection,
 }
 
+#[derive(Clone, Default, Serialize, Deserialize, Debug)]
+#[serde(default)]
+pub struct PortInfo {
+    pub note: String,
+    pub tags: Vec<String>,
+    pub missing: Option<String>,
+}
 impl AppState {
+    pub fn blocked(&self) -> Vec<u16> {
+        self.ports
+            .iter()
+            .filter_map(|(p, v)| v.missing.as_ref().map(|_| *p))
+            .collect()
+    }
     pub fn assign_selected(&mut self) -> Result<usize, String> {
         let mut used = self
             .nodes
@@ -122,6 +160,11 @@ impl AppState {
             .filter(|n| n.enabled && n.local_port != 0)
             .map(|n| n.local_port)
             .collect::<std::collections::HashSet<_>>();
+        used.extend(
+            self.ports
+                .iter()
+                .filter_map(|(p, v)| v.missing.as_ref().map(|_| *p)),
+        );
         let mut range = self.settings.base_port.max(1024)..=60000;
         let mut count = 0;
         for node in &mut self.nodes {
@@ -152,6 +195,7 @@ impl AppState {
 pub struct StateStore {
     pub data: RwLock<AppState>,
     logs: Mutex<VecDeque<String>>,
+    pub dns: Mutex<crate::dns::Journal>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
     writes: Mutex<()>,
@@ -174,6 +218,7 @@ impl StateStore {
         Arc::new(Self {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
+            dns: Default::default(),
             file,
             writes: Mutex::new(()),
         })

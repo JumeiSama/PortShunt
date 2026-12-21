@@ -150,15 +150,17 @@ function nodeRow(node, selectable) {
   const host = $("addressHost").value;
   const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node, host))}" title="复制代理地址">${escapeHtml(addressFor(node, host))} ⧉</button>` : "<span class=muted>未分配</span>";
   const delayClass = node.delayMs == null ? "" : node.delayMs < 0 ? "delay-bad" : "delay-good";
+  const fixed=selectable && scope==="selected";
+  const info=appState.portInfo?.[node.localPort];
   const source = node.subscriptionId ? appState.subscriptions.find((sub) => sub.id === node.subscriptionId)?.name || "订阅" : "手动导入";
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
-    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div></td>
-    <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span></td>
-    <td class="server-cell" title="${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.server)}:${escapeHtml(node.remotePort)}</td>
+    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info):''}</td>
+    <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed?'<small class="port-live">'+(node.listening?'监听中':'未监听')+'</small>':''}</td>
+    ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'">'+escapeHtml(node.server)+':'+node.remotePort+'</td>'}
     ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
-    <td>${address}</td><td class="${delayClass}">${escapeHtml(delayLabel(node))}</td>
+    <td>${address}${fixed?'<div data-ip="'+Number(node.localPort)+'" class="exit-ip"></div>':''}</td><td class="${delayClass}">${escapeHtml(delayLabel(node))}</td>
   </tr>`;
 }
 
@@ -230,6 +232,7 @@ function syncPicks() {
     const count = setCheck(box,nodeGroups.get(box.dataset.pickGroup).nodes);
     box.closest("tr").querySelector(".group-picked").textContent=count?`勾选 ${count}`:"";
   }
+  if(typeof updatePortCount==="function") updatePortCount();
   $("clearPicked").hidden = !picked.size;
   $("clearPicked").textContent = `清空勾选 (${picked.size})`;
 }
@@ -256,7 +259,7 @@ $("nodeRows").addEventListener("click",event=>{
   expansion.set(key,!open);
   renderNodes();
   const next = [...$("nodeRows").querySelectorAll("[data-fold]")].find(b=>b.dataset.fold===key);
-  if (open && next) list.scrollTop=next.closest("tr").offsetTop - offset;
+  if (next) list.scrollTop+=next.closest("tr").getBoundingClientRect().top-list.getBoundingClientRect().top-offset;
   next?.focus({preventScroll:true});
 });
 $("foldNodes").onclick=()=>{
@@ -286,7 +289,7 @@ function renderNodes() {
   const sorted = [...appState.nodes].sort((a,b) => Number(!!b.favorite) - Number(!!a.favorite));
   const active=sorted.filter(node=>node.enabled);
   const pool=selected?active:sorted;
-  const visible = pool.filter(node => (!filter || (node.subscriptionId || "manual")===filter) && (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort].join(" ").toLowerCase().includes(query));
+  const visible = pool.filter(node => (!filter || (node.subscriptionId || "manual")===filter) && (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort, appState.portInfo?.[node.localPort]?.note,...(appState.portInfo?.[node.localPort]?.tags||[])].join(" ").toLowerCase().includes(query));
   const eligible = new Set(pool.map(n=>n.id));
   for (const id of picked) if (!eligible.has(id)) picked.delete(id);
   const table = $("nodeRows");
@@ -321,6 +324,7 @@ function renderNodes() {
   $("enabledCount").textContent = `已启用 ${enabled} 个`;
   $("nodeCountNav").textContent = enabled;
   renderPorts(active);
+  renderPortTools(selected,visible);
 }
 
 // 只注册一次事件。用节点 ID 回读当前行，避免请求期间切换筛选后把结果写到旧控件。
@@ -466,9 +470,9 @@ $("subscriptionCards").addEventListener("click", async event => {
   const finish = subscriptionProgress(status, deleting ? "正在删除订阅" : sub.local ? "正在更新本地配置" : `正在下载并更新订阅 · ${subscriptionRouteLabel(sub)}`);
   try {
     const result = await api("/subscriptions/" + action, {method:"POST", body:deleting ? {id} : {id, discardFile:!!sub.localFile}});
-    const message = deleting ? "订阅及其节点已删除" : result.stale
+    const message = deleting ? "订阅及其节点已删除" : result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : result.stale
       ? `${result.stale} 个集合更新失败，已使用缓存` : `已更新 ${result.updated} 个节点`;
-    finish(message, !!result.stale);
+    finish(message, !!result.stale || !!result.protected);
     notify(geoHint(result) || message);
     await refresh();
   } catch (error) {
@@ -538,6 +542,7 @@ async function openSection(key){
   $("editRoute").parentElement.hidden = $("editRouteHint").hidden = editingSub.local;
   syncRouteHint($("editRoute"), $("editRouteHint"));
   $("subReset").hidden=true;
+  $("exportSub").hidden=true;
   $("renameSave").disabled=!info;
   subText.hidden=info;
   subText.disabled=true;
@@ -556,6 +561,8 @@ async function openSection(key){
     const res=await api("/subscriptions/document",{method:"POST",body:{id:editingSub.id,section:key}});
     if(request!==subRequest)return;
     subRevision=res.revision;
+    $("exportSub").hidden=key!=="file";
+    if(res.recovered)$("subHelp").textContent="旧版未保存原文，已从本地重建。注释和未保存的选项可能缺失。 "+help[key];
     subText.value=res.text;
     subOriginal=subText.value;
     subText.placeholder=key==="rules"?"DOMAIN-SUFFIX,example.org,DIRECT":"";
@@ -595,7 +602,7 @@ async function saveSubscription(reset){
     const result = await api(endpoint,{method:"POST",body});
     subDialog.close();
     await refresh();
-    notify(geoHint(result) || "订阅已保存");
+    notify(result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : geoHint(result) || "订阅已保存");
   }catch(e){$("renameError").textContent=e.message;}
   finally{finish();subSaving=false;subForm.inert=false;}
 }
@@ -617,7 +624,9 @@ function renderState() {
   renderWorkspace();
   if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
   syncTun();
+  systemCommands();
   if (!settingsDirty) {
+    loadAdvanced();
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=!!appState.settings.network?.[k]);
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
@@ -656,7 +665,7 @@ async function refresh() {
 $("serviceButton").addEventListener("click", async () => {
   if (portsBusy) return;
   const stop = appState.running;
-  if (!stop && !appState.nodes.some(n=>n.enabled)) {
+  if (!stop && !appState.nodes.some(n=>n.enabled) && !Object.values(appState.portInfo||{}).some(m=>m.missing)) {
     setScope('all'); navigate('nodes'); return notify('请先选择要启动的节点');
   }
   portsBusy = true; syncPortsSwitch();
@@ -775,7 +784,9 @@ settingsForm.addEventListener("submit", async (event) => {
   clearTimeout(noticeTimer);
   // 在禁用按钮前读取完整表单。快照只包含偏好，避免把旧的规则编辑结果一起发回。
   const settings = {
+    appearance:readLook(),
     network: {
+      dnsPolicy:$("dnsPolicy").value.trim(),fakeFilter:$("fakeFilter").value.trim(),bypass:$("bypass").value.trim(),
       dns: $("dns").value.trim(),
       ...Object.fromEntries(networkFields.map(key => [key, $(key).checked])),
     },

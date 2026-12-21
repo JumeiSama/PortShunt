@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/glass.css">
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/monitor.css">
+  <link rel="stylesheet" href="/advanced.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -194,7 +195,7 @@
               <button class="link-button" data-goto="routing">系统规则 ↗</button>
             </div>
             <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select><strong id="routeValue" hidden></strong></div>
-            <p id="systemNetwork"></p><p id="systemHint" role="status"></p>
+            <p id="systemNetwork"></p><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
           </section>
           <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
             <div class="system-main">
@@ -238,7 +239,14 @@
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
           <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th>服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
+          <div id="lostPorts" hidden></div>
+          <div id="portTools" class="port-tools">
+            <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
+            <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
+            <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
+            <button class="button button-small" id="exportPorts">导出</button>
+          </div>
+          <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th>延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
       </section>
@@ -339,6 +347,10 @@
       </section>
       <section class="view" id="view-logs">
         <div class="page-heading"><button id="pauseLogs" aria-pressed="false" class="button">暂停</button><button id="clearLogs" class="button danger">清除</button><button id="refreshLogs" class="button">刷新日志</button></div>
+        <details id="dnsJournal" class="panel"><summary>DNS 查询记录 <small id="dnsCount"></small></summary>
+          <form id="dnsTest" class="dns-actions"><input class="search-input" id="dnsHost" aria-label="查询域名" placeholder="example.org" maxlength="253" required><button class="button button-small">查询 A 记录</button><button class="button button-small" id="clearDns" type="button">清空记录</button></form>
+          <p id="dnsMessage" role="status"></p><div id="dnsRows"></div>
+        </details>
         <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><span id="logCount"></span></div>
         <section class="panel log-panel"><pre id="logOutput">等待日志…</pre></section>
       </section>
@@ -366,6 +378,15 @@
                 </div>
               </div>
             </div>
+            <details class="look-box"><summary>自定义主题</summary>
+              <div class="look-grid">
+                <label>强调色<input id="accent" type="color" value="#185bda"></label>
+                <label>字体大小 <output id="fontSizeOut"></output><input id="fontSize" type="range" min="12" max="18" value="14"></label>
+                <label>侧栏模糊 <output id="railBlurOut"></output><input id="railBlur" type="range" min="0" max="40" value="18"></label>
+                <label>玻璃强度 <output id="glassLevelOut"></output><input id="glassLevel" type="range" min="0" max="100" value="65"></label>
+              </div>
+              <button class="link-button" type="button" id="resetLook">恢复主题默认值</button>
+            </details>
             <label class="setting-toggle"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">仅启动应用，不自动开启代理。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
             <label class="setting-toggle"><span><b>关闭窗口后留在菜单栏或托盘</b><small>代理服务和定时任务继续运行，可从菜单栏或托盘退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
           </section>
@@ -409,6 +430,13 @@
             <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速可在系统代理页单独切换。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
             <label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 的域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label>
             <label class="preference-row dns-field"><span><b>系统代理 DNS</b><small>每行填写一个 IP 或 DoH / DoT 地址，留空使用默认解析。</small></span><textarea id="dns" rows="3" placeholder="使用默认解析"></textarea></label>
+            <label class="preference-row dns-field"><span><b>分流 DNS</b><small>每行一个域名和服务器，+. 匹配域名及其子域。</small></span><textarea id="dnsPolicy" rows="3" placeholder="+.example.org=1.1.1.1"></textarea></label>
+            <label class="setting-toggle"><span><b>Fake-IP</b><small>在系统代理规则内核启用虚拟地址解析。</small></span><input type="checkbox" id="fakeIp"><i></i></label>
+            <label class="preference-row dns-field"><span><b>Fake-IP 排除</b><small>每行一个域名，支持 *. 和 +. 前缀。</small></span><textarea id="fakeFilter" rows="3" placeholder="+.example.org"></textarea></label>
+            <label class="setting-toggle"><span><b>DNS 查询记录</b><small>仅系统代理规则内核。最近 200 条保留在内存中，关闭并保存后清除。</small></span><input type="checkbox" id="dnsLog"><i></i></label>
+            <div class="dns-actions"><button type="button" class="button button-small" id="openDns">查看记录</button><button type="button" class="button button-small" id="flushDns">清理 DNS 缓存</button><button type="button" class="button button-small" id="flushFake">清理 Fake-IP</button><small id="dnsActionNote" role="status"></small></div>
+            <label class="preference-row dns-field"><span><b>系统代理绕过列表</b><small>保留原系统例外。每行一个域名、*.域名或 IP，下次开启系统代理生效。</small></span><textarea id="bypass" rows="3" placeholder="*.example.org"></textarea></label>
+            <div id="bypassPills"></div>
           </section>
         </form>
         <details class="panel extra"><summary>加密备份与恢复</summary><p>备份包括订阅、节点、端口、规则、集合和偏好。恢复前请先关闭多端口代理、系统代理和 TUN。地理库会按需重新下载。</p>
@@ -447,6 +475,16 @@
       <button class="button danger" id="confirmAction"></button>
     </div>
   </dialog>
+  <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
+    <h2 id="portTitle"></h2><div id="portStats"></div>
+    <label class="setting-field">端口备注<input id="portNote" maxlength="120" placeholder="例如，浏览器环境 03 · 店铺账号"></label>
+    <label class="setting-field">标签<input id="portTags" placeholder="用逗号分隔，最多 12 个"></label>
+    <label class="setting-field">更换上游节点<input type="search" id="portQuery" placeholder="筛选可用节点或订阅"><select id="portTarget" aria-label="上游节点"></select></label>
+    <small>可选择未分配的节点。换线保留本地端口和备注，重载时固定端口连接会短暂中断。</small>
+    <div class="button-row" id="portCommands"></div>
+    <p id="portError" role="alert"></p>
+    <div class="button-row"><button id="releasePort" class="button danger" type="button">释放端口</button><button type="button" class="button" id="portCancel">取消</button><button class="button button-primary" type="submit" id="portSave">保存</button></div>
+  </form></dialog>
   <dialog id="renameDialog" aria-labelledby="renameHeading">
     <div id="editStatus" class="subscription-status" role="status"></div>
     <form id="renameForm">
@@ -466,7 +504,7 @@
       </div>
       <textarea id="subText" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
       <span id="renameError" role="alert"></span>
-      <div class="button-row"><button id="subReset" class="link-button" type="button" hidden>恢复订阅原值</button><button id="renameCancel" class="button" type="button">取消</button><button class="button button-primary" id="renameSave" type="submit">保存</button></div>
+      <div class="button-row"><button id="exportSub" class="button button-small" type="button" hidden>导出文件</button><button id="subReset" class="link-button" type="button" hidden>恢复订阅原值</button><button id="renameCancel" class="button" type="button">取消</button><button class="button button-primary" id="renameSave" type="submit">保存</button></div>
     </form>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
@@ -492,6 +530,7 @@
   <script src="/monitor.js" defer></script>
   <script src="/diagnostics.js" defer></script>
   <script src="/dashboard.js" defer></script>
+  <script src="/advanced.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>

@@ -1,0 +1,241 @@
+"use strict";
+// 不把订阅正文交给通用下载器。磁盘写入由受编辑令牌保护的接口处理。
+const portPost=(path,body)=>api(path,{method:"POST",body});
+$("exportSub").onclick=async()=>{
+  if(subDirty()){ $("renameError").textContent="请先保存修改，再导出已保存的文件。";return; }
+  if(!confirm("导出当前本地文件到下载目录？文件可能包含节点密码，不包含单独编辑的规则和代理组覆盖。"))return;
+  $("exportSub").disabled=true;
+  try{
+    const res=await portPost("/subscriptions/document",{id:editingSub.id,section:"export"});
+    $("subHelp").textContent="已导出到 "+res.path;
+  }catch(e){$("renameError").textContent=e.message;}
+  finally{$("exportSub").disabled=false;}
+};
+let portDraft=null, portMeters={}, measuring=false, scanning=false;
+const portAddresses=new Map();
+function portAction(port,m){
+  const label=[m?.note,...(m?.tags||[]).map(t=>"#"+t)].filter(Boolean).join(" · ");
+  return '<button class="manage-port" data-manage="'+Number(port)+'" title="'+escapeHtml(label||"备注、流量与上游节点")+'">'+escapeHtml(label||"管理端口")+' ↗</button>';
+}
+function batchPorts(){
+  // 有勾选时仅操作勾选的端口，无勾选时使用当前筛选结果。
+  return picked.size?appState.nodes.filter(n=>n.enabled&&picked.has(n.id)):shownNodes.filter(n=>n.enabled);
+}
+function updatePortCount(){
+  if(scope!=="selected")return;
+  const list=batchPorts(),count=list.filter(n=>n.listening).length;
+  $("portSummary").textContent=(picked.size?"已勾选 ":"当前列表 ")+list.length+" · 监听中 "+count;
+  $("exportPorts").disabled=!list.length;
+  $("scanPorts").disabled=scanning||!count;
+}
+function renderPortTools(selected){
+  $("portTools").hidden=!selected;
+  $("portColumn").textContent=selected?"本次流量 / 连接":"服务器";
+  $("searchNodes").placeholder="搜索节点、端口、备注或标签";
+  const lost=Object.entries(appState.portInfo||{}).filter(([,m])=>m.missing);
+  $("lostPorts").hidden=!lost.length;
+  $("lostPorts").innerHTML=lost.map(([p,m])=>'<div><b>:'+Number(p)+' · 待重绑</b><span>'+escapeHtml([m.note,m.missing].filter(Boolean).join(" · "))+' · 已保留，禁止转发</span><button class="button button-small" data-manage="'+Number(p)+'">重新绑定</button></div>').join("");
+  const ids=new Map(appState.nodes.filter(n=>n.listening).map(n=>[n.localPort,n.id]));
+  for(const [p,v] of portAddresses)if(ids.get(p)!==v.id)portAddresses.delete(p);
+  if(selected){updatePortCount();paintMeters();paintIps();}
+}
+function paintMeters(){
+  const max=Math.max(1,...Object.values(portMeters).map(m=>m.upload+m.download));
+  for(const cell of $("nodeRows").querySelectorAll("[data-meter]")){
+    const m=portMeters[cell.dataset.meter];
+    const sum=m?m.upload+m.download:0;
+    const html='<b>'+bytes(sum)+'</b> · '+(appState.running&&m?m.active:0)+' 活跃<div class="meter-line"><i style="width:'+(sum/max*100)+'%"></i></div>';
+    if(cell.innerHTML!==html)cell.innerHTML=html;
+  }
+  if(portDraft){
+    const m=portMeters[portDraft.port]||{};
+    $("portStats").innerHTML=[["下载",bytes(m.download||0)],["上传",bytes(m.upload||0)],["活跃",appState.running?m.active||0:0],["累计连接",m.connections||0]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join("")+'<small>本次运行按端口采样，极短连接可能遗漏。'+escapeHtml(portAddresses.get(portDraft.port)?.addresses.join(" · ")||"")+'</small>';
+  }
+}
+setInterval(async()=>{
+  if(measuring||!onPage("nodes")||(scope!=="selected"&&!portDraft))return;
+  measuring=true;
+  try{portMeters=(await api("/traffic")).usage?.fixed||{};paintMeters();}
+  catch{$("portSummary").textContent="暂时无法读取流量";}
+  finally{measuring=false;}
+},1000);
+function paintIps(){
+  const counts=new Map();
+  for(const v of portAddresses.values())for(const ip of v.addresses)counts.set(ip,(counts.get(ip)||0)+1);
+  for(const cell of $("nodeRows").querySelectorAll("[data-ip]")){
+    const record=portAddresses.get(Number(cell.dataset.ip));
+    const ips=record?.addresses||[],dup=ips.find(ip=>counts.get(ip)>1);
+    cell.classList.toggle("delay-bad",!!dup);
+    cell.textContent=dup?"重复 ×"+counts.get(dup)+" · "+dup:ips[0]||(record?"检测失败":"");
+    cell.title=ips.map(ip=>ip+" · "+counts.get(ip)+" 个端口").join("\n");
+  }
+  const repeats=[...counts.values()].filter(v=>v>1).length;
+  const failed=[...portAddresses.values()].filter(v=>!v.addresses.length).length;
+  if(!scanning)$("scanSummary").textContent=portAddresses.size?repeats+" 个重复 IP · "+failed+" 个失败 · 仅本轮结果":"节点失效时拒绝转发";
+}
+$("scanPorts").onclick=async()=>{
+  const queue=batchPorts().filter(n=>n.listening),total=queue.length;
+  if(!total||scanning)return;
+  scanning=true;portAddresses.clear();updatePortCount();paintIps();
+  $("scanSummary").textContent="检测中 0 / "+total;
+  // 限制同时回显的端口数，避免大订阅占满本地连接。失败记录绝不作为同一地址分组。
+  async function worker(){
+    while(queue.length){
+      const n=queue.shift();
+      let addresses=[];
+      try{const r=await portPost("/ports/ip",{scope:"ports",id:n.id});if(r.port===n.localPort)addresses=r.addresses;}catch{}
+      if(appState.nodes.some(v=>v.id===n.id&&v.localPort===n.localPort&&v.listening))portAddresses.set(n.localPort,{id:n.id,addresses});
+      $("scanSummary").textContent="检测中 "+portAddresses.size+" / "+total;
+      paintIps();
+    }
+  }
+  try{await Promise.all(Array.from({length:5},worker));}
+  finally{scanning=false;updatePortCount();paintIps();}
+};
+$("exportPorts").onclick=async()=>{
+  try{
+    const res=await portPost("/ports/export",{format:$("portFormat").value,ids:batchPorts().map(n=>n.id),host:$("addressHost").value});
+    notify("已导出到 "+res.path);
+  }catch(e){notify(e.message);}
+};
+function populateTargets(){
+  const filter=$("portQuery").value.trim().toLowerCase(),select=$("portTarget");
+  const sources=new Map(appState.subscriptions.map(s=>[s.id,s.name]));
+  select.replaceChildren(new Option(portDraft.id?"保持当前节点":"暂不绑定",""));
+  for(const n of appState.nodes){
+    const name=[sources.get(n.subscriptionId)||"手动",n.name,n.server+":"+n.remotePort].join(" · ");
+    if(!n.enabled&&name.toLowerCase().includes(filter))select.add(new Option(name,n.id));
+  }
+}
+$("portQuery").oninput=populateTargets;
+$("view-nodes").addEventListener("click",event=>{
+  const btn=event.target.closest("[data-manage]");
+  if(!btn)return;
+  const port=Number(btn.dataset.manage),n=appState.nodes.find(n=>n.enabled&&n.localPort===port),m=appState.portInfo?.[port];
+  portDraft={port,id:n?.id||null};
+  $("portTitle").textContent=":"+port+" · "+(n?.name||m?.missing);
+  $("portNote").value=m?.note||"";
+  $("portTags").value=(m?.tags||[]).join(", ");
+  $("portError").textContent=$("portQuery").value="";
+  $("releasePort").hidden=!!n;
+  $("portCommands").hidden=!n;
+  populateTargets();paintMeters();$("portDialog").showModal();
+});
+$("portDialog").onclose=()=>{portDraft=null;};
+$("portCancel").onclick=()=>$("portDialog").close();
+async function savePort(release){
+  const tags=[...new Set($("portTags").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean))];
+  $("portForm").inert=true;
+  try{
+    await portPost("/ports/change",{...portDraft,release,note:$("portNote").value,tags,target:$("portTarget").value||null});
+    $("portDialog").close();await refresh();notify(release?"已释放保留端口":"端口设置已保存");
+  }catch(e){$("portError").textContent=e.message;}
+  finally{$("portForm").inert=false;}
+}
+$("portForm").onsubmit=e=>{e.preventDefault();savePort(false);};
+$("releasePort").onclick=()=>{if(confirm("释放后此号码可分给其他节点，原备注和标签会被清除。继续？"))savePort(true);};
+
+// 只拼接本机数字端口，任何来自订阅的文字都不会进入命令。点击只写剪贴板。
+function setupCommands(container,getPort){
+  container.innerHTML='<small>复制代理命令</small>'+["Terminal","PowerShell","CMD"].map(k=>'<button class="link-button" type="button" data-shell="'+k+'">'+k+'</button>').join("");
+  container.onclick=async e=>{
+    const shell=e.target.dataset.shell,port=getPort();
+    if(!shell||!Number.isInteger(port)||port<1024||port>65535)return;
+    const http="http://127.0.0.1:"+port;
+    const vars={http_proxy:http,https_proxy:http,all_proxy:"socks5h://127.0.0.1:"+port};
+    const cmd=Object.entries(vars).map(([key,value])=>shell==="CMD"?'set "'+key.toUpperCase()+'='+value+'"':shell==="PowerShell"?"$env:"+key.toUpperCase()+"='"+value+"'":"export "+key+"='"+value+"'").join(shell==="CMD"?"\r\n":"\n");
+    let tip;
+    try{await navigator.clipboard.writeText(cmd);tip="已复制 · :"+port;}
+    catch{tip="剪贴板不可用";}
+    container.querySelector("small").textContent=tip;
+  };
+}
+setupCommands($("portCommands"),()=>portDraft?.port);
+setupCommands($("systemCommands"),()=>appState.systemProxy?.port);
+function systemCommands(){
+  $("systemCommands").hidden=!appState.systemProxy?.port;
+}
+let customAccent=false;
+function readLook(){
+  return {accent:customAccent?$("accent").value:"",fontSize:Number($("fontSize").value),blur:Number($("railBlur").value),glass:Number($("glassLevel").value)};
+}
+function previewLook(){
+  const a=readLook(),root=document.documentElement,css=root.style;
+  if(a.accent){
+    css.setProperty("--chosen",a.accent);
+    root.dataset.accent="custom";
+  }else{css.removeProperty("--chosen");delete root.dataset.accent;}
+  css.setProperty("--ui-size",a.fontSize+"px");
+  css.setProperty("--rail-blur",a.blur+"px");
+  css.setProperty("--glass-opacity",a.glass+"%");
+  css.setProperty("--panel-alpha",String(1-a.glass*.0022));
+  css.setProperty("--frost",a.glass*.24+"px");
+  for(const id of ["fontSize","railBlur","glassLevel"])$(id+"Out").textContent=$(id).value+(id==="glassLevel"?"%":" px");
+}
+function setLook(a={}){
+  customAccent=!!a.accent;
+  $("accent").value=a.accent||"#185bda";
+  $("fontSize").value=a.fontSize??14;
+  $("railBlur").value=a.blur??18;
+  $("glassLevel").value=a.glass??65;
+  previewLook();
+}
+for(const id of ["accent","fontSize","railBlur","glassLevel"])$(id).oninput=()=>{if(id==="accent")customAccent=true;previewLook();};
+$("resetLook").onclick=()=>{setLook();$("fontSize").dispatchEvent(new Event("input",{bubbles:true}));};
+function drawBypass(){
+  $("bypassPills").replaceChildren();
+  const hosts=[...new Set($("bypass").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))];
+  for(const host of hosts.slice(0,128)){
+    const pill=document.createElement("button");
+    pill.type="button";pill.textContent=host+" ×";pill.title="移除 "+host;
+    pill.onclick=()=>{
+      $("bypass").value=hosts.filter(h=>h!==host).join("\n");
+      $("bypass").dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    $("bypassPills").append(pill);
+  }
+}
+$("bypass").oninput=drawBypass;
+function loadAdvanced(){
+  for(const key of ["dnsPolicy","fakeFilter","bypass"])$(key).value=appState.settings.network?.[key]||"";
+  setLook(appState.settings.appearance);
+  drawBypass();
+}
+$("openDns").onclick=()=>{navigate("logs");$("dnsJournal").open=true;};
+let dnsSeq=0;
+async function showDns(clear=false){
+  if(!onPage("logs")||!$("dnsJournal").open)return;
+  const seq=++dnsSeq;
+  try{
+    const {rows}=await monitor("system",clear?"dns-clear":"dns");
+    if(seq!==dnsSeq)return;
+    $("dnsCount").textContent=rows.length+" / 200";
+    const markup=rows.map(r=>'<div class="dns-item"><small>'+escapeHtml(r.time)+'</small><span><b>'+escapeHtml(r.host)+'</b><small>'+escapeHtml(r.kind+" · "+(r.addresses.join(", ")||"无结果"))+'</small></span><span>'+escapeHtml(r.server)+'</span><b>'+(r.cached?"命中缓存":r.ms==null?"—":Number(r.ms)+" ms")+'</b></div>').join("");
+    const target=$("dnsRows");
+    if(target.dataset.seq!==JSON.stringify(rows)){
+      target.dataset.seq=JSON.stringify(rows);
+      target.innerHTML=markup||'<p>'+(appState.settings.network?.dnsLog?"等待系统代理规则内核的 A / AAAA 应答":"请在应用设置开启 DNS 查询记录并保存")+'</p>';
+    }
+  }catch(e){$("dnsMessage").textContent=e.message;}
+}
+$("dnsJournal").ontoggle=()=>showDns();
+$("clearDns").onclick=()=>showDns(true);
+setInterval(()=>showDns(),2000);
+$("dnsTest").onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    $("dnsMessage").textContent="查询中…";
+    const r=await monitor("system","dns-query",$("dnsHost").value.trim());
+    $("dnsMessage").textContent=r.active===false?"请先开启系统代理或 TUN":r.result?.join(" · ")||"未返回地址，请检查 DNS 设置";
+    showDns();
+  }catch(err){$("dnsMessage").textContent=err.message;}
+};
+for(const [id,action] of [["flushDns","dns-flush"],["flushFake","fake-flush"]]){
+  $(id).onclick=async()=>{
+    if(action==="fake-flush"&&!confirm("清除虚拟地址映射可能中断已有连接，继续？"))return;
+    try{
+      const reply=await monitor("system",action);
+      $("dnsActionNote").textContent=reply.active?"已清理 "+(id==="flushDns"?"DNS 缓存":"Fake-IP 映射"):"请先开启系统代理或 TUN";
+    }catch(e){$("dnsActionNote").textContent=e.message;}
+  };
+}
