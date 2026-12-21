@@ -82,6 +82,13 @@ pub struct Traffic {
     pub available: bool,
 }
 
+impl Traffic {
+    // 托盘复用仪表盘的采样窗口；系统代理和 TUN 共用同一个内核，只累计一次。
+    pub fn combined_rates(self, ports: Self) -> (f64, f64) {
+        (self.down + ports.down, self.up + ports.up)
+    }
+}
+
 #[derive(Default)]
 pub struct Meter {
     pub channel: Option<Channel>,

@@ -8,6 +8,23 @@ function Invoke-PortShuntPost([string]$Path, [hashtable]$Payload = @{}) {
 function Get-PortShuntState {
     Invoke-RestMethod -Uri "$origin/api/state" -NoProxy -TimeoutSec 8
 }
+# 在临时主机注册系统热键，验证冲突不会覆盖已有操作，最后释放组合键。
+$key = 'Ctrl+Alt+Shift+J'
+try {
+    $registered = Invoke-PortShuntPost 'api/shortcuts' @{action='open';binding=$key}
+    if ($registered.bindings.open -ne $key -or $registered.unavailable.Count) {throw 'Shortcut registration failed'}
+    $rejected = $false
+    try { Invoke-PortShuntPost 'api/shortcuts' @{action='tun';binding='Shift+Ctrl+Alt+J'} | Out-Null }
+    catch { $rejected = [int]$_.Exception.Response.StatusCode -eq 400 }
+    $current = Invoke-PortShuntPost 'api/shortcuts'
+    if (!$rejected -or $current.bindings.open -ne $key -or $current.bindings.tun) {throw 'Duplicate shortcut accepted'}
+    $changed = Invoke-PortShuntPost 'api/shortcuts' @{action='open';binding='Ctrl+Alt+Shift+K'}
+    if ($changed.bindings.open -ne 'Ctrl+Alt+Shift+K') {throw 'Shortcut rebind failed'}
+} finally {
+    $cleared = Invoke-PortShuntPost 'api/shortcuts' @{action='open';binding=$null}
+    if ($cleared.bindings.open) {throw 'Shortcut still active'}
+}
+Write-Host 'Native global shortcut registration, conflict, rebind and clear passed'
 # 运行安装包中的真实网卡枚举和订阅删除，不要求 CI 机器接入指定局域网。
 $lan = Invoke-RestMethod -Uri "$origin/api/lan" -NoProxy -TimeoutSec 8
 foreach ($entry in $lan) {

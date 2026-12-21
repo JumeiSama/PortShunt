@@ -61,6 +61,8 @@ function traffic() {
 }
 function response(url, body = {}, platform) {
   switch (url) {
+    // 官网仅展示示例配置。正式应用首次启动时不占用任何全局组合键。
+    case '/api/shortcuts': return { bindings: {open:'Super+Shift+P',system:'Super+Shift+J',restore:'Ctrl+Alt+S',tun:'Ctrl+Alt+T',test:'Ctrl+Alt+D'}, unavailable:[] };
     case '/api/autostart': return { enabled: false };
     case '/api/network-service': return { installed: true, ready: true };
     case '/api/logs': return { logs: [

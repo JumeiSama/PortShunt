@@ -1,6 +1,6 @@
 [package]
 name = "portshunt"
-version = "0.7.6"
+version = "0.7.7"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"
@@ -36,6 +36,7 @@ uuid = { version = "1", features = ["v4"] }
 plist = "1"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
+tauri-plugin-global-shortcut = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

@@ -54,6 +54,8 @@ pub struct CoreManager {
     pub usage: Mutex<crate::traffic::Usage>,
     // 测速临时实例与实际系统入口分离。并行测试共享一次启动，退出时同步回收子进程。
     probes: Mutex<Option<system_runtime::ProbeRun>>,
+    // 只缓存本次运行的手动测速，避免覆盖多端口的独立定时检测结果。
+    pub tray_delays: Mutex<HashMap<String, u64>>,
     pub testing: tokio::sync::Mutex<()>,
     pub refreshing: tokio::sync::Mutex<()>,
     applied: Mutex<Option<AppState>>,
@@ -79,6 +81,7 @@ impl CoreManager {
             traffic: Mutex::default(),
             usage: Mutex::default(),
             probes: Mutex::default(),
+            tray_delays: Mutex::default(),
             testing: Default::default(),
             refreshing: Default::default(),
             applied: Mutex::default(),

@@ -223,6 +223,7 @@ function syncPlatform(){
   }};
   $('dragZone').onpointerup=()=>{$('dragZone').onpointermove=null};
   document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented || $('keyDialog').open)return;
     if(e.key==='F11' || (e.key==='Escape' && document.querySelector('[data-window=fullscreen]').getAttribute('aria-pressed')==='true' && !document.querySelector('dialog[open]'))){e.preventDefault();control('fullscreen');}
   });
   let timer;

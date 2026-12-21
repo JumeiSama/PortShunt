@@ -83,6 +83,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/update/prepare", post(update::prepare))
         .route("/api/update/install", post(update::install))
         .route("/api/autostart", post(autostart))
+        .route("/api/shortcuts", post(shortcuts))
         .route("/api/subscriptions/add", post(add_subscription))
         .route("/api/subscriptions/rename", post(rename_subscription))
         .route("/api/subscriptions/document", post(document))
@@ -553,6 +554,18 @@ async fn network_service(
     tokio::task::spawn_blocking(move || context.cores.manage_service(req.action))
         .await
         .map_err(|_| ApiError::internal("网络服务操作中断"))?
+        .map(Json)
+        .map_err(ApiError::bad_request)
+}
+
+// 复用桌面写请求校验。注册可能等待系统主线程，文件写入也不占用异步请求线程。
+async fn shortcuts(
+    axum::Extension(handle): axum::Extension<tauri::AppHandle>,
+    Json(request): Json<crate::shortcuts::Request>,
+) -> Result<Json<Value>, ApiError> {
+    tokio::task::spawn_blocking(move || crate::shortcuts::configure(handle, request))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
         .map(Json)
         .map_err(ApiError::bad_request)
 }

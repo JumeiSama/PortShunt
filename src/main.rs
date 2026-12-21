@@ -10,6 +10,7 @@ mod parser;
 mod profile;
 mod resources;
 mod routing;
+mod shortcuts;
 mod state;
 mod system_proxy;
 mod traffic;
@@ -64,6 +65,7 @@ fn main() {
     let url = format!("http://{address}");
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
         .plugin(
@@ -74,6 +76,8 @@ fn main() {
         .setup(move |app| {
             app.manage(context.clone());
             tray::install(app)?;
+            // 先初始化本机快捷键状态，再启动处理设置请求的回环服务。
+            shortcuts::install(app.handle());
             tauri::async_runtime::spawn(context.cores.clone().watch_system());
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));

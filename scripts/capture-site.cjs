@@ -138,6 +138,13 @@ async function main() {
     await page.locator('[data-pick-theme=pure-black][aria-pressed=true]').waitFor();
     await page.mouse.move(2,2);
     await save('settings');
+    await page.locator('#shortcuts summary').click();
+    await page.locator('#key-open kbd').first().waitFor({timeout:5000});
+    await page.locator('#shortcuts').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.mouse.move(2,2);
+    await save('shortcuts');
+    await require('./check-shortcuts.cjs')(page);
+    await page.locator('#shortcuts summary').click();
     // 真实悬停到更新开关，让官网大图也能展示文字、开关和高亮层的留白。
     await page.locator('.update-panel .flip.preference').hover();
     await save('settings-update');

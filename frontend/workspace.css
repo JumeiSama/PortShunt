@@ -184,7 +184,7 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 :root[data-theme=green] .route-console .outlet { background:linear-gradient(120deg,#092c35,#075657 55%,#087d79); }
 .route-console .dash-ports { padding-block:12px; padding-right:calc(var(--pad) - 7px); }
 .route-console .mini-port:last-child { border:0; }
-.route-console .outlet::after { width:48%; right:1%; }
+.route-console .outlet::after { width:46%; right:2%; background-position:center; }
 .topbar .traffic-controls { flex-wrap:wrap; }
 .topbar .traffic-controls label { font-size:13px; font-weight:550; }
 .scope-picker [role=radiogroup] { background:var(--line); flex-wrap:wrap; }
@@ -287,3 +287,31 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
   }
   .windows *::-webkit-scrollbar-corner { background:transparent; }
 }
+
+/* 快捷键行使用等宽的按键符号。窄窗口允许换行，避免操作名称与按键相互遮挡。 */
+#keyCount { float:right; color:var(--muted); font-weight:500; }
+#keyGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); gap:8px 14px; }
+#keyGrid button,.key-main,#keyModifiers,.key-actions { display:flex; gap:8px; align-items:center; }
+#keyGrid button,.key-main { justify-content:space-between; flex-wrap:wrap; }
+#keyGrid button,#keyModifiers button,#keyLetter {
+  background:var(--surface-soft); color:var(--ink); border:1px solid var(--line); border-radius:11px;
+  padding:10px 13px; font:inherit; font-size:13px; min-height:48px;
+}
+#keyGrid button:hover,#keyModifiers button:hover { border-color:var(--primary); }
+#keyGrid button span:first-child { font-weight:600; }
+#keyGrid button span+span { color:var(--muted); display:flex; gap:4px; font-size:12px; }
+#keyGrid kbd { border-radius:6px; padding:3px 6px; min-width:24px; font-family:inherit; font-weight:600; font-size:13px; line-height:1.3;
+  color:var(--ink); background:var(--surface); border:1px solid var(--line); box-shadow:0 1px var(--line); }
+#keyGrid .unavailable span:first-child,#keyMessage,#keyStatus { color:var(--red); font-size:13px; }
+#keyDialog { width:min(450px,92vw); padding:24px; margin:auto; background:var(--surface); color:var(--ink);
+  border:1px solid var(--line); border-radius:20px; box-shadow:0 16px 66px #0004; }
+#keyDialog::backdrop { background:#07132d66; backdrop-filter:blur(6px); }
+#keyDialog h2 { font-size:18px; }
+#keyDialog p { font-size:13px; color:var(--muted); margin:10px 0 18px; }
+#keyModifiers button { flex:1; min-height:40px; padding:7px; }
+#keyModifiers button[aria-pressed=true] { background:var(--fill); color:white; border-color:transparent; }
+.key-main { padding-block:16px; font-size:14px; }
+#keyLetter { min-height:38px; padding:6px 12px; width:44%; }
+#keyMessage { min-height:24px; }
+.key-actions { justify-content:flex-end; }
+#keyClear { margin-right:auto; }

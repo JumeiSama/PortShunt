@@ -1,8 +1,17 @@
 //! 菜单栏与主窗口共用同一套服务控制和恢复逻辑。耗时操作移到工作线程，授权弹窗不会卡住主窗口。
-use crate::api::AppContext;
+use crate::{
+    api::{AppContext, SystemRequest},
+    profile::{Catalog, Mode},
+    state::AppState,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::{DefaultHasher, Hash, Hasher},
+    time::Duration,
+};
 use tauri::{
     AppHandle, Manager,
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
 };
 
@@ -47,37 +56,481 @@ fn windows_tray_opens_only_on_left_release() {
     }
 }
 
-pub fn install(app: &tauri::App) -> tauri::Result<()> {
-    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let open = item("ps-open", "打开 PortShunt")?;
-    let service = item("ps-toggle", "启动多端口代理")?;
-    let test = item("ps-test", "测试多端口延迟")?;
-    let restore = item("ps-restore", "关闭系统代理")?;
-    let tun = item("ps-tun", "开启 TUN")?;
-    let rule = item("ps-rule", "规则模式")?;
-    let global = item("ps-global", "全局模式")?;
-    let direct = item("ps-direct", "直连模式")?;
-    let quit = item("ps-exit", "退出 PortShunt")?;
-    let line = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &open, &service, &test, &restore, &tun, &rule, &global, &direct, &line, &quit,
-        ],
+// 原生菜单的 ID 保存稳定的订阅、组和节点标识，不依赖名称或当前排序。
+// 系统页与托盘复用 apply_system 的成员校验，刷新后留在旧菜单中的点击也不会切错节点。
+fn choice_id(source: &str, group: &str, member: &str) -> String {
+    format!("ps-choice-{}", serde_json::json!([source, group, member]))
+}
+
+fn selection(id: &str) -> Option<SystemRequest> {
+    let [source, group, member]: [String; 3] =
+        serde_json::from_str(id.strip_prefix("ps-choice-")?).ok()?;
+    Some(if group.is_empty() {
+        SystemRequest::Source { source }
+    } else {
+        SystemRequest::Select {
+            source,
+            group,
+            member,
+        }
+    })
+}
+
+pub fn dispatch(handle: &AppHandle, id: &str) {
+    match id {
+        "ps-open" => return show(handle),
+        "ps-exit" => return handle.exit(0),
+        "ps-system" | "ps-sources" => {
+            show(handle);
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.eval(if id == "ps-system" {
+                    "navigate('system')"
+                } else {
+                    "navigate('subscriptions')"
+                });
+            }
+            return;
+        }
+        _ => {}
+    }
+    let context = handle.state::<AppContext>().inner().clone();
+    let handle = handle.clone();
+    let id = id.to_owned();
+    tauri::async_runtime::spawn(async move {
+        let result = if id == "ps-test" {
+            crate::jobs::test(&context).await.map(|_| ())
+        } else {
+            let manager = context.cores.clone();
+            tauri::async_runtime::spawn_blocking(move || match id.as_str() {
+                "ps-tun" => manager.set_tun(Some(!manager.tun_active())).map(|_| ()),
+                "ps-restore" => {
+                    let (status, _) = manager.system_status();
+                    if status.pending || status.node_id.is_some() {
+                        manager.disable_system()
+                    } else {
+                        manager.apply_system(SystemRequest::Enable)
+                    }
+                }
+                "ps-rule" | "ps-global" | "ps-direct" => {
+                    manager.apply_system(SystemRequest::Mode {
+                        mode: match id.as_str() {
+                            "ps-rule" => Mode::Rule,
+                            "ps-global" => Mode::Global,
+                            _ => Mode::Direct,
+                        },
+                    })
+                }
+                "ps-toggle" => {
+                    let running = manager.store.data.read().unwrap().running;
+                    if running {
+                        manager.stop()
+                    } else {
+                        manager.start()
+                    }
+                }
+                _ => match selection(&id) {
+                    Some(request) => manager.apply_system(request),
+                    None => Ok(()),
+                },
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()))
+        };
+        if let Err(e) = result {
+            context.store.log(format!("[桌面操作] {e}"));
+            show(&handle);
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.eval(format!("notify({})", serde_json::json!(e)));
+            }
+        }
+    });
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Services {
+    system: bool,
+    tun: bool,
+    ports: bool,
+}
+impl Services {
+    fn description(self) -> String {
+        let mut names = Vec::new();
+        if self.system {
+            names.push("系统代理");
+        }
+        if self.tun {
+            names.push("TUN");
+        }
+        if self.ports {
+            names.push("多端口");
+        }
+        if names.is_empty() {
+            "未启动".into()
+        } else {
+            names.join(" + ")
+        }
+    }
+
+    fn image(self) -> tauri::image::Image<'static> {
+        // 闲置时保留 macOS 单色模板，Windows 使用灰色底图。运行时三个独立的
+        // 标记分别位于右下、右上和底边，同时开启也不会互相覆盖。
+        #[cfg(target_os = "macos")]
+        if self == Self::default() {
+            return tauri::image::Image::new(include_bytes!("../icons/tray-template.rgba"), 36, 36);
+        }
+        let mut pixels = include_bytes!("../icons/tray.rgba").to_vec();
+        for (index, px) in pixels.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((index % 36) as f64 + 0.5, (index / 36) as f64 + 0.5);
+            if self == Self::default() {
+                // 保留明暗差，直接填充同一灰值会让 Windows 待机图标只剩一块方形。
+                let gray = (u16::from(px[0]) * 3 + u16::from(px[1]) * 6 + u16::from(px[2])) / 10;
+                px[..3].fill(gray as u8);
+                continue;
+            }
+            // 距离场边缘按像素覆盖率混合，使系统缩放到 16 或 18 点后仍有清楚的轮廓。
+            let badge = if self.system && y >= 18.0 {
+                ((x - 29.0).hypot(y - 29.0) - 5.7, [41, 236, 151])
+            } else if self.tun && y < 18.0 {
+                (
+                    ((x - 29.0).abs() + (y - 7.0).abs() - 6.6) * 0.707,
+                    [218, 165, 255],
+                )
+            } else {
+                (100.0, [0, 0, 0])
+            };
+            let (distance, color) = if self.ports && x < 19.0 {
+                (
+                    (x - x.clamp(5.0, 13.0)).hypot(y - 31.0) - 3.0,
+                    [255, 194, 60],
+                )
+            } else {
+                badge
+            };
+            if distance < 2.0 {
+                let opacity = (0.5 - distance).clamp(0.0, 1.0);
+                for i in 0..3 {
+                    px[i] = (14.0 + (color[i] as f64 - 14.0) * opacity) as u8;
+                }
+                px[3] = 255;
+            }
+        }
+        tauri::image::Image::new_owned(pixels, 36, 36)
+    }
+}
+
+fn rate(bytes: f64) -> String {
+    if bytes >= 1048576.0 {
+        format!("{:.1} MB/s", bytes / 1048576.0)
+    } else {
+        format!("{:.0} KB/s", bytes / 1024.0)
+    }
+}
+
+// 控制菜单深度和每组长度；当前选择始终置顶，收藏优先，超出的节点可打开系统代理搜索。
+const LIMIT: usize = 18;
+fn shortlist<'a>(members: &'a [String], current: &str, favorites: &HashSet<&str>) -> Vec<&'a str> {
+    let mut result = Vec::new();
+    for rank in 0..3 {
+        for id in members {
+            let order = if id == current {
+                0
+            } else if favorites.contains(id.as_str()) {
+                1
+            } else {
+                2
+            };
+            if rank == order {
+                result.push(id.as_str());
+            }
+            if result.len() == LIMIT {
+                return result;
+            }
+        }
+    }
+    result
+}
+fn label(text: &str) -> String {
+    // 菜单文本来自订阅；删除控制符并转义 Windows 的助记符，避免出现假的快捷键列。
+    let mut value: String = text.chars().filter(|c| !c.is_control()).take(34).collect();
+    if text.chars().count() > 34 {
+        value.push('…');
+    }
+    value.replace('&', "&&")
+}
+
+struct Row {
+    id: String,
+    title: String,
+    enabled: bool,
+}
+struct Group {
+    title: String,
+    rows: Vec<Row>,
+}
+struct Routes {
+    sources: Group,
+    groups: Vec<Group>,
+    mode: Mode,
+}
+fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
+    let catalog = Catalog::new(state);
+    let mut names = HashMap::new();
+    let mut favorites = HashSet::new();
+    let mut sources = HashSet::new();
+    for node in &state.nodes {
+        let source = node.subscription_id.as_deref().unwrap_or("manual");
+        sources.insert(source);
+        if source != catalog.source {
+            continue;
+        }
+        if node.favorite {
+            favorites.insert(node.id.as_str());
+        }
+        let mut name = label(&node.name);
+        if let Some(ms) = delays.get(&node.id) {
+            name.push_str(&format!("   {ms} ms"));
+        } else if let Some(ms) = node.delay_ms {
+            if ms >= 0 {
+                name.push_str(&format!("   {ms} ms"));
+            } else {
+                name.push_str("   超时");
+            }
+        }
+        names.insert(node.id.as_str(), name);
+    }
+    for g in &catalog.groups {
+        names.insert(&g.id, format!("▸ {}", label(&g.name)));
+    }
+    let mut source_menu = Group {
+        title: "选择订阅".into(),
+        rows: vec![],
+    };
+    for (source, name) in state
+        .subscriptions
+        .iter()
+        .map(|s| (s.id.as_str(), s.name.as_str()))
+        .chain([("manual", "手动导入")])
+    {
+        if !sources.contains(source) {
+            continue;
+        }
+        let chosen = source == catalog.source;
+        if chosen {
+            source_menu.title = format!("订阅 · {}", label(name));
+        }
+        let row = Row {
+            id: choice_id(source, "", ""),
+            title: format!("{}{}", if chosen { "✓  " } else { "" }, label(name)),
+            enabled: true,
+        };
+        if chosen {
+            source_menu.rows.insert(0, row);
+        } else if source_menu.rows.len() < LIMIT {
+            source_menu.rows.push(row);
+        }
+    }
+    source_menu.rows.push(Row {
+        id: "ps-sources".into(),
+        title: "管理订阅…".into(),
+        enabled: true,
+    });
+    let mut groups = Vec::new();
+    let effective = match catalog.mode {
+        Mode::Rule => catalog.catchall.as_deref().unwrap_or("default"),
+        _ => "default",
+    };
+    let mut ordered: Vec<_> = catalog.groups.iter().collect();
+    ordered.sort_by_key(|g| (g.id != effective, g.id != "default", g.kind != "select"));
+    // 直连模式允许预选组成员，但切换节点不会暗中改变用户的代理模式。
+    for g in ordered.into_iter().take(12) {
+        let manual = g.kind == "select";
+        let mut rows = Vec::new();
+        if manual {
+            for member in shortlist(&g.members, &g.selected, &favorites) {
+                let name = names.get(member).map(String::as_str).unwrap_or(member);
+                let marker = if member == g.selected {
+                    "✓  "
+                } else if favorites.contains(member) {
+                    "★  "
+                } else {
+                    ""
+                };
+                rows.push(Row {
+                    id: choice_id(&catalog.source, &g.id, member),
+                    title: format!("{marker}{name}"),
+                    enabled: true,
+                });
+            }
+        } else {
+            rows.push(Row {
+                id: "ps-auto".into(),
+                title: "由内核自动选路".into(),
+                enabled: false,
+            });
+        }
+        if !manual || g.members.len() > LIMIT {
+            rows.push(Row {
+                id: "ps-system".into(),
+                title: "在系统代理中查看全部…".into(),
+                enabled: true,
+            });
+        }
+        let chosen = names
+            .get(g.selected.as_str())
+            .map(String::as_str)
+            .unwrap_or(&g.selected);
+        let title = if manual {
+            format!("{} · {chosen}", label(&g.name))
+        } else {
+            format!("{} · 自动", label(&g.name))
+        };
+        groups.push(Group { title, rows });
+    }
+    Routes {
+        sources: source_menu,
+        groups,
+        mode: catalog.mode,
+    }
+}
+
+fn submenu(app: &AppHandle, group: Group) -> tauri::Result<Submenu<tauri::Wry>> {
+    let menu = Submenu::new(app, group.title, true)?;
+    for row in group.rows {
+        menu.append(&MenuItem::with_id(
+            app,
+            row.id,
+            row.title,
+            row.enabled,
+            None::<&str>,
+        )?)?;
+    }
+    Ok(menu)
+}
+
+fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::new(app)?;
+    let item = |id: &str, text: &str, enabled: bool| {
+        menu.append(&MenuItem::with_id(app, id, text, enabled, None::<&str>)?)
+    };
+    let line = || menu.append(&PredefinedMenuItem::separator(app)?);
+    item("ps-open", "打开 PortShunt", true)?;
+    item("ps-system", "系统代理页面…", true)?;
+    line()?;
+    menu.append(&submenu(app, model.sources)?)?;
+    let mut groups = model.groups.into_iter();
+    if let Some(first) = groups.next() {
+        menu.append(&submenu(app, first)?)?;
+    }
+    if groups.len() > 0 {
+        let other = Submenu::new(app, "其他代理组", true)?;
+        for group in groups {
+            other.append(&submenu(app, group)?)?;
+        }
+        other.append(&PredefinedMenuItem::separator(app)?)?;
+        other.append(&MenuItem::with_id(
+            app,
+            "ps-system",
+            "查看全部代理组…",
+            true,
+            None::<&str>,
+        )?)?;
+        menu.append(&other)?;
+    }
+    let modes = Submenu::new(app, "代理模式", true)?;
+    for (id, name, mode) in [
+        ("ps-rule", "规则", Mode::Rule),
+        ("ps-global", "全局", Mode::Global),
+        ("ps-direct", "直连", Mode::Direct),
+    ] {
+        let title = if mode == model.mode {
+            format!("✓  {name}")
+        } else {
+            name.to_string()
+        };
+        modes.append(&MenuItem::with_id(app, id, title, true, None::<&str>)?)?;
+        if mode == model.mode {
+            modes.set_text(format!("代理模式 · {name}"))?;
+        }
+    }
+    menu.append(&modes)?;
+    line()?;
+    item(
+        "ps-restore",
+        if services.system {
+            "关闭系统代理"
+        } else {
+            "开启系统代理"
+        },
+        true,
     )?;
-    // macOS 使用单色模板的 alpha 通道，系统会按菜单栏明暗和选中状态自动着色。
-    // Windows 没有模板模式，继续使用带背景的彩色标识，保证浅色任务栏也清晰。
-    #[cfg(target_os = "macos")]
-    let pixels = include_bytes!("../icons/tray-template.rgba");
-    #[cfg(not(target_os = "macos"))]
-    let pixels = include_bytes!("../icons/tray.rgba");
-    let image = tauri::image::Image::new(pixels, 36, 36);
+    item(
+        "ps-tun",
+        if services.tun {
+            "关闭 TUN"
+        } else {
+            "开启 TUN"
+        },
+        true,
+    )?;
+    item(
+        "ps-toggle",
+        if services.ports {
+            "停止多端口代理"
+        } else {
+            "启动多端口代理"
+        },
+        true,
+    )?;
+    item("ps-test", "测试多端口延迟", services.ports)?;
+    line()?;
+    item("ps-exit", "退出 PortShunt", true)?;
+    Ok(menu)
+}
+
+// 只检查菜单实际使用的字段。网络采样或日志变化不会触发规则重编译和原生菜单重建。
+fn revision(state: &AppState, delays: &HashMap<String, u64>) -> u64 {
+    let mut hash = DefaultHasher::new();
+    for node in &state.nodes {
+        (
+            &node.id,
+            &node.name,
+            &node.subscription_id,
+            node.favorite,
+            node.delay_ms,
+            delays.get(&node.id),
+        )
+            .hash(&mut hash);
+    }
+    for sub in &state.subscriptions {
+        (&sub.id, &sub.name, &sub.updated_at).hash(&mut hash);
+        for g in &sub.profile.groups {
+            (&g.name, &g.kind, &g.members).hash(&mut hash);
+        }
+        for rules in [&sub.profile.rules, &sub.profile.overrides] {
+            rules
+                .iter()
+                .find(|s| s.starts_with("MATCH,") || s.starts_with("FINAL,"))
+                .hash(&mut hash);
+        }
+    }
+    serde_json::to_string(&state.selection)
+        .unwrap_or_default()
+        .hash(&mut hash);
+    hash.finish()
+}
+
+pub fn install(app: &tauri::App) -> tauri::Result<()> {
+    let context = app.state::<AppContext>().inner().clone();
+    let (initial, initial_revision) = {
+        let state = context.store.data.read().unwrap();
+        let delays = HashMap::new();
+        (routes(&state, &delays), revision(&state, &delays))
+    };
     let builder = TrayIconBuilder::with_id("portshunt")
-        .menu(&menu)
-        .icon_templated(image)
+        .menu(&menu(app.handle(), Services::default(), initial)?)
+        .icon_templated(Services::default().image())
         .tooltip("PortShunt");
-    // Windows 默认左右键均会弹出菜单。仅在左键释放时恢复窗口，避免按下和松开重复抢焦点。
-    // 右键仍由原生菜单处理，macOS 菜单栏保留系统默认行为。
+    // Windows 左键只恢复主窗口。右键菜单和 macOS 菜单栏交给系统处理。
     #[cfg(windows)]
     let builder = builder
         .show_menu_on_left_click(false)
@@ -87,78 +540,137 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 show(tray.app_handle());
             }
         });
-    builder
-        .on_menu_event(|handle, event| {
-            let id = event.id().as_ref().to_string();
-            match id.as_str() {
-                "ps-open" => return show(handle),
-                "ps-exit" => return handle.exit(0),
-                "ps-toggle" | "ps-test" | "ps-tun" | "ps-restore" | "ps-rule" | "ps-global"
-                | "ps-direct" => {}
-                _ => return,
-            }
-            let context = handle.state::<AppContext>().inner().clone();
-            let handle = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                let result = if id == "ps-test" {
-                    crate::jobs::test(&context).await.map(|_| ())
-                } else {
-                    let manager = context.cores.clone();
-                    let running = context.store.data.read().unwrap().running;
-                    tauri::async_runtime::spawn_blocking(move || match id.as_str() {
-                        "ps-tun" => manager.set_tun(Some(!manager.tun_active())).map(|_| ()),
-                        "ps-restore" if manager.has_system_proxy() => manager.disable_system(),
-                        "ps-restore" => manager.apply_system(crate::api::SystemRequest::Enable),
-                        "ps-rule" | "ps-global" | "ps-direct" => {
-                            manager.apply_system(crate::api::SystemRequest::Mode {
-                                mode: match id.as_str() {
-                                    "ps-direct" => crate::profile::Mode::Direct,
-                                    "ps-global" => crate::profile::Mode::Global,
-                                    _ => crate::profile::Mode::Rule,
-                                },
-                            })
-                        }
-                        _ if running => manager.stop(),
-                        _ => manager.start(),
-                    })
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-                };
-                if let Err(e) = result {
-                    context.store.log(format!("[菜单栏] {e}"));
-                    show(&handle);
-                    if let Some(w) = handle.get_webview_window("main") {
-                        let _ = w.eval(format!("notify({})", serde_json::json!(e)));
-                    }
-                }
-            });
-        })
+    let icon = builder
+        .on_menu_event(|app, event| dispatch(app, event.id().as_ref()))
         .build(app)?;
-    let context = app.state::<AppContext>().inner().clone();
-    // 只在状态变化时向原生菜单发送更新，减少主线程上重复的菜单重绘。
+    let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        let mut previous = None;
+        let mut last = Some((Services::default(), initial_revision));
+        let mut previous_tip = String::new();
         loop {
-            let running = context.store.data.read().unwrap().running;
-            let owned = context.cores.has_system_proxy();
-            let tunnel = context.cores.tun_active();
-            if previous != Some((running, owned, tunnel)) {
-                let _ = tun.set_text(if tunnel { "关闭 TUN" } else { "开启 TUN" });
-                let _ = service.set_text(if running {
-                    "停止多端口代理"
-                } else {
-                    "启动多端口代理"
-                });
-                let _ = test.set_enabled(running);
-                let _ = restore.set_text(if owned {
-                    "关闭系统代理"
-                } else {
-                    "开启系统代理"
-                });
-                previous = Some((running, owned, tunnel));
+            let services = Services {
+                system: context.cores.has_system_proxy(),
+                tun: context.cores.tun_active(),
+                ports: context.store.data.read().unwrap().running,
+            };
+            let next = {
+                let state = context.store.data.read().unwrap();
+                let mut delays = context.cores.tray_delays.lock().unwrap();
+                if delays.len() > state.nodes.len() {
+                    let ids: HashSet<_> = state.nodes.iter().map(|n| &n.id).collect();
+                    delays.retain(|id, _| ids.contains(id));
+                }
+                let key = (services, revision(&state, &delays));
+                (last != Some(key)).then(|| (key, routes(&state, &delays)))
+            };
+            if let Some((key, model)) = next {
+                // 先释放数据锁再调用原生菜单，避免在系统弹窗或点击回调期间阻塞配置写入。
+                let result = menu(&handle, services, model)
+                    .and_then(|menu| icon.set_menu(Some(menu)))
+                    .and_then(|_| {
+                        if last.map(|v| v.0) == Some(services) {
+                            return Ok(());
+                        }
+                        if cfg!(target_os = "macos") && services == Services::default() {
+                            icon.set_icon_templated(Some(services.image()))
+                        } else {
+                            icon.set_icon(Some(services.image()))
+                        }
+                    });
+                match result {
+                    Ok(()) => last = Some(key),
+                    Err(error) => context.store.log(format!("[托盘] 更新失败：{error}")),
+                }
             }
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            let mut tip = format!("PortShunt · {}", services.description());
+            if services != Services::default() {
+                let ports = context.cores.traffic.lock().unwrap().snapshot();
+                let (down, up) = context.cores.system_traffic().combined_rates(ports);
+                tip.push_str(&format!("\n↓ {}    ↑ {}", rate(down), rate(up)));
+            }
+            if previous_tip != tip && icon.set_tooltip(Some(&tip)).is_ok() {
+                previous_tip = tip;
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_service_combination_has_its_own_badge_and_tooltip() {
+        let mut images = HashSet::new();
+        let mut tips = HashSet::new();
+        for mask in 0..8 {
+            let state = Services {
+                system: mask & 1 != 0,
+                tun: mask & 2 != 0,
+                ports: mask & 4 != 0,
+            };
+            let image = state.image();
+            assert_eq!(image.rgba().len(), 36 * 36 * 4);
+            assert!(images.insert(image.rgba().to_vec()));
+            assert!(tips.insert(state.description()));
+        }
+        assert_eq!(rate(1536.0 * 1024.0), "1.5 MB/s");
+    }
+
+    #[test]
+    fn shortlist_pins_current_then_favorites() {
+        let ids = (0..500).map(|i| i.to_string()).collect::<Vec<_>>();
+        let list = shortlist(&ids, "499", &HashSet::from(["300", "499"]));
+        assert_eq!(list.len(), LIMIT);
+        assert_eq!(&list[..3], &["499", "300", "0"]);
+        assert_eq!(list.iter().filter(|&&id| id == "499").count(), 1);
+    }
+
+    #[test]
+    fn tray_choices_use_stable_ids_and_match_the_active_rule() {
+        use crate::profile::Profile;
+        use crate::state::Subscription;
+        let yaml = "proxies:\n - {name: A, type: http, server: localhost, port: 9000}\n - {name: B, type: http, server: localhost, port: 9001}\nproxy-groups:\n - {name: Smart, type: url-test, proxies: [A,B]}\n - {name: Main, type: select, proxies: [A,B,Smart]}\nrules:\n - MATCH,Main";
+        let mut state = AppState::default();
+        for id in ["one", "two"] {
+            let nodes = crate::parser::parse_import(yaml, Some(id.into())).unwrap();
+            state.subscriptions.push(Subscription {
+                id: id.into(),
+                name: "A & B".into(),
+                url: String::new(),
+                updated_at: None,
+                node_ids: nodes.iter().map(|n| n.id.clone()).collect(),
+                profile: Profile::parse(yaml, &nodes),
+                quota: Default::default(),
+            });
+            state.nodes.extend(nodes);
+        }
+        let expected = state.nodes[1].id.clone();
+        let delays = HashMap::from([(expected.clone(), 88)]);
+        let model = routes(&state, &delays);
+        assert!(model.groups[0].title.starts_with("Main"));
+        assert!(model.groups[0].rows[1].title.contains("88 ms"));
+        assert!(!model.groups.last().unwrap().rows[0].enabled);
+        let action = selection(&model.groups[0].rows[1].id).unwrap();
+        assert!(
+            matches!(action,SystemRequest::Select{source,group,member} if source=="one" && group=="group:Main" && member==expected)
+        );
+        assert!(
+            matches!(selection(&model.sources.rows[1].id),Some(SystemRequest::Source{source}) if source=="two")
+        );
+        let before = revision(&state, &delays);
+        state.selection.mode = Mode::Global;
+        assert_ne!(before, revision(&state, &delays));
+        assert!(
+            routes(&state, &delays).groups[0]
+                .title
+                .starts_with("默认出口")
+        );
+        assert!(selection("ps-choice-broken").is_none());
+        assert!(
+            matches!(selection(&choice_id("id","group: a , 🛰","a/b")),Some(SystemRequest::Select{group,..}) if group=="group: a , 🛰")
+        );
+    }
 }

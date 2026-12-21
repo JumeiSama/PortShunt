@@ -67,7 +67,8 @@ pub(super) async fn delay(
         return Err(ApiError::bad_request("节点或订阅已变更，请刷新后重试"));
     }
     // 独立实例可在系统代理关闭时工作，也不会把自定义网址的延迟写入自动选路的健康记录。
-    let cores = context.cores;
+    let cores = context.cores.clone();
+    context.cores.tray_delays.lock().unwrap().remove(&req.id);
     let ep = tokio::task::spawn_blocking(move || cores.probe_endpoint(state, &req.source))
         .await
         .map_err(|_| ApiError::internal("测速任务中断"))?
@@ -109,6 +110,12 @@ pub(super) async fn delay(
         .as_u64()
         .filter(|v| *v > 0)
         .ok_or_else(|| ApiError::bad_request("未获得有效延迟"))?;
+    context
+        .cores
+        .tray_delays
+        .lock()
+        .unwrap()
+        .insert(req.id, delay);
     Ok(Json(json!({"delay":delay})))
 }
 

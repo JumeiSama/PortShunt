@@ -14,9 +14,11 @@ compressed executables are upstream release builds. Packaging verifies the origi
 source corresponding to each bundled engine version is available at the tagged
 source links above.
 
-The application uses Rust crates including Axum (MIT), Tauri (Apache-2.0/MIT),
+The application uses Rust crates including Axum (MIT), Tauri and tauri-plugin-global-shortcut (Apache-2.0/MIT),
 Serde (Apache-2.0/MIT), Reqwest (Apache-2.0/MIT), local-ip-address (MIT/Apache-2.0), and related transitive
 components. Their licenses are supplied by the Rust package registry.
+
+The dashboard globe uses public domain [Natural Earth 1:110m land polygons](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) sampled by `scripts/draw-globe.cjs`. Its routes illustrate the interface and do not represent live connections.
 
 Geographic data is fetched on demand from [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat).
 The application verifies the published SHA-256 digests of `geoip.dat`, `geosite.dat`, and `GeoLite2-ASN.mmdb`.
