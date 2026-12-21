@@ -32,9 +32,11 @@ module.exports=async page=>{
   await page.locator('.live-row').first().getByText('固定端口 :20001').waitFor({timeout:4000});
   const requests=[];
   const record=r=>{if(r.url().endsWith('/api/monitor'))requests.push(r.postDataJSON())};
+  // 移动鼠标期间计时器仍允许正常轮询。界面确认悬停后再统计，避免误算上一次请求。
+  await page.locator('.live-row').first().hover();
+  await page.locator('#liveStatus').filter({hasText:'悬停中'}).waitFor({timeout:3000});
   page.on('request',record);
   try{
-    await page.locator('.live-row').first().hover();
     await page.evaluate(()=>pollConnections());
     assert.equal(requests.filter(r=>r.action==='list').length,0);
     await page.locator('[data-cut="connection-2"]').click();

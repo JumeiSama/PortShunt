@@ -11,16 +11,16 @@
     <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/" />
     <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-078" />
+    <link rel="stylesheet" href="../site.css?v=glass-079" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/en/" />
     <meta property="og:title" content="PortShunt | Multi-port HTTP and SOCKS5 proxy manager" />
     <meta property="og:description" content="Give each browser profile a fixed local proxy port on Windows or macOS." />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-078" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-079" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="stylesheet" href="../assets/glass.css?v=glass-078" />
-    <script defer src="../assets/glass.js?v=glass-078"></script>
+    <link rel="stylesheet" href="../assets/glass.css?v=glass-079" />
+    <script defer src="../assets/glass.js?v=glass-079"></script>
   </head>
   <body>
     <header>
@@ -34,7 +34,7 @@
       <section class="hero" aria-labelledby="headline">
         <div class="wrap hero-layout">
           <div class="hero-copy">
-            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.8">PortShunt 0.7.8 <span>Release notes ↗</span></a>
+            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.9">PortShunt 0.7.9 <span>Release notes ↗</span></a>
             <h1 id="headline">One port per<span>browser profile.</span></h1>
             <p>Run multiple Clash nodes with one multi-port proxy. Keep each browser profile on its own HTTP or SOCKS5 port while other apps follow your system proxy rules.</p>
             <div class="actions"><a class="cta" href="#download">Download</a><a class="secondary" href="#setup">Setup guide ↓</a></div>
@@ -42,10 +42,10 @@
           </div>
           <figure class="showcase">
             <div id="previewModes" class="optics" hidden></div>
-            <a href="../assets/dashboard.png?v=glass-078">
+            <a href="../assets/dashboard.png?v=glass-079">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=glass-078" />
-                <img src="../assets/dashboard.png?v=glass-078" alt="PortShunt dashboard showing two fixed local ports and a separate system route" width="1300" height="1000" fetchpriority="high" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=glass-079" />
+                <img src="../assets/dashboard.png?v=glass-079" alt="PortShunt dashboard showing two fixed local ports and a separate system route" width="1300" height="1000" fetchpriority="high" />
               </picture>
             </a>
             <figcaption>Chinese desktop interface · sample data</figcaption>
@@ -69,27 +69,28 @@
         <h2>How do I connect another device on my LAN?</h2>
         <p>Open 多端口代理 → 局域网 IP to copy a private IPv4 address. On a trusted network, enable 允许局域网访问, save the settings and restart the ports if prompted. Return to 多端口代理 and select the network adapter to copy the address and port for each node.</p>
         <h2>Inspect a connection and compare port usage</h2>
-        <p>Open <a href="../assets/connections.png?v=glass-078">实时连接</a> and filter by app, port or protocol. Hover to pause updates. Click a row to view the <a href="../assets/connection-detail.png?v=glass-078">route and rule</a> or copy the destination and connection summary.</p>
-        <p>Open <a href="../assets/history.png?v=glass-078">历史流量</a> for daily, weekly or monthly totals by app, node, subscription or fixed port. Local summaries start after upgrading and cover up to 31 days. They exclude destinations and process paths. You can pause recording or clear the history. Very short connections may count toward totals without an identified app.</p>
+        <p>Open <a href="../assets/connections.png?v=glass-079">实时连接</a> and filter by app, port or protocol. Hover to pause updates. Click a row to view the <a href="../assets/connection-detail.png?v=glass-079">route and rule</a> or copy the destination and connection summary.</p>
+        <p>Open <a href="../assets/history.png?v=glass-079">历史流量</a> for daily, weekly or monthly totals by app, node, subscription or fixed port. Local summaries start after upgrading and cover up to 31 days. They exclude destinations and process paths. You can pause recording or clear the history. Very short connections may count toward totals without an identified app.</p>
         <h2>Switch nodes without opening the window</h2>
         <p>Click the Mac menu bar icon or right-click the Windows tray icon to switch subscriptions or select a node in a manual group. Fixed ports keep their assignments. The icon shows which services are running. Hover to see transfer rates.</p>
         <div class="tray-legend" role="group" aria-label="Service status icons">
-            <span><img src="../assets/tray-system.png?v=glass-078" alt="" width="36" height="36" />System proxy</span>
-            <span><img src="../assets/tray-tun.png?v=glass-078" alt="" width="36" height="36" />TUN</span>
-            <span><img src="../assets/tray-ports.png?v=glass-078" alt="" width="36" height="36" />Multi-port</span>
-            <span><img src="../assets/tray-all.png?v=glass-078" alt="" width="36" height="36" />All active</span>
+            <span><img src="../assets/tray-system.png?v=glass-079" alt="" width="36" height="36" />System proxy</span>
+            <span><img src="../assets/tray-tun.png?v=glass-079" alt="" width="36" height="36" />TUN</span>
+            <span><img src="../assets/tray-ports.png?v=glass-079" alt="" width="36" height="36" />Multi-port</span>
+            <span><img src="../assets/tray-all.png?v=glass-079" alt="" width="36" height="36" />All active</span>
           </div>
-        <p>Open 应用设置 → <a href="../assets/shortcuts.png?v=glass-078">全局快捷键</a> to assign global shortcuts for nine actions. All start unassigned. Bindings stay on this device. The <a href="../assets/dashboard.png?v=glass-078">dashboard</a> now has a redrawn globe with illustrative routes.</p>
-        <h2 id="download">Download PortShunt 0.7.8</h2>
+        <p>Open 应用设置 → <a href="../assets/shortcuts.png?v=glass-079">全局快捷键</a> to assign global shortcuts for nine actions. All start unassigned. Bindings stay on this device. The <a href="../assets/dashboard.png?v=glass-079">dashboard</a> now has a redrawn globe with illustrative routes.</p>
+        <h2 id="download">Download PortShunt 0.7.9</h2>
         <p>Click the name or status of either proxy in the sidebar to open its page. Only the switch on the right turns it on or off. On Windows, left-click the tray icon to show or restore the window. Right-click for the menu.</p>
-        <p>To use the <a href="../assets/dashboard-black.png?v=glass-078">pure black theme</a>, open 应用设置 → 界面主题, choose 纯黑色 and click 保存设置.</p>
-        <p>Users of versions 0.6.5 through 0.7.7 can check for updates under 应用设置 → 软件更新. For earlier versions, quit the app before installing manually.</p>
+        <p>To use the <a href="../assets/dashboard-black.png?v=glass-079">pure black theme</a>, open 应用设置 → 界面主题, choose 纯黑色 and click 保存设置.</p>
+        <p>If a geodata download fails, you can still import nodes and use fixed ports or global mode. Download the missing databases under 订阅管理 → 资源与检查 before using the affected rules. You can now save preferences during subscription refreshes.</p>
+        <p>Users of versions 0.6.5 through 0.7.8 can check for updates under 应用设置 → 软件更新. For earlier versions, quit the app before installing manually.</p>
         <p>The Windows installer is unsigned. The Mac build is ad hoc signed and has not been notarized by Apple. The desktop interface is in Chinese.</p>
         <div class="packages">
-          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.8/PortShunt_0.7.8_windows_x64_setup.exe"><b>Windows</b><small>x64 · EXE</small><span>↓</span></a>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.8/PortShunt_0.7.8_arm64_adhoc.dmg"><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a>
+          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.9/PortShunt_0.7.9_windows_x64_setup.exe"><b>Windows</b><small>x64 · EXE</small><span>↓</span></a>
+          <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.7.9/PortShunt_0.7.9_arm64_adhoc.dmg"><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a>
         </div>
-        <p><a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.8">Release notes and SHA-256 checksums ↗</a></p>
+        <p><a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.9">Release notes and SHA-256 checksums ↗</a></p>
       </article>
     </main>
     <footer class="wrap"><a href="https://github.com/JumeiSama/PortShunt">GitHub ↗</a><a href="../browser-proxy/">Browser setup (Chinese)</a><a href="../tun/">TUN guide (Chinese)</a></footer>

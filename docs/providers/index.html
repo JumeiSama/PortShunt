@@ -12,9 +12,9 @@
     <meta property="og:title" content="PortShunt · 外部集合与地理规则指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-078" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-079" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-078" />
+    <link rel="stylesheet" href="../site.css?v=glass-079" />
   </head>
   <body>
     <header>
@@ -56,7 +56,7 @@
       <p>导入、刷新和更换订阅链接时，界面会显示已等待的时间。外部集合较多时可能需要更久，遇到超时可检查网络后重试。删除订阅前请核对确认框中的节点与端口数量。系统代理或 TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。</p>
       <figure>
         <img
-          src="../assets/resources.png?v=glass-078"
+          src="../assets/resources.png?v=glass-079"
           width="1300"
           height="1000"
           alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
@@ -102,6 +102,8 @@ rules:
         >
         匹配网络的自治系统编号。应用在首次用到对应规则时下载并校验数据库。已有缓存时可以离线加载。需要定期更新可在「应用设置」开启「每日更新地理库」。
       </p>
+      <p>如果订阅卡片提示缺少地理库，可以先用固定端口，或将系统代理切到全局模式。节点和规则均已保留。请在网络恢复后进入「订阅管理 → 资源与检查」，下载卡片列出的数据库，再点击「检查配置」。无需重新添加订阅。</p>
+      <p>地理库下载会使用已配置的系统代理，并在主下载源失败时尝试同一项目的 GitHub Release。每个文件都需通过 SHA-256 校验。订阅中的外部规则集和代理集仍需能直接访问或有可用缓存。</p>
       <h2 id="rules">规则没生效时，先检查这三处</h2>
       <ol>
         <li>
