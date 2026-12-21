@@ -27,9 +27,11 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 至 0.7.6 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.7。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 至 0.7.7 的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.7.8。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
-[**0.7.7 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.7) 支持在 macOS 菜单栏和 Windows 托盘切换订阅、代理组内的节点与代理模式。仪表盘的地球改用真实海岸线和对称经纬网，航线仅为示意。
+[**0.7.8 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.7.8) 新增连接详情和历史流量，可在实时连接中查找应用与固定端口，核对实际出口。
+
+[实时连接](docs/assets/connections.png?v=glass-078) · [连接详情](docs/assets/connection-detail.png?v=glass-078) · [历史流量](docs/assets/history.png?v=glass-078)
 
 ### 托盘与全局快捷键
 
@@ -39,15 +41,15 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-077) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-077)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-078) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-078)
 
 ### 界面主题
 
 在「应用设置 → 外观与启动 → 界面主题」选择「纯黑色」，点击「保存设置」即可。原来的「黑色」更名为「深蓝色」，保留原配色和跟随系统的切换方式。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-077)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-078)
 
-[查看主题选择](docs/assets/settings.png?v=glass-077) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-077)
+[查看主题选择](docs/assets/settings.png?v=glass-078) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-078)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -79,7 +81,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-077)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-078)
 
 ## 订阅管理
 
@@ -94,6 +96,10 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 同时管理多个订阅，并自由组合其中的节点。
 - 在「订阅管理 → 编辑 → 编辑信息」修改名称和链接。单独修改规则或代理组后，刷新订阅会保留这些修改，也可恢复原始内容。
 - 编辑远程订阅的完整文件后，定时刷新会暂停。手动刷新前请确认是否覆盖本地修改。文件可能包含密钥，请勿分享。
+- 在「实时连接」按应用、进程、目标、端口或规则搜索，可筛选 TCP / UDP，按时间、下载、上传或时长排序。鼠标停留或键盘焦点位于列表时暂停刷新。点击一行查看详情，支持复制域名、IP 和摘要。分享摘要前请核对访问目标。图标从本机读取，无法获取时显示首字。
+- 「近期失败」按入口汇总近期日志中最多 20 条可解析的拨号错误。失败的请求可能没有活动连接编号，故单独显示。内核未提供的目标和原因无法补全。
+- 「历史流量」从升级后开始统计。按本机日期查看今日、本周（周一开始）或本月，按应用、节点、订阅和固定端口汇总。节点、订阅按当时的显示名统计，改名后分开显示，同名项目可能合并。端口按编号累计。系统代理和 TUN 共用一份内核总量，不含 Mac 物理网卡的额外流量。
+- 自动记录最近 31 天的每日汇总，每 30 秒和正常退出时保存至本机 state.traffic.json。历史不含目标地址和进程路径，不随配置备份。可以随时暂停、继续和清空。异常退出可能丢失最近一段未写入的数据。短连接或采样时间差造成的未归属流量会显示为「未识别」。
 - 在「运行日志」中查看应用、入口端口和代理组，支持暂停显示、筛选和清除。采样可能遗漏短连接，TUN 推断的应用会标注「推断」。
 - 支持自动测速、定时刷新、菜单栏或托盘驻留。Windows 使用可拖拽的自绘标题栏，可最小化、最大化或还原、全屏和关闭。F11 可切换全屏。
 - 内置 mihomo 与 Xray，无需自行安装或选择内核路径。
@@ -117,7 +123,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-077)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-078)
 
 ## 外部集合和地理规则
 
@@ -125,7 +131,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-077)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-078)
 
 ## 网络与备份
 
