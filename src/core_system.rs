@@ -7,6 +7,10 @@ use crate::{
 };
 use std::{net::TcpListener, sync::atomic::AtomicU16};
 
+#[path = "core_recovery.rs"]
+mod recovery;
+pub(crate) use recovery::{RecoveryStatus, RestartScope, Upstream};
+
 pub(super) struct SystemRun {
     relay: Relay,
     engine: SystemEngine,
@@ -21,11 +25,15 @@ struct Relay {
     destination: Arc<AtomicU16>,
     // 转接到内核后，源端口已变成 PortShunt 自己的临时端口。只为活跃连接保留逆向映射。
     clients: Arc<Mutex<HashMap<u16, std::net::SocketAddr>>>,
-    task: tauri::async_runtime::JoinHandle<()>,
+    // 保留原监听句柄，即使接收任务退出也不会把操作系统正在使用的端口让给其它程序。
+    listener: TcpListener,
+    task: Option<tauri::async_runtime::JoinHandle<()>>,
 }
 impl Drop for Relay {
     fn drop(&mut self) {
-        self.task.abort();
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
     }
 }
 impl Relay {
@@ -33,17 +41,47 @@ impl Relay {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let local = listener.local_addr().map_err(|e| e.to_string())?.port();
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let destination = Arc::new(AtomicU16::new(port));
-        let target = destination.clone();
-        let clients = Arc::new(Mutex::new(HashMap::new()));
-        let pending = clients.clone();
-        let task = tauri::async_runtime::spawn(async move {
+        let mut relay = Self {
+            port: local,
+            destination: Arc::new(AtomicU16::new(port)),
+            clients: Arc::new(Mutex::new(HashMap::new())),
+            listener,
+            task: None,
+        };
+        relay.listen()?;
+        Ok(relay)
+    }
+    fn listen(&mut self) -> Result<(), String> {
+        // 从原 socket 复制句柄，不做先解绑再绑定。重启接收任务不会导致浏览器缓存的代理端口失效。
+        let listener = self
+            .listener
+            .try_clone()
+            .map_err(|e| format!("无法恢复本机代理入口：{e}"))?;
+        let target = self.destination.clone();
+        let pending = self.clients.clone();
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        self.task = Some(tauri::async_runtime::spawn(async move {
             let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
                 return;
             };
-            while let Ok((mut user, peer)) = listener.accept().await {
+            loop {
+                // 唤醒、连接撤销或资源暂时耗尽时 accept 可能失败一次。退出循环会使整个系统
+                // 仍指向无人接收的端口，短暂退避后继续接受连接也避免持续错误导致忙等。
+                let (mut user, peer) = match listener.accept().await {
+                    Ok(connection) => connection,
+                    Err(_) => {
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        continue;
+                    }
+                };
                 let clients = pending.clone();
                 let port = target.load(Ordering::Acquire);
+                if port == 0 {
+                    // 内核退出后，旧端口有可能被复用。恢复前拒绝新连接，不发给未知进程。
+                    continue;
+                }
                 tokio::spawn(async move {
                     if let Ok(mut core) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await
                     {
@@ -58,13 +96,8 @@ impl Relay {
                     }
                 });
             }
-        });
-        Ok(Self {
-            port: local,
-            clients,
-            destination,
-            task,
-        })
+        }));
+        Ok(())
     }
 }
 pub(crate) struct SystemEngine {
@@ -396,8 +429,16 @@ impl CoreManager {
         result
     }
     pub(crate) fn prepare_system(&self, state: &AppState) -> Result<SystemEngine, String> {
-        let catalog = Catalog::new(state);
         let uplink = self.uplink.lock().unwrap().clone();
+        self.prepare_bound_system(state, uplink.as_deref())
+    }
+    // 网卡改变时先在候选接口上准备新实例。成功切换后才更新共享的物理出口记录。
+    fn prepare_bound_system(
+        &self,
+        state: &AppState,
+        uplink: Option<&str>,
+    ) -> Result<SystemEngine, String> {
+        let catalog = Catalog::new(state);
         let reserved = spare()?;
         let port = reserved.local_addr().map_err(|e| e.to_string())?.port();
         let dir = self
@@ -433,7 +474,7 @@ impl CoreManager {
             let tag = format!("system-{internal}");
             inputs.push(json!({"tag":tag,"listen":"127.0.0.1","port":internal,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
             out["tag"] = json!(tag);
-            crate::tun::bind_xray(&mut out, uplink.as_deref());
+            crate::tun::bind_xray(&mut out, uplink);
             outputs.push(out);
             rules.push(json!({"type":"field","inboundTag":[tag],"outboundTag":tag}));
             bridges.insert(node.id.clone(), internal);
@@ -463,7 +504,7 @@ impl CoreManager {
                 Some((self.store.directory(), &engine.dir)),
             )?;
         }
-        crate::tun::bind_outbound(&mut config, uplink.as_deref());
+        crate::tun::bind_outbound(&mut config, uplink);
         engine.channel.0.configure(&mut config);
         let cfg = engine.dir.join("system.yaml");
         fs::write(
@@ -492,13 +533,15 @@ impl CoreManager {
             {
                 return Err("系统代理启动失败，请检查代理组和运行日志".into());
             }
-            if std::iter::once(&port).chain(bridges.values()).all(|port| {
-                std::net::TcpStream::connect_timeout(
-                    &([127, 0, 0, 1], *port).into(),
-                    Duration::from_millis(100),
-                )
-                .is_ok()
-            }) {
+            if recovery::handshake(port)
+                && bridges.values().all(|port| {
+                    std::net::TcpStream::connect_timeout(
+                        &([127, 0, 0, 1], *port).into(),
+                        Duration::from_millis(100),
+                    )
+                    .is_ok()
+                })
+            {
                 return Ok(engine);
             }
             if start.elapsed() > START_TIMEOUT {
@@ -509,6 +552,9 @@ impl CoreManager {
     }
     fn replace_system(&self, state: &AppState) -> Result<(), String> {
         let next = self.prepare_system(state)?;
+        self.install_system(state, next)
+    }
+    fn install_system(&self, state: &AppState, next: SystemEngine) -> Result<(), String> {
         let mut running = self.system_run.lock().unwrap();
         if let Some(run) = running.as_mut() {
             if let Some(session) = self.tun.lock().unwrap().as_mut() {
@@ -626,87 +672,6 @@ impl CoreManager {
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.stop_processes();
         Ok(())
-    }
-    pub async fn watch_system(self: Arc<Self>) {
-        let mut last_guard = Instant::now();
-        let mut last_route = Instant::now();
-        loop {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            // 留出超过单次请求超时的空闲时间，既能复用同一轮测试，也不会常驻。
-            if let Ok(mut probes) = self.probes.try_lock()
-                && probes
-                    .as_ref()
-                    .is_some_and(|run| run.last_used.elapsed() > Duration::from_secs(20))
-            {
-                probes.take();
-            }
-            // 路由检查可能启动系统工具。执行时不持有会话锁，也不阻塞前端状态查询和退出。
-            if last_route.elapsed() >= Duration::from_secs(20) {
-                last_route = Instant::now();
-                let previous = self
-                    .tun
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .map(|run| (run.device.clone(), run.uplink.clone()));
-                if let Some((device, uplink)) = previous {
-                    let check = tokio::task::spawn_blocking(move || {
-                        let warning = crate::tun::route_warning(&device, &uplink).err();
-                        (device, uplink, warning)
-                    })
-                    .await;
-                    if let Ok((device, uplink, warning)) = check
-                        && let Some(run) = self.tun.lock().unwrap().as_mut()
-                        && run.device == device
-                        && run.uplink == uplink
-                        && run.warning != warning
-                    {
-                        self.store.log(format!(
-                            "[TUN] {}",
-                            warning.as_deref().unwrap_or("路由已恢复")
-                        ));
-                        run.warning = warning;
-                    }
-                }
-            }
-            let Ok(_guard) = self.lifecycle.try_lock() else {
-                continue;
-            };
-            if last_guard.elapsed() >= Duration::from_secs(20)
-                && self.store.data.read().unwrap().settings.network.guard
-                && self.has_system_proxy()
-            {
-                last_guard = Instant::now();
-                match self.system.lock().unwrap().guard() {
-                    Ok(true) => self.store.log("[系统代理] 当前网络重置，已恢复代理"),
-                    Err(e) => self.store.log(format!("[系统代理] 守卫检查失败 {e}")),
-                    _ => (),
-                }
-            }
-            let failed = self.system_run.lock().unwrap().as_ref().is_some_and(|run| {
-                run.engine
-                    .children
-                    .iter()
-                    .any(|c| !matches!(c.process.lock().unwrap().try_wait(), Ok(None)))
-            });
-            if failed {
-                self.store.log("[系统代理] 内核意外退出，正在恢复网络设置");
-                let _ = self.restore_proxy();
-                if let Err(err) = self.stop_tun_locked(true) {
-                    self.store.log(format!("[TUN] {err}"));
-                }
-                if !self.has_system_proxy() {
-                    self.system_run.lock().unwrap().take();
-                }
-                continue;
-            }
-            // 不依赖前端轮询，即使窗口隐藏也检查网卡进程；失联时释放接口绑定并保留普通代理。
-            let health = self.tun.lock().unwrap().as_mut().map(|run| run.switch(1));
-            if let Some(Err(reason)) = health {
-                self.store.log(format!("[TUN] {reason}，正在恢复网络"));
-                let _ = self.stop_tun_locked(true);
-            }
-        }
     }
     pub(super) fn sync_system(&self, old: &AppState, next: &AppState) -> Result<(), String> {
         if !self.has_system_proxy() && !self.tun_active() {

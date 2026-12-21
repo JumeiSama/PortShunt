@@ -103,9 +103,11 @@
         <div id="pageActions"></div>
       </header>
 
+      <div class="pending" id="upstreamAlert" role="status" hidden><span id="upstreamAlertText"></span><button class="link-button" data-goto="system">检查线路 ↗</button></div>
       <div class="pending" id="pending" hidden>固定端口设置有变化，重启端口服务后生效。<button class="link-button" id="restart">重启端口</button></div>
       <section class="view active" id="view-dashboard">
         <div class="page-heading traffic-controls">
+          <button type="button" id="dashRestart" data-restart="system" class="button core-restart" title="重启系统代理与 TUN 共用的规则内核，保留入口和线路。现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启系统内核</span></button>
           <label for="trafficScope">流量范围</label>
           <select id="trafficScope"><option value="system" selected>系统代理 / TUN</option><option value="all">全部代理</option><option value="ports">多端口</option></select>
         </div>
@@ -186,7 +188,8 @@
       </section>
 
       <section class="view" id="view-system">
-        <div class="page-heading"><div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
+        <div class="page-heading"><button type="button" id="systemRestart" data-restart="system" class="button core-restart" title="重启系统代理与 TUN 共用的规则内核，保留入口和线路。现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启内核</span></button>
+          <div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
         </div>
         <div class="system-grid">
           <section class="panel system-panel" aria-label="系统线路">
@@ -195,7 +198,7 @@
               <button class="link-button" data-goto="routing">系统规则 ↗</button>
             </div>
             <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select><strong id="routeValue" hidden></strong></div>
-            <p id="systemNetwork"></p><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
+            <p id="systemNetwork"></p><small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
           </section>
           <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
             <div class="system-main">
@@ -227,6 +230,7 @@
       <section class="view" id="view-nodes">
         <div class="page-heading">
           <label id="addressPicker" hidden>代理地址 <select id="addressHost" aria-label="代理地址主机"><option value="127.0.0.1">本机 · 127.0.0.1</option></select></label>
+          <button type="button" id="portsRestart" data-restart="ports" class="button core-restart" title="仅重启固定端口内核，端口号保持不变，现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启内核</span></button>
           <button class="button" id="showLan">局域网 IP</button>
           <button class="button" data-goto="subscriptions">管理订阅 ↗</button>
         </div>
@@ -424,7 +428,8 @@
           </section>
           <section class="panel settings-panel" aria-labelledby="networkTitle">
             <h2 id="networkTitle">系统代理与 TUN</h2>
-            <label class="setting-toggle"><span><b>系统代理守卫</b><small>系统代理设置被还原时，自动重新应用当前配置。</small></span><input type="checkbox" id="guard"><i></i></label>
+            <label class="setting-toggle"><span><b>系统代理守卫</b><small>同一网络的代理设置被还原时自动修复。其他程序接管后仅提示。</small></span><input type="checkbox" id="guard"><i></i></label>
+            <label class="setting-toggle"><span><b>唤醒后重连</b><small>检测到约 30 秒以上的休眠后，重启正在运行的系统代理 / TUN 规则内核，保留原入口。</small></span><input type="checkbox" id="wakeRestart" checked><i></i></label>
             <label class="setting-toggle"><span><b>IPv6</b><small>允许解析和使用 IPv6 地址。修改前请先关闭 TUN。</small></span><input type="checkbox" id="ipv6"><i></i></label>
             <label class="setting-toggle"><span><b>TCP 并发连接</b><small>同时尝试多个解析地址，使用最先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label>
             <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速可在系统代理页单独切换。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>

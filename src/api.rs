@@ -78,6 +78,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/traffic", get(traffic))
         .route("/api/nodes/delete", post(delete_nodes))
         .route("/api/start", post(start_service))
+        .route("/api/cores/restart", post(restart_cores))
         .route("/api/stop", post(stop_service))
         .route("/api/system-proxy", post(set_system_proxy))
         .route("/api/test", post(test_connections))
@@ -189,7 +190,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -409,6 +410,23 @@ async fn start_service(State(context): State<AppContext>) -> Result<Json<Value>,
     }
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"running":true})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestartRequest {
+    scope: crate::core::RestartScope,
+}
+async fn restart_cores(
+    State(context): State<AppContext>,
+    Json(request): Json<RestartRequest>,
+) -> Result<Json<Value>, ApiError> {
+    // 复用受保护的本机写接口，只传递目标类型，不接受程序名、路径或外部命令。
+    tokio::task::spawn_blocking(move || context.cores.restart_cores(request.scope))
+        .await
+        .map_err(|_| ApiError::internal("重启任务中断"))?
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"restarted":true})))
 }
 
 async fn stop_service(State(context): State<AppContext>) -> Result<Json<Value>, ApiError> {
@@ -1672,7 +1690,13 @@ fn recent_failures(lines: Vec<String>, system: bool) -> Vec<Value> {
                 return None;
             }
             let reason = reason.to_ascii_lowercase();
-            let cause = if reason.contains("no such host")
+            let cause = if reason.contains(" connect error: ")
+                && reason.contains("dial tcp ")
+                && reason.contains("timeout")
+                && !tail.starts_with("DIRECT ")
+            {
+                "上游节点 TCP 连接超时"
+            } else if reason.contains("no such host")
                 || reason.contains("dns")
                 || reason.contains("resolve")
             {

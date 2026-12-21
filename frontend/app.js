@@ -615,6 +615,7 @@ function syncPortsSwitch() {
   button.disabled = portsBusy;
   button.setAttribute('aria-checked',String(on));
   button.title = on ? '停止多端口代理' : '启动多端口代理';
+  syncRestartButtons();
   $("serviceBadge").textContent = portsBusy ? '切换中…' : on ? `已开启 · ${count} 个` : '已关闭';
 }
 function renderState() {
@@ -628,7 +629,7 @@ function renderState() {
   if (!settingsDirty) {
     loadAdvanced();
     $("dns").value=appState.settings.network?.dns||"";
-    networkFields.forEach(k=>$(k).checked=!!appState.settings.network?.[k]);
+    networkFields.forEach(k=>$(k).checked=appState.settings.network?.[k] ?? (k==="wakeRestart"));
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
     $("testMinutes").value = String(appState.settings.testMinutes || 0);
     $("hideOnClose").checked = !!appState.settings.hideOnClose;
@@ -956,7 +957,8 @@ function drawLogs() {
   });
   $("logCount").textContent = `${visible.length} / ${logLines.length} 条`;
   const panel = $("logOutput");
-  const content = visible.reverse().join("\n") || (logLines.length ? "未找到匹配日志" : "暂无运行日志");
+  // 仅把内核多地址拨号的换行还原成缩进行，避免日志里出现长串字面量反斜杠。
+  const content = visible.reverse().map(line=>line.replace(/\\n(?=dial tcp )/g,"\n          ")).join("\n") || (logLines.length ? "未找到匹配日志" : "暂无运行日志");
   if (panel.textContent !== content) panel.textContent = content;
 }
 async function refreshLogs(event) {

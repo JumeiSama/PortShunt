@@ -21,6 +21,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+pub(crate) use system_runtime::RestartScope;
 
 #[cfg(not(windows))]
 pub const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
@@ -41,6 +42,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(5);
 struct ManagedChild {
     name: String,
     process: Arc<Mutex<Child>>,
+    upstream: Arc<Mutex<system_runtime::Upstream>>,
 }
 
 pub struct CoreManager {
@@ -63,6 +65,8 @@ pub struct CoreManager {
     pub(crate) store: Arc<StateStore>,
     system: Mutex<Controller>,
     system_run: Mutex<Option<system_runtime::SystemRun>>,
+    // 健康信息只属于当前运行实例。用独立锁，避免前端读取状态时触发网络探测。
+    recovery: Mutex<system_runtime::RecoveryStatus>,
     // 授权会话与系统代理设置分开保存。只有持有生命周期锁的代码才能改变出口绑定。
     tun: Mutex<Option<crate::tun::Session>>,
     // 用户关闭网卡时立即释放路由，只在本次应用运行中暂存仍相连的授权进程。
@@ -89,6 +93,7 @@ impl CoreManager {
             applied: Mutex::default(),
             store: store.clone(),
             system_run: Mutex::default(),
+            recovery: Mutex::default(),
             tun: Mutex::default(),
             #[cfg(target_os = "macos")]
             idle_tun: Mutex::default(),
@@ -416,17 +421,19 @@ impl CoreManager {
             .map_err(|e| format!("启动 {name} 失败：{e}"))?;
 
         // stdout 与 stderr 是不同的标准库类型，分别转发可避免合并时丢失类型安全。
+        let upstream = Arc::default();
         if let Some(stdout) = child.stdout.take() {
-            forward_output(name, stdout, self.store.clone());
+            forward_output(name, stdout, self.store.clone(), Arc::clone(&upstream));
         }
         if let Some(stderr) = child.stderr.take() {
-            forward_output(name, stderr, self.store.clone());
+            forward_output(name, stderr, self.store.clone(), Arc::clone(&upstream));
         }
 
         self.store.log(format!("[应用] {name} 内核已启动"));
         Ok(ManagedChild {
             name: name.to_string(),
             process: Arc::new(Mutex::new(child)),
+            upstream,
         })
     }
 
@@ -471,8 +478,12 @@ impl CoreManager {
     }
 }
 
-fn forward_output<R>(name: &str, stream: R, store: Arc<StateStore>)
-where
+fn forward_output<R>(
+    name: &str,
+    stream: R,
+    store: Arc<StateStore>,
+    upstream: Arc<Mutex<system_runtime::Upstream>>,
+) where
     R: Read + Send + 'static,
 {
     let label = name.to_string();
@@ -509,6 +520,9 @@ where
                         .strip_prefix("level=")
                         .unwrap_or(text)
                         .replace(" msg=", " ");
+                    if label == "系统 mihomo" && text.contains("[TCP] dial ") {
+                        upstream.lock().unwrap().observe(&text, Instant::now());
+                    }
                     store.log(format!("[{label}] {text}"));
                 }
             }

@@ -4,7 +4,7 @@ let rulesDirty = false;
 let ruleDraft = [];
 function renderWorkspace() {
   $("pending").hidden = !appState.pendingRestart;
-  $("restart").disabled = false;
+  syncRestartButtons();
 
   // 角标仅统计自定义规则，留空时不要让用户误以为订阅没有任何规则。
   const count = appState.settings.rules?.length || 0;
@@ -70,11 +70,52 @@ $("rulesForm").onsubmit = async event => {
     $("ruleNotice").textContent='已保存，适用于系统代理与 TUN 的规则模式';
   } catch(error){ $("ruleNotice").textContent=error.message; }
 };
-$("restart").onclick = async () => {
-  $("restart").disabled=true;
-  try { await api('/start',{method:'POST',body:{}}); notify('已应用新的端口设置'); }
-  catch(error){notify(error.message);} finally {await refresh();}
-};
+// 同一操作在仪表盘、系统页和待生效提示中共享忙碌状态。轮询不能提前解锁，
+// 请求失败时也要重新读取后端，避免把已停止的端口服务显示成仍可用。
+let restarting = "";
+function syncRestartButtons() {
+  for (const button of document.querySelectorAll("[data-restart]")) {
+    const scope = button.dataset.restart, busy = restarting === scope;
+    const running = scope === "system" ? hasSystem() : appState.running;
+    button.disabled = !running || systemBusy || portsBusy || !!restarting;
+    button.setAttribute("aria-busy",String(busy));
+    const label = button.querySelector("span");
+    button.dataset.label ||= label.textContent;
+    label.textContent = busy ? "重启中…" : button.dataset.label;
+  }
+  $("restart").disabled = portsBusy || systemBusy || !!restarting || !appState.running;
+}
+async function restartCore(scope) {
+  if (restarting || systemBusy || portsBusy) return;
+  restarting = scope;
+  if (scope === "system") {
+    systemBusy = true;
+    liveGroups = {};
+    pollSerial++;
+  } else portsBusy = true;
+  syncPortsSwitch();
+  syncTun();
+  renderSystemProxy();
+  try {
+    await api("/cores/restart", {method:"POST", body:{scope}});
+    notify(scope === "system" ? "系统内核已重启，本机入口检查通过" : "多端口内核已重启");
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    if (scope === "system") systemBusy = false;
+    else portsBusy = false;
+    restarting = "";
+    await refresh();
+    syncPortsSwitch();
+    syncTun();
+    renderSystemProxy();
+    pollGroups();
+  }
+}
+document.querySelectorAll("[data-restart]").forEach(button => {
+  button.onclick = () => restartCore(button.dataset.restart);
+});
+$("restart").onclick = () => restartCore("ports");
 $("favoritesOnly").onclick = event => {
   const button = event.currentTarget, on = button.getAttribute('aria-pressed')!=='true';
   button.setAttribute('aria-pressed',String(on));button.textContent=on?'★ 仅收藏':'☆ 仅收藏';renderNodes();

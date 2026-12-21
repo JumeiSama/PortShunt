@@ -123,8 +123,18 @@ def windows():
         api('system-proxy', action='enable')
         try:
             assert api('state')['systemProxy']['nodeId']
-            verify_owner(read_apps, api('state')['systemProxy']['port'])
-            check(labels[-1])
+            port = api('state')['systemProxy']['port']
+            verify_owner(read_apps, port)
+            # 先切独立规则内核，再重启固定端口。检查真实流量仍到达各自测试出口。
+            for scope in ('system', 'ports'):
+                assert api('cores/restart', scope=scope)['restarted']
+                current = api('state')
+                assert current['systemProxy']['port'] == port and current['tun']['enabled']
+                check(labels[-1])
+                check(labels[-1], port)
+                for n, fixed in zip(state['nodes'], labels):
+                    check(fixed, n['localPort'])
+            print('Independent restarts preserved system, TUN and fixed routes', flush=True)
         finally:
             api('system-proxy', action='disable')
         time.sleep(25)

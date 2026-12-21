@@ -69,6 +69,9 @@ try {
     $state = Get-PortShuntState
     $live = Invoke-PortShuntPost 'api/monitor' @{action='list';scope='system'}
     if (!$live.active) { throw 'System monitor failed' }
+    $ready = Invoke-PortShuntPost 'api/cores/restart' @{scope='system'}
+    $newState = Get-PortShuntState
+    if (!$ready.restarted -or $newState.systemProxy.port -ne $state.systemProxy.port -or $newState.running) { throw 'Restart changed public listener' }
     $current = Get-ItemProperty $settings
     if ($state.running -or $state.systemProxy.message -or !$state.systemProxy.port -or $current.ProxyEnable -ne 1 -or $current.ProxyServer -ne "127.0.0.1:$($state.systemProxy.port)") {throw 'WinINet was not set to the independent listener'}
 } finally {

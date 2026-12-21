@@ -1,5 +1,5 @@
 'use strict';
-const networkFields=['ipv6','tcpConcurrent','unifiedDelay','sniff','geoAuto','guard','fakeIp','dnsLog'];
+const networkFields=['ipv6','tcpConcurrent','unifiedDelay','sniff','geoAuto','guard','wakeRestart','fakeIp','dnsLog'];
 const postData=(path,body)=>api(path,{method:'POST',body});
 const monitor=(scope,action,id)=>postData('/monitor',{scope,action,id});
 const geoLabels={GEOIP:'IP 所属国家和地区',GEOSITE:'域名分类','IP-ASN':'自治系统编号'};

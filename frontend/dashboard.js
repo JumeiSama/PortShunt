@@ -25,7 +25,7 @@ function renderPorts(active) {
 }
 function renderDashboard(menu,sub,status) {
   const ready = hasSystem(), tun = appState.tun || {}, route = currentRoute;
-  const warning = status.message || tun.warning || status.pending;
+  const warning = status.message || tun.warning || (ready && appState.coreHealth?.warning) || status.pending;
   $('outState').textContent = warning ? '需检查' : ready ? (tun.enabled?'TUN 运行中':'已开启') : '已关闭';
   $('outState').classList.toggle('online',ready&&!warning);
   $('outState').title = warning || '';

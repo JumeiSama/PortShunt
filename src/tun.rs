@@ -84,8 +84,8 @@ pub fn uplink() -> Result<String, String> {
 }
 
 /// 网卡转发仍在工作时，查询系统保留的物理默认路由。不能用普通目标地址推断出口，
-/// 因为此时它们理应命中 TUN。只提示变化，避免唤醒瞬间撤销用户正在使用的连接。
-pub fn route_warning(device: &str, uplink: &str) -> Result<(), String> {
+/// 因为此时它们理应命中 TUN。路由被其他 VPN 接管时不替它更改任何设置。
+pub fn active_uplink(device: &str) -> Result<String, String> {
     if route(PROBE)? != device {
         return Err("当前路由已更改，请检查其他 VPN 后重新开启 TUN".into());
     }
@@ -103,10 +103,15 @@ pub fn route_warning(device: &str, uplink: &str) -> Result<(), String> {
     };
     #[cfg(not(any(windows, target_os = "macos")))]
     let physical = String::new();
-    if physical != uplink {
-        return Err("物理网络已切换，请关闭后重新开启 TUN 以绑定新网卡".into());
+    if physical.is_empty()
+        || physical == device
+        || physical.starts_with("utun")
+        || physical == "PortShunt"
+        || physical.chars().any(char::is_control)
+    {
+        return Err("未检测到可用的物理网卡，等待网络恢复或检查其他 VPN".into());
     }
-    Ok(())
+    Ok(physical)
 }
 
 fn launcher(port: u16, nonce: &str) -> Result<Child, String> {

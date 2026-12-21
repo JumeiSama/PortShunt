@@ -232,7 +232,8 @@ impl<B: Backend> Controller<B> {
             status
         }
     }
-    // 只修复同一网络被重置回原值的情况。检测到其它代理程序接管时不反复争抢。
+    // 只修复同一网络中归本应用管理的字段。休眠后系统可能只重置某一项开关，
+    // 也可能同时改变与代理无关的字段，要求整份字典完全相同会漏掉这两种情况。
     pub fn guard(&mut self) -> Result<bool, String> {
         let Some((_, backup)) = &self.active else {
             return Ok(false);
@@ -241,10 +242,39 @@ impl<B: Backend> Controller<B> {
             return Ok(false);
         }
         let (_, current) = self.backend.read(&backup.network.id)?;
-        if current != backup.original {
-            return Ok(false);
+        let expected = managed(&backup.original, backup.port, &backup.extra);
+        let mut next = current.clone();
+        for group in fields(&backup.original) {
+            let same = |target: &Dictionary| group.iter().all(|k| current.get(k) == target.get(k));
+            if same(&expected) {
+                continue;
+            }
+            // 只接受完整回退到备份或关闭了我方回环代理。外部服务器、PAC、用户和端口
+            // 任一项不匹配就放弃整次修复，防止把两套网络配置拼在一起。
+            let disabled = match group[0] {
+                "HTTPEnable" | "HTTPSEnable" | "SOCKSEnable" => current
+                    .get(group[0])
+                    .is_none_or(|v| v.as_signed_integer() == Some(0)),
+                "WinFlags" => current.get("WinFlags").and_then(Value::as_signed_integer) == Some(1),
+                _ => false,
+            } && group[1..].iter().all(|k| current.get(k) == expected.get(k));
+            if !same(&backup.original) && !disabled {
+                return Ok(false);
+            }
+            for &key in *group {
+                if let Some(value) = expected.get(key) {
+                    next.insert(key.into(), value.clone());
+                } else {
+                    next.remove(key);
+                }
+            }
         }
-        let next = managed(&current, backup.port, &backup.extra);
+        // 外部程序自行修改的例外列表仍归它所有。仅在列表也被还原时补上本地绕过项。
+        if current.get("ExceptionsList") == backup.original.get("ExceptionsList")
+            && let Some(list) = expected.get("ExceptionsList")
+        {
+            next.insert("ExceptionsList".into(), list.clone());
+        }
         if next == current {
             return Ok(false);
         }
@@ -536,6 +566,50 @@ mod tests {
             backend.config.borrow()["HTTPPort"].as_signed_integer(),
             Some(8888)
         );
+    }
+    #[test]
+    fn guard_repairs_partial_disable_without_clobbering_another_server() {
+        for windows in [false, true] {
+            let (mut ctrl, backend, _) = fixture();
+            let (flag, off, address) = if windows {
+                let mut active = Dictionary::new();
+                active.insert("WinFlags".into(), 1.into());
+                active.insert("WinServer".into(), "".into());
+                active.insert("WinBypass".into(), "old.local".into());
+                *backend.config.borrow_mut() = active;
+                ("WinFlags", 1, "WinServer")
+            } else {
+                ("HTTPSEnable", 0, "HTTPSProxy")
+            };
+            let initial = backend.config.borrow().clone();
+            ctrl.enable("system".into(), 20001).unwrap();
+            backend.config.borrow_mut().insert(flag.into(), off.into());
+            backend
+                .config
+                .borrow_mut()
+                .insert("Unrelated".into(), 42.into());
+            assert!(ctrl.guard().unwrap());
+            assert!(ctrl.status().message.is_none());
+            assert_eq!(
+                backend.config.borrow()["Unrelated"].as_signed_integer(),
+                Some(42)
+            );
+            let ours = backend.config.borrow().clone();
+            backend.config.borrow_mut().insert(flag.into(), off.into());
+            backend
+                .config
+                .borrow_mut()
+                .insert(address.into(), "different.local".into());
+            assert!(!ctrl.guard().unwrap());
+            assert_eq!(
+                backend.config.borrow()[address].as_string(),
+                Some("different.local")
+            );
+            *backend.config.borrow_mut() = ours;
+            ctrl.restore().unwrap();
+            backend.config.borrow_mut().remove("Unrelated");
+            assert_eq!(*backend.config.borrow(), initial);
+        }
     }
     #[test]
     fn preserve_other_programs_edits() {

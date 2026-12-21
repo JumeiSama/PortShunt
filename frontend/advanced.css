@@ -88,3 +88,17 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
   :root{--panel-alpha:1!important;--rail-blur:0px!important;--frost:0px!important;--glass-opacity:0%!important}
 }
+
+/* 两个内核入口沿用标题栏按钮尺寸，重启中旋转图标，保持标签与旁边的分段控件对齐。 */
+.topbar .core-restart{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:104px;border-radius:12px}
+.topbar .core-restart svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.9}
+.topbar .core-restart:disabled{cursor:default;opacity:.65;transform:none}
+.topbar .core-restart:enabled:hover{background:var(--primary-soft);color:var(--primary)}
+#lastRecovery{display:block;color:var(--green);overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+  .core-restart[aria-busy=true] svg{animation:core-spin 1s linear infinite}
+}
+@keyframes core-spin{to{transform:rotate(360deg)}}
+
+#upstreamAlert{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 15px;border-radius:12px;border:1px solid color-mix(in srgb,#d28923 45%,var(--line));background:color-mix(in srgb,#d28923 9%,var(--surface));color:var(--ink)}
+#upstreamAlert span{flex:1;min-width:210px}

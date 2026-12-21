@@ -923,6 +923,8 @@ pub struct Network {
     pub sniff: bool,
     pub geo_auto: bool,
     pub guard: bool,
+    // None 表示旧版本尚未配置。开关默认开启，用户可明确选择保留唤醒前的会话。
+    pub wake_restart: Option<bool>,
 }
 impl Network {
     pub fn bypass_list(&self) -> Result<Vec<String>, String> {

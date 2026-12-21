@@ -102,6 +102,8 @@ pub fn dispatch(handle: &AppHandle, id: &str) {
         } else {
             let manager = context.cores.clone();
             tauri::async_runtime::spawn_blocking(move || match id.as_str() {
+                "ps-restart-system" => manager.restart_cores(crate::core::RestartScope::System),
+                "ps-restart-ports" => manager.restart_cores(crate::core::RestartScope::Ports),
                 "ps-tun" => manager.set_tun(Some(!manager.tun_active())).map(|_| ()),
                 "ps-restore" => {
                     let (status, _) = manager.system_status();
@@ -481,6 +483,12 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
         },
         true,
     )?;
+    item(
+        "ps-restart-system",
+        "重启系统代理 / TUN 内核",
+        services.system || services.tun,
+    )?;
+    item("ps-restart-ports", "重启多端口内核", services.ports)?;
     item("ps-test", "测试多端口延迟", services.ports)?;
     line()?;
     item("ps-exit", "退出 PortShunt", true)?;

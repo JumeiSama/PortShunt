@@ -42,6 +42,14 @@ const expanded=new Set();
 function renderSystemProxy() {
   const {systemProxy:status={},catalog:menu={groups:[],source:'',mode:'rule'}}=appState;
   const active=!!status.nodeId;
+  const health=hasSystem() ? appState.coreHealth : null;
+  const issue=status.message || health?.warning;
+  const upstream=health?.upstream;
+  $('upstreamAlert').hidden=!upstream;
+  $('upstreamAlertText').textContent=upstream || '';
+  syncRestartButtons();
+  $('lastRecovery').hidden=!health?.lastRecovery;
+  $('lastRecovery').textContent=health?.lastRecovery || '';
   const direct=menu.mode==='direct';
   const sub=appState.subscriptions.find(s=>s.id===menu.source);
   if(!hasSystem() || direct || liveGroups.source!==menu.source) liveGroups={};
@@ -55,8 +63,8 @@ function renderSystemProxy() {
   toggle.disabled=systemBusy || (!restore && !!status.message);
   toggle.title=status.pending?'恢复原设置':active?'关闭系统代理':'开启系统代理';
   toggle.setAttribute('aria-checked',String(active));
-  toggle.classList.toggle('warning',!!(status.pending || status.message));
-  $('systemState').textContent=systemBusy?'切换中…':status.pending?'待恢复':status.message?'需检查':active?'已开启':'已关闭';
+  toggle.classList.toggle('warning',!!(status.pending || issue));
+  $('systemState').textContent=systemBusy?'切换中…':status.pending?'待恢复':issue?'需检查':active?'已开启':'已关闭';
   $('systemNetwork').textContent=active?[status.network,`127.0.0.1:${status.port}`].filter(Boolean).join('  ·  '):appState.tun?.enabled?'仅 TUN 已接管流量':'系统代理已关闭';
   for(const button of $('modes').children) {
     button.setAttribute('aria-pressed',String(button.dataset.mode===menu.mode));
@@ -65,8 +73,8 @@ function renderSystemProxy() {
   const match = menu.mode==='rule' && menu.catchall;
   const hints={rule:`自定义规则优先 · ${menu.rules || 0} 条订阅规则`,global:'所有请求使用全局出口',direct:'所有请求直接连接'};
   const warning=menu.skipped && menu.mode==='rule'?` 有 ${menu.skipped} 项规则或分组未导入，请核对订阅。`:'';
-  $('systemHint').textContent=systemBusy?'正在应用系统代理设置…':status.message || hints[menu.mode]+warning;
-  $('systemHint').classList.toggle('warning',Boolean(status.message || warning));
+  $('systemHint').textContent=restarting==='system'?'正在准备新内核并检查本机入口…':systemBusy?'正在应用系统代理设置…':issue || hints[menu.mode]+warning;
+  $('systemHint').classList.toggle('warning',Boolean(issue || warning));
   resetMeasurements();
   const labels=new Map([['DIRECT','直连'],['REJECT','拒绝'],['REJECT-DROP','丢弃']]);
   const nodes=new Map(appState.nodes.map(n=>[n.id,n]));
