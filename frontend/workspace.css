@@ -122,7 +122,12 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .choice[inert] { cursor:wait; }
 .press { display:flex; align-self:center; }
 .press .glass-primary { --button-fill:var(--fill); color:#fff; background:var(--button-fill); }
+/* macOS WebView 可能让逐字动画停在透明的首帧。操作状态必须立即可读，
+   仅关闭桌面按钮的文字动画，保留玻璃背景和按压反馈。 */
+.press [data-glass-letter] { animation:none; }
 .out-buttons .glass-primary { --button-fill:#17347e; }
+/* 测速时按钮会暂时禁用，避免默认的低透明度让进度文字融入蓝色背景。 */
+.out-buttons .glass-primary:disabled { opacity:.85; }
 
 
 @media(max-width:1080px) {

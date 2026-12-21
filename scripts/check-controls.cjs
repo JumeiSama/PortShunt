@@ -3,6 +3,39 @@ const assert = require('node:assert/strict');
 module.exports = async function checkControls(page) {
   await page.evaluate(() => { document.documentElement.style.fontSize=''; });
   await page.emulateMedia({reducedMotion:'no-preference'});
+  // 模拟 WebView 停在动画首帧。原生按钮和读屏副本都有文字，只有检查
+  // 玻璃按钮中实际绘制的字符，才能发现「请求成功、按钮空白」的回归。
+  const pause = await page.addStyleTag({content:'.out-buttons [data-glass-letter] { animation-play-state:paused!important }'});
+  const delay = page.locator('.out-buttons .press button');
+  const visibleLabel = () => delay.evaluate(button => Array.from(
+    button.querySelectorAll('[data-glass-letter]'),
+    letter => getComputedStyle(letter).opacity === '1' ? letter.textContent : ''
+  ).join(''));
+  // 控制响应时机，避免快速返回时跳过测速中的禁用状态。
+  const probe = '**/api/diagnostics/delay';
+  const requests = [];
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const respond = async route => {
+    requests.push(route.request().postDataJSON().id);
+    await pending;
+    await route.fulfill({json:{delay:123}});
+  };
+  await page.route(probe, respond);
+  try {
+    await delay.click();
+    await page.locator('.out-buttons .press button:disabled').waitFor({timeout:3000});
+    const progress = await visibleLabel();
+    finish();
+    await page.locator('.out-buttons .press button:enabled').waitFor({timeout:3000});
+    assert.equal(progress, '测速中…');
+    assert.equal(await visibleLabel(), '123 ms');
+    assert.deepEqual(requests, ['personal-0']);
+  } finally {
+    finish();
+    await page.unroute(probe, respond);
+    await pause.evaluate(style => style.remove());
+  }
   const calls = [];
   const fake = async route => {
     calls.push([new URL(route.request().url()).pathname, route.request().postDataJSON()]);
