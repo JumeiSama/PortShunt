@@ -12,7 +12,7 @@
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-073" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-074" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <link rel="stylesheet" href="../site.css?v=glass-072" />
@@ -32,6 +32,7 @@
       <nav class="contents" aria-label="本页目录">
         <a href="#assign">把两个节点加入固定端口</a>
         <a href="#address">主机、协议和端口怎么填？</a>
+        <a href="#lan">如何让同一局域网的设备使用代理？</a>
         <a href="#exit">端口不同，为什么出口 IP 一样？</a>
         <a href="#troubleshooting">连接失败时怎么排查？</a>
       </nav>
@@ -48,6 +49,13 @@
         <li>环境 B 选择 HTTP，主机填 <code>127.0.0.1</code>，端口填 <code>20002</code>。</li>
       </ul>
       <p>两个环境也可以都选 SOCKS5。主机和端口分开填写时，主机栏只填 IP，端口栏只填数字。订阅中的远端服务器端口由 PortShunt 使用。</p>
+      <h2 id="lan">如何让同一局域网的设备使用代理？</h2>
+      <ol>
+        <li>在「多端口代理」点击「局域网 IP」，查看本机网卡。点击地址即可复制。</li>
+        <li>仅在可信网络中开启「允许局域网访问」并保存设置。端口已运行时，请按提示重启端口。</li>
+        <li>回到「多端口代理」，从顶部的「代理地址」选择与另一台设备同网段的网卡，点击节点的代理地址即可复制 IP 和端口。</li>
+      </ol>
+      <p>例如，另一台设备的代理主机填 <code>192.168.1.24</code>，端口填 <code>20001</code>。请替换为你复制的地址和端口。若无法连接，请检查防火墙和路由器的设备隔离设置。</p>
       <h2 id="exit">端口不同，为什么出口 IP 一样？</h2>
       <p>在仪表盘依次选择两个固定端口检测出口 IP，再分别运行浏览器环境里的代理检测。如果仪表盘显示不同 IP，但浏览器结果相同，先核对两个环境保存的端口和手动代理设置。如果仪表盘也显示相同 IP，两个节点可能共用一个公网出口，可换一个节点再测。</p>
       <h2 id="troubleshooting">连接失败时怎么排查？</h2>
