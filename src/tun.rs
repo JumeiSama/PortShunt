@@ -373,12 +373,14 @@ impl WorkDir {
             "/private/var/run"
         };
         let dir = PathBuf::from(root).join(format!("PortShunt-{}", new_id()));
-        let mut b = fs::DirBuilder::new();
+        let b = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let b = {
             use std::os::unix::fs::DirBuilderExt;
-            b.mode(0o700);
-        }
+            let mut private = b;
+            private.mode(0o700);
+            private
+        };
         b.create(&dir)
             .map_err(|_| "需要管理员权限创建网卡工作目录")?;
         Ok(Self(dir))

@@ -258,7 +258,7 @@ impl CoreManager {
                 .as_mut()
                 .ok_or("系统入口已关闭")?
                 .relay
-                .listen()?;
+                .listen();
             if !handshake(port) {
                 return Err("本机代理入口未响应，请检查系统资源后重试".into());
             }
@@ -496,8 +496,8 @@ mod tests {
     // 在临时目录内只启动用户态规则引擎，测试时不写真实系统代理、不授权 TUN。
     // 依次模拟挂起的 accept、Mihomo 异常退出、休眠唤醒、配置校验失败及主动关闭。
     #[cfg(all(any(windows, target_os = "macos"), not(feature = "signed-helpers")))]
-    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-    async fn real_relay_recovers_without_changing_the_public_port() {
+    #[test]
+    fn real_relay_recovers_without_changing_the_public_port() {
         let dir = std::env::temp_dir().join(crate::state::new_id());
         let store = StateStore::from_file(dir.join("state.json"));
         store.data.write().unwrap().selection.mode = Mode::Direct;
@@ -515,7 +515,7 @@ mod tests {
             let mut active = manager.system_run.lock().unwrap();
             active.as_mut().unwrap().relay.task.take().unwrap().abort();
         }
-        tokio::time::sleep(Duration::from_millis(80)).await;
+        thread::sleep(Duration::from_millis(80));
         watch.checked = None;
         manager.watch_once(&mut watch);
         assert!(initial == current());

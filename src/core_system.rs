@@ -26,7 +26,7 @@ struct Relay {
     // 转接到内核后，源端口已变成 PortShunt 自己的临时端口。只为活跃连接保留逆向映射。
     clients: Arc<Mutex<HashMap<u16, std::net::SocketAddr>>>,
     // 保留原监听句柄，即使接收任务退出也不会把操作系统正在使用的端口让给其它程序。
-    listener: TcpListener,
+    listener: Arc<tokio::net::TcpListener>,
     task: Option<tauri::async_runtime::JoinHandle<()>>,
 }
 impl Drop for Relay {
@@ -41,6 +41,14 @@ impl Relay {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let local = listener.local_addr().map_err(|e| e.to_string())?.port();
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+        // 只在负责 accept 的 Tauri 运行时注册一次。Windows 下复制套接字再异步
+        // 注册可能导致监听已打开却无法接收，复用同一注册也免去恢复时重复注册的竞态。
+        let runtime = tauri::async_runtime::handle();
+        let _entered = runtime.inner().enter();
+        let listener = Arc::new(
+            tokio::net::TcpListener::from_std(listener)
+                .map_err(|e| format!("无法注册本机代理入口：{e}"))?,
+        );
         let mut relay = Self {
             port: local,
             destination: Arc::new(AtomicU16::new(port)),
@@ -48,24 +56,21 @@ impl Relay {
             listener,
             task: None,
         };
-        relay.listen()?;
+        relay.listen();
+        // 在修改系统代理之前验证整个回环转发链路。冷启动时给调度器一次复检机会。
+        if !recovery::handshake(local) && !recovery::handshake(local) {
+            return Err("本机代理入口握手失败，未更改系统代理".into());
+        }
         Ok(relay)
     }
-    fn listen(&mut self) -> Result<(), String> {
-        // 从原 socket 复制句柄，不做先解绑再绑定。重启接收任务不会导致浏览器缓存的代理端口失效。
-        let listener = self
-            .listener
-            .try_clone()
-            .map_err(|e| format!("无法恢复本机代理入口：{e}"))?;
+    fn listen(&mut self) {
+        let listener = self.listener.clone();
         let target = self.destination.clone();
         let pending = self.clients.clone();
         if let Some(task) = self.task.take() {
             task.abort();
         }
         self.task = Some(tauri::async_runtime::spawn(async move {
-            let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
-                return;
-            };
             loop {
                 // 唤醒、连接撤销或资源暂时耗尽时 accept 可能失败一次。退出循环会使整个系统
                 // 仍指向无人接收的端口，短暂退避后继续接受连接也避免持续错误导致忙等。
@@ -97,7 +102,6 @@ impl Relay {
                 });
             }
         }));
-        Ok(())
     }
 }
 pub(crate) struct SystemEngine {
@@ -739,10 +743,6 @@ async fn relay_owner_on_real_macos_mixed_port() {
         channel,
         meter: Default::default(),
     };
-    let relay = Relay::open(mixed).unwrap();
-    let proxy = format!("http://127.0.0.1:{}", relay.port);
-    *manager.system_run.lock().unwrap() = Some(SystemRun { relay, engine });
-    let sampler = tokio::spawn(crate::traffic::sample(manager.clone()));
     // 等待监听就绪，不修改系统代理设置。单独启动 curl 确保覆盖跨进程的真实文件描述符。
     tokio::time::timeout(Duration::from_secs(12), async {
         while tokio::net::TcpStream::connect(("127.0.0.1", mixed))
@@ -754,6 +754,10 @@ async fn relay_owner_on_real_macos_mixed_port() {
     })
     .await
     .unwrap();
+    let relay = Relay::open(mixed).unwrap();
+    let proxy = format!("http://127.0.0.1:{}", relay.port);
+    *manager.system_run.lock().unwrap() = Some(SystemRun { relay, engine });
+    let sampler = tokio::spawn(crate::traffic::sample(manager.clone()));
     listener.set_nonblocking(true).unwrap();
     let listener = tokio::net::TcpListener::from_std(listener).unwrap();
     let mut curl = Command::new("/usr/bin/curl")
