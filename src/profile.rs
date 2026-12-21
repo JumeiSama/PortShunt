@@ -624,6 +624,7 @@ mod tests {
                 id: source.into(),
                 url: String::new(),
                 name: source.into(),
+                download_route: Default::default(),
                 node_ids: nodes.iter().map(|n| n.id.clone()).collect(),
                 updated_at: None,
                 quota: Quota::default(),

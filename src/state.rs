@@ -68,12 +68,30 @@ pub struct ProxyNode {
     pub delay_ms: Option<i64>,
 }
 
+/// 只控制订阅主链接。新建订阅默认直连，旧文件缺字段时保留当时跟随系统的行为。
+/// 不存代理服务器和端口，网络切换、系统代理重启后重新读取实际配置。
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadRoute {
+    #[default]
+    Direct,
+    Proxy,
+    System,
+}
+impl DownloadRoute {
+    fn legacy() -> Self {
+        Self::System
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Subscription {
     pub id: String,
     pub name: String,
     pub url: String,
+    #[serde(default = "DownloadRoute::legacy")]
+    pub download_route: DownloadRoute,
     pub node_ids: Vec<String>,
     pub updated_at: Option<String>,
     #[serde(default)]
@@ -179,20 +197,31 @@ impl StateStore {
         self.write_snapshot(&self.snapshot())
     }
 
-    pub fn rename_subscription(&self, id: &str, name: &str) -> Result<(), String> {
+    pub fn update_subscription_info(
+        &self,
+        id: &str,
+        name: &str,
+        route: Option<DownloadRoute>,
+    ) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
             return Err("请输入 1 至 80 个字符的单行订阅名称".into());
         }
         let _guard = self.writes.lock().expect("save lock poisoned");
         let mut state = self.data.write().expect("state lock poisoned");
-        // 新名称落盘成功后才替换内存中的名字。订阅 ID、链接、更新时间和各节点都不动。
+        // 名称和路线一起落盘成功后才替换内存中的记录。订阅 ID、链接、更新时间和各节点都不动。
         let mut next = state.clone();
         let sub = next
             .subscriptions
             .iter_mut()
             .find(|sub| sub.id == id)
             .ok_or("订阅已不存在，请刷新后重试")?;
+        if let Some(route) = route {
+            if sub.url.is_empty() {
+                return Err("本地订阅无需选择下载路线".into());
+            }
+            sub.download_route = route;
+        }
         sub.name = name.to_owned();
         self.write_snapshot(&next)?;
         *state = next;
@@ -289,6 +318,7 @@ mod tests {
                 id: id.into(),
                 name: "example.org".into(),
                 url: format!("https://example.org/{id}"),
+                download_route: Default::default(),
                 node_ids: vec![format!("node-{id}")],
                 profile: Default::default(),
                 quota: Default::default(),
@@ -311,9 +341,20 @@ mod tests {
         });
         let mut expected = state.clone();
         drop(state);
-        assert!(store.rename_subscription("second", "   ").is_err());
-        assert!(store.rename_subscription("missing", "测试").is_err());
-        store.rename_subscription("second", "  家用线路 ").unwrap();
+        assert!(
+            store
+                .update_subscription_info("second", "   ", None)
+                .is_err()
+        );
+        assert!(
+            store
+                .update_subscription_info("missing", "测试", None)
+                .is_err()
+        );
+        store
+            .update_subscription_info("second", "  家用线路 ", Some(DownloadRoute::Proxy))
+            .unwrap();
+        expected.subscriptions[1].download_route = DownloadRoute::Proxy;
         expected.subscriptions[1].name = "家用线路".into();
         let loaded = StateStore::from_file(path.clone()).snapshot();
         assert_eq!(

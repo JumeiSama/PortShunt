@@ -2,7 +2,7 @@ use crate::{
     core::CoreManager,
     parser::parse_import,
     resources,
-    state::{AppSettings, AppState, ProxyNode, StateStore, Subscription, new_id},
+    state::{AppSettings, AppState, DownloadRoute, ProxyNode, StateStore, Subscription, new_id},
     update,
 };
 use axum::{
@@ -166,7 +166,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
         .map(|sub| {
             json!({
                 "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),"localFile":sub.profile.local_file,
-                "missingGeo":resources::missing_geo(&sub.profile, &snapshot.databases),
+                "downloadRoute":sub.download_route,"missingGeo":resources::missing_geo(&sub.profile, &snapshot.databases),
                 "assets":sub.profile.assets.iter().map(resources::Asset::view).collect::<Vec<_>>(),"local":sub.url.is_empty(),"host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
             })
         })
@@ -627,6 +627,7 @@ async fn check_update() -> Result<Json<Value>, ApiError> {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct SubscriptionRequest {
+    download_route: Option<DownloadRoute>,
     edit: Option<SectionEdit>,
     discard_file: bool,
     text: Option<String>,
@@ -645,10 +646,11 @@ async fn add_subscription(
 ) -> Result<Json<Value>, ApiError> {
     let _guard = context.cores.refreshing.lock().await;
     let url = payload.url.unwrap_or_default();
+    let download_route = payload.download_route.unwrap_or_default();
     let (body, quota) = if let Some(text) = payload.text.filter(|_| url.is_empty()) {
         (text, Default::default())
     } else {
-        fetch_subscription(&url).await?
+        fetch_subscription(&url, download_route).await?
     };
     let id = new_id();
     let (mut nodes, profile, db) = resources::Import {
@@ -678,6 +680,7 @@ async fn add_subscription(
         id: id.clone(),
         name,
         url,
+        download_route,
         node_ids,
         updated_at: Some(chrono_now()),
         quota,
@@ -699,7 +702,9 @@ async fn add_subscription(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RenameRequest {
+    download_route: Option<DownloadRoute>,
     id: String,
     name: String,
 }
@@ -710,7 +715,7 @@ async fn rename_subscription(
 ) -> Result<Json<Value>, ApiError> {
     context
         .store
-        .rename_subscription(&payload.id, &payload.name)
+        .update_subscription_info(&payload.id, &payload.name, payload.download_route)
         .map_err(ApiError::bad_request)?;
     Ok(Json(json!({"saved":true})))
 }
@@ -760,7 +765,9 @@ async fn document(
     let key = req.section.as_str();
     let raw = if sub.profile.template.is_empty() && !sub.url.is_empty() {
         // 旧版没有缓存普通远程订阅的原文。读取时只下载预览，不修改现有节点或端口。
-        crate::parser::decode_subscription(&fetch_subscription(&sub.url).await?.0)
+        crate::parser::decode_subscription(
+            &fetch_subscription(&sub.url, sub.download_route).await?.0,
+        )
     } else {
         crate::parser::decode_subscription(&sub.profile.template)
     };
@@ -875,6 +882,12 @@ async fn refresh_subscription(
     // 更换地址要先成功取得并解析订阅，失败时保留原网址、节点、代理组和端口。
     // 不回显含令牌的旧网址，用户主动提供新地址后才允许替换。
     let replacement = payload.url.as_deref().map(str::trim);
+    // 手动刷新、定时刷新和旧订阅预览都必须使用已保存的路线。只有明确更换链接
+    // 才能在此次请求中指定新路线，并且必须等到解析和校验全部成功后一起提交。
+    if payload.download_route.is_some() && replacement.is_none() {
+        return Err(ApiError::bad_request("请在编辑信息中保存下载路线"));
+    }
+    let route = payload.download_route.unwrap_or(old.download_route);
     if replacement.is_some() && (payload.resources_only || payload.scheduled || old.url.is_empty())
     {
         return Err(ApiError::bad_request("仅远程订阅支持手动更换地址"));
@@ -942,7 +955,7 @@ async fn refresh_subscription(
     } else if partial {
         (old.profile.template.clone(), old.quota.clone())
     } else {
-        fetch_subscription(replacement.unwrap_or(&old.url)).await?
+        fetch_subscription(replacement.unwrap_or(&old.url), route).await?
     };
     let (mut fresh, mut profile, db) = resources::Import {
         root: context.store.directory(),
@@ -1030,6 +1043,7 @@ async fn refresh_subscription(
             if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
                 if let Some(url) = replacement {
                     subscription.url = url.into();
+                    subscription.download_route = route;
                 }
                 if let Some(name) = payload.name.as_deref() {
                     subscription.name = name.trim().into();
@@ -1087,16 +1101,32 @@ async fn delete_subscription(
     Ok(Json(json!({"deleted":true})))
 }
 
-async fn fetch_subscription(url: &str) -> Result<(String, crate::profile::Quota), ApiError> {
-    if !url.starts_with("https://") && !url.starts_with("http://") {
+async fn fetch_subscription(
+    url: &str,
+    route: DownloadRoute,
+) -> Result<(String, crate::profile::Quota), ApiError> {
+    let url = url::Url::parse(url).map_err(|_| ApiError::bad_request("订阅链接无效"))?;
+    if !matches!(url.scheme(), "https" | "http") {
         return Err(ApiError::bad_request("订阅链接需使用 HTTP(S)"));
     }
-    let response = subscription_client()?.get(url).send().await.map_err(|e| {
-        if e.is_timeout() {
-            ApiError::bad_request("订阅下载超时，请检查网络或订阅地址后重试")
+    let client = subscription_client(
+        &url,
+        route,
+        hyper_util::client::proxy::matcher::Matcher::from_system,
+    )?;
+    let response = client.get(url).send().await.map_err(|e| {
+        // 不把请求地址、重定向参数或代理认证信息带回界面和日志。
+        let cause = if e.is_timeout() {
+            "下载超时"
         } else {
-            ApiError::bad_request(format!("获取订阅失败，{}", e.without_url()))
-        }
+            "请求失败"
+        };
+        let hint = match route {
+            DownloadRoute::Direct => "直连，请检查网络或订阅地址",
+            DownloadRoute::Proxy => "仅用代理，请检查系统代理是否可用",
+            DownloadRoute::System => "跟随系统，请检查网络和代理设置",
+        };
+        ApiError::bad_request(format!("订阅{cause}（{hint}）"))
     })?;
     let quota = crate::profile::Quota::parse(response.headers());
     let data = resources::bounded(response, 8 * 1024 * 1024)
@@ -1137,12 +1167,48 @@ async fn update_geo(
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"updated":true})))
 }
-fn subscription_client() -> Result<reqwest::Client, ApiError> {
-    reqwest::Client::builder()
+fn subscription_client(
+    url: &url::Url,
+    route: DownloadRoute,
+    system: impl FnOnce() -> hyper_util::client::proxy::matcher::Matcher,
+) -> Result<reqwest::Client, ApiError> {
+    let builder = reqwest::Client::builder()
         .user_agent(concat!("clash.meta PortShunt/", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(30))
+        .referer(false)
+        .timeout(Duration::from_secs(30));
+    let builder = match route {
+        // 直连不读取环境变量和平台代理。该设置只作用于当前客户端，不会关闭其他应用的代理。
+        DownloadRoute::Direct => builder.no_proxy(),
+        DownloadRoute::System => builder,
+        DownloadRoute::Proxy => {
+            // reqwest 默认在没有匹配代理时直连。先按协议和主机匹配，未匹配（包括
+            // 系统例外）就停止，再对整条重定向链固定同一代理，不让私有链接意外直连。
+            let origin = url
+                .origin()
+                .ascii_serialization()
+                .parse::<Uri>()
+                .map_err(|_| ApiError::bad_request("订阅地址无效"))?;
+            let selected = system().intercept(&origin).ok_or_else(|| {
+                ApiError::bad_request(
+                    "此链接没有匹配的系统代理，请先开启系统代理或检查代理例外。未尝试直连。",
+                )
+            })?;
+            if !matches!(selected.uri().scheme_str(), Some("http" | "https")) {
+                return Err(ApiError::bad_request(
+                    "仅用代理需要 HTTP 或 HTTPS 系统代理，未尝试直连",
+                ));
+            }
+            let mut proxy = reqwest::Proxy::all(selected.uri().to_string())
+                .map_err(|_| ApiError::bad_request("系统代理地址无效，未尝试直连"))?;
+            if let Some(auth) = selected.basic_auth() {
+                proxy = proxy.custom_http_auth(auth.clone());
+            }
+            builder.no_proxy().proxy(proxy)
+        }
+    };
+    builder
         .build()
-        .map_err(|e| ApiError::internal(e.to_string()))
+        .map_err(|_| ApiError::internal("无法创建订阅下载请求"))
 }
 
 fn chrono_now() -> String {
@@ -1745,6 +1811,99 @@ mod tests {
         std::fs::remove_file(file).unwrap();
     }
 
+    #[tokio::test]
+    async fn subscription_download_routes_do_not_fall_back() {
+        use hyper_util::client::proxy::matcher::Matcher;
+        // 两个本地监听分别扮演订阅源和代理。代理不转发，返回独立标记，
+        // 因此能区分应用真正连接了谁，而不触碰操作系统的代理设置。
+        let origin = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = url::Url::parse(&format!(
+            "http://{}/sub?token=fixture",
+            origin.local_addr().unwrap()
+        ))
+        .unwrap();
+        let proxy_addr = proxy.local_addr().unwrap();
+        let destination = url.join("/result").unwrap().to_string();
+        let direct_server = tokio::spawn(async move {
+            let app = Router::new()
+                .route("/sub", get(|| async { "direct" }))
+                .route("/result", get(|| async { "wrong" }));
+            axum::serve(origin, app).await.unwrap()
+        });
+        let proxy_server = tokio::spawn(async move {
+            let app = Router::new()
+                .route(
+                    "/sub",
+                    get(move |uri: Uri| async move {
+                        assert!(uri.authority().is_some());
+                        axum::response::Redirect::temporary(&destination)
+                    }),
+                )
+                .route("/result", get(|| async { "proxy" }));
+            axum::serve(proxy, app).await.unwrap()
+        });
+        let direct =
+            subscription_client(&url, DownloadRoute::Direct, || panic!("直连无需读取代理"))
+                .unwrap();
+        assert_eq!(
+            direct
+                .get(url.clone())
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap(),
+            "direct"
+        );
+        let configured = || {
+            Matcher::builder()
+                .all(format!("http://{proxy_addr}"))
+                .build()
+        };
+        let via = subscription_client(&url, DownloadRoute::Proxy, configured).unwrap();
+        assert_eq!(
+            via.get(url.clone())
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap(),
+            "proxy"
+        );
+        for matcher in [
+            Matcher::builder().build(),
+            Matcher::builder()
+                .all(format!("http://{proxy_addr}"))
+                .no("127.0.0.1")
+                .build(),
+        ] {
+            let err = subscription_client(&url, DownloadRoute::Proxy, || matcher).unwrap_err();
+            assert!(err.message.contains("未尝试直连"));
+            assert!(!err.message.contains("fixture"));
+        }
+        proxy_server.abort();
+        let _ = proxy_server.await;
+        let unavailable = subscription_client(&url, DownloadRoute::Proxy, configured).unwrap();
+        assert!(unavailable.get(url).send().await.is_err());
+        direct_server.abort();
+    }
+
+    #[test]
+    fn legacy_subscriptions_keep_system_route_and_invalid_choices_are_rejected() {
+        let old: Subscription = serde_json::from_value(
+            json!({"id":"old","name":"old","url":"https://example.org","nodeIds":[]}),
+        )
+        .unwrap();
+        assert_eq!(old.download_route, DownloadRoute::System);
+        assert!(
+            serde_json::from_value::<SubscriptionRequest>(json!({"downloadRoute":"invalid"}))
+                .is_err()
+        );
+    }
+
     // 用临时文件和本机订阅源走一遍完整接口，确认改名无需重新下载，刷新后还能留住名称及端口。
     #[tokio::test]
     async fn unnamed_import_rename_refresh_and_restart() {
@@ -1798,6 +1957,28 @@ mod tests {
         let id = &imported["id"];
         let initial = StateStore::from_file(file.clone()).snapshot();
         assert_eq!(initial.subscriptions[0].name, "127.0.0.1");
+        assert_eq!(
+            initial.subscriptions[0].download_route,
+            DownloadRoute::Direct
+        );
+        // 单改路线不用重新请求订阅，也不会改变已有节点或触发更新时间。
+        for route in [DownloadRoute::Proxy, DownloadRoute::Direct] {
+            post(
+                "subscriptions/rename",
+                json!({"id":id,"name":"Demo","downloadRoute":route}),
+            )
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+            let saved = StateStore::from_file(file.clone()).snapshot();
+            assert_eq!(saved.subscriptions[0].download_route, route);
+            assert_eq!(
+                saved.subscriptions[0].updated_at,
+                initial.subscriptions[0].updated_at
+            );
+            assert_eq!(saved.nodes[0].id, initial.nodes[0].id);
+        }
         let node = &initial.nodes[0].id;
         post("assign", json!({}))
             .await
@@ -1837,6 +2018,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(view["subscriptions"][0]["name"], "家庭网络");
+        assert_eq!(view["subscriptions"][0]["downloadRoute"], "direct");
         assert_eq!(view["subscriptions"][0]["quota"]["total"], 8192);
         assert_eq!(view["catalog"]["groups"][1]["selected"], *node);
         assert!(!view.to_string().contains("example=private"));
@@ -1860,7 +2042,7 @@ mod tests {
         assert!(
             post(
                 "subscriptions/refresh",
-                json!({"id":id,"url":format!("{origin}/missing")})
+                json!({"id":id,"url":"invalid", "downloadRoute":"proxy"})
             )
             .await
             .unwrap()
@@ -1869,6 +2051,17 @@ mod tests {
         );
         let saved = StateStore::from_file(file.clone()).snapshot();
         assert!(saved.subscriptions[0].url.ends_with("example=private"));
+        assert_eq!(saved.subscriptions[0].download_route, DownloadRoute::Direct);
+        assert!(
+            post(
+                "subscriptions/refresh",
+                json!({"id":id,"url":format!("{origin}/missing")})
+            )
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+        );
         assert!(
             post("nodes/edit", json!({"id":node,"localPort":23456}))
                 .await

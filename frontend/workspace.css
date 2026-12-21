@@ -315,3 +315,24 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
 #keyMessage { min-height:24px; }
 .key-actions { justify-content:flex-end; }
 #keyClear { margin-right:auto; }
+
+/* 宽屏优先给订阅链接留空间。小窗口让链接占一整行，避免路线和导入按钮被挤出视口。 */
+.subscription-form {
+  display:grid;
+  grid-template-columns:minmax(138px, .55fr) minmax(220px, 1.5fr) 132px auto;
+  padding-bottom:10px;
+}
+.subscription-form :is(label, input, select) { min-width:0; width:100%; }
+.subscription-form .grow { min-width:0; }
+.route-hint { font-size:12px; color:var(--muted); }
+#routeHint { margin:0; padding:0 26px 20px; }
+#renameDialog #editRouteHint { margin:-5px 0 4px; font-size:12px; }
+@media(max-width:1120px) {
+  .subscription-form { grid-template-columns:minmax(0,1fr) 142px auto; }
+  .subscription-form .grow { grid-column:1/-1; grid-row:1; }
+}
+@media(max-width:680px) {
+  .subscription-form { grid-template-columns:minmax(0,1fr) auto; }
+  .subscription-form > label:first-child { grid-column:1/-1; }
+  #routeHint { padding-inline:16px; }
+}

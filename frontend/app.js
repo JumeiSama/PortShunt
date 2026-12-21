@@ -400,6 +400,25 @@ function confirmSubscription(title, details, action) {
 $("confirmCancel").onclick = () => subConfirm.close();
 $("confirmAction").onclick = () => subConfirm.close("yes");
 
+// 只为当前订阅选择下载路线。加入下一条链接时恢复直连，防止沿用上一条的代理选择。
+// 旧版本没有该字段，展示原有的“跟随系统”行为，由用户决定何时切换。
+const downloadRoutes = {
+  direct: ["直连", "不使用系统或环境代理，适合首次安装或仅限直连的链接。TUN 和 VPN 仍可能接管流量。"],
+  proxy: ["仅用代理", "使用系统或环境中的 HTTP(S) 代理。没有匹配的代理时停止下载，不会改用直连。"],
+  system: ["跟随系统", "按当前系统和环境设置下载。未配置代理或命中代理例外时会直连。"],
+};
+function subscriptionRouteLabel(sub) {
+  return downloadRoutes[sub.downloadRoute || "system"][0];
+}
+function syncRouteHint(field, hint) {
+  hint.textContent = downloadRoutes[field.value][1];
+}
+for (const [field, hint] of [[$("subscriptionRoute"), $("routeHint")], [$("editRoute"), $("editRouteHint")]]) {
+  for (const [value, [title]] of Object.entries(downloadRoutes)) field.add(new Option(title, value));
+  field.addEventListener("change", () => syncRouteHint(field, hint));
+  syncRouteHint(field, hint);
+}
+
 // 请求状态与卡片的生命周期分开。即使轮询更新配额，仍能找到正确的进度和禁用态。
 const subscriptionTasks = new Map();
 function syncSubscriptionTasks() {
@@ -444,7 +463,7 @@ $("subscriptionCards").addEventListener("click", async event => {
   const task = {action, status, pending:true};
   subscriptionTasks.set(id, task);
   syncSubscriptionTasks();
-  const finish = subscriptionProgress(status, deleting ? "正在删除订阅" : sub.local ? "正在更新本地配置" : "正在下载并更新订阅");
+  const finish = subscriptionProgress(status, deleting ? "正在删除订阅" : sub.local ? "正在更新本地配置" : `正在下载并更新订阅 · ${subscriptionRouteLabel(sub)}`);
   try {
     const result = await api("/subscriptions/" + action, {method:"POST", body:deleting ? {id} : {id, discardFile:!!sub.localFile}});
     const message = deleting ? "订阅及其节点已删除" : result.stale
@@ -474,7 +493,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -492,7 +511,8 @@ function renderSubscriptions() {
 const subDialog=$("renameDialog"),subText=$("subText"),subForm=$("renameForm");
 let editingSub,subSection,subRevision,subOriginal,subRequest=0,subSaving=false;
 function subDirty(){
-  return subSection==="info" ? $("renameInput").value!==editingSub.name || !!$("editUrl").value :
+  return subSection==="info" ? $("renameInput").value!==editingSub.name || !!$("editUrl").value ||
+    (!editingSub.local && $("editRoute").value !== (editingSub.downloadRoute || "system")) :
     !subText.disabled && subText.value!==subOriginal;
 }
 function discardDraft(){return !subSaving && (!subDirty() || confirm("放弃当前页未保存的修改？"));}
@@ -513,13 +533,17 @@ async function openSection(key){
   $("editUrl").value="";
   $("editUrl").parentElement.hidden=editingSub.local;
   $("editUrl").disabled=!info||editingSub.local;
+  $("editRoute").value = editingSub.downloadRoute || "system";
+  $("editRoute").disabled = !info || editingSub.local;
+  $("editRoute").parentElement.hidden = $("editRouteHint").hidden = editingSub.local;
+  syncRouteHint($("editRoute"), $("editRouteHint"));
   $("subReset").hidden=true;
   $("renameSave").disabled=!info;
   subText.hidden=info;
   subText.disabled=true;
   subText.value="";
   const help={
-    info:editingSub.local?"本地订阅可修改名称。":"原链接已隐藏。填写新链接后，只有解析成功才会替换原订阅。",
+    info:editingSub.local?"本地订阅可修改名称。":"单独修改路线会在下次刷新时生效。填写新链接时，下载并解析成功后才会替换。",
     file:"原始文件可能含密钥，请勿分享。规则和代理组的单独修改优先生效。"+(editingSub.local?"":"保存后暂停本订阅的定时刷新，手动刷新可恢复。"),
     rules:"每行一条，例如 DOMAIN-SUFFIX,example.org,DIRECT。按从上到下的顺序匹配，刷新后保留。",
     "proxy-groups":"填写 YAML 列表，成员可使用节点名或其他组名。刷新后保留。清空全部组请填写 []。"
@@ -555,6 +579,7 @@ async function saveSubscription(reset){
   let endpoint="/subscriptions/refresh";
   if(subSection==="info"){
     body.name=$("renameInput").value.trim();
+    if (!editingSub.local) body.downloadRoute = $("editRoute").value;
     const url=$("editUrl").value.trim();
     if(!url)endpoint="/subscriptions/rename";
     else{
@@ -691,12 +716,15 @@ $("addSubscription").addEventListener("click", async (event) => {
   const url = $("subscriptionUrl").value.trim();
   if (!url) return notify("请填写订阅链接");
   const name = $("subscriptionName").value.trim();
-  const finish = subscriptionProgress($("importStatus"), "正在下载并导入订阅");
-  button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("localLoad").disabled = true;
+  const downloadRoute = $("subscriptionRoute").value;
+  const finish = subscriptionProgress($("importStatus"), `正在下载并导入订阅 · ${subscriptionRouteLabel({downloadRoute})}`);
+  button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("subscriptionRoute").disabled = $("localLoad").disabled = true;
   button.textContent = "导入中…";
   try {
-    const result = await api("/subscriptions/add", { method: "POST", body: { name, url } });
+    const result = await api("/subscriptions/add", { method: "POST", body: { name, url, downloadRoute } });
     $("subscriptionName").value = $("subscriptionUrl").value = "";
+    $("subscriptionRoute").value = "direct";
+    syncRouteHint($("subscriptionRoute"), $("routeHint"));
     const message = `已添加订阅，导入 ${result.imported} 个候选节点`;
     finish(message);
     notify(geoHint(result) || message);
@@ -705,7 +733,7 @@ $("addSubscription").addEventListener("click", async (event) => {
     finish(error.message, true);
     notify(error.message);
   } finally {
-    button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("localLoad").disabled = false;
+    button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("subscriptionRoute").disabled = $("localLoad").disabled = false;
     button.textContent = "导入订阅";
   }
 });

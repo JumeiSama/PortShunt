@@ -36,7 +36,7 @@ function state(platform = 'macos') {
     },
     subscriptions: ['personal', 'office'].map((id, i) => ({
       id, name: i ? '办公网络' : '个人网络', host: `${id}.example`, updatedAt: capturedAt,
-      local: false, groupCount: i ? 2 : 3,
+      local: false, downloadRoute: i ? 'proxy' : 'direct', groupCount: i ? 2 : 3,
       quota: { total: (i ? 500 : 250) * GB, upload: (i ? 8 : 12) * GB, download: (i ? 62 : 133) * GB, expire: 1800028800 },
       assets: i ? [] : [
         { name: '亚洲节点', category: 'proxy', kind: 'http', count: 3, size: 6240, interval: 3600, updated: unix, stale: false },

@@ -924,6 +924,7 @@ mod engine_tests {
             id: sub.clone(),
             name: "local".into(),
             url: String::new(),
+            download_route: Default::default(),
             node_ids: vec![],
             profile,
             updated_at: None,

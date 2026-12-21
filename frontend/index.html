@@ -252,7 +252,14 @@
         <div id="subscriptionList">
           <section class="panel">
             <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div></div>
-            <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details><div class="subscription-form"><label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label><label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label><button id="addSubscription" class="button button-primary">导入订阅</button></div>
+            <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details>
+            <div class="subscription-form">
+              <label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label>
+              <label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label>
+              <label class="setting-field">下载路线<select id="subscriptionRoute" aria-describedby="routeHint"></select></label>
+              <button id="addSubscription" class="button button-primary">导入订阅</button>
+            </div>
+            <p class="route-hint" id="routeHint"></p>
             <div class="subscription-status" id="importStatus" role="status"></div>
           </section>
           <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div></div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
@@ -454,6 +461,8 @@
       <div id="subInfo">
         <label class="setting-field">订阅名称<input id="renameInput" required maxlength="80" autocomplete="off"></label>
         <label class="setting-field">新订阅链接<input id="editUrl" type="url" autocomplete="off" placeholder="留空保留原链接"></label>
+        <label class="setting-field">下载路线<select id="editRoute" aria-describedby="editRouteHint"></select></label>
+        <p class="route-hint" id="editRouteHint"></p>
       </div>
       <textarea id="subText" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
       <span id="renameError" role="alert"></span>

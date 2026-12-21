@@ -641,6 +641,7 @@ mod tests {
                 name: "A & B".into(),
                 url: String::new(),
                 updated_at: None,
+                download_route: Default::default(),
                 node_ids: nodes.iter().map(|n| n.id.clone()).collect(),
                 profile: Profile::parse(yaml, &nodes),
                 quota: Default::default(),

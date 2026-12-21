@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "portshunt"
-version = "0.7.9"
+version = "0.7.10"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2713,6 +2713,7 @@ dependencies = [
  "dirs 6.0.0",
  "flate2",
  "futures-util",
+ "hyper-util",
  "ipnet",
  "libc",
  "local-ip-address",
