@@ -14,6 +14,39 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+#[cfg(any(windows, test))]
+fn opens_main_window(event: &tauri::tray::TrayIconEvent) -> bool {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+    matches!(
+        event,
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        }
+    )
+}
+
+#[test]
+fn windows_tray_opens_only_on_left_release() {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+    // 使用与平台回调相同的事件，macOS 上也能检查左右键分流。
+    let click = |button, button_state| TrayIconEvent::Click {
+        id: "portshunt".into(),
+        position: Default::default(),
+        rect: Default::default(),
+        button,
+        button_state,
+    };
+    for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+        assert!(!opens_main_window(&click(button, MouseButtonState::Down)));
+        assert_eq!(
+            opens_main_window(&click(button, MouseButtonState::Up)),
+            button == MouseButton::Left
+        );
+    }
+}
+
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let open = item("ps-open", "打开 PortShunt")?;
@@ -39,10 +72,22 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let pixels = include_bytes!("../icons/tray.rgba");
     let image = tauri::image::Image::new(pixels, 36, 36);
-    TrayIconBuilder::with_id("portshunt")
+    let builder = TrayIconBuilder::with_id("portshunt")
         .menu(&menu)
         .icon_templated(image)
-        .tooltip("PortShunt")
+        .tooltip("PortShunt");
+    // Windows 默认左右键均会弹出菜单。仅在左键释放时恢复窗口，避免按下和松开重复抢焦点。
+    // 右键仍由原生菜单处理，macOS 菜单栏保留系统默认行为。
+    #[cfg(windows)]
+    let builder = builder
+        .show_menu_on_left_click(false)
+        .show_menu_on_right_click(true)
+        .on_tray_icon_event(|tray, event| {
+            if opens_main_window(&event) {
+                show(tray.app_handle());
+            }
+        });
+    builder
         .on_menu_event(|handle, event| {
             let id = event.id().as_ref().to_string();
             match id.as_str() {

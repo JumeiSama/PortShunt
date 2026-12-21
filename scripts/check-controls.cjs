@@ -57,12 +57,12 @@ module.exports = async function checkControls(page) {
   assert.equal(await page.locator('#trafficScope').inputValue(), 'all');
   await scope.getByRole('radio', {name:'系统代理 / TUN'}).click();
   assert.equal(await page.locator('#trafficScope').inputValue(), 'system');
-  const service = page.locator('.rail [role=switch]').last();
+  const service = page.locator('.rail .flip [role=switch]').last();
   await drag(service,-26);
   await page.waitForFunction(() => !document.getElementById('serviceButton').disabled);
-  await page.locator('.rail:last-child [role=switch][aria-checked=true]').waitFor({timeout:3000});
+  await page.locator('.rail:last-child .flip [role=switch][aria-checked=true]').waitFor({timeout:3000});
   assert.deepEqual(calls.map(([url]) => url), ['/api/stop']);
-  await page.locator('.rail [role=switch]').first().press('Space');
+  await page.locator('.rail .flip [role=switch]').first().press('Space');
   await page.waitForFunction(() => !document.getElementById('proxyButton').disabled);
   assert.deepEqual(calls[1],['/api/system-proxy',{action:'enable'}]);
   await page.locator('.switch-tile [role=switch]').click();

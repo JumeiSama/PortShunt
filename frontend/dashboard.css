@@ -139,11 +139,13 @@
 
 /* 两个服务在导航下方保持固定顺序，状态同时用文字和滑块表达，避免只用颜色区分。 */
 .entry-switches { display:grid; padding:4px; background:var(--surface-soft); border:1px solid var(--line); border-radius:14px; margin-bottom:14px; }
-.entry-switches button { display:flex; align-items:center; justify-content:space-between; background:none; text-align:left; font-weight:620; font-size:13px; padding:9px 8px; border:0; border-radius:10px; }
-.entry-switches button:hover { background:var(--primary-soft); }
-.entry-switches small { display:block; margin-top:2px; font-size:11px; color:var(--muted); font-weight:500; }
-.entry-switches [aria-checked=true] small { color:var(--green); }
-.entry-switches button.warning small { color:var(--red); }
+.rail { display:flex; align-items:center; gap:8px; min-width:0; }
+.rail + .rail { border-top:1px solid var(--line); }
+.rail > button { background:none; padding:0; border:0; border-radius:9px; }
+.rail > [data-goto] { flex:1; min-width:0; padding:10px 0; text-align:left; font-weight:600; font-size:13px; }
+.rail small { color:var(--muted); display:block; margin-top:3px; font-size:12px; font-weight:400; line-height:1.55; }
+/* 原生开关只保留右侧命中区，禁用硬件加速时也不扩大到导航文字。 */
+.rail > [role=switch] { display:flex; justify-content:center; align-items:center; width:50px; height:32px; }
 .entry-switches i { flex:none; width:32px; height:19px; border-radius:12px; background:var(--faint); padding:3px; }
 .entry-switches i::after { content:''; display:block; border-radius:50%; width:13px; height:13px; background:white; }
 .entry-switches [aria-checked=true] i { background:var(--green); }
@@ -154,12 +156,13 @@
   .nav-item { min-height:37px; height:auto; }
   .sidebar .sidebar-bottom { padding-top:8px; }
   .entry-switches { margin-bottom:8px; }
-  .entry-switches button { padding-block:6px; }
+  .rail > [data-goto] { padding-block:6px; }
 }
 @media(max-width:820px) {
   .sidebar .sidebar-bottom { display:block; padding-top:6px; }
   .entry-switches { display:flex; margin:0; }
-  .entry-switches button { flex:1; }
+  .rail { flex:1; }
+  .rail + .rail { border-top:0; }
   .sidebar .side-meta { display:none; }
 }
 #dashRules { font-size:12px; font-weight:500; color:var(--primary); }

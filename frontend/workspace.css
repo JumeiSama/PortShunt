@@ -130,13 +130,13 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 @media(prefers-reduced-motion:no-preference) {
   #view-settings :is(.setting-toggle, .flip.preference)::before { transition:background-color .15s; }
 }
-.flip.rail { flex:1; padding:10px 0; --ink:#fff; --primary:white; }
-.rail+.enhanced-source+.rail { border-top:1px solid var(--line); }
-.rail label span:first-child { font-size:13px; }
-.rail label span+span { font-size:12px; }
-.rail[data-on=true] label span+span { color:#78f1d2; }
-.rail.attention label span+span { color:#ffbea4; }
-@media(max-height:740px) { .flip.rail { padding-block:6px; } }
+/* 开关独立占位，状态色始终读取原生按钮，玻璃组件初始化前后共用一套规则。 */
+.rail .flip { display:flex; flex:none; --primary:white; }
+.rail > [data-goto] { color:white; transition:background-color .15s; }
+.rail > [data-goto]:hover { background:#ffffff12; }
+.rail > [data-goto]:hover span { text-decoration:underline; text-underline-offset:3px; }
+.rail:has(> [aria-checked=true]) small { color:#78f1d2; }
+.rail:has(> .warning) small { color:#ffbea4; }
 .choice { display:flex; }
 .choice [role=radiogroup] { background:var(--surface-soft); }
 .choice button { color:var(--muted); }
@@ -155,7 +155,7 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 
 @media(max-width:1080px) {
   .speed .tile-head { align-items:flex-start; flex-direction:column; }
-  .rail label span+span { text-wrap:balance; }
+  .rail small { text-wrap:balance; }
 }
 @media(prefers-reduced-motion:reduce) {
   .view.active { animation:none; }
@@ -165,11 +165,6 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .system-tun label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .system-tun button:focus-visible { outline-offset:4px; }
 .system-main .flip.system-tun { margin-inline:6px; }
-.sidebar .entry-switches>button { color:#fff; }
-.sidebar .entry-switches>button small { color:#d4e6ff; }
-.sidebar .entry-switches>button[aria-checked=true] small { color:#80ffdc; }
-.sidebar .entry-switches>button:hover { background:#ffffff14; }
-
 /* 一组网络控制共用外边框。蓝色区只标识系统出口，右侧端口和下方操作保持正文对比度。 */
 .route-console {
   grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
@@ -209,9 +204,6 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 }
 .sidebar .entry-switches { background:linear-gradient(145deg,#ffffff12,#ffffff05); padding-inline:11px; }
 
-.flip.rail { transition:background-color .15s; }
-.flip.rail:hover { background-color:#ffffff08; }
-.rail { border-radius:10px; }
 
 .choice [role=radio]:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 .choice [role=radio] { font-variant-numeric:tabular-nums; }

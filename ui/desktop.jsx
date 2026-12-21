@@ -8,10 +8,11 @@ const settings = [];
 function toggle(source, label, kind) {
   const field = source.querySelector('input');
   const note = source.querySelector('small');
+  const rail = kind === 'rail';
   const read = () => field ? field.checked : source.getAttribute(source.id === 'switchTun' ? 'aria-pressed' : 'aria-checked') === 'true';
   const disabled = () => (field || source).disabled;
   let requested, revision = 0;
-  const sync = enhance(source, 'flip ' + kind, host => {
+  const sync = enhance(source, rail ? 'flip' : 'flip ' + kind, () => {
     const checked = read();
     // 滑块在松手时先响应。若后端拒绝请求或用户取消授权，按实际值重置其内部弹簧。
     // 托盘操作也从同一个状态源回读，防止出现两个互相矛盾的开关。
@@ -19,11 +20,11 @@ function toggle(source, label, kind) {
       if (checked !== requested) revision++;
       requested = undefined;
     }
-    host.classList.toggle('attention', source.classList.contains('warning'));
-    host.dataset.on = String(checked);
-    return <Switch key={revision} label={label} labelSide="left" description={note?.textContent}
+    // 侧栏名称是独立的页面入口，不能再用关联 label 代理点击。只为轨道提供读屏名称。
+    return <Switch key={revision} label={rail ? '' : label} ariaLabel={source.getAttribute('aria-label') || undefined}
+      labelSide="left" description={note?.textContent}
       size={field ? 'md' : 'sm'} color="#087f65"
-      theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) || kind === 'rail' ? 'dark' : 'light'}
+      theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) || rail ? 'dark' : 'light'}
       checked={checked} disabled={disabled()} onChange={next => {
         if (read() === next || disabled()) return;
         requested = next;

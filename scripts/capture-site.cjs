@@ -92,7 +92,7 @@ async function main() {
       captured.push({ file: `${name}.png`, width: 1300, height: 1000, platform, version: await page.locator('#sideVersion').innerText() });
       console.log(`已重截 ${name} · ${platform} · ${fixture.version}`);
     }
-    await page.locator('.rail [role=switch]').first().waitFor();
+    await page.locator('.rail .flip [role=switch]').first().waitFor();
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await save('dashboard');
     // 用系统配色切换真实前端，深色预览与浅色图共享同一批采样。
@@ -173,6 +173,7 @@ async function main() {
     await page.screenshot({ path:path.join(artifacts,'large-dashboard.png'),fullPage:true });
     await page.setViewportSize({ width:1440, height:1000 });
 
+    await require('./check-rail.cjs')(page);
     await require('./check-controls.cjs')(page);
     const cover = await context.newPage();
     await cover.setViewportSize({ width: 1200, height: 630 });
@@ -271,6 +272,7 @@ async function main() {
     await plain.goto(origin);
     await plain.locator('.scope-picker [role=radio]').first().waitFor({timeout:4000});
     await plain.locator('#serviceButton:enabled').waitFor({timeout:4000});
+    await require('./check-rail.cjs')(plain);
     await plain.locator('[data-view=settings]').click();
     await plain.locator('.setting-toggle:has(#allowLan)').click();
     if (!await plain.locator('#allowLan').isChecked()) errors.push('无 WebGL 原生偏好开关失效');

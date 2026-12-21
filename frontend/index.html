@@ -76,9 +76,16 @@
       </nav>
       <div class="sidebar-bottom">
         <!-- 开关与导航分区，始终显示实际运行状态。系统入口和固定端口分别由不同内核管理。 -->
-        <div class="entry-switches" role="group" aria-label="代理开关">
-          <button id="proxyButton" role="switch" aria-checked="false" disabled><span>系统代理<small id="systemState">读取中</small></span><i></i></button>
-          <button id="serviceButton" role="switch" aria-checked="false" disabled><span>多端口代理<small id="serviceBadge">读取中</small></span><i></i></button>
+        <div class="entry-switches" role="group" aria-label="代理页面与开关">
+          <!-- 导航与开关互为兄弟，避免点击状态文字触发开关。服务忙碌时仍可打开页面。 -->
+          <div class="rail">
+            <button type="button" data-goto="system" title="打开系统代理"><span>系统代理</span><small id="systemState">读取中</small></button>
+            <button type="button" id="proxyButton" role="switch" aria-label="系统代理" aria-checked="false" disabled><i></i></button>
+          </div>
+          <div class="rail">
+            <button type="button" data-goto="nodes" title="打开多端口代理"><span>多端口代理</span><small id="serviceBadge">读取中</small></button>
+            <button type="button" id="serviceButton" role="switch" aria-label="多端口代理" aria-checked="false" disabled><i></i></button>
+          </div>
         </div>
         <div class="side-meta"><span id="platformLabel">macOS · Apple Silicon</span><span id="sideVersion"></span></div>
       </div>
