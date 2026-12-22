@@ -27,14 +27,8 @@ use std::{
 };
 pub(crate) use system_runtime::RestartScope;
 
-#[cfg(not(windows))]
-pub const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
-#[cfg(not(windows))]
-const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
-#[cfg(windows)]
-pub const MANIFEST: &str = include_str!("../resources/cores/windows-amd64/manifest.json");
-#[cfg(windows)]
-const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/windows-amd64/mihomo.gz");
+pub const MANIFEST: &str = include_str!(concat!(env!("PORTSHUNT_CORE_DIR"), "/manifest.json"));
+const MIHOMO_GZIP: &[u8] = include_bytes!(concat!(env!("PORTSHUNT_CORE_DIR"), "/mihomo.gz"));
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
@@ -504,7 +498,11 @@ fn digest(bytes: &[u8]) -> String {
 fn current_target() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "darwin-arm64",
+        ("macos", "x86_64") => "darwin-amd64",
         ("windows", "x86_64") => "windows-amd64",
+        ("windows", "aarch64") => "windows-arm64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("linux", "x86_64") => "linux-amd64",
         _ => "unsupported",
     }
 }
@@ -572,7 +570,7 @@ mod tests {
 
 #[cfg(all(
     test,
-    any(windows, all(target_os = "macos", target_arch = "aarch64")),
+    any(windows, target_os = "macos", target_os = "linux"),
     not(feature = "signed-helpers")
 ))]
 mod engine_tests {

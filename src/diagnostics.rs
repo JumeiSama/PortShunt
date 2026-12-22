@@ -125,7 +125,7 @@ mod tests {
     // 本机模拟一个 HTTP 上游，真实内核只与它通信。读取隧道内的请求行，验证自定义
     // 路径与查询字符串保持原样，并确认没有启用系统代理或为候选节点分配固定端口。
     #[cfg(all(
-        any(windows, all(target_os = "macos", target_arch = "aarch64")),
+        any(windows, target_os = "macos", target_os = "linux"),
         not(feature = "signed-helpers")
     ))]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

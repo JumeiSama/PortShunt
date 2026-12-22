@@ -1,14 +1,24 @@
-name: Windows x64
+name: Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/portshunt-stable]
-    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/smoke-windows.ps1', 'scripts/smoke-tun.py', '.github/workflows/windows.yml']
+    branches: [main, codex/portshunt-stable, codex/portshunt-v1-1.0]
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/prepare-core.py', 'scripts/cores.json', 'build.rs', 'scripts/smoke-windows.ps1', 'scripts/smoke-tun.py', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            core: amd64
+          - os: windows-11-arm
+            arch: arm64
+            core: arm64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -16,12 +26,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - name: Prepare verified Windows engines
-        run: python scripts/prepare-windows.py
-      - name: Test with embedded engines
+      - name: Prepare verified Windows engine
+        run: python scripts/prepare-core.py windows-${{ matrix.core }}
+      - name: Test with embedded engine
         run: cargo test --locked
       - name: Build installer
-        run: npx --yes @tauri-apps/cli@2 build --ci --bundles nsis -- --locked
+        run: npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles nsis -- --locked
       - name: Verify installer payload
         shell: pwsh
         run: |
@@ -41,7 +51,7 @@ jobs:
               Start-Sleep -Seconds 1
               if ($app.HasExited) { throw "Installed app exited $($app.ExitCode)" }
               try { $state = Invoke-RestMethod 'http://127.0.0.1:23456/api/state' -TimeoutSec 2 } catch { continue }
-              if ($state.version -eq $expected -and $state.cores.target -eq 'windows-amd64' -and $state.cores.cores.Count -eq 1) { $ok = $true; break }
+              if ($state.version -eq $expected -and $state.cores.target -eq 'windows-${{ matrix.core }}' -and $state.cores.cores.Count -eq 1) { $ok = $true; break }
             }
             if (!$ok) { throw 'Installed app failed startup check' }
             python scripts/smoke-tun.py
@@ -49,7 +59,7 @@ jobs:
             ./scripts/smoke-windows.ps1
             if (!$app.WaitForExit(5000)) { throw 'Closing with background mode disabled should exit' }
           } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }
-          $name = 'PortShunt_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
+          $name = 'PortShunt_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_${{ matrix.arch }}_setup.exe'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
           Copy-Item $installer.FullName "dist/$name"
           # 使用 LF 换行，避免 macOS 校验工具把回车字符当作文件名的一部分。
@@ -57,6 +67,6 @@ jobs:
           [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$digest  $name`n", [Text.Encoding]::ASCII)
       - uses: actions/upload-artifact@v4
         with:
-          name: PortShunt-Windows-x64
+          name: PortShunt-Windows-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error

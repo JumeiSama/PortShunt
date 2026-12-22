@@ -637,7 +637,7 @@ mod tests {
     }
 
     #[cfg(all(
-        any(windows, all(target_os = "macos", target_arch = "aarch64")),
+        any(windows, target_os = "macos", target_os = "linux"),
         not(feature = "signed-helpers")
     ))]
     #[test]
