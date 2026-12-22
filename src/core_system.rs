@@ -43,10 +43,13 @@ struct Relay {
     clients: Arc<Mutex<HashMap<u16, std::net::SocketAddr>>>,
     // 保留原监听句柄，即使接收任务退出也不会把操作系统正在使用的端口让给其它程序。
     listener: Arc<tokio::net::TcpListener>,
-    task: Option<tauri::async_runtime::JoinHandle<()>>,
+    runtime: &'static tokio::runtime::Runtime,
+    task: Option<tokio::task::JoinHandle<()>>,
 }
 impl Drop for Relay {
     fn drop(&mut self) {
+        // abort 的取消在下次调度生效。先撤销目标，避免尚未退出的 accept 转向复用旧端口的进程。
+        self.destination.store(0, Ordering::Release);
         if let Some(task) = self.task.take() {
             task.abort();
         }
@@ -57,19 +60,35 @@ impl Relay {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let local = listener.local_addr().map_err(|e| e.to_string())?.port();
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        // 只在负责 accept 的 Tauri 运行时注册一次。Windows 下复制套接字再异步
-        // 注册可能导致监听已打开却无法接收，复用同一注册也免去恢复时重复注册的竞态。
-        let runtime = tauri::async_runtime::handle();
-        let _entered = runtime.inner().enter();
-        let listener = Arc::new(
-            tokio::net::TcpListener::from_std(listener)
-                .map_err(|e| format!("无法注册本机代理入口：{e}"))?,
-        );
+        // 启动、恢复时要同步等到 SOCKS5 握手通过。桌面 API、采样器可能同时在等待
+        // 状态锁，不能再让这次握手依赖 Tauri 的工作线程。所有系统入口共用一个独立
+        // I/O 线程，只有首次启动才创建。回环转发只访问原子目标和短时的客户端映射。
+        static WORKER: std::sync::OnceLock<std::io::Result<tokio::runtime::Runtime>> =
+            std::sync::OnceLock::new();
+        let runtime = WORKER
+            .get_or_init(|| {
+                tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(1)
+                    .thread_name("portshunt-system")
+                    .enable_all()
+                    .build()
+            })
+            .as_ref()
+            .map_err(|e| format!("无法注册本机代理入口：{e}"))?;
+        // Windows 上不可复制套接字后跨运行时注册。首次接收与恢复始终复用同一个注册。
+        let listener = {
+            let _entered = runtime.enter();
+            Arc::new(
+                tokio::net::TcpListener::from_std(listener)
+                    .map_err(|e| format!("无法注册本机代理入口：{e}"))?,
+            )
+        };
         let mut relay = Self {
             port: local,
             destination: Arc::new(AtomicU16::new(port)),
             clients: Arc::new(Mutex::new(HashMap::new())),
             listener,
+            runtime,
             task: None,
         };
         relay.listen();
@@ -86,7 +105,7 @@ impl Relay {
         if let Some(task) = self.task.take() {
             task.abort();
         }
-        self.task = Some(tauri::async_runtime::spawn(async move {
+        self.task = Some(self.runtime.spawn(async move {
             loop {
                 // 唤醒、连接撤销或资源暂时耗尽时 accept 可能失败一次。退出循环会使整个系统
                 // 仍指向无人接收的端口，短暂退避后继续接受连接也避免持续错误导致忙等。
@@ -104,7 +123,8 @@ impl Relay {
                     continue;
                 }
                 tokio::spawn(async move {
-                    if let Ok(mut core) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await
+                    if let Ok(mut core) =
+                        tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).await
                     {
                         let source = core.local_addr().ok().map(|a| a.port());
                         if let Some(key) = source {
@@ -601,9 +621,12 @@ impl CoreManager {
             run.relay.destination.store(next.port, Ordering::Release);
             run.engine = next;
         } else {
+            // 生命周期锁已串行化所有启停。首次握手和系统授权都可能等待，读取状态的
+            // 请求在提交前应继续看到“尚未开启”，不能占着运行状态锁等待转发线程。
+            drop(running);
             let relay = Relay::open(next.port)?;
             self.activate_proxy(state, relay.port)?;
-            *running = Some(SystemRun {
+            *self.system_run.lock().unwrap() = Some(SystemRun {
                 relay,
                 engine: next,
             });
@@ -948,4 +971,57 @@ async fn relay_owner_on_real_macos_mixed_port() {
     curl.wait().unwrap();
     sampler.abort();
     assert!(usage["system"]["apps"]["curl"].as_u64().unwrap_or_default() >= 65536);
+}
+
+// 桌面 API 与实时采样可能同时在同步锁上等待。子进程独占 Tauri 的全局运行时，
+// 让它保持未调度状态以稳定复现所有工作线程都在等待的情形，避免干扰并行测试。
+// 这里只给临时目录内的真实 mihomo 做回环握手，不写系统代理，也不使用物理网卡。
+#[cfg(all(
+    test,
+    any(windows, target_os = "macos"),
+    not(feature = "signed-helpers")
+))]
+#[test]
+fn relay_can_reopen_while_desktop_workers_are_blocked() {
+    const CHILD: &str = "PORTSHUNT_TEST_BLOCKED_DESKTOP";
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "core::system_runtime::relay_can_reopen_while_desktop_workers_are_blocked",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && log.contains("1 passed"),
+            "{log}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    let desktop = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    tauri::async_runtime::set(desktop.handle().clone());
+    let root = std::env::temp_dir().join(crate::state::new_id());
+    let store = StateStore::from_file(root.join("state.json"));
+    store.data.write().unwrap().selection.mode = Mode::Direct;
+    let manager = CoreManager::new(store);
+    let state = manager.store.snapshot();
+    for _ in 0..3 {
+        let engine = manager.prepare_system(&state).unwrap();
+        assert!(handshake(engine.port));
+        let mut relay = Relay::open(engine.port).unwrap();
+        assert!(handshake(relay.port));
+        // 与恢复流程一样，复用同一监听和同一公开端口重新接收。
+        relay.listen();
+        assert!(handshake(relay.port));
+        drop(relay);
+        drop(engine);
+    }
+    let _ = fs::remove_dir_all(root);
 }
