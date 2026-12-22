@@ -425,6 +425,10 @@ impl StateStore {
         let mut current = self.data.write().unwrap();
         backup(&current)?;
         self.write_snapshot(&next)?;
+        // 恢复时也可能关闭 DNS 记录。与从界面保存偏好保持一致，立即移除上一份配置的访问痕迹。
+        if !next.settings.network.dns_log {
+            *self.dns.lock().unwrap() = Default::default();
+        }
         *current = next;
         Ok(())
     }
@@ -470,9 +474,11 @@ impl StateStore {
     }
 
     pub fn log(&self, message: impl Into<String>) {
-        let message: String = message.into();
-        if message.contains("] dial ") {
-            self.requests.lock().unwrap().on_log(&message);
+        let mut message: String = message.into();
+        if message.contains("] dial ")
+            && let Some(summary) = self.requests.lock().unwrap().on_log(&message)
+        {
+            message = summary;
         }
         let mut logs = self.logs.lock().expect("log lock poisoned");
         // 保留统一的本地时分秒，内核的时区、纳秒和重复字段不再进入显示缓冲区。

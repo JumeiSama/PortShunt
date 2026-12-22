@@ -77,7 +77,14 @@ impl QualityBook {
                     if valid_watch(data.watch_minutes) {
                         book.watch_minutes = data.watch_minutes;
                     }
+                    // 没有新测速时也应同步首次加载时被裁掉的样本。否则所有样本都过期的文件
+                    // 会一直保留在磁盘，定时器看到内存里已空就永远不会触发清理。
+                    let previous = book.data.values().map(VecDeque::len).sum::<usize>();
+                    let nodes = book.data.len();
                     book.prune(chrono::Utc::now().timestamp_millis());
+                    book.dirty = previous != book.count
+                        || nodes != book.data.len()
+                        || data.watch_minutes != book.watch_minutes;
                 } else {
                     book.error = Some("无法读取节点质量历史，将从新样本开始记录".into());
                 }
@@ -353,6 +360,24 @@ mod tests {
         b.flush().unwrap();
         assert_eq!(QualityBook::open(file.clone()).count, 0);
         fs::remove_file(&file).unwrap();
+    }
+    #[test]
+    fn opening_an_expired_file_schedules_cleanup_without_new_probes() {
+        let file = temp();
+        fs::write(
+            &file,
+            r#"{"records":{"old-id":[[1,12]]},"watch_minutes":60}"#,
+        )
+        .unwrap();
+        let mut book = QualityBook::open(file.clone());
+        assert_eq!(book.count, 0);
+        assert!(book.dirty);
+        book.flush().unwrap();
+        assert!(!fs::read_to_string(&file).unwrap().contains("old-id"));
+        let reopened = QualityBook::open(file.clone());
+        assert!(!reopened.dirty);
+        assert_eq!(reopened.watch_minutes(), 60);
+        fs::remove_file(file).unwrap();
     }
     #[test]
     fn global_budget_evicts_oldest_even_on_equal_ticks() {

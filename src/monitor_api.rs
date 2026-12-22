@@ -17,8 +17,10 @@ pub(super) async fn monitor(
 ) -> Result<Json<Value>, ApiError> {
     use crate::profile::{Catalog, alias};
     if req.scope == "system" && matches!(req.action.as_str(), "dns" | "dns-clear") {
+        // 从备份恢复配置也可能关闭记录。每次读取都以当前设置为准，旧记录不能重新出现。
+        let state = context.store.data.read().unwrap();
         let mut journal = context.store.dns.lock().unwrap();
-        if req.action == "dns-clear" {
+        if req.action == "dns-clear" || !state.settings.network.dns_log {
             *journal = Default::default();
         }
         return Ok(Json(json!({"rows":journal.rows})));

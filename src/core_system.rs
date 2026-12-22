@@ -364,7 +364,7 @@ impl CoreManager {
                 &state.nodes,
                 &state.advanced.links,
                 &state.settings.network,
-                uplink,
+                &uplink,
             ))
             .map_err(|_| "无法读取测速配置")?,
         )
@@ -380,7 +380,9 @@ impl CoreManager {
             run.last_used = Instant::now();
             return Ok(run.engine.channel.0.clone());
         }
-        let engine = self.prepare_system(&state)?;
+        // 测速复用 DNS 上游与分流配置，但不生成当前入口的 DNS 记录或失败记录。
+        // 旧测速内核可能比用户关闭记录的时间更晚退出，不能仅依赖清空界面来保证隔离。
+        let engine = self.prepare_engine(&state, uplink.as_deref(), "测速 mihomo")?;
         let endpoint = engine.channel.0.clone();
         *probes = Some(ProbeRun {
             revision,
@@ -469,6 +471,14 @@ impl CoreManager {
         state: &AppState,
         uplink: Option<&str>,
     ) -> Result<SystemEngine, String> {
+        self.prepare_engine(state, uplink, "系统 mihomo")
+    }
+    fn prepare_engine(
+        &self,
+        state: &AppState,
+        uplink: Option<&str>,
+        label: &str,
+    ) -> Result<SystemEngine, String> {
         let catalog = Catalog::new(state);
         let reserved = spare()?;
         let port = reserved.local_addr().map_err(|e| e.to_string())?.port();
@@ -486,6 +496,9 @@ impl CoreManager {
             meter: Default::default(),
         };
         let mut config = catalog.config(state, port)?;
+        if label == "测速 mihomo" {
+            config["log-level"] = json!("warning");
+        }
         if catalog.mode == Mode::Rule {
             config.as_object_mut().unwrap().remove("asset-revisions");
             crate::resources::configure(
@@ -506,7 +519,7 @@ impl CoreManager {
         let path = extract_core("mihomo")?;
         drop(reserved);
         engine.children.push(self.spawn(
-            "系统 mihomo",
+            label,
             &path,
             [
                 "-d",
