@@ -5,6 +5,12 @@
 #include <shellapi.h>
 #include <string>
 #include <cstring>
+
+// 用户界面语言与数字、日期的地区格式可以不同，按显示语言匹配所有中文子语言。
+extern "C" bool portshunt_prefers_chinese() {
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+}
+
 extern "C" bool portshunt_icon(const char *path, unsigned char *rgba) {
     const int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
     if (len < 4) return false;

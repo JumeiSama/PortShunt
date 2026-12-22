@@ -2,6 +2,15 @@
 // 单独绘制彩色标记，避免把整幅图改为非模板后在浅色菜单栏上看不清。
 #import <AppKit/AppKit.h>
 
+// 从系统首选显示语言取值，避免将地区或命令行 LANG 误当成 Finder 启动时的语言。
+// 不跨 FFI 传递 NSString 的生命周期，主程序只需要区分中文和其他语言。
+extern "C" bool portshunt_prefers_chinese() {
+    @autoreleasepool {
+        NSString *tag = NSLocale.preferredLanguages.firstObject.lowercaseString;
+        return [tag isEqualToString:@"zh"] || [tag hasPrefix:@"zh-"] || [tag hasPrefix:@"zh_"];
+    }
+}
+
 @interface PSStatusBadges : NSView
 @property(nonatomic) unsigned char mask;
 @end

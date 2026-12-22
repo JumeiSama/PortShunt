@@ -167,6 +167,60 @@ pub fn dispatch(handle: &AppHandle, id: &str) {
     });
 }
 
+// 系统语言在启动时解析一次。WebView 和原生菜单共享同一值，防止浏览器首选
+// 语言与桌面不同，也避免每次刷新速率提示时都访问系统配置。
+pub(crate) fn system_language() -> &'static str {
+    static SYSTEM: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    SYSTEM.get_or_init(|| if prefers_chinese() { "zh-CN" } else { "en" })
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn prefers_chinese() -> bool {
+    unsafe extern "C" {
+        fn portshunt_prefers_chinese() -> bool;
+    }
+    // SAFETY: Native 端只读取当前用户的显示语言，不接受指针，不返回需释放的资源。
+    unsafe { portshunt_prefers_chinese() }
+}
+
+#[cfg(target_os = "linux")]
+fn prefers_chinese() -> bool {
+    // GTK 桌面遵循 LANGUAGE、LC_ALL、LC_MESSAGES 和 LANG 的优先级及回退顺序。
+    gio::glib::language_names().first().is_some_and(|tag| {
+        tag.split(['-', '_', '.', '@'])
+            .next()
+            .is_some_and(|code| code.eq_ignore_ascii_case("zh"))
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Language {
+    english: bool,
+}
+impl Language {
+    fn new(preference: &str) -> Self {
+        let code = if preference == "system" {
+            system_language()
+        } else {
+            preference
+        };
+        Self {
+            english: code == "en",
+        }
+    }
+    fn text(self, zh: &'static str, en: &'static str) -> &'static str {
+        if self.english { en } else { zh }
+    }
+    // 只翻译程序生成的默认组，用户创建的同名组保持原样。
+    fn group(self, id: &str, name: &str) -> String {
+        if id == "default" {
+            self.text("默认出口", "Default exit").to_owned()
+        } else {
+            label(name)
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Services {
     system: bool,
@@ -174,19 +228,19 @@ struct Services {
     ports: bool,
 }
 impl Services {
-    fn description(self) -> String {
+    fn description(self, language: Language) -> String {
         let mut names = Vec::new();
         if self.system {
-            names.push("系统代理");
+            names.push(language.text("系统代理", "System proxy"));
         }
         if self.tun {
             names.push("TUN");
         }
         if self.ports {
-            names.push("多端口");
+            names.push(language.text("多端口", "Multi-port"));
         }
         if names.is_empty() {
-            "未启动".into()
+            language.text("未启动", "Idle").into()
         } else {
             names.join(" + ")
         }
@@ -323,11 +377,13 @@ struct Group {
     rows: Vec<Row>,
 }
 struct Routes {
+    language: Language,
     sources: Group,
     groups: Vec<Group>,
     mode: Mode,
 }
 fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
+    let language = Language::new(&state.display.language);
     let catalog = Catalog::new(state);
     let mut names = HashMap::new();
     let mut favorites = HashSet::new();
@@ -348,23 +404,23 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
             if ms >= 0 {
                 name.push_str(&format!("   {ms} ms"));
             } else {
-                name.push_str("   超时");
+                name.push_str(language.text("   超时", "   Timed out"));
             }
         }
         names.insert(node.id.as_str(), name);
     }
     for g in &catalog.groups {
-        names.insert(&g.id, format!("▸ {}", label(&g.name)));
+        names.insert(&g.id, format!("▸ {}", language.group(&g.id, &g.name)));
     }
     let mut source_menu = Group {
-        title: "选择订阅".into(),
+        title: language.text("选择订阅", "Select source").into(),
         rows: vec![],
     };
     for (source, name) in state
         .subscriptions
         .iter()
         .map(|s| (s.id.as_str(), s.name.as_str()))
-        .chain([("manual", "手动导入")])
+        .chain([("manual", language.text("手动导入", "Manual import"))])
         .chain(
             state
                 .advanced
@@ -378,7 +434,7 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
         }
         let chosen = source == catalog.source;
         if chosen {
-            source_menu.title = format!("订阅 · {}", label(name));
+            source_menu.title = format!("{} · {}", language.text("订阅", "Source"), label(name));
         }
         let row = Row {
             id: choice_id(source, "", ""),
@@ -393,7 +449,7 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
     }
     source_menu.rows.push(Row {
         id: "ps-sources".into(),
-        title: "管理订阅…".into(),
+        title: language.text("管理订阅…", "Manage subscriptions…").into(),
         enabled: true,
     });
     let mut groups = Vec::new();
@@ -427,9 +483,16 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
             rows.push(Row {
                 id: "ps-auto".into(),
                 title: if g.kind == "smart" {
-                    "根据延迟、成功率和抖动智能选路".into()
+                    language
+                        .text(
+                            "根据延迟、成功率和抖动智能选路",
+                            "Smart routing by latency, success rate and jitter",
+                        )
+                        .into()
                 } else {
-                    "由内核自动选路".into()
+                    language
+                        .text("由内核自动选路", "Automatically selected by the engine")
+                        .into()
                 },
                 enabled: false,
             });
@@ -437,7 +500,9 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
         if !manual || g.members.len() > LIMIT {
             rows.push(Row {
                 id: "ps-system".into(),
-                title: "在系统代理中查看全部…".into(),
+                title: language
+                    .text("在系统代理中查看全部…", "View all in System Proxy…")
+                    .into(),
                 enabled: true,
             });
         }
@@ -446,13 +511,18 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
             .map(String::as_str)
             .unwrap_or(&g.selected);
         let title = if manual || g.kind == "smart" {
-            format!("{} · {chosen}", label(&g.name))
+            format!("{} · {chosen}", language.group(&g.id, &g.name))
         } else {
-            format!("{} · 自动", label(&g.name))
+            format!(
+                "{} · {}",
+                language.group(&g.id, &g.name),
+                language.text("自动", "Auto")
+            )
         };
         groups.push(Group { title, rows });
     }
     Routes {
+        language,
         sources: source_menu,
         groups,
         mode: catalog.mode,
@@ -474,13 +544,22 @@ fn submenu(app: &AppHandle, group: Group) -> tauri::Result<Submenu<tauri::Wry>> 
 }
 
 fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Menu<tauri::Wry>> {
+    let language = model.language;
     let menu = Menu::new(app)?;
     let item = |id: &str, text: &str, enabled: bool| {
         menu.append(&MenuItem::with_id(app, id, text, enabled, None::<&str>)?)
     };
     let line = || menu.append(&PredefinedMenuItem::separator(app)?);
-    item("ps-open", "打开 PortShunt", true)?;
-    item("ps-system", "系统代理页面…", true)?;
+    item(
+        "ps-open",
+        language.text("打开 PortShunt", "Open PortShunt"),
+        true,
+    )?;
+    item(
+        "ps-system",
+        language.text("系统代理页面…", "System Proxy…"),
+        true,
+    )?;
     line()?;
     menu.append(&submenu(app, model.sources)?)?;
     let mut groups = model.groups.into_iter();
@@ -488,7 +567,7 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
         menu.append(&submenu(app, first)?)?;
     }
     if groups.len() > 0 {
-        let other = Submenu::new(app, "其他代理组", true)?;
+        let other = Submenu::new(app, language.text("其他代理组", "More proxy groups"), true)?;
         for group in groups {
             other.append(&submenu(app, group)?)?;
         }
@@ -496,17 +575,17 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
         other.append(&MenuItem::with_id(
             app,
             "ps-system",
-            "查看全部代理组…",
+            language.text("查看全部代理组…", "View all proxy groups…"),
             true,
             None::<&str>,
         )?)?;
         menu.append(&other)?;
     }
-    let modes = Submenu::new(app, "代理模式", true)?;
+    let modes = Submenu::new(app, language.text("代理模式", "Proxy mode"), true)?;
     for (id, name, mode) in [
-        ("ps-rule", "规则", Mode::Rule),
-        ("ps-global", "全局", Mode::Global),
-        ("ps-direct", "直连", Mode::Direct),
+        ("ps-rule", language.text("规则", "Rule"), Mode::Rule),
+        ("ps-global", language.text("全局", "Global"), Mode::Global),
+        ("ps-direct", language.text("直连", "Direct"), Mode::Direct),
     ] {
         let title = if mode == model.mode {
             format!("✓  {name}")
@@ -515,7 +594,10 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
         };
         modes.append(&MenuItem::with_id(app, id, title, true, None::<&str>)?)?;
         if mode == model.mode {
-            modes.set_text(format!("代理模式 · {name}"))?;
+            modes.set_text(format!(
+                "{} · {name}",
+                language.text("代理模式", "Proxy mode")
+            ))?;
         }
     }
     menu.append(&modes)?;
@@ -523,45 +605,61 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
     item(
         "ps-restore",
         if services.system {
-            "关闭系统代理"
+            language.text("关闭系统代理", "Disable system proxy")
         } else {
-            "开启系统代理"
+            language.text("开启系统代理", "Enable system proxy")
         },
         true,
     )?;
     item(
         "ps-tun",
         if services.tun {
-            "关闭 TUN"
+            language.text("关闭 TUN", "Disable TUN")
         } else {
-            "开启 TUN"
+            language.text("开启 TUN", "Enable TUN")
         },
         true,
     )?;
     item(
         "ps-toggle",
         if services.ports {
-            "停止多端口代理"
+            language.text("停止多端口代理", "Stop Multi-port")
         } else {
-            "启动多端口代理"
+            language.text("启动多端口代理", "Start Multi-port")
         },
         true,
     )?;
     item(
         "ps-restart-system",
-        "重启系统代理 / TUN 内核",
+        language.text(
+            "重启系统代理 / TUN 内核",
+            "Restart system proxy / TUN engine",
+        ),
         services.system || services.tun,
     )?;
-    item("ps-restart-ports", "重启多端口内核", services.ports)?;
-    item("ps-test", "测试多端口延迟", services.ports)?;
+    item(
+        "ps-restart-ports",
+        language.text("重启多端口内核", "Restart Multi-port engine"),
+        services.ports,
+    )?;
+    item(
+        "ps-test",
+        language.text("测试多端口延迟", "Test fixed port latency"),
+        services.ports,
+    )?;
     line()?;
-    item("ps-exit", "退出 PortShunt", true)?;
+    item(
+        "ps-exit",
+        language.text("退出 PortShunt", "Quit PortShunt"),
+        true,
+    )?;
     Ok(menu)
 }
 
 // 只检查菜单实际使用的字段。网络采样或日志变化不会触发规则重编译和原生菜单重建。
 fn revision(state: &AppState, delays: &HashMap<String, u64>) -> u64 {
     let mut hash = DefaultHasher::new();
+    state.display.language.hash(&mut hash);
     state.advanced.revision.hash(&mut hash);
     for node in &state.nodes {
         (
@@ -626,7 +724,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 tun: context.cores.tun_active(),
                 ports: context.store.data.read().unwrap().running,
             };
-            let next = {
+            let (next, language) = {
                 let state = context.store.data.read().unwrap();
                 let mut delays = context.cores.tray_delays.lock().unwrap();
                 if delays.len() > state.nodes.len() {
@@ -634,7 +732,10 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                     delays.retain(|id, _| ids.contains(id));
                 }
                 let key = (services, revision(&state, &delays));
-                (last != Some(key)).then(|| (key, routes(&state, &delays)))
+                (
+                    (last != Some(key)).then(|| (key, routes(&state, &delays))),
+                    Language::new(&state.display.language),
+                )
             };
             if let Some((key, model)) = next {
                 // 先释放数据锁再调用原生菜单，避免在系统弹窗或点击回调期间阻塞配置写入。
@@ -651,7 +752,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                     Err(error) => context.store.log(format!("[托盘] 更新失败：{error}")),
                 }
             }
-            let mut tip = format!("PortShunt · {}", services.description());
+            let mut tip = format!("PortShunt · {}", services.description(language));
             if services != Services::default() {
                 let ports = context.cores.traffic.lock().unwrap().snapshot();
                 let (down, up) = context.cores.system_traffic().combined_rates(ports);
@@ -683,7 +784,7 @@ mod tests {
             let image = state.windows_image();
             assert_eq!(image.rgba().len(), 36 * 36 * 4);
             assert!(images.insert(image.rgba().to_vec()));
-            assert!(tips.insert(state.description()));
+            assert!(tips.insert(state.description(Language::new("zh-CN"))));
             assert_eq!(state.badge_mask(), mask);
             #[cfg(target_os = "macos")]
             assert_eq!(state.image().rgba(), Services::default().image().rgba());
@@ -755,6 +856,18 @@ mod tests {
                 .title
                 .starts_with("默认出口")
         );
+        let before = revision(&state, &delays);
+        state.display.language = "en".into();
+        assert_ne!(before, revision(&state, &delays));
+        let english = routes(&state, &delays);
+        assert!(english.groups[0].title.starts_with("Default exit"));
+        assert_eq!(english.sources.title, "Source · A && B");
+        assert_eq!(
+            english.language.group("group:默认出口", "默认出口"),
+            "默认出口"
+        );
+        assert_eq!(Services::default().description(english.language), "Idle");
+        assert_eq!(Language::new("system").english, system_language() == "en");
         assert!(selection("ps-choice-broken").is_none());
         assert!(
             matches!(selection(&choice_id("id","group: a , 🛰","a/b")),Some(SystemRequest::Select{group,..}) if group=="group: a , 🛰")

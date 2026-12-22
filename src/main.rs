@@ -141,8 +141,8 @@ fn main() {
                 tauri::WebviewUrl::External(url.parse().expect("local URL is valid")),
             );
             let window = window.initialization_script(format!(
-                "if (window === window.top && location.origin === '{url}') Object.defineProperties(window,{{__PORTSHUNT_UI__:{{value:'{}'}},__PORTSHUNT_EDITOR__:{{value:'{}'}}}});",
-                api::ui_key(),api::document_key()
+                "if (window === window.top && location.origin === '{url}') Object.defineProperties(window,{{__PORTSHUNT_UI__:{{value:'{}'}},__PORTSHUNT_EDITOR__:{{value:'{}'}},__PORTSHUNT_LOCALE__:{{value:'{}'}}}});",
+                api::ui_key(), api::document_key(), tray::system_language()
             ));
             window
                 .title("PortShunt")
