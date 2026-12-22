@@ -912,7 +912,6 @@ pub fn configure(
 #[derive(Default, Serialize, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Network {
-    pub tun: crate::tun::TunOptions,
     pub dns: String,
     pub dns_policy: String,
     pub fake_ip: bool,
@@ -942,7 +941,6 @@ impl Network {
         Ok(list)
     }
     pub fn apply(&self, cfg: &mut Value) -> Result<(), String> {
-        self.tun.validate()?;
         let servers = self
             .dns
             .lines()

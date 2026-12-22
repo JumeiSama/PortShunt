@@ -16,41 +16,6 @@ use std::{
 const LOCAL: &str = "127.0.0.1";
 const WAIT: Duration = Duration::from_secs(12);
 
-// 仅用于配置独立开发工作树编译测试，集成时使用主分支的正式 TUN 类型和校验器。
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct TunOptions {
-    pub stack: String,
-    pub mtu: u16,
-    pub strict_route: bool,
-    pub exclude_address: String,
-    pub interface: String,
-    pub dns_hijack: bool,
-}
-impl Default for TunOptions {
-    fn default() -> Self {
-        Self {
-            stack: "mixed".into(),
-            mtu: 1500,
-            strict_route: false,
-            exclude_address: String::new(),
-            interface: String::new(),
-            dns_hijack: true,
-        }
-    }
-}
-impl TunOptions {
-    pub fn validate(&self) -> Result<(), String> {
-        if (1280..=9000).contains(&self.mtu)
-            && matches!(self.stack.as_str(), "mixed" | "system" | "gvisor")
-        {
-            Ok(())
-        } else {
-            Err("TUN 参数无效".into())
-        }
-    }
-}
-
 /// 将三类出站都绑到接管前的物理接口。回环仍在本机交付，不能由订阅覆盖接口。
 pub fn bind_outbound(cfg: &mut Value, interface: Option<&str>) {
     if let Some(name) = interface {
