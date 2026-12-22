@@ -1,5 +1,7 @@
 //! 使用仅当前用户可进入的短路径目录。macOS 的 Unix 套接字路径有长度限制，
 //! 放在用户数据目录里可能超长。控制接口无需另开 TCP 端口，也不向网页返回访问目标。
+#[path = "requests.rs"]
+pub mod requests;
 use crate::history::{Totals, add};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -145,6 +147,10 @@ struct Connection {
     id: String,
     metadata: AppInfo,
     chains: Vec<String>,
+    start: String,
+    rule: String,
+    #[serde(rename = "rulePayload")]
+    rule_payload: String,
     upload: u64,
     download: u64,
 }
@@ -168,7 +174,7 @@ struct AppInfo {
 mod socket_owner;
 
 // 内核以字符串输出端口，兼容不同版本的数字形式。无法确认来源时不猜端口。
-fn port(v: &serde_json::Value) -> Option<u16> {
+pub(crate) fn port(v: &serde_json::Value) -> Option<u16> {
     v.as_str()
         .and_then(|s| s.parse().ok())
         .or_else(|| u16::try_from(v.as_u64()?).ok())
@@ -250,10 +256,11 @@ impl Sample {
         {
             let state = store.data.read().unwrap();
             for n in &state.nodes {
-                if relay.is_some() {
-                    labels.insert(crate::profile::alias(&n.id), n.name.clone());
-                } else if n.enabled {
-                    labels.insert(format!("ps-{}", n.local_port), n.name.clone());
+                // 固定入口与系统代理使用相同的中转别名；入口归属和实际出口需要分别解释。
+                labels.insert(crate::profile::alias(&n.id), n.name.clone());
+                if relay.is_none() && n.enabled && !crate::advanced::port_blocked(&state, n) {
+                    let exit = crate::advanced::port_exit(&state, n);
+                    labels.insert(format!("ps-{}", n.local_port), exit.name.clone());
                 }
             }
         }
@@ -508,10 +515,7 @@ fn classify(
                 .find(|v| Some(v.id.as_bytes()) == id.as_deref())
         } else {
             let port = key.strip_prefix("ps-").and_then(|s| s.parse::<u16>().ok());
-            state
-                .nodes
-                .iter()
-                .find(|v| v.enabled && Some(v.local_port) == port)
+            port.and_then(|p| requests::fixed_exit(state, p))
         };
         if let Some(node) = node {
             let source = match &node.subscription_id {
@@ -781,6 +785,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         // TUN 和系统代理共用同一个内核，只采一次。两个计数器各自做差，切换时不会出现流量尖峰。
         let ep = manager.system_endpoint();
         if path.is_none() {
+            manager.store.requests.lock().unwrap().stop(false);
             let mut u = manager.usage.lock().unwrap();
             u.owners[0].clear();
             for v in u.fixed.values_mut() {
@@ -788,6 +793,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             }
         }
         if ep.is_none() {
+            manager.store.requests.lock().unwrap().stop(true);
             manager.usage.lock().unwrap().owners[1].clear();
         }
         let tun = manager.clone();
@@ -830,6 +836,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
                 meter.record(data.totals, Instant::now());
                 drop(meter);
                 let delta = ports.1.capture(&manager, &data, None);
+                requests::capture(&manager.store, &manager.usage, &data, None, false);
                 manager.history.lock().unwrap().record(false, delta);
             }
         }
@@ -840,6 +847,13 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             data.identify(Some(&clients), &system.1);
             data.log_connections(&manager.store, &system.1, Some(&clients), Some(&apps));
             let delta = system.1.capture(&manager, &data, Some(apps));
+            requests::capture(
+                &manager.store,
+                &manager.usage,
+                &data,
+                Some(&clients),
+                manager.tun_active(),
+            );
             manager.history.lock().unwrap().record(true, delta);
             manager.record_system(&path, data.totals);
         }

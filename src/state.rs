@@ -215,6 +215,7 @@ pub struct StateStore {
     pub data: RwLock<AppState>,
     logs: Mutex<VecDeque<String>>,
     pub dns: Mutex<crate::dns::Journal>,
+    pub requests: Mutex<crate::traffic::requests::Journal>,
     pub quality: Mutex<crate::quality::QualityBook>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
@@ -241,6 +242,7 @@ impl StateStore {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
             dns: Default::default(),
+            requests: Default::default(),
             quality: Mutex::new(crate::quality::QualityBook::open(
                 file.with_extension("quality.json"),
             )),
@@ -348,9 +350,12 @@ impl StateStore {
     }
 
     pub fn log(&self, message: impl Into<String>) {
+        let message: String = message.into();
+        if message.contains("] dial ") {
+            self.requests.lock().unwrap().on_log(&message);
+        }
         let mut logs = self.logs.lock().expect("log lock poisoned");
         // 保留统一的本地时分秒，内核的时区、纳秒和重复字段不再进入显示缓冲区。
-        let message: String = message.into();
         logs.push_back(format!(
             "{}  {}",
             chrono::Local::now().format("%H:%M:%S"),
@@ -363,6 +368,7 @@ impl StateStore {
 
     pub fn clear_logs(&self) {
         self.logs.lock().unwrap().clear();
+        self.requests.lock().unwrap().clear_failures();
     }
     pub fn logs(&self) -> Vec<String> {
         self.logs
