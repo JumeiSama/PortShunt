@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Windows 多端口代理设置 | 安装 PortShunt 并分配 HTTP 和 SOCKS5 端口</title>
+    <meta name="description" content="在 Windows x64 上核对并安装 PortShunt，导入 Clash 订阅，给两个应用分配固定代理端口。了解如何检查本地监听、排查端口占用和设置托盘后台运行。" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/windows/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="在 Windows x64 上核对并安装 PortShunt，导入 Clash 订阅，给两个应用分配固定代理端口。了解如何检查本地监听、排查端口占用和设置托盘后台运行。" />
+    <meta property="og:image:alt" content="Windows 版 PortShunt 的系统代理、固定端口和虚拟网卡开关" />
+    <meta property="og:title" content="Windows 多端口代理设置 | 安装 PortShunt 并分配 HTTP 和 SOCKS5 端口" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/windows/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=glass-084" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "Windows 多端口代理", "item": "https://portshunt.luxsylva.tech/windows/" }
+        ]
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
+    <script src="../site.js?v=atlas-1"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
+    <header>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
+          ><a href="../#faq">常见问题</a>
+          <details class="popup manuals">
+            <summary>
+              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
+            </summary>
+            <div class="popover">
+              <a href="../browser-proxy/">浏览器代理设置</a>
+              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
+              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
+              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="../windows/" aria-current="page">Windows 安装与端口设置</a>
+              <a href="../macos/">Mac 安装与端口设置</a>
+              <a href="../tun/">TUN 设置与网络恢复</a>
+              <a href="../providers/">外部集合与地理规则</a>
+            </div>
+          </details>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
+            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+          ></a>
+          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+        </div>
+        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
+            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="选择外观">
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </details>
+        <a class="navget" href="../#download">下载</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Windows 多端口代理</div>
+          <h1>Windows 多端口代理<span>从安装到验证连接</span></h1>
+          <p>
+            如果只想让两个应用各走一条线路，在 PortShunt 里给它们分配固定端口即可。应用支持手动代理时，可以保留现有的 Windows 系统代理设置。
+          </p>
+        </div>
+        <nav class="contents" aria-label="本页目录">
+          <strong>本页目录</strong>
+          <a href="#install">下载并核对 Windows 安装包</a>
+          <a href="#ports">给两个应用分配固定端口</a>
+          <a href="#check">怎样判断问题出在哪一段？</a>
+          <a href="#system">何时需要系统代理或 TUN？</a>
+          <a href="#tray">关掉窗口后代理还在运行吗？</a>
+        </nav>
+        <article class="prose">
+          <h2 id="install">下载并核对 Windows 安装包</h2>
+          <ol>
+            <li>按 <code>Win + Pause</code> 打开系统信息，或在 Windows 设置中搜索「系统类型」。官网提供的 EXE 安装程序适用于 x64 电脑。</li>
+            <li>
+              从<a href="../#download">官网下载区</a>选择 Windows。在
+              <a href="https://github.com/JumeiSama/PortShunt/releases/latest">GitHub Releases</a>
+              找到与安装包同一版本、文件名末尾多出 <code>.sha256</code> 的校验文件。
+            </li>
+            <li>
+              在文件资源管理器中右键点击安装包，选择「复制文件地址」或「复制为路径」。打开 PowerShell，输入
+              <code>Get-FileHash -Algorithm SHA256 -LiteralPath</code>，加一个空格，粘贴带引号的完整路径后回车。
+            </li>
+            <li>用记事本打开校验文件，将其中的 64 个十六进制字符与 PowerShell 输出的 <code>Hash</code> 比对。字母大小写不影响结果。</li>
+          </ol>
+          <p>
+            当前 Windows 安装包没有发布者签名。校验值可以确认文件是否和发布版本一致，不能证明发布者身份。
+            仅在确认来源可靠且校验值一致后运行安装程序。若有疑问，请停止安装。
+          </p>
+          <h2 id="ports">给两个应用分配固定端口</h2>
+          <ol>
+            <li>
+              打开「订阅管理」，添加自己的 Clash 订阅或导入本地 YAML。安装包内置 mihomo 和 Xray，代理节点需自行提供。
+            </li>
+            <li>
+              在「多端口代理 → 全部节点」勾选两个节点，点击「加入端口」。切到「已选节点」，记下每行的本地端口，开启侧栏的「多端口代理」。
+            </li>
+            <li>
+              假设分配到 20001 和 20002，应用 A 的代理主机填 <code>127.0.0.1</code>，协议选 HTTP，端口填
+              <code>20001</code>。应用 B 用同一主机，协议选 SOCKS5，端口填 <code>20002</code>。请替换为实际端口。
+            </li>
+          </ol>
+          <p>
+            每个端口都支持两种协议。两个应用也可以都用 SOCKS5。仅在本机使用时，无需开启「允许局域网访问」。
+            如果用的是普通浏览器，可以参考<a href="../browser-ip/">Edge 和 Firefox 分开设置代理</a>。
+          </p>
+          <h2 id="check">怎样判断问题出在哪一段？</h2>
+          <p>
+            先在「已选节点」核对状态。也可在 Windows PowerShell 运行
+            <code>Test-NetConnection 127.0.0.1 -Port 20001</code>，把末尾的数字换成要检查的本机端口。
+            <code>TcpTestSucceeded</code> 为 <code>True</code> 只说明本地有程序接受连接。
+          </p>
+          <ul>
+            <li>如果端口被占用，先确认旧代理程序是否仍在托盘运行。也可以在「已选节点」点击端口号，换用空闲端口，并同步修改应用里的设置。</li>
+            <li>如果显示「拨号失败」，在仪表盘选择对应的固定端口检查出口，再核对订阅和节点是否仍然可用。</li>
+            <li>如果只有一个应用连不上，检查它使用的协议和端口，在「实时连接」中按入口端口查找刚发出的请求。</li>
+          </ul>
+          <h2 id="system">何时需要系统代理或 TUN？</h2>
+          <p>
+            支持手动代理的应用直接填固定端口。跟随 Windows 网络设置的应用可以使用「系统代理」。
+            需要接管忽略系统代理的应用时，再阅读<a href="../tun/">TUN 设置与网络恢复指南</a>。切换系统代理组不会改变固定端口绑定的节点。
+          </p>
+          <figure>
+            <a class="shot" href="../assets/system.png?v=pair-084">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/system-dark.png?v=pair-084" />
+                <img
+                  loading="lazy"
+                  src="../assets/system.png?v=pair-084"
+                  alt="Windows 版 PortShunt 的系统代理、固定端口和虚拟网卡开关"
+                  width="1300"
+                  height="1000"
+                />
+              </picture> </a
+            ><noscript
+              ><a class="night-link shot" href="../assets/system-dark.png?v=pair-084"
+                ><img
+                  loading="lazy"
+                  src="../assets/system-dark.png?v=pair-084"
+                  alt="Windows 版 PortShunt 的系统代理、固定端口和虚拟网卡开关"
+                  width="1300"
+                  height="1000" /></a
+            ></noscript>
+            <figcaption>Windows 示例中有两个固定端口正在运行，系统代理已关闭，TUN 已开启。只用固定端口时，TUN 也可以关闭。</figcaption>
+          </figure>
+          <h2 id="tray">关掉窗口后代理还在运行吗？</h2>
+          <p>
+            在「应用设置 → 外观与启动」检查「关闭窗口后继续在后台运行」。开启后，关窗仍保留已启动的端口。
+            左键单击托盘图标可以恢复窗口，右键选择「退出 PortShunt」会停止服务。退出前记得还原依赖这些端口的应用设置。
+          </p>
+          <p>
+            <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
+            <a href="../browser-proxy/#address">填写浏览器代理</a>
+            <a href="../#download">下载 Windows 版</a>
+          </p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+      <a href="../en/" hreflang="en">English</a>
+      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
+      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues"
+        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
+        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+    </footer>
+  </body>
+</html>

@@ -23,7 +23,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 | A | SOCKS5 | `127.0.0.1` | `20001` | 香港 01 |
 | B | HTTP | `127.0.0.1` | `20002` | 东京 02 |
 
-每个端口都支持 HTTP 和 SOCKS5。两个节点可能共用公网 IP，可在仪表盘分别选择固定端口核对出口。
+每个端口都支持 HTTP 和 SOCKS5。两个节点可能共用公网 IP，可在仪表盘分别选择固定端口核对出口。使用普通浏览器时，参看 [Edge 和 Firefox 独立代理设置与出口验证](https://portshunt.luxsylva.tech/browser-ip/)。
 
 其他设备连接时，可在「多端口代理 → 局域网 IP」查看并复制本机私有 IPv4。仅在可信网络中开启「允许局域网访问」并保存，若端口已运行，请按提示重启端口。回到「多端口代理」，在顶部选择与另一台设备同网段的网卡，即可复制对应的 `IP:端口`。本机应用仍可使用 `127.0.0.1`。
 
@@ -31,7 +31,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 ## 下载与升级
 
-Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
+Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。参看 [Windows 安装、校验与端口排查](https://portshunt.luxsylva.tech/windows/)。
 
 使用 PortShunt 0.6.5 及以上版本的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.4。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
