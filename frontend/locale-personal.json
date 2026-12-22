@@ -34,5 +34,17 @@
   "请先关闭系统代理，再修改 PAC": "Turn off the system proxy before editing PAC.",
   "请选择支持的显示语言": "Choose a supported language.",
   "代理继续运行。可通过托盘菜单或再次启动 PortShunt 打开窗口。": "The proxy stays active. Use the tray menu or launch PortShunt again to open the window.",
-  "TUN 内核控制接口未就绪，请检查本机防火墙后重试": "The TUN controller is not ready. Check your local firewall and retry."
+  "TUN 内核控制接口未就绪，请检查本机防火墙后重试": "The TUN controller is not ready. Check your local firewall and retry.",
+  "请将 PortShunt.app 移到应用程序目录并重新打开后再更新": "Move PortShunt.app to Applications and reopen it before updating.",
+  "应用位于只读磁盘，请移到应用程序目录并重新打开后再更新": "The app is on a read-only disk. Move it to Applications and reopen it to update.",
+  "请从 Windows 安装版启动 PortShunt 后再更新": "Open the installed Windows version of PortShunt before updating.",
+  "请从已安装的 Debian 软件包启动 PortShunt 后再更新": "Open PortShunt from the installed Debian package before updating.",
+  "当前平台不支持应用内更新": "In-app updates are unavailable on this platform.",
+  "缺少 pkexec 或 dpkg，请使用系统软件管理器更新": "pkexec or dpkg is missing. Use your system package manager to update PortShunt.",
+  "更新包内容已变化，已中止安装": "The update package changed. Installation stopped.",
+  "Debian 软件包的名称、版本或架构与当前应用不符": "The Debian package name, version or architecture does not match this app.",
+  "已取消安装授权": "Installation authorization canceled.",
+  "未获得系统授权，请检查图形认证服务": "Authorization failed. Check your desktop authentication agent.",
+  "Debian 安装失败，请检查软件包管理器（{0}）": "Debian installation failed. Check your package manager ({0}).",
+  "{0}。代理服务已停止，请按需重新开启": "{0} Proxy services stopped. Start them again as needed."
 }
