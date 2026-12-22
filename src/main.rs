@@ -106,6 +106,7 @@ fn main() {
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));
             tauri::async_runtime::spawn(jobs::schedule_tests(context.clone()));
+            tauri::async_runtime::spawn(api::port_health::schedule(context.clone()));
             let api_router =
                 router(context.clone(), address).layer(axum::Extension(app.handle().clone()));
             #[cfg(windows)]

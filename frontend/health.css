@@ -1,0 +1,50 @@
+/* 端口看板沿用工作区的配色、玻璃背景与原生焦点。列表独立滚动，长 IPv6 和大字号均可换行。 */
+#openHealth {display:inline-flex;align-items:center;gap:5px}
+#healthCount {background:var(--amber);color:var(--surface);min-width:18px;border-radius:10px;padding:1px 5px;font-size:11px}
+#healthDialog {width:min(1000px,94vw); max-height:92vh; padding:0; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:23px; box-shadow:0 18px 70px #08173538; font-variant-numeric:tabular-nums; font-size:13px;}
+#healthDialog[open] {display:flex;flex-direction:column}
+#healthDialog::backdrop {background:#0610234d}
+.health-flex {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#healthDialog header,#healthDialog footer {padding:16px 22px}
+#healthDialog header {border-bottom:1px solid var(--line)}
+#healthDialog h2 {margin:0 auto 0 0;font-size:20px}
+#healthDialog button {white-space:normal}
+#healthDialog .link-button {font-size:13px}
+#healthDialog footer {border-top:1px solid var(--line);max-height:40vh;overflow:auto}
+#healthDialog select {border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);color:var(--ink);font:inherit;padding:7px 10px;max-width:100%}
+#healthDialog p {margin:6px 0 0;line-height:1.45;font-size:12px;color:var(--muted)}
+#healthMessage:empty {display:none}
+#healthDialog #healthMessage {color:var(--primary)}
+#healthDialog #healthPrivacy {margin-left:auto}
+#healthBody {overflow:auto;overscroll-behavior:contain;padding:0 22px}
+#healthSummary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;padding:18px 0}
+#healthSummary>button {padding:12px 16px;border-radius:14px;background:var(--surface-soft);border:1px solid transparent;text-align:left;color:var(--ink);min-width:0}
+#healthSummary>button[aria-pressed=true] {background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+#healthSummary b {display:block;font-size:21px;letter-spacing:-.02em;margin-top:3px;overflow-wrap:anywhere}
+#healthDialog small,#healthStatus {font-size:12px;color:var(--muted);line-height:1.45}
+#healthStatus {padding:0 0 10px}
+.health-tools {margin:0 0 12px}
+#healthQuery {height:34px;min-width:165px;max-width:none;flex:1;margin:0}
+#healthChanges {background:var(--surface-soft);border-radius:13px;margin:0 0 14px;padding:10px 15px}
+#healthChanges summary {color:var(--amber);cursor:pointer;font-weight:600}
+#healthEvents {max-height:145px;overflow:auto;padding:8px 0;user-select:text}
+#healthEvents>div {padding:6px 0;overflow-wrap:anywhere}
+#healthEvents small {display:inline-block;min-width:125px;margin-right:8px}
+.health-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,.95fr) minmax(0,1fr);align-items:start;gap:16px;border-top:1px solid var(--line);padding:15px 0;user-select:text}
+.health-row>div {min-width:0;overflow-wrap:anywhere}
+.health-row b,.health-row small {display:block}
+.health-row b {font-weight:620;margin-bottom:4px}
+.health-row b+small+ b {margin-top:6px}
+.health-row .link-button {margin-top:6px;padding:0}
+#healthRows .issue {color:var(--amber)}
+#healthRows .healthy {color:var(--green)}
+#healthMore {margin:10px 0 14px}
+@media(max-width:1020px) {
+  #healthBody {padding-inline:16px}
+  .health-flex,.health-row {gap:9px}
+  #healthSummary>button {padding:10px}
+  #healthDialog header,#healthDialog footer {padding:14px 16px}
+}
+@media(max-width:780px) {
+  .health-row,#healthSummary {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

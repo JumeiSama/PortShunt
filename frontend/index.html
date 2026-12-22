@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/monitor.css">
   <link rel="stylesheet" href="/advanced.css">
+  <link rel="stylesheet" href="/health.css">
   <link rel="stylesheet" href="/editor.css">
   <link rel="stylesheet" href="/preferences.css">
   <link rel="stylesheet" href="/advanced-routing.css">
@@ -286,6 +287,7 @@
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
             <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
+            <button class="button button-small" id="openHealth" aria-haspopup="dialog"><span>端口健康</span><b id="healthCount" hidden></b></button>
             <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
@@ -356,13 +358,36 @@
         <div class="page-heading"><div class="segments" id="connectionScopes" aria-label="连接入口"><button data-scope-id="system" aria-pressed="true">系统代理 / TUN</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
         <section class="panel monitor-panel">
           <div id="liveStats"></div>
+          <div class="journal-actions">
+            <div id="requestState" role="group" aria-label="连接状态">
+              <button aria-pressed="true" data-state="active">活动</button>
+              <button aria-pressed="false" data-state="ended">已结束</button>
+              <button aria-pressed="false" data-state="failed">失败</button>
+              <button aria-pressed="false" data-state="all">全部</button>
+            </div>
+            <button id="filterHelp" class="link-button" aria-expanded="false" aria-controls="buildFilter">组合筛选</button>
+            <button id="archiveToggle" class="link-button">暂停记录</button>
+            <button id="archiveClear" class="link-button">清空记录</button>
+          </div>
+          <form id="buildFilter" class="monitor-tools" hidden>
+            <select id="filterMode" aria-label="条件类型"><option value="">包含</option><option value="-">排除</option></select>
+            <select id="filterField" aria-label="查找字段">
+              <option value="app">应用</option><option value="process">进程</option><option value="host">域名</option><option value="ip">目标 IP</option>
+              <option value="port">目标端口</option><option value="in">入口端口</option><option value="node">出口节点</option><option value="route">完整线路</option>
+              <option value="rule">命中规则</option><option value="error">失败原因</option>
+            </select>
+            <input type="search" class="search-input" id="filterValue" aria-label="条件内容" placeholder="输入条件值" maxlength="253" autocomplete="off" required>
+            <button class="button button-small">添加条件</button><button class="link-button" type="button" id="clearFilters">重置筛选</button>
+            <small>空格连接多个条件，减号表示排除。示例  app:Mail -host:example.org</small>
+          </form>
           <div class="monitor-tools">
-            <input type="search" class="search-input" id="connectionFilter" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
+            <input type="search" class="search-input" id="connectionFilter" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
             <select id="protocolFilter" aria-label="协议"><option value="">全部协议</option><option>TCP</option><option>UDP</option></select>
             <select id="liveOrder" aria-label="排序"><option value="start">最新连接</option><option value="download">下载最多</option><option value="upload">上传最多</option><option value="duration">时长最长</option></select>
             <button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button>
           </div>
           <div class="monitor-strip"><span id="liveStatus"></span><button class="link-button" id="showFailures" hidden></button></div>
+          <p class="archive-note" id="archiveNotice"></p>
           <div id="connectionRows"></div>
           <button class="link-button" id="moreLive" hidden>显示更多连接</button>
         </section>
@@ -382,8 +407,12 @@
           <div id="historyTotals"></div>
           <div id="dailyBars" aria-label="每日上传与下载"></div>
           <div class="history-head">
-            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button></div>
+            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button><button data-rank="domains" aria-pressed="false">域名</button></div>
             <span id="rankHint"></span>
+          </div>
+          <div id="domainTools" hidden>
+            <small>仅统计开启后可识别的域名。仅存于内存，关闭或退出即清空。</small>
+            <button class="button button-small" id="toggleDomains">本次运行开启</button>
           </div>
           <div id="historyRows"></div>
         </section>
@@ -566,6 +595,51 @@
       <button class="button danger" id="confirmAction"></button>
     </div>
   </dialog>
+  <dialog id="healthDialog" aria-labelledby="healthTitle">
+    <header class="health-flex">
+      <h2 id="healthTitle">端口健康</h2>
+      <button class="link-button" id="healthReport">复制脱敏报告</button>
+      <button class="button button-small" id="healthClose" autofocus>关闭</button>
+    </header>
+    <div id="healthBody">
+      <div id="healthSummary"></div>
+      <details id="healthChanges" hidden>
+        <summary id="healthChangesTitle"></summary>
+        <div id="healthEvents"></div>
+        <button class="link-button" id="healthAck">标记已读</button>
+      </details>
+      <div class="health-flex health-tools">
+        <select id="healthMode" aria-label="健康视图">
+          <option value="all">全部固定端口</option><option value="current">勾选或筛选的端口</option>
+          <option value="issues">需检查</option><option value="repeat">重复 IP</option>
+          <option value="nodes">节点测速历史</option>
+        </select>
+        <input id="healthQuery" type="search" class="search-input" aria-label="筛选端口或节点" placeholder="端口、应用、节点、IP 或 ASN" maxlength="254" autocomplete="off">
+        <button id="healthScan" class="button button-primary button-small" disabled>检测当前列表</button>
+        <button id="healthCancel" class="button button-small danger" hidden>取消检测</button>
+      </div>
+      <div id="healthStatus" role="status"></div>
+      <div id="healthRows"></div>
+      <button id="healthMore" class="link-button" hidden>显示更多</button>
+    </div>
+    <footer>
+      <div class="health-flex">
+        <label for="healthInterval">全部监听端口的 IP 变化监控</label>
+        <select id="healthInterval">
+          <option value="0">关闭</option><option value="15">每 15 分钟</option>
+          <option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option>
+        </select>
+        <button class="link-button" id="healthPrivacy" aria-expanded="false" aria-controls="healthHelp">检测说明</button>
+        <button class="link-button danger" id="healthClear">清空健康记录</button>
+      </div>
+      <div id="healthHelp" hidden>
+        <p>监控开启后，仅经监听端口访问 icanhazip 或 ident.me。首次成功建立基线，后续按 IPv4 和 IPv6 分别提醒。IP 和变化仅保留在本次运行的内存中，最长 24 小时。</p>
+        <p>手动检测还会访问 IPQuery 和 gstatic。地区与 ASN 只关联同一 IP，重复仅比较同轮检测。节点统计基于近 24 小时默认网址的测速，抖动取相邻成功样本的延迟差绝对值均值。</p>
+        <p>脱敏报告不含地址、节点名、应用名、访问域名或凭据。仅在本机复制，不会自动发送。</p>
+      </div>
+      <p id="healthMessage" role="status"></p>
+    </footer>
+  </dialog>
   <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
     <h2 id="portTitle"></h2><div id="portStats"></div>
     <button type="button" class="link-button" id="portRoute">前置节点与智能选路</button>
@@ -618,6 +692,7 @@
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
   <script src="/advanced-routing.js" defer></script>
+  <script src="/health.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>

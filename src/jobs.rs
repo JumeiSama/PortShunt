@@ -7,11 +7,13 @@ use std::{
 };
 use tokio::task::JoinSet;
 
-async fn measure(node: ProxyNode) -> (ProxyNode, i64, Option<String>) {
+pub(crate) const DEFAULT_TARGET: &str = "https://www.gstatic.com/generate_204";
+
+pub(crate) async fn latency(local_port: u16) -> Result<u64, String> {
     let started = Instant::now();
-    let result = async {
+    {
         // 实际目标是 HTTPS。只注册 HTTP 代理时 reqwest 会绕过节点，返回本机网络的延迟。
-        let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{}", node.local_port))
+        let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{local_port}"))
             .map_err(|e| e.to_string())?;
         let response = reqwest::Client::builder()
             .no_proxy()
@@ -20,7 +22,7 @@ async fn measure(node: ProxyNode) -> (ProxyNode, i64, Option<String>) {
             .timeout(Duration::from_secs(8))
             .build()
             .map_err(|e| e.to_string())?
-            .get("https://www.gstatic.com/generate_204")
+            .get(DEFAULT_TARGET)
             .send()
             .await
             .map_err(|e| {
@@ -35,13 +37,34 @@ async fn measure(node: ProxyNode) -> (ProxyNode, i64, Option<String>) {
         if response.status().as_u16() != 204 {
             return Err(format!("期望 HTTP 204，实际收到 {}", response.status()));
         }
-        Ok(())
+        Ok(started.elapsed().as_millis() as u64)
     }
-    .await;
-    match result {
-        Ok(()) => (node, started.elapsed().as_millis() as i64, None),
+}
+async fn measure(node: ProxyNode) -> (ProxyNode, i64, Option<String>) {
+    match latency(node.local_port).await {
+        Ok(ms) => (node, ms as i64, None),
         Err(err) => (node, -1, Some(err)),
     }
+}
+
+/// 增量换绑不会重启内核。除 generation 外还必须比较每一跳的实际凭据与次序。
+pub(crate) fn same_path(
+    a: &crate::state::AppState,
+    left: &ProxyNode,
+    b: &crate::state::AppState,
+    right: &ProxyNode,
+) -> bool {
+    let (Ok(before), Ok(after)) = (
+        crate::advanced::port_path(a, left),
+        crate::advanced::port_path(b, right),
+    ) else {
+        return false;
+    };
+    before.len() == after.len()
+        && before
+            .iter()
+            .zip(after)
+            .all(|(l, r)| l.id == r.id && l.proxy == r.proxy)
 }
 
 pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
@@ -51,18 +74,23 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
         .try_lock()
         .map_err(|_| "正在测速，请稍后再试")?;
     let generation = context.cores.generation.load(Ordering::SeqCst);
-    let state = context.store.snapshot();
-    if !state.running {
+    let snapshot = context.store.snapshot();
+    if !snapshot.running {
         return Err("请先启动代理服务".into());
     }
-    if context.cores.pending_restart(&state) {
+    if context.cores.pending_restart(&snapshot) {
         return Err("请先重启服务以应用节点和分流变更".into());
     }
     let (_, listeners) = context.cores.system_status();
-    let mut nodes = state
+    let mut nodes = snapshot
         .nodes
-        .into_iter()
-        .filter(|n| n.enabled && listeners.get(&n.id) == Some(&n.local_port));
+        .iter()
+        .filter(|n| {
+            n.enabled
+                && listeners.get(&n.id) == Some(&n.local_port)
+                && !crate::advanced::port_blocked(&snapshot, n)
+        })
+        .cloned();
     let mut tasks = JoinSet::new();
     let mut results = Vec::new();
     loop {
@@ -84,10 +112,23 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
         if !state.running || context.cores.generation.load(Ordering::SeqCst) != generation {
             return Err("服务已停止，测速已取消".into());
         }
-        if let Some(target) = state.nodes.iter_mut().find(|n| {
+        if let Some(index) = state.nodes.iter().position(|n| {
             n.id == node.id && n.enabled && n.local_port == node.local_port && n.proxy == node.proxy
         }) {
-            target.delay_ms = Some(delay);
+            let target = &state.nodes[index];
+            if !same_path(&snapshot, &node, &state, target) {
+                continue;
+            }
+            // 端口归属可能仍是原节点，但用户显式授权的智能线路已切至候选出口。
+            // 质量记录必须归入本次实测的实际出口，失效链路不产生误导性的失败样本。
+            let exit = crate::advanced::port_exit(&state, target);
+            context
+                .store
+                .quality
+                .lock()
+                .unwrap()
+                .record(&exit.id, u64::try_from(delay).ok());
+            state.nodes[index].delay_ms = Some(delay);
             results.push(json!({"id":node.id,"name":node.name,"success":error.is_none(),"delayMs":delay,"error":error}));
         }
     }

@@ -59,7 +59,7 @@ const V6: [&str; 2] = ["https://ipv6.icanhazip.com/", "https://ipv6.ident.me/"];
 const DAY: i64 = 86400;
 const MAX_LIST_BYTES: usize = 2 * 1024 * 1024;
 
-fn public_ip(text: &str) -> Option<IpAddr> {
+pub(super) fn public_ip(text: &str) -> Option<IpAddr> {
     let ip: IpAddr = text.trim().parse().ok()?;
     match ip {
         IpAddr::V4(v) => {
@@ -92,7 +92,7 @@ fn public_ip(text: &str) -> Option<IpAddr> {
 }
 
 // 回显与名单都只接受小型明文数据。分块读取，在服务器没有声明长度时也能限制内存。
-async fn fetch(client: &reqwest::Client, url: &str, limit: usize) -> Option<String> {
+pub(super) async fn fetch(client: &reqwest::Client, url: &str, limit: usize) -> Option<String> {
     let mut response = client.get(url).send().await.ok()?;
     if response.status() != StatusCode::OK
         || response
@@ -218,7 +218,7 @@ async fn ranges(root: &Path, client: &reqwest::Client, v4: bool) -> Option<Range
 
 // 只读取已有的、校验通过的 ASN 数据库，不为一次出口检测下载几十 MB，
 // 也不根据运营商名称猜测住宅属性。磁盘读取和 SHA 校验移出异步执行线程。
-async fn local_asn(store: Arc<StateStore>) -> Option<Reader<Vec<u8>>> {
+pub(super) async fn local_asn(store: Arc<StateStore>) -> Option<Reader<Vec<u8>>> {
     let asset = store.data.read().ok()?.databases.get("IP-ASN")?.clone();
     tokio::task::spawn_blocking(move || {
         Reader::from_source(asset.read(store.directory()).ok()?).ok()
@@ -266,7 +266,7 @@ fn report(
         .collect()
 }
 
-fn diagnostic_client(port: Option<u16>) -> Result<reqwest::Client, ApiError> {
+pub(super) fn diagnostic_client(port: Option<u16>) -> Result<reqwest::Client, ApiError> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -339,16 +339,7 @@ pub(super) async fn exit(
     Ok(Json(json!({"reports":reports,"rating":rating})))
 }
 
-// 批量对比仅请求 IP 回显，不下载风险名单。每次都核验监听归属，避免把换线前的地址标在新节点上。
-pub(super) async fn port_ip(
-    State(context): State<AppContext>,
-    Json(req): Json<Exit>,
-) -> Result<Json<Value>, ApiError> {
-    if !matches!(req, Exit::Ports { .. }) {
-        return Err(ApiError::bad_request("请选择固定端口"));
-    }
-    let p = req.port(&context.cores)?;
-    let client = diagnostic_client(p)?;
+pub(super) async fn addresses(client: &reqwest::Client) -> [Option<IpAddr>; 2] {
     let query = |urls: [&'static str; 2], v4| {
         let c = client.clone();
         async move {
@@ -359,6 +350,20 @@ pub(super) async fn port_ip(
         }
     };
     let (v4, v6) = tokio::join!(query(V4, true), query(V6, false));
+    [v4, v6]
+}
+
+// 批量对比仅请求 IP 回显，不下载风险名单。每次都核验监听归属，避免把换线前的地址标在新节点上。
+pub(super) async fn port_ip(
+    State(context): State<AppContext>,
+    Json(req): Json<Exit>,
+) -> Result<Json<Value>, ApiError> {
+    if !matches!(req, Exit::Ports { .. }) {
+        return Err(ApiError::bad_request("请选择固定端口"));
+    }
+    let p = req.port(&context.cores)?;
+    let client = diagnostic_client(p)?;
+    let [v4, v6] = addresses(&client).await;
     if req.port(&context.cores)? != p {
         return Err(ApiError::bad_request("端口已更换"));
     }

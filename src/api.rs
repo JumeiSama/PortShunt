@@ -54,7 +54,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/subscriptions/share",post(share_subscription))
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
-        .route("/api/monitor", post(monitor))
+        .route("/api/monitor", post(monitor_api::monitor))
         .route("/api/history", post(history))
         .route("/api/diagnostics/services", post(exit_quality::services))
         // 离线名单来自用户选择的 JSONL。JSON 传输时引号和换行会转义，原文上限另行检查。
@@ -80,6 +80,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/ports/change", post(ports::change))
         .route("/api/ports/export", post(ports::export))
         .route("/api/ports/ip", post(exit_quality::port_ip))
+        .route("/api/ports/health", post(port_health::handle))
         .route("/api/nodes/edit", post(edit_node))
         .route("/api/nodes/favorite", post(favorite))
         .route("/api/traffic", get(traffic))
@@ -185,6 +186,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let snapshot: AppState = context.store.snapshot();
     let (system_proxy, listeners) = context.cores.system_status();
     let ports_health = context.cores.port_health();
+    let exit_changes = context.store.port_health.lock().unwrap().notice();
     // 界面只展示来源域名，订阅令牌和内核连接参数无需传给 WebView。
     let subscriptions: Vec<_> = snapshot
         .subscriptions
@@ -213,7 +215,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -346,7 +348,8 @@ async fn edit_node(
     Json(change): Json<NodeEdit>,
 ) -> Result<Json<Value>, ApiError> {
     let manager = context.cores.clone();
-    tokio::task::spawn_blocking(move || {
+    let edited_id = change.id.clone();
+    let changed_route = tokio::task::spawn_blocking(move || {
         manager.edit_nodes(|state| {
             let index = state
                 .nodes
@@ -382,6 +385,7 @@ async fn edit_node(
                 }
             }
             let node = &mut state.nodes[index];
+            let mut changed_route = false;
             if change.name.is_some() || change.server.is_some() || change.remote_port.is_some() {
                 if node.subscription_id.is_some() {
                     return Err("请在订阅源修改节点参数".into());
@@ -402,6 +406,7 @@ async fn edit_node(
                 {
                     return Err("请检查名称、主机名或 IP 和远端端口".into());
                 }
+                changed_route = node.server != server || node.remote_port != port;
                 node.name = name.to_owned();
                 node.server = server.to_owned();
                 node.remote_port = port;
@@ -410,12 +415,21 @@ async fn edit_node(
                 node.proxy["server"] = json!(node.server);
                 node.proxy["port"] = json!(port);
             }
-            Ok(())
+            Ok(changed_route)
         })
     })
     .await
     .map_err(|_| ApiError::internal("节点编辑中断"))?
     .map_err(ApiError::bad_request)?;
+    if changed_route {
+        context.store.quality.lock().unwrap().forget(&edited_id);
+        context
+            .store
+            .port_health
+            .lock()
+            .unwrap()
+            .forget_owner(&edited_id);
+    }
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
 }
@@ -1788,6 +1802,8 @@ async fn tun(
 mod diagnostics;
 #[path = "exit_quality.rs"]
 mod exit_quality;
+#[path = "port_health.rs"]
+pub(crate) mod port_health;
 #[path = "ports.rs"]
 mod ports;
 #[derive(Deserialize)]
@@ -1815,256 +1831,8 @@ async fn history(
     .map_err(ApiError::bad_request)
 }
 
-// 拨号失败时内核通常还未分配连接 ID。按入口展示近期错误，不将它猜测性地绑定到同域名的活动连接。
-// 只提取时间、受限的目标字段和原因分类，避免把原始警告中的上游地址或凭据传给详情页。
-fn recent_failures(lines: Vec<String>, system: bool) -> Vec<Value> {
-    let prefix = if system {
-        "[系统 mihomo] "
-    } else {
-        "[mihomo] "
-    };
-    lines
-        .iter()
-        .rev()
-        .filter_map(|line| {
-            let (time, entry) = line.split_once("  ")?;
-            let message = entry.strip_prefix(prefix)?;
-            let (network, tail) = if let Some((_, s)) = message.split_once("[TCP] dial ") {
-                ("TCP", s)
-            } else if let Some((_, s)) = message.split_once("[UDP] dial ") {
-                ("UDP", s)
-            } else {
-                return None;
-            };
-            let (target, reason) = tail.split_once(" --> ")?.1.split_once(" error: ")?;
-            if target.len() > 260
-                || !target
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || ".:-_[]".contains(c))
-            {
-                return None;
-            }
-            let reason = reason.to_ascii_lowercase();
-            let cause = if reason.contains(" connect error: ")
-                && reason.contains("dial tcp ")
-                && reason.contains("timeout")
-                && !tail.starts_with("DIRECT ")
-            {
-                "上游节点 TCP 连接超时"
-            } else if reason.contains("no such host")
-                || reason.contains("dns")
-                || reason.contains("resolve")
-            {
-                "域名解析失败"
-            } else if reason.contains("refused") {
-                "连接被拒绝"
-            } else if reason.contains("timeout")
-                || reason.contains("timed out")
-                || reason.contains("deadline exceeded")
-            {
-                "连接超时"
-            } else if reason.contains("unreachable") || reason.contains("no route") {
-                "网络不可达"
-            } else if reason.contains("certificate") || reason.contains("tls") {
-                "TLS 握手或证书错误"
-            } else if reason.contains("reset by peer") {
-                "对端重置连接"
-            } else if reason.contains("eof") {
-                "对端提前关闭连接"
-            } else {
-                "拨号失败，详见运行日志"
-            };
-            // 只取应用分配的数字入口，不把任意内核错误、凭据或上游名称带到摘要。
-            let port = (!system)
-                .then(|| {
-                    tail.split_whitespace()
-                        .next()?
-                        .strip_prefix("ps-")?
-                        .parse::<u16>()
-                        .ok()
-                })
-                .flatten();
-            Some(json!({"time":time,"network":network,"target":target,"cause":cause,"port":port}))
-        })
-        .take(20)
-        .collect()
-}
-#[test]
-fn failure_summary_is_scoped_and_omits_raw_error() {
-    let lines=vec!["12:34:56  [系统 mihomo] warning \"[TCP] dial DIRECT (match Match/) 127.0.0.1:3000 --> test.example:443 error: private:80 connect: connection refused\"".into()];
-    assert!(recent_failures(lines.clone(), false).is_empty());
-    let result = recent_failures(lines, true);
-    assert_eq!(result[0]["cause"], "连接被拒绝");
-    assert!(!result[0].to_string().contains("private"));
-}
-
-// 监控和主动检测分开。前者只允许查看或关闭本机内核的连接。
-#[derive(Deserialize)]
-struct MonitorRequest {
-    action: String,
-    scope: String,
-    id: Option<String>,
-}
-async fn monitor(
-    State(context): State<AppContext>,
-    Json(req): Json<MonitorRequest>,
-) -> Result<Json<Value>, ApiError> {
-    use crate::profile::{Catalog, alias};
-    if req.scope == "system" && matches!(req.action.as_str(), "dns" | "dns-clear") {
-        let mut journal = context.store.dns.lock().unwrap();
-        if req.action == "dns-clear" {
-            *journal = Default::default();
-        }
-        return Ok(Json(json!({"rows":journal.rows})));
-    }
-    let endpoint = match req.scope.as_str() {
-        "system" => context.cores.system_endpoint(),
-        "ports" => context
-            .cores
-            .traffic
-            .lock()
-            .unwrap()
-            .channel
-            .as_ref()
-            .map(|c| c.0.clone()),
-        _ => return Err(ApiError::bad_request("未知入口")),
-    };
-    let Some(ep) = endpoint else {
-        return Ok(Json(json!({"active":false})));
-    };
-    let builder = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(12));
-    #[cfg(unix)]
-    let builder = builder.unix_socket(ep.path.clone());
-    let client = builder
-        .build()
-        .map_err(|_| ApiError::internal("无法创建内核连接"))?;
-    let base = if ep.secret.is_empty() {
-        "http://localhost".to_owned()
-    } else {
-        format!("http://{}", ep.path.display())
-    };
-    let state = context.store.snapshot();
-    let catalog = Catalog::new(&state);
-    let (method, path) = match req.action.as_str() {
-        "dns-query" if req.scope == "system" => {
-            let host = req.id.as_deref().unwrap_or_default();
-            if !crate::dns::plain_domain(host) || host.parse::<std::net::IpAddr>().is_ok() {
-                return Err(ApiError::bad_request("请输入需要解析的域名"));
-            }
-            (
-                reqwest::Method::GET,
-                format!("dns/query?name={host}&type=A"),
-            )
-        }
-        "dns-flush" if req.scope == "system" => (reqwest::Method::POST, "cache/dns/flush".into()),
-        "fake-flush" if req.scope == "system" => {
-            (reqwest::Method::POST, "cache/fakeip/flush".into())
-        }
-        "list" => (reqwest::Method::GET, "connections".into()),
-        "groups" if req.scope == "system" => (reqwest::Method::GET, "proxies".into()),
-        "close" => {
-            let id = req
-                .id
-                .as_deref()
-                .and_then(|v| uuid::Uuid::parse_str(v).ok())
-                .ok_or_else(|| ApiError::bad_request("连接编号无效"))?;
-            (reqwest::Method::DELETE, format!("connections/{id}"))
-        }
-        "clear" => (reqwest::Method::DELETE, "connections".into()),
-        _ => return Err(ApiError::bad_request("未知操作")),
-    };
-    let mut request = client.request(method, format!("{base}/{path}"));
-    if !ep.secret.is_empty() {
-        request = request.bearer_auth(ep.secret)
-    }
-    let response = request
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|_| ApiError::bad_request("内核未响应"))?;
-    if matches!(
-        req.action.as_str(),
-        "clear" | "close" | "dns-flush" | "fake-flush"
-    ) {
-        return Ok(Json(json!({"active":true})));
-    }
-    let data = response
-        .json::<Value>()
-        .await
-        .map_err(|_| ApiError::internal("内核返回无效数据"))?;
-    if req.action == "dns-query" {
-        return Ok(Json(
-            json!({"result":data["Answer"].as_array().into_iter().flatten().filter_map(|a|a["data"].as_str()).collect::<Vec<_>>(),"status":data["Status"]}),
-        ));
-    }
-    let mut labels = state
-        .nodes
-        .iter()
-        .map(|n| (alias(&n.id), (&n.id, &n.name)))
-        .chain(
-            catalog
-                .groups
-                .iter()
-                .map(|g| (alias(&g.id), (&g.id, &g.name))),
-        )
-        .collect::<std::collections::HashMap<_, _>>();
-    for n in state.nodes.iter().filter(|n| n.enabled) {
-        labels.insert(format!("ps-{}", n.local_port), (&n.id, &n.name));
-    }
-    if req.action == "groups" {
-        let mut groups = json!({});
-        let mut delays = json!({});
-        for (key, (id, _)) in &labels {
-            let node = &data["proxies"][key];
-            if let Some(now) = node["now"].as_str() {
-                groups[id.as_str()] = json!(labels.get(now).map_or(now, |(id, _)| id.as_str()))
-            }
-            if let Some(last) = node["history"].as_array().and_then(|h| h.last()) {
-                delays[id.as_str()] = last["delay"].clone();
-            }
-        }
-        return Ok(Json(
-            json!({"active":true,"source":catalog.source,"groups":groups,"delays":delays}),
-        ));
-    }
-    let system = req.scope == "system";
-    let relay = if system {
-        context.cores.relay_clients()
-    } else {
-        None
-    };
-    let tun = system && context.cores.tun_active();
-    let owners = context.cores.usage.lock().unwrap().owners[system as usize].clone();
-    let mut paths = std::collections::HashMap::new();
-    let connections=data["connections"].as_array().into_iter().flatten().map(|c|{
-        let m=&c["metadata"];
-        let route=c["chains"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|v|labels.get(v).map_or(v,|(_,name)|name.as_str())).collect::<Vec<_>>();
-        let port=|v:&Value|v.as_str().and_then(|s|s.parse::<u16>().ok()).or_else(||u16::try_from(v.as_u64()?).ok()).filter(|p|*p!=0);
-        let entry=match &relay {
-            Some((listen,clients)) if port(&m["sourcePort"]).is_some_and(|p|clients.contains_key(&p))=>format!("系统代理 :{listen}"),
-            Some(_) if tun=>"TUN".into(),
-            Some((listen,_))=>format!("系统代理 :{listen}"),
-            _=>c["chains"].as_array().into_iter().flatten().find_map(|v|v.as_str()?.strip_prefix("ps-")?.parse::<u16>().ok()).map_or("固定端口".into(),|p|format!("固定端口 :{p}")),
-        };
-        // 网络入口和实时列表异步刷新。没有同一 ID 的可靠记录时等待下轮采样，
-        // 不能直接把中继进程（PortShunt 或 mihomo）当成来源应用。
-        let owner=c["id"].as_str().and_then(|id|owners.get(id));
-        if let Some(owner)=owner && !owner.path.is_empty(){paths.insert(owner.app.clone(),owner.path.clone());}
-        json!({"id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],"network":m["network"],
-            "app":owner.map(|o|&o.app),"process":owner.map(|o|&o.process),"inferred":owner.is_some_and(|o|o.inferred),
-            "entry":entry,"rule":c["rule"],"payload":c["rulePayload"],"route":route,
-            "upload":c["upload"],"download":c["download"],"start":c["start"]})
-    }).collect::<Vec<_>>();
-    let icons = tokio::task::spawn_blocking(move || crate::app_icon::icons(paths))
-        .await
-        .unwrap_or_default();
-    let failures = recent_failures(context.store.logs(), system);
-    Ok(Json(
-        json!({"active":true,"icons":icons,"failures":failures,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":data["memory"]}),
-    ))
-}
+#[path = "monitor_api.rs"]
+mod monitor_api;
 
 #[cfg(test)]
 mod tests {
