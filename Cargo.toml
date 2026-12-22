@@ -46,6 +46,10 @@ tauri-plugin-global-shortcut = "2"
 core-foundation = "0.10"
 libc = "0.2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# 复用 Tauri/GTK 已使用的 GIO。读写真实类型的 GSettings，不解析 shell 字符串。
+gio = "0.22"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Threading"] }
 

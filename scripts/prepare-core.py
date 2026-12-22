@@ -49,7 +49,7 @@ def prepare(target, local):
             data = source.read(exe)
         offset, = struct.unpack_from('<I', data, 60)
         machine, = struct.unpack_from('<H', data, offset + 4)
-        valid = data.startswith(b'MZ') and data[offset:offset+4] == b'PE\\0\\0' and machine == (0xaa64 if arm else 0x8664)
+        valid = data.startswith(b'MZ') and data[offset:offset+4] == b'PE\0\0' and machine == (0xaa64 if arm else 0x8664)
         blob = gzip.compress(data, compresslevel=6, mtime=0)
     else:
         data = gzip.decompress(blob)
@@ -58,7 +58,7 @@ def prepare(target, local):
             valid = magic == 0xfeedfacf and machine == (0x100000c if arm else 0x1000007)
         else:
             machine, = struct.unpack_from('<H', data, 18)
-            valid = data.startswith(b'\\x7fELF\\x02') and machine == (183 if arm else 62)
+            valid = data.startswith(b'\x7fELF\x02') and machine == (183 if arm else 62)
     if not valid:
         raise RuntimeError(f'{name} 可执行文件架构不符')
     out = ROOT / 'resources/cores'

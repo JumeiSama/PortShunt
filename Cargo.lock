@@ -2713,6 +2713,7 @@ dependencies = [
  "dirs 6.0.0",
  "flate2",
  "futures-util",
+ "gio",
  "hyper-util",
  "ipnet",
  "libc",

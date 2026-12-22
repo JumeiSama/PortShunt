@@ -151,10 +151,105 @@ mod platform {
         }
     }
 }
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 mod platform {
-    pub(super) fn read(_: bool, _: impl FnMut(std::net::SocketAddr, u16, u32)) {}
-    pub(super) fn path(_: u32) -> Option<String> {
-        None
+    use std::{
+        collections::HashMap,
+        fs,
+        net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    };
+
+    // procfs 每个 32 位地址字在主机字节序下输出。IPv6 逐字还原，最后将
+    // IPv4 映射地址规范为同一表示，才能和本地回环监听器看到的来源对应。
+    fn endpoint(value: &str) -> Option<SocketAddr> {
+        let (host, port) = value.split_once(':')?;
+        let port = u16::from_str_radix(port, 16).ok()?;
+        let word = |s: &str| u32::from_str_radix(s, 16).ok().map(u32::to_ne_bytes);
+        let ip = match host.len() {
+            8 => IpAddr::V4(Ipv4Addr::from(word(host)?)),
+            32 if host.is_ascii() => {
+                let mut addr = [0u8; 16];
+                for i in 0..4 {
+                    addr[4 * i..4 * i + 4].copy_from_slice(&word(&host[8 * i..8 * i + 8])?);
+                }
+                IpAddr::V6(Ipv6Addr::from(addr)).to_canonical()
+            }
+            _ => return None,
+        };
+        Some(SocketAddr::new(ip, port))
+    }
+    pub(super) fn read(udp: bool, mut add: impl FnMut(SocketAddr, u16, u32)) {
+        let mut map = HashMap::new();
+        for protocol in if udp {
+            ["udp", "udp6"]
+        } else {
+            ["tcp", "tcp6"]
+        } {
+            let Ok(text) = fs::read_to_string(format!("/proc/net/{protocol}")) else {
+                continue;
+            };
+            for line in text.lines().skip(1) {
+                let mut parts = line.split_ascii_whitespace();
+                let Some(local) = parts.nth(1).and_then(endpoint) else {
+                    continue;
+                };
+                let Some(remote) = parts.next().and_then(endpoint) else {
+                    continue;
+                };
+                if !udp && remote.port() == 0 {
+                    continue;
+                }
+                let Some(inode) = parts
+                    .nth(6)
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .filter(|n| *n > 0)
+                else {
+                    continue;
+                };
+                map.insert(inode, (local, remote.port()));
+            }
+        }
+        if map.is_empty() {
+            return;
+        }
+        // 只读取内核提供的 socket inode 与可执行文件链接，不访问命令行或进程内存。
+        // 同一套接字由多个进程共享时保留所有候选，交由上层拒绝歧义归属。
+        let Ok(processes) = fs::read_dir("/proc") else {
+            return;
+        };
+        for entry in processes.flatten() {
+            let Some(pid) = entry
+                .file_name()
+                .to_str()
+                .and_then(|s| s.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let Ok(files) = fs::read_dir(entry.path().join("fd")) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let Ok(dest) = fs::read_link(file.path()) else {
+                    continue;
+                };
+                let Some(inode) = dest
+                    .to_str()
+                    .and_then(|s| s.strip_prefix("socket:["))
+                    .and_then(|s| s.strip_suffix(']'))
+                    .and_then(|s| s.parse::<u64>().ok())
+                else {
+                    continue;
+                };
+                if let Some(&(addr, remote)) = map.get(&inode) {
+                    add(addr, remote, pid);
+                }
+            }
+        }
+    }
+    pub(super) fn path(pid: u32) -> Option<String> {
+        fs::read_link(format!("/proc/{pid}/exe"))
+            .ok()?
+            .to_str()
+            .map(String::from)
     }
 }

@@ -12,20 +12,10 @@ pub use macos::Mac as Platform;
 mod windows;
 #[cfg(windows)]
 pub use windows::Windows as Platform;
-#[cfg(not(any(target_os = "macos", windows)))]
-pub struct Platform;
-#[cfg(not(any(target_os = "macos", windows)))]
-impl Backend for Platform {
-    fn primary(&self) -> Result<Network, String> {
-        Err("系统代理目前仅支持 macOS".into())
-    }
-    fn read(&self, _: &str) -> Result<(String, Dictionary), String> {
-        Err("当前平台不支持".into())
-    }
-    fn replace(&self, _: &str, _: &Dictionary, _: &Dictionary) -> Result<(), String> {
-        Err("当前平台不支持".into())
-    }
-}
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::Gnome as Platform;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Network {
@@ -77,7 +67,15 @@ const GROUPS: &[&[&str]] = &[
     &["ProxyAutoDiscoveryEnable"],
 ];
 fn fields(data: &Dictionary) -> &'static [&'static [&'static str]] {
-    if data.contains_key("WinPac") {
+    if data.contains_key("GMode") {
+        // 模式和 PAC 地址一起比较，以免覆盖切到其他 PAC 的用户。分协议保留手动改动。
+        &[
+            &["GMode", "GUrl"],
+            &["GHttpHost", "GHttpPort", "GAuth"],
+            &["GHttpsHost", "GHttpsPort"],
+            &["GSocksHost", "GSocksPort"],
+        ]
+    } else if data.contains_key("WinPac") {
         // WinINet 的自动脚本地址与模式必须一起比较，不能单独把其他程序的 URL 覆写。
         &[&["WinFlags", "WinServer", "WinPac"], &["WinBypass"]]
     } else if data.contains_key("WinFlags") {
@@ -96,7 +94,10 @@ fn compose(
         return managed(original, port, extra);
     };
     let mut next = original.clone();
-    if original.contains_key("WinFlags") {
+    if original.contains_key("GMode") {
+        next.insert("GMode".into(), "auto".into());
+        next.insert("GUrl".into(), ep.url().into());
+    } else if original.contains_key("WinFlags") {
         next.insert("WinFlags".into(), 5.into());
         next.insert("WinPac".into(), ep.url().into());
     } else {
@@ -143,15 +144,24 @@ fn managed(original: &Dictionary, port: u16, extra: &[String]) -> Dictionary {
         next.insert("WinBypass".into(), list.join(";").into());
         return next;
     }
-    for group in &GROUPS[..3] {
-        next.insert(group[0].into(), 1.into());
-        next.insert(group[1].into(), "127.0.0.1".into());
-        next.insert(group[2].into(), i64::from(port).into());
-        next.remove(group[3]);
-    }
-    for group in &GROUPS[3..] {
-        if original.contains_key(group[0]) {
-            next.insert(group[0].into(), 0.into());
+    if original.contains_key("GMode") {
+        next.insert("GMode".into(), "manual".into());
+        next.insert("GAuth".into(), false.into());
+        for prefix in ["GHttp", "GHttps", "GSocks"] {
+            next.insert(format!("{prefix}Host"), "127.0.0.1".into());
+            next.insert(format!("{prefix}Port"), i64::from(port).into());
+        }
+    } else {
+        for group in &GROUPS[..3] {
+            next.insert(group[0].into(), 1.into());
+            next.insert(group[1].into(), "127.0.0.1".into());
+            next.insert(group[2].into(), i64::from(port).into());
+            next.remove(group[3]);
+        }
+        for group in &GROUPS[3..] {
+            if original.contains_key(group[0]) {
+                next.insert(group[0].into(), 0.into());
+            }
         }
     }
     // 界面也通过回环地址加载。排除本机访问，避免系统代理把控制台请求转发给远端。
@@ -301,6 +311,7 @@ impl<B: Backend> Controller<B> {
                 "HTTPEnable" | "HTTPSEnable" | "SOCKSEnable" | "ProxyAutoConfigEnable" => current
                     .get(group[0])
                     .is_none_or(|v| v.as_signed_integer() == Some(0)),
+                "GMode" => current.get("GMode").and_then(Value::as_string) == Some("none"),
                 "WinFlags" => current.get("WinFlags").and_then(Value::as_signed_integer) == Some(1),
                 _ => false,
             } && group[1..].iter().all(|k| current.get(k) == expected.get(k));
