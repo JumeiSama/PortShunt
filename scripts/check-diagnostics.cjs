@@ -8,7 +8,10 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     const page=await browser.newPage({viewport:{width:920,height:640},colorScheme:'dark',reducedMotion:'reduce'});
     const errors=[],state=fixture.response('/api/state',{},'windows'),calls=[],now=Date.now();
     state.settings.network={...state.settings.network,dnsLog:true};
-    let domains=false,archivePaused=false;
+    let domains=false,archivePaused=false,bulkMode=false,batches=0,releaseClear;
+    // 专门挂起“清空”响应，以确定的顺序复现用户在响应前切换入口并查看新连接。
+    const clearDone=new Promise(resolve=>{releaseClear=resolve});
+    let pendingClear=false;
     const v4={ip:'192.0.2.3',asn:64500,country:'SG'},v6={ip:'2001:db8:abcd:1234:5678:abc0:0001:0123',country:null,asn:null};
     state.exitChanges={latest:1,count:1};
     state.portInfo[20999]={missing:'旧订阅 · 失效节点',note:'私密标签'};
@@ -60,11 +63,28 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
         ]});
         if(b.action==='archive-pause')archivePaused=true;
         if(b.action==='archive-resume')archivePaused=false;
-        if(b.action==='close-selected')return send({closed:b.ids,failed:0});
+        if(b.action==='clear'){
+          pendingClear=true;
+          await clearDone;
+          return send({});
+        }
+        if(b.action==='close-selected'){
+          if(bulkMode&&b.ids.length===512){
+            batches++;
+            return send(batches===1?{closed:b.ids.slice(1),failed:1}:{closed:[],failed:b.ids.length});
+          }
+          return send({closed:b.ids,failed:0});
+        }
         if(b.action==='list'){
           const data=fixture.response(key,b,'windows');
           data.connections.forEach((r,i)=>Object.assign(r,{exitId:i===2?null:i%2?'n1':'n2',inbound:b.scope==='ports'?20001:undefined,
             start:new Date(now-1000).toISOString(),firstSeen:now-850,lastSeen:now-350}));
+          data.connections[3].start='';
+          if(b.scope==='ports'&&pendingClear)data.connections=[{...data.connections[0],id:'reopened'}];
+          else if(b.scope==='ports'&&bulkMode){
+            const seed=data.connections[0];
+            data.connections=Array.from({length:1025},(_,i)=>({...seed,id:'batch-'+i}));
+          }
           data.ended=archivePaused?[]:[{...data.connections[0],id:'ended-1',app:'Safari Beta',endedBy:now}];
           data.failures=archivePaused?[]:data.failures.map((f,i)=>({...f,at:now,id:'failure-'+i}));
           return send({...data,archivePaused});
@@ -115,7 +135,10 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     await page.locator('#filterValue').press('Enter');
     assert.equal(await page.locator('.live-row').count(),4);
     await click('#clearFilters');
+    const dnsBefore=calls.filter(c=>c.action==='dns').length;
     await click('[data-detail=connection-3]');
+    assert.equal(await text('#relatedDns'),'没有匹配的 DNS 记录。');
+    assert.equal(calls.filter(c=>c.action==='dns').length,dnsBefore);
     assert.equal(await page.locator('[data-disconnect=app],[data-draft=process]').count(),0);
     await click('#dismissDetail');
     await search('app:Safari');
@@ -188,6 +211,26 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
       await click('[data-detail=connection-0]');
       await page.screenshot({path:'/tmp/ps-diag-detail.png'});
     }
+    if(await page.locator('#connectionDetail').isVisible())await click('#dismissDetail');
+    // 第一批部分未关闭时仍处理第二批。第二批完全失败后，不再发送最后一条或“全部断开”。
+    bulkMode=true;
+    await radio('多端口代理');
+    await click('[data-detail=batch-0]');
+    await click('[data-disconnect=in]');
+    await page.locator('#connectionDetail').waitFor({state:'hidden'});
+    assert.deepEqual(calls.filter(c=>c.action==='close-selected'&&c.scope==='ports')
+      .map(c=>[c.ids.length,c.ids[0],c.ids.at(-1)]),[[512,'batch-0','batch-511'],[512,'batch-512','batch-1023']]);
+    assert.equal(calls.filter(c=>c.action==='clear').length,0);
+    await click('#closeAll');
+    await radio('系统代理 / TUN');
+    await page.locator('#connectionRows .empty-state').filter({hasText:'没有匹配的活动连接'}).waitFor();
+    await radio('多端口代理');
+    await click('[data-detail=reopened]');
+    const revision=await page.evaluate(()=>liveRevision);
+    releaseClear();
+    await page.waitForFunction(before=>liveRevision>before,revision);
+    assert.ok(await page.locator('#connectionDetail').isVisible());
+    assert.ok(await page.locator('[data-detail=reopened]').isVisible());
     assert.deepEqual(errors,[]);
     console.log('OK · 连接时间线、DNS 候选匹配、组合筛选、精确批量断开、规则草稿、域名隐私、健康检测和报告脱敏');
   }finally{await browser.close();}
