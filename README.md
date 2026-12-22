@@ -4,7 +4,7 @@
 
 PortShunt 是面向 **Windows、macOS 和 Linux 桌面** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
 
-PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-105) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
+PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-106) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
 
 ## 如何同时使用两个 Clash 节点
 
@@ -19,13 +19,13 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 每个端口都支持 HTTP 和 SOCKS5。两个节点可能共用公网 IP，可在仪表盘分别选择固定端口核对出口。使用普通浏览器时，参看 [Edge 和 Firefox 独立代理设置与出口验证](https://portshunt.luxsylva.tech/browser-ip/)。
 
-在仪表盘的「局域网代理」旁选择网卡，点击私有 IPv4 即可复制地址。只在可信网络中打开开关，运行中的固定端口会重新连接。允许共享且正在监听的端口会显示可复制的局域网地址。系统代理及单独设为「仅本机」的端口始终使用回环地址。
+在仪表盘选择与另一台设备同网段的网卡，只在可信网络中开启「局域网代理」。如果已分配固定端口但服务尚未运行，确认「开启并启动端口」。从开关旁选择要用的端口，点击复制完整地址，如 `192.168.1.24:20001`。另一台设备若分栏填写，主机填 `192.168.1.24`，端口填 `20001`。请以实际显示的地址为准。系统代理和设为「仅本机」的端口仍只供本机使用。
 
 [跨订阅使用多个 Clash 节点](https://portshunt.luxsylva.tech/clash-multiple-nodes/) · [指纹浏览器独立代理设置](https://portshunt.luxsylva.tech/browser-proxy/) · [TUN 设置与网络恢复](https://portshunt.luxsylva.tech/tun/) · [Clash 节点与规则集合](https://portshunt.luxsylva.tech/providers/) · [配置兼容性与功能对照](COMPATIBILITY.md)
 
 ## 下载与升级
 
-[PortShunt 1.0.5 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.5) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
+[PortShunt 1.0.6 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.6) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
 
 > **Linux（amd64、arm64）、Intel Mac 和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
 >
@@ -33,20 +33,26 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 | 平台 | Intel / AMD x64 | ARM64 | 安装说明 |
 | --- | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.5/PortShunt_1.0.5_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.5/PortShunt_1.0.5_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
-| macOS | [Intel DMG · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.5/PortShunt_1.0.5_x86_64_adhoc.dmg) | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.5/PortShunt_1.0.5_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
-| Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.5/PortShunt_1.0.5_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.5/PortShunt_1.0.5_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
+| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.6/PortShunt_1.0.6_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.6/PortShunt_1.0.6_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
+| macOS | [Intel DMG · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.6/PortShunt_1.0.6_x86_64_adhoc.dmg) | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.6/PortShunt_1.0.6_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
+| Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.6/PortShunt_1.0.6_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.6/PortShunt_1.0.6_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
 
 **升级之前**，建议在「应用设置 → 加密备份与恢复」导出 `.psbackup`，记录重要端口与账号的对应关系。0.6.5 及以上版本可以检查应用内更新，更早版本请退出后手动安装。macOS 曾经安装过网络服务的用户，若提示应用签名已变化，请先关闭系统代理和 TUN，再到「应用设置 → macOS 网络服务」点击「修复服务」。
 
 **1.0 已移除内置 Xray**，VLESS XHTTP 由 mihomo v1.19.35 原生处理。启动和恢复备份时会转换可以确认的旧记录。参数不全时保留原端口并阻止转发，请刷新订阅或重新导入原始链接，再检查账号和出口。[XHTTP 迁移说明](https://portshunt.luxsylva.tech/multiportproxy/#xhttp) · [Mac 安装指南](https://portshunt.luxsylva.tech/macos/) · [Upgrade guide](https://portshunt.luxsylva.tech/en/#migration)
 
-## 1.0.5 更新
+## 1.0.6 更新
 
-- [仪表盘](docs/assets/dashboard-dark.png?v=glass-105)可选择网卡、切换局域网代理、搜索全部固定端口、复制地址和测速。没有固定端口时可以查看本机代理地址，复制终端命令或选择节点。
+- Disney+ 现在优先读取服务返回的访客地区，修复入口可达却缺少地区代码的问题。缺少可信地区信息时仍显示「—」。
+- 首页测速完成、超时或取消后可再次点击。即使本机无法保存测速网址，已测得的延迟也会正常显示。
+- 局域网开关改用应用内确认框。端口开始监听后，开关旁直接显示可复制的 `IP:端口`。有多个共享端口时可以切换，重新选择网卡会同步更新地址。
+
+### 1.0.5 的仪表盘与延迟改进
+
+- [仪表盘](docs/assets/dashboard-dark.png?v=glass-106)可选择网卡、切换局域网代理、搜索全部固定端口、复制地址和测速。没有固定端口时可以查看本机代理地址，复制终端命令或选择节点。
 - IP 纯净度的环形图和分数统一为满分 90 分。出口地区变化时会切换旗帜。系统代理与 TUN 都关闭时，默认检测本机网络。流媒体与 AI 卡片按各服务的反馈显示地区、受限或超时，证据不足时显示「—」。
 - 测速主读数只显示同一连接的第二次请求耗时。把鼠标停在结果上可查看首连耗时。未能确认连接复用时显示「仅首连」。
-- [历史流量](docs/assets/history.png?v=glass-105)优先显示应用原图标，缺失时按类别显示内置图标。修复了按下代理组时出现黑条的问题。
+- [历史流量](docs/assets/history.png?v=glass-106)优先显示应用原图标，缺失时按类别显示内置图标。修复了按下代理组时出现黑条的问题。
 
 ### 1.0.4 的端口冲突修复
 
@@ -57,7 +63,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 - Windows 桌面快捷方式与任务栏从同一份应用图标中选择合适的尺寸。多端口页的星标改用 SVG 绘制，收藏、取消和筛选均保留原有操作。
 - 搜索框、本地抽检、端口汇总和页脚使用相同缩进。节点名称、来源和管理按钮按列对齐。
-- [多端口代理](docs/assets/fixed-ports.png?v=glass-105)开始区分首连和复用延迟。应用设置的默认值见[首次安装说明](DEFAULTS.md)。
+- [多端口代理](docs/assets/fixed-ports.png?v=glass-106)开始区分首连和复用延迟。应用设置的默认值见[首次安装说明](DEFAULTS.md)。
 
 ### 为什么端口延迟会达到几秒？
 
@@ -73,16 +79,16 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 | 你想做的事 | 从哪里开始 |
 | --- | --- |
-| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-105)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-105)，从目标创建规则，或按应用、端口和出口批量断开连接 |
-| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-105)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
+| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-106)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-106)，从目标创建规则，或按应用、端口和出口批量断开连接 |
+| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-106)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
 | 配置固定端口 | [端口模板](https://portshunt.luxsylva.tech/browser-proxy/#templates)可保存多套组合，套用前核对差异。「端口策略」可为每个端口设置局域网访问、认证、流量上限和预警 |
 | 组合多条订阅 | 在「系统代理 → 自定义配置」手选节点，按来源、地区预设或正则添加动态成员，还可嵌套代理组并独立配置规则。地区预设匹配节点名称，实际位置请检查出口 |
-| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-105)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
+| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-106)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
 | 跟踪订阅变化 | 在[订阅编辑器](https://portshunt.luxsylva.tech/providers/#edit)为规则、代理组选择增量修改或整段替换，单独覆写 DNS 和 TUN 参数。「管理」可查看脱敏生效配置、版本历史和回滚入口。手动刷新前预览差异和受影响端口 |
 | 调整桌面 | 在仪表盘调整卡片顺序、显隐和宽度，设置中选择简体中文、English 或跟随系统。支持 PAC、TUN 协议栈、MTU、指定网卡、DNS 接管和排除网段 |
 | 导入和分享 | 从二维码图片或 `portshunt://import` 链接填入待确认草稿，确认前不下载订阅。二维码含完整地址和访问凭据，请只向可信设备展示 |
 
-![PortShunt 1.0.5 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-105)
+![PortShunt 1.0.6 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-106)
 
 ### 端口策略、监控与隐私
 
@@ -119,7 +125,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 ### [0.8.1 · 新版仪表盘与浅深色界面](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1)
 
-- [浅色仪表盘](docs/assets/dashboard.png?v=glass-105)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-105)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
+- [浅色仪表盘](docs/assets/dashboard.png?v=glass-106)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-106)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
 - 上传与下载共用一条时间轴。把鼠标移到曲线上，或用 Tab 聚焦后按左右方向键，查看同一时刻的上下行速率。Home 和 End 可跳到最早和最新的采样点。
 - 可收起侧栏为列表腾出空间。展开后仍可单独控制系统代理和多端口代理。
 
@@ -139,7 +145,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 在「订阅管理 → 编辑 → 基本信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
 
-[实时连接](docs/assets/connections.png?v=glass-105) · [连接详情](docs/assets/connection-detail.png?v=glass-105) · [历史流量](docs/assets/history.png?v=glass-105)
+[实时连接](docs/assets/connections.png?v=glass-106) · [连接详情](docs/assets/connection-detail.png?v=glass-106) · [历史流量](docs/assets/history.png?v=glass-106)
 
 </details>
 
@@ -151,15 +157,15 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-105) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-105)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-106) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-106)
 
 ### 界面主题
 
 点击窗口上方的外观按钮可在浅色与深色之间切换。若设置页还有未保存的修改，切换只会预览，请回到「应用设置」确认并保存。也可以在「界面主题」中选择跟随系统、绿色或纯黑色。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-105)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-106)
 
-[查看主题选择](docs/assets/settings.png?v=glass-105) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-105)
+[查看主题选择](docs/assets/settings.png?v=glass-106) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-106)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -173,7 +179,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 - 仪表盘默认检测系统入口，系统代理和 TUN 都关闭时自动检测本机网络。也可手动选择正在监听的固定端口。明确选中的固定端口关闭后，检测会停下并等待重新选择。线路变更会触发新一轮检测。可在「应用设置 → 定时任务」关闭自动检测，或点击刷新手动检查。
 - 「IP 纯净度」通过所选入口访问 icanhazip.com、ident.me 和 IPQuery，按 IPv4、IPv6 地址独立评估，显示有数据的最低分。国旗和地区与显示的 IP 对应。缺少匹配地区时会向 country.is 查询请求自身的地区，不向其上传待查地址。旗帜图标随应用分发。
 - 纯净度是本地估算，环形图满分为 90 分。Spamhaus DROP 命中扣 55 分，Blocklist.de 近期记录扣 30 分。同一 IP 的 Tor、代理或 VPN、数据中心标记分别扣 45、35、20 分，重叠时只计最高项。少于两项来源或信息不完整且没有明确风险时显示「—」。
-- 「流媒体与 AI 检测」和 IP 评分共用所选入口，参考 [FlClash](https://github.com/concord-net/FlClash) 的按服务区分地区信号的做法。Netflix、Disney+、YouTube Premium 和 Gemini 读取公开网页或同站跳转提供的地区，ChatGPT 和 Claude 还会尝试验证各自站点的回显。请求不携带账号、Cookie 或登录令牌。
+- 「流媒体与 AI 检测」和 IP 评分共用所选入口，参考 [FlClash](https://github.com/concord-net/FlClash) 的按服务区分地区信号的做法。Netflix、Disney+、YouTube Premium 和 Gemini 读取公开网页或同站跳转提供的地区，Disney+ 优先使用同一响应中的 `physical-location` 或页面的访客位置字段。ChatGPT 和 Claude 还会尝试验证各自站点的回显。请求不携带账号、Cookie 或登录令牌。
 - 绿点旁显示服务报告的地区，如 HK。无法建立连接或超时显示灰点与「超时」。明确拒绝显示「受限」。缺少地区证据显示「—」，避免把系统出口地区误填到分流后的服务。悬停可查看依据。匿名访问结果不能证明会员权益、实际播放或 AI 对话可用。自动检查间隔为 IP 5 分钟、服务 30 分钟。
 - 历史流量的应用排行优先读取本机图标，缺少可用图标时按应用类型显示本地绘制的备用图形。进程路径只在本次运行的内存中保留，界面收到的是 PNG 图标。
 - 「Mac 网卡」按本次运行期间 en 系列接口收发的字节计量，包括直连、局域网和协议开销，排除回环与 utun，不与代理计数相加。应用排行仅统计代理流量。系统代理按本机原始连接查询应用，TUN 在网卡转发前识别应用。进程路径不写入用量历史，极短连接、权限受限或无法确认来源的流量仍列为「未识别」。每 500 毫秒采样，速率按最近 5 秒均值显示，图表保留最近 60 个读数。
@@ -195,9 +201,9 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可按 TXT、CSV、HTTP 或 SOCKS5 导出。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
 
-![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-105)
+![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-106)
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-105)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-106)
 
 ## 订阅管理
 
@@ -239,7 +245,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-105)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-106)
 
 ## 外部集合和地理规则
 
@@ -247,7 +253,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-105)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-106)
 
 ## 网络与备份
 

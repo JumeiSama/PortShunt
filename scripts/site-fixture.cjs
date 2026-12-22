@@ -248,8 +248,20 @@ function media(language) {
     route:i===2?['DIRECT']:i===1||i===4?[us,labels.global]:[hk,labels.asia],
   }));
   function read(url,body = {},platform) {
+    if (url === '/api/diagnostics/services') {
+      const data = response(url,body,platform);
+      // 仅用于中英文官网截图，模拟同一个分流入口下各服务回报不同的地区。
+      Object.assign(data.services.find(row=>row.name==='Disney+'),{
+        status:'入口可达', state:'reachable', region:'HK',
+        detail:'已识别服务官方公开页面，免登录检测完成；不代表地区、账号或付费功能全部可用。'
+      });
+      return data;
+    }
     if (url === '/api/state') {
       const data = state(platform);
+      // 首页面板同时演示共享入口和仅本机入口，默认安装的共享开关仍关闭。
+      data.settings.allowLan = platform === 'macos';
+      sample.find(node=>node.localPort===20002).lanAllowed = false;
       data.cores.target = platform === 'windows' ? 'windows-amd64' : 'darwin-arm64';
       data.display = {language,dashboard:[]};
       data.nodes = sample;
