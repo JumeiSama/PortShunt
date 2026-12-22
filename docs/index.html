@@ -18,15 +18,15 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="PortShunt 多端口代理 · 一个节点，一个端口" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/cover.png?v=glass-080" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/cover.png?v=glass-081" />
     <meta
       property="og:description"
       content="系统按规则选路，多个浏览器环境各用一个固定端口。适用于 macOS 与 Windows。"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="stylesheet" href="site.css?v=glass-080" />
-    <link rel="stylesheet" href="assets/glass.css?v=glass-080" />
+    <link rel="stylesheet" href="site.css?v=glass-081" />
+    <link rel="stylesheet" href="assets/glass.css?v=glass-081" />
     <meta name="robots" content="max-image-preview:large" />
     <meta property="og:image:alt" content="PortShunt 多端口代理的固定端口与系统出口" />
     <script type="application/ld+json">
@@ -41,11 +41,11 @@
         "description": "为多个浏览器环境分配独立的 HTTP 或 SOCKS5 端口，支持 Clash 订阅、系统代理和 TUN 规则分流。",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "macOS arm64, Windows x64",
-        "softwareVersion": "0.8.0",
+        "softwareVersion": "0.8.1",
         "url": "https://portshunt.luxsylva.tech/",
-        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.0",
-        "image": "https://portshunt.luxsylva.tech/assets/cover.png?v=glass-080",
-        "screenshot": "https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-080",
+        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1",
+        "image": "https://portshunt.luxsylva.tech/assets/cover.png?v=glass-081",
+        "screenshot": "https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-081",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
@@ -68,8 +68,8 @@
       <section class="hero" aria-labelledby="headline">
         <div class="wrap hero-layout">
           <div class="hero-copy">
-            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.0">
-              PortShunt 0.8.0 <span>发行说明 ↗</span>
+            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1">
+              PortShunt 0.8.1 <span>发行说明 ↗</span>
             </a>
             <h1 id="headline">一个节点，<span>一个端口。</span></h1>
             <p>用 PortShunt 多端口代理，给每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口。切换系统线路时，各个端口仍走原来的节点。</p>
@@ -81,13 +81,13 @@
           </div>
           <figure class="showcase">
             <div id="previewModes" class="optics" hidden></div>
-            <a href="assets/dashboard.png?v=glass-080" aria-label="查看仪表盘大图（示例数据）">
+            <a href="assets/dashboard.png?v=glass-081" aria-label="查看仪表盘大图（示例数据）">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png?v=glass-080" />
-                <img src="assets/dashboard.png?v=glass-080" alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002" width="1300" height="1000" fetchpriority="high" />
+                <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png?v=glass-081" />
+                <img src="assets/dashboard.png?v=glass-081" alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002" width="1300" height="1000" fetchpriority="high" />
               </picture>
             </a>
-            <figcaption>界面使用示例数据 <a href="#features">全部 9 个界面 ↘</a></figcaption>
+            <figcaption>界面使用示例数据 <a href="#features">查看 12 张预览 ↘</a></figcaption>
           </figure>
         </div>
       </section>
@@ -172,7 +172,7 @@
           <figure>
             <img
               loading="lazy"
-              src="assets/system.png?v=glass-080"
+              src="assets/system.png?v=glass-081"
               width="1300"
               height="1000"
               alt="PortShunt 的系统代理和 TUN 独立开关，示例中关闭系统代理，保持虚拟网卡与固定端口运行"
@@ -181,10 +181,10 @@
         </div>
       </section>
       <section class="wrap section" id="features">
-        <div class="kicker">PortShunt 0.8.0 · 功能预览</div>
+        <div class="kicker">PortShunt 0.8.1 · 功能预览</div>
         <h2>查看每个端口的节点、延迟和用量</h2>
         <p class="lede">
-          多个指纹浏览器环境共用一个代理地址时，换一次节点，所有环境都会跟着变。为每个环境单独指定端口，就可以同时使用不同线路。
+          收起侧栏，为节点列表留出更多空间。打开仪表盘，核对系统出口与各个固定端口，再沿着同一条时间轴查看上下行速率。
         </p>
         <div class="tour">
           <div id="tabs" role="group" aria-label="功能预览">
@@ -192,7 +192,7 @@
               <b>多端口代理</b><span>按订阅展开、搜索和跨组勾选节点。加入时分配端口，移出时释放。</span>
             </button>
             <button data-image="dashboard" aria-pressed="false">
-              <b>仪表盘</b><span>并排查看系统出口和固定端口，复制代理地址，检查各线路的出口 IP 和服务可用性。</span>
+              <b>仪表盘</b><span>核对系统出口和固定端口。将指针移到曲线上，对照同一时刻的上传和下载速率。</span>
             </button>
             <button data-image="system" aria-pressed="false">
               <b>系统代理</b><span>用准星定位当前节点，只打开所在组。可自定义测速网址，对比统一延迟与首次请求。</span>
@@ -222,23 +222,23 @@
               <b>全局快捷键</b><span>为常用操作设置组合键。即使主窗口已隐藏，也能切换模式、显示窗口或测试端口延迟。</span>
             </button>
             <button data-image="settings" aria-pressed="false">
-              <b>应用设置</b><span>在「界面主题」中选择纯黑色，再点击右上角的「保存设置」。原来的黑色主题现在叫深蓝色。</span>
+              <b>应用设置</b><span>用顶栏按钮切换浅色和深色。在「界面主题」中还可选择跟随系统、绿色或纯黑色。</span>
             </button>
           </div>
           <figure>
             <p id="featureCopy" aria-live="polite"></p>
-            <a id="full" href="assets/ports.png?v=glass-080" target="_blank" rel="noopener"
+            <a id="full" href="assets/ports.png?v=glass-081" target="_blank" rel="noopener"
               ><img
                 width="1300"
                 height="1000"
                 id="screen"
                 loading="lazy"
-                src="assets/ports.png?v=glass-080"
+                src="assets/ports.png?v=glass-081"
                 alt="PortShunt 多端口代理界面"
             /></a>
             <figcaption>
-              <span id="caption">多端口代理 · 0.8.0 · 示例数据</span>
-              <a href="assets/ports.png?v=glass-080" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
+              <span id="caption">多端口代理 · 0.8.1 · 示例数据</span>
+              <a href="assets/ports.png?v=glass-081" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
             </figcaption>
           </figure>
         </div>
@@ -373,30 +373,31 @@
       </section>
       <section class="wrap end" id="download">
         <div>
-          <div class="kicker">PortShunt 0.8.0 正式版</div>
+          <div class="kicker">PortShunt 0.8.1 正式版</div>
           <h2>选择你的桌面版本</h2>
-          <p>在<a href="assets/connection-detail.png?v=glass-080">连接详情</a>里核对应用、入口和出口。打开<a href="assets/history.png?v=glass-080">历史流量</a>，查看每个固定端口今天、本周或本月用了多少流量。</p>
+          <p>点击顶栏的外观按钮切换<a href="assets/dashboard.png?v=glass-081">浅色界面</a>和<a href="assets/dashboard-dark.png?v=glass-081">深色界面</a>。若设置页还有修改，切换只会预览，确认后再保存。</p>
+          <p>在<a href="assets/connection-detail.png?v=glass-081">连接详情</a>里核对应用、入口和出口。打开<a href="assets/history.png?v=glass-081">历史流量</a>，查看每个固定端口今天、本周或本月用了多少流量。</p>
           <p>单击 Mac 菜单栏图标或右键单击 Windows 托盘图标，即可切换订阅和节点。图标显示运行状态，悬停可看网速。</p>
           <div class="tray-legend" role="group" aria-label="托盘图标说明">
-            <span><img src="assets/tray-system.png?v=glass-080" alt="" width="36" height="36" />系统代理</span>
-            <span><img src="assets/tray-tun.png?v=glass-080" alt="" width="36" height="36" />TUN</span>
-            <span><img src="assets/tray-ports.png?v=glass-080" alt="" width="36" height="36" />多端口</span>
-            <span><img src="assets/tray-all.png?v=glass-080" alt="" width="36" height="36" />同时运行</span>
+            <span><img src="assets/tray-system.png?v=glass-081" alt="" width="36" height="36" />系统代理</span>
+            <span><img src="assets/tray-tun.png?v=glass-081" alt="" width="36" height="36" />TUN</span>
+            <span><img src="assets/tray-ports.png?v=glass-081" alt="" width="36" height="36" />多端口</span>
+            <span><img src="assets/tray-all.png?v=glass-081" alt="" width="36" height="36" />同时运行</span>
           </div>
-          <p>在「应用设置」中为 9 项操作设置<a href="assets/shortcuts.png?v=glass-080">全局快捷键</a>，默认均未绑定。</p>
+          <p>在「应用设置」中为 9 项操作设置<a href="assets/shortcuts.png?v=glass-081">全局快捷键</a>，默认均未绑定。</p>
           <p>新订阅默认直连。需要代理时可选择「仅用代理」，已有订阅保留「跟随系统」。<a href="providers/#route">如何选择下载路线</a></p>
-          <p>从 0.6.5 起，旧版用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.8.0。</p>
+          <p>从 0.6.5 起，旧版用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.8.1。</p>
           <p>Windows 版无发布者签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.0"
+          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1"
             >发行说明与 SHA-256 校验值 ↗</a
           >
         </div>
         <div class="packages">
           <a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.0/PortShunt_0.8.0_windows_x64_setup.exe"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.1/PortShunt_0.8.1_windows_x64_setup.exe"
             ><b>Windows</b><small>x64 · EXE</small><span>↓</span></a
           ><a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.0/PortShunt_0.8.0_arm64_adhoc.dmg"
+            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.1/PortShunt_0.8.1_arm64_adhoc.dmg"
             ><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a
           >
         </div>
@@ -409,7 +410,7 @@
       ><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a
       ><a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md">开源许可 ↗</a>
     </footer>
-    <script src="site.js?v=glass-080"></script>
-    <script defer src="assets/glass.js?v=glass-080"></script>
+    <script src="site.js?v=glass-081"></script>
+    <script defer src="assets/glass.js?v=glass-081"></script>
   </body>
 </html>
