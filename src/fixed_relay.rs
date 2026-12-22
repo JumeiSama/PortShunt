@@ -335,7 +335,23 @@ async fn forward(
             let mut head = [0; 4];
             tokio::time::timeout(Duration::from_millis(800), user.read_exact(&mut head)).await??;
             if head[..3] != [5, 1, 0] {
+                // 先向客户端返回完整的拒绝帧，再短暂读取此请求剩余的目的地址。
+                // Winsock 在未读数据还留在接收缓冲区时关闭可能发 RST，导致客户端
+                // 看不到“命令不支持”的明确原因。最多消费一帧，且不持有切换锁。
+                drop(guard);
                 user.write_all(&[5, 7, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+                user.shutdown().await?;
+                let _ = tokio::time::timeout(Duration::from_millis(350), async {
+                    let n = match head[3] {
+                        1 => 4,
+                        3 => usize::from(user.read_u8().await?),
+                        4 => 16,
+                        _ => return Ok(0),
+                    };
+                    let mut address = [0u8; 257];
+                    user.read_exact(&mut address[..n + 2]).await
+                })
+                .await;
                 return Ok(());
             }
             send_bytes(&mut core, &head, policy).await?;

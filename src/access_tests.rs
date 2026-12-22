@@ -81,10 +81,10 @@ async fn pair(policy: Arc<Gate>, backend: u16, source: &str) -> TcpStream {
 
 async fn expect(stream: &mut TcpStream, bytes: &[u8]) {
     let mut recv = vec![0; bytes.len()];
-    tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut recv))
+    tokio::time::timeout(Duration::from_secs(15), stream.read_exact(&mut recv))
         .await
-        .unwrap()
-        .unwrap();
+        .unwrap_or_else(|_| panic!("等待固定端口响应超时，预期 {bytes:?}"))
+        .unwrap_or_else(|e| panic!("固定端口读取错误 {e}，预期 {bytes:?}"));
     assert_eq!(recv, bytes);
 }
 
@@ -155,7 +155,7 @@ async fn port_access_http_socks_and_remote_udp_are_enforced() {
     )
     .await
     .unwrap();
-    let (mut upstream, _) = tokio::time::timeout(Duration::from_secs(5), core.accept())
+    let (mut upstream, _) = tokio::time::timeout(Duration::from_secs(15), core.accept())
         .await
         .unwrap()
         .unwrap();
@@ -193,7 +193,8 @@ async fn port_access_http_socks_and_remote_udp_are_enforced() {
                 .unwrap();
             expect(&mut socks, &[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await;
         } else {
-            expect(&mut socks, &[5, 7]).await;
+            expect(&mut socks, &[5, 7, 0, 1, 0, 0, 0, 0, 0, 0]).await;
+            assert_eq!(socks.read(&mut [0]).await.unwrap(), 0);
         }
     }
     assert!(f.save("", "inherit", json!([]), false, "").is_err());

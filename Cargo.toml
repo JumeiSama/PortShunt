@@ -61,3 +61,8 @@ tauri-plugin-single-instance = "2"
 [build-dependencies]
 cc = "1"
 tauri-build = { version = "2", features = [] }
+
+# 测试也使用生产环境的完整密码校验轮数。优化库本身，让低配虚拟机上的
+# CPU 密集计算不掩盖本地连接超时，保留业务代码的调试符号和溢出检查。
+[profile.test.package.ring]
+opt-level = 3

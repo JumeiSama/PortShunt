@@ -632,7 +632,12 @@ mod tests {
         store.data.write().unwrap().settings.network.wake_restart = Some(true);
         resume(&mut watch);
         manager.watch_once(&mut watch);
-        assert!(third != current() && handshake(port));
+        assert!(
+            third != current(),
+            "唤醒时内核未更换，临时测试实例日志：{:?}",
+            store.logs()
+        );
+        assert!(handshake(port), "唤醒后入口未响应");
         let fourth = current();
         store.data.write().unwrap().selection.mode = Mode::Global;
         assert!(manager.restart_cores(RestartScope::System).is_err());
