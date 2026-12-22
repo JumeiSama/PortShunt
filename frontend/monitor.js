@@ -23,7 +23,17 @@ const asText = value=>String(value??'').toLowerCase();
 const observedTime = r=>r.at||Date.parse(r.start)||r.firstSeen||0;
 const durationMs = r=>r.status==='failed'?NaN:(r.endedBy?r.lastSeen:liveData?.when)-Date.parse(r.start);
 const shortTime = at=>Number.isFinite(at)&&at>0?new Date(at).toLocaleTimeString():'—';
-const fullTime = at=>Number.isFinite(at)&&at>0?new Date(at).toLocaleString()+'.'+String(at%1000).padStart(3,'0'):'—';
+// 由系统地区决定日期顺序和 12/24 小时制。毫秒必须跟在秒后，不能拼在 AM/PM 后面。
+// 较旧的 WebView 可能忽略 fractionalSecondDigits，此时只补在 second 对应的位置。
+const timelineClock = new Intl.DateTimeFormat(undefined,{
+  year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3
+});
+function fullTime(at){
+  if(!Number.isFinite(at)||at<=0)return '—';
+  if(timelineClock.resolvedOptions().fractionalSecondDigits===3)return timelineClock.format(at);
+  const suffix='.'+String(at%1000).padStart(3,'0');
+  return timelineClock.formatToParts(at).map(part=>part.type==='second'?part.value+suffix:part.value).join('');
+}
 function elapsed(row){
   const age=durationMs(row)/1000;
   if(!Number.isFinite(age)||age<0)return '—';
@@ -36,7 +46,11 @@ function targetLabel(r){
   return (name.includes(':')?'['+name+']':name)+(r.port?':'+r.port:'');
 }
 const ruleLabel=r=>[r.rule,r.payload].filter(Boolean).join(' · ')||monitorText('未提供');
-const appLabel=r=>(r.app||monitorText('未识别'))+(r.inferred?monitorText('（推断）'):'');
+function appLabel(r){
+  const name=r.app||monitorText('未识别');
+  // 间距跟随整句模板。名称是用户数据，放在翻译之后插入，保留其中的中文及 $ 等字符。
+  return r.inferred?monitorText('{0}（推断）').replace('{0}',()=>name):name;
+}
 const routeLabel=r=>r.route.slice().reverse().join(' → ')||monitorText(r.status==='active'?'等待选路':'未提供');
 function badge(r){
   const png=liveData?.icons?.[r.app];
