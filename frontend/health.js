@@ -35,10 +35,10 @@ function renderHealthNotice(notice){
       const appsHere=Object.entries(apps?.ports?.[key]||{}).sort((a,b)=>b[1]-a[1]);
       const dialing=appState.portsHealth?.events?.[key];
       const lastFailure=dialing&&!dialing.ok&&dialing.age<60;
-      const reason=p.blocked?'前置或出口失效':!listening?'未监听':lastFailure?'最近拨号失败':
+      const reason=p.blocked?'前置或出口失效':p.quotaBlocked?'端口配额已用尽或不可用':!listening?'未监听':lastFailure?'最近拨号失败':
         reading&&!reading.addresses.length?'未取得 IP 回显':score?.streak?'最近一次测速失败':'';
       const note=appState.portInfo?.[key];
-      const row={port,id:p.id,name:owner.name,exit:exit?.name,exitId:p.exitId,score,reading,listening,reason,
+      const row={port,id:p.id,name:owner.name,exit:exit?.name,exitId:p.exitId,score,reading,listening,reason,quotaBlocked:p.quotaBlocked,
         note:[note?.note,...(note?.tags||[]).map(tag=>'#'+tag)].filter(Boolean).join(' · '),apps:appsHere};
       ports.push(row);
       if(listening&&reading&&reading.round===progress.round){
@@ -121,7 +121,7 @@ function renderHealthNotice(notice){
     const scope=mode==='nodes'?history:mode==='repeat'?repeated:mode==='issues'?issues:
       mode==='current'?ports.filter(p=>selection.has(p.id)):ports;
     const shown=scope.filter(row=>match(row,query));
-    selectedIds=shown.filter(row=>row.listening).map(row=>row.id);
+    selectedIds=shown.filter(row=>row.listening&&!row.quotaBlocked).map(row=>row.id);
     const cards=[['all','监听 / 固定端口',ports.filter(p=>p.listening).length+' / '+ports.length],['issues','需检查',issues.length],
       ['repeat','重复 IP 的端口',repeated.length],['nodes','24 h 测速节点',history.length]];
     const summary=cards.map(([value,label,n])=>'<button data-health-mode="'+value+'" aria-pressed="'+(mode===value)+'"><small>'+t(label)+'</small><b>'+n+'</b></button>').join('');

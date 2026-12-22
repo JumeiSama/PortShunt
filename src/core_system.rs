@@ -318,6 +318,12 @@ impl CoreManager {
             run.engine.meter.record(data, Instant::now());
         }
     }
+    // 端口号可能很快被复用。把私有控制通道作为本次运行标记，在同一把锁内读取两者。
+    pub(crate) fn system_binding(&self) -> Option<(u16, crate::traffic::Endpoint)> {
+        let running = self.system_run.lock().unwrap();
+        let engine = &running.as_ref()?.engine;
+        Some((engine.port, engine.channel.0.clone()))
+    }
     pub fn system_port(&self) -> Option<u16> {
         self.system_run
             .lock()

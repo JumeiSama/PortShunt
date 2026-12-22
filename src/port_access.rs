@@ -212,6 +212,20 @@ impl Gate {
         }
     }
 
+    // 本机探测同样计入端口配额。额度已尽或账本不可用时跳过，不能把本地拒绝误报为上游失败。
+    // 只传回本次策略的修订号，凭据、地址段和具体用量都不需要交给检测任务。
+    pub(crate) fn probe_revision(&self) -> Option<&str> {
+        if self.quota.as_ref().is_some_and(|m| {
+            matches!(
+                m.status(self.policy.warning).alert,
+                Some("storage" | "limit")
+            )
+        }) {
+            return None;
+        }
+        Some(&self.policy.revision)
+    }
+
     pub(crate) fn metered(&self) -> bool {
         self.quota.is_some()
     }

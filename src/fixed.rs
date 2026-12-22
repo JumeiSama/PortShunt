@@ -352,6 +352,20 @@ impl CoreManager {
         outcome
     }
 
+    // 相同端口、相同节点，也可能经历了 A → B → A 两次切换。复用每次实际换绑才更新的
+    // 入站标签区分不同会话；无关端口发生变化时，原标签不变，正在进行的检测可以继续。
+    // 结合本机端口策略的版本，变更认证或配额引起的中断不计入远端节点的失败次数。
+    pub(crate) fn fixed_binding(&self, id: &str) -> Option<(u16, String)> {
+        let current = self.fixed.lock().unwrap();
+        let port = self.listening_port(id)?;
+        let mut tag = current.tags.get(&port)?.clone();
+        if let Some(gate) = self.access.gate(port) {
+            tag.push('/');
+            tag.push_str(gate.probe_revision()?);
+        }
+        Some((port, tag))
+    }
+
     fn install_fixed(&self, state: &AppState, plan: Runtime) {
         *self.listeners.lock().unwrap() = state
             .nodes

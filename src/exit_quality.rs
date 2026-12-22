@@ -14,9 +14,9 @@ pub(super) async fn services(
     State(context): State<AppContext>,
     Json(req): Json<Exit>,
 ) -> Result<Json<Value>, ApiError> {
-    let port = req.port(&context.cores)?;
-    let results = checks::check(&diagnostic_client(port)?).await;
-    if req.port(&context.cores)? != port {
+    let binding = req.binding(&context.cores)?;
+    let results = checks::check(&diagnostic_client(binding.port())?).await;
+    if req.binding(&context.cores)? != binding {
         return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
     }
     Ok(Json(json!({"services":results})))
@@ -38,17 +38,43 @@ pub(super) enum Exit {
     },
 }
 
+// 此标记只参与内存中的相等性判断。私有控制通道和本机策略修订号不返回给前端。
+#[derive(PartialEq)]
+enum Binding {
+    Local,
+    System(u16, crate::traffic::Endpoint),
+    Fixed(u16, String),
+}
+impl Binding {
+    fn port(&self) -> Option<u16> {
+        match self {
+            Self::Local => None,
+            Self::System(port, _) | Self::Fixed(port, _) => Some(*port),
+        }
+    }
+}
 impl Exit {
-    fn port(&self, cores: &CoreManager) -> Result<Option<u16>, ApiError> {
+    fn binding(&self, cores: &CoreManager) -> Result<Binding, ApiError> {
         // 只接受正在监听的节点编号，由后端决定端口。跳转、失败或切换入口都不能回退到本地网络。
-        let port = match self {
-            Self::Local {} if !cores.tun_active() && !cores.has_system_proxy() => return Ok(None),
-            Self::System {} => cores.system_port(),
-            Self::Ports { id } => cores.listening_port(id),
+        let binding = match self {
+            Self::Local {} if !cores.tun_active() && !cores.has_system_proxy() => {
+                Some(Binding::Local)
+            }
+            Self::System {} => cores
+                .system_binding()
+                .map(|(port, ep)| Binding::System(port, ep)),
+            Self::Ports { id } => {
+                let state = cores.store.data.read().unwrap();
+                state
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == *id && n.enabled && !crate::advanced::port_blocked(&state, n))
+                    .and_then(|_| cores.fixed_binding(id))
+                    .map(|(port, tag)| Binding::Fixed(port, tag))
+            }
             _ => None,
         };
-        port.map(Some)
-            .ok_or_else(|| ApiError::bad_request("入口已关闭或发生变化，请重新选择"))
+        binding.ok_or_else(|| ApiError::bad_request("入口已关闭或发生变化，请重新选择"))
     }
 }
 
@@ -310,8 +336,8 @@ pub(super) async fn exit(
             json!({"reports":[describe(ip,db.as_ref(),asn.as_ref(),resources::now())]}),
         ));
     }
-    let port = req.port(&context.cores)?;
-    let client = diagnostic_client(port)?;
+    let binding = req.binding(&context.cores)?;
+    let client = diagnostic_client(binding.port())?;
     // 名单下载和地址回显都走同一个入口，失败不切换到本机直连。固定 URL 不含查询的 IP。
     let (a, b, c, d, v4, v6, asn, recent, flags) = tokio::join!(
         echo(&client, V4[0], true),
@@ -324,7 +350,7 @@ pub(super) async fn exit(
         score::recent(&client),
         score::network(&client)
     );
-    if req.port(&context.cores)? != port {
+    if req.binding(&context.cores)? != binding {
         return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
     }
     let now = resources::now();
@@ -361,10 +387,11 @@ pub(super) async fn port_ip(
     if !matches!(req, Exit::Ports { .. }) {
         return Err(ApiError::bad_request("请选择固定端口"));
     }
-    let p = req.port(&context.cores)?;
+    let binding = req.binding(&context.cores)?;
+    let p = binding.port();
     let client = diagnostic_client(p)?;
     let [v4, v6] = addresses(&client).await;
-    if req.port(&context.cores)? != p {
+    if req.binding(&context.cores)? != binding {
         return Err(ApiError::bad_request("端口已更换"));
     }
     Ok(Json(
