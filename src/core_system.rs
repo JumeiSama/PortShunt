@@ -326,14 +326,37 @@ impl CoreManager {
         let mut probes = self.probes.lock().unwrap();
         state.selection.mode = Mode::Global;
         state.selection.source = source.to_owned();
-        state
-            .nodes
-            .retain(|n| n.subscription_id.as_deref().unwrap_or("manual") == source);
+        let catalog = Catalog::new(&state);
+        if catalog.source != source || catalog.issue.is_some() {
+            return Err("测速来源已失效，请重新选择".into());
+        }
+        // 保留所有实际出口及它们的拨号依赖。临时统一归入手动来源，既支持跨订阅链，
+        // 也不会意外启动服务商的健康检查组或把其他订阅的节点加入本次探测。
+        let mut ids = std::collections::HashSet::<String>::new();
+        for n in state.nodes.iter().filter(|n| catalog.contains(&n.id)) {
+            ids.insert(n.id.clone());
+            if let Ok(hops) = crate::advanced::path(&state, n, None) {
+                ids.extend(hops.into_iter().map(|hop| hop.id.clone()));
+            }
+        }
+        state.nodes.retain_mut(|n| {
+            n.subscription_id = None;
+            ids.contains(&n.id)
+        });
+        state.advanced.links.retain(|id, _| ids.contains(id));
+        state.advanced.profiles.clear();
+        state.selection.source = "manual".into();
+        state.selection.choices.clear();
         state.subscriptions.clear();
         let uplink = self.uplink.lock().unwrap().clone();
         let revision = Sha256::digest(
-            serde_json::to_vec(&(&state.nodes, &state.settings.network, uplink))
-                .map_err(|_| "无法读取测速配置")?,
+            serde_json::to_vec(&(
+                &state.nodes,
+                &state.advanced.links,
+                &state.settings.network,
+                uplink,
+            ))
+            .map_err(|_| "无法读取测速配置")?,
         )
         .to_vec();
         if let Some(run) = probes.as_mut()
@@ -587,6 +610,7 @@ impl CoreManager {
                         .nodes
                         .iter()
                         .any(|n| n.subscription_id.as_deref().unwrap_or("manual") == source)
+                        && !state.advanced.profiles.iter().any(|p| p.id == source)
                     {
                         return Err("该订阅没有可用节点".into());
                     }

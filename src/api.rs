@@ -189,14 +189,14 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
                 "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
                 "needsImport":node.protocol=="trojan" && node.proxy["password"]=="",
-                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null()
+                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && !crate::advanced::port_blocked(&snapshot,node)
             })
         })
         .collect();
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"advanced":crate::advanced::summary(&snapshot),"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 

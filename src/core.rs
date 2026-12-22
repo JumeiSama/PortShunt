@@ -144,6 +144,7 @@ impl CoreManager {
         let mut state = self.store.data.write().expect("state lock poisoned");
         let mut next = state.clone();
         let result = edit(&mut next)?;
+        crate::advanced::prune(&mut next);
         // 主动移出/删除时清理备注，后续分配同一个号码不能继承上一个账号的标记。
         let assigned: std::collections::HashSet<_> = next
             .nodes

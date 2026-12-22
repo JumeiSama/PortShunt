@@ -414,7 +414,7 @@ impl Catalog {
     }
     pub fn config(&self, state: &AppState, port: u16) -> Result<Value, String> {
         let mut groups = vec![];
-        let mut proxies = vec![];
+        let mut proxies = crate::advanced::Proxies::default();
         let mut rules = vec![];
         if self.mode != Mode::Direct {
             if let Some(issue) = &self.issue {
@@ -422,9 +422,7 @@ impl Catalog {
             }
             let root = self.groups.first().ok_or("请先导入订阅或节点")?;
             for n in state.nodes.iter().filter(|n| self.contains(&n.id)) {
-                let mut proxy = n.proxy.clone();
-                proxy["name"] = json!(alias(&n.id));
-                proxies.push(proxy);
+                proxies.add(alias(&n.id), crate::advanced::path(state, n, None));
             }
             for g in &self.groups {
                 let mut opts = self.options.get(&g.id).cloned().unwrap_or(json!({}));
@@ -494,7 +492,7 @@ impl Catalog {
         } else {
             rules.push("MATCH,DIRECT".into());
         }
-        let mut cfg = json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies,"proxy-groups":groups,"rules":rules});
+        let mut cfg = json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies.values,"proxy-groups":groups,"rules":rules});
         state.settings.network.apply(&mut cfg)?;
         if self.mode == Mode::Rule {
             crate::resources::configure(state, &self.source, &mut cfg, None)?;
