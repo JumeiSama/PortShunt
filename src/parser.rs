@@ -451,8 +451,35 @@ fn migrate_xhttp(node: &ProxyNode, out: &Value) -> Option<Value> {
     if out["protocol"] != "vless" || !matches!(stream["network"].as_str()?, "xhttp" | "splithttp") {
         return None;
     }
-    let user = out.pointer("/settings/vnext/0/users/0")?;
-    let uuid = user["id"].as_str().filter(|v| !v.is_empty())?;
+    // 旧版只生成单一用户、单一上游。两份记录若同时存在却不一致，
+    // 不能把某个账号的凭据发送给另一个地址，也不能自行挑选第一条出站。
+    let [next] = out.pointer("/settings/vnext")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let [user] = next["users"].as_array()?.as_slice() else {
+        return None;
+    };
+    let uuid = user["id"].as_str().filter(|v| !v.trim().is_empty())?;
+    if next.get("address").is_some_and(|v| v != &node.server)
+        || next.get("port").is_some_and(|v| v != node.remote_port)
+        || node.proxy.get("uuid").is_some_and(|v| v != uuid)
+    {
+        return None;
+    }
+    // 任何正常的旧记录都有明确的 security。缺失、未知或互相矛盾时，
+    // 不可按明文出站处理。最早的 tls + realitySettings 组合在下方单独迁移。
+    let security = stream["security"].as_str()?;
+    let reality = &stream["realitySettings"];
+    if !matches!(security, "none" | "tls" | "reality")
+        || (security == "none"
+            && (node.proxy["tls"] == true
+                || !stream["tlsSettings"].is_null()
+                || !reality.is_null()))
+        || (!reality.is_null() && !reality.is_object())
+        || (!node.proxy["reality-opts"].is_null() && !reality.is_object())
+    {
+        return None;
+    }
     let mut p = json!({"name":node.name, "type":"vless", "server":node.server, "port":node.remote_port,
         "network":"xhttp","xhttp-opts":{}, "uuid":uuid,"udp":true});
     if let Some(flow) = user["flow"].as_str().filter(|v| !v.is_empty()) {
@@ -467,10 +494,11 @@ fn migrate_xhttp(node: &ProxyNode, out: &Value) -> Option<Value> {
         }
     }
     // 很早的备份把 REALITY 标成 tls，但仍保留了实际公钥与短 ID。
-    let reality = &stream["realitySettings"];
     let tls = if reality.is_object() {
-        p["reality-opts"] =
-            json!({"public-key":reality["publicKey"].as_str()?, "short-id":reality["shortId"]});
+        let key = reality["publicKey"]
+            .as_str()
+            .filter(|key| !key.trim().is_empty())?;
+        p["reality-opts"] = json!({"public-key":key, "short-id":reality["shortId"]});
         reality
     } else if stream["security"] == "reality" {
         return None;
@@ -492,9 +520,7 @@ fn migrate_xhttp(node: &ProxyNode, out: &Value) -> Option<Value> {
             p[new] = node.proxy[new].clone();
         }
     }
-    if node.proxy["skip-cert-verify"] == true {
-        p["skip-cert-verify"] = json!(true);
-    }
+    crate::resources::apply_proxy_options(&mut p, &node.proxy);
     Some(p)
 }
 
@@ -510,6 +536,14 @@ pub(crate) fn upgrade_nodes(state: &mut crate::state::AppState) {
             } else {
                 node.proxy = json!({"name":node.name,"type":"invalid-xhttp"});
             }
+        }
+        // 旧版原生 Clash YAML 节点没有独立出站，仍标记为 vless。
+        // 只同步协议分类，保留 YAML 的完整对象，令首次刷新和恢复备份使用相同的身份。
+        if node.protocol == "vless"
+            && node.proxy["type"] == "vless"
+            && node.proxy["network"] == "xhttp"
+        {
+            node.protocol = "vless-xhttp".into();
         }
         if node.protocol == "vless-xhttp"
             && (node.proxy["network"] != "xhttp"
@@ -602,6 +636,69 @@ pub(crate) fn upgrade_nodes(state: &mut crate::state::AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_xhttp_cannot_downgrade_tls_or_mix_another_destination_and_account() {
+        use crate::state::AppState;
+        let mut old = parse_import(
+            "vless://00000000-0000-4000-8000-000000000000@edge.invalid:443?type=xhttp&security=tls#Saved",
+            None,
+        ).unwrap().remove(0);
+        old.enabled = true;
+        old.local_port = 21210;
+        old.proxy = json!({"type":"socks5","server":"127.0.0.1","port":444,"tls":true,"uuid":old.proxy["uuid"]});
+        let standard = json!({
+            "protocol":"vless",
+            "settings":{"vnext":[{"address":"edge.invalid","port":443,"users":[{"id":old.proxy["uuid"]}]}]},
+            "streamSettings":{"security":"tls","tlsSettings":{"serverName":"edge.invalid"},"network":"splithttp"}
+        });
+        let migrated = migrate_xhttp(&old, &standard).unwrap();
+        assert_eq!(migrated["tls"], true);
+        assert_eq!(migrated["network"], "xhttp");
+        let mut plain = standard.clone();
+        plain["streamSettings"] = json!({"security":"none","network":"xhttp"});
+        let mut explicit_plain = old.clone();
+        explicit_plain.proxy.as_object_mut().unwrap().remove("tls");
+        assert!(
+            migrate_xhttp(&explicit_plain, &plain)
+                .unwrap()
+                .get("tls")
+                .is_none()
+        );
+        // 所有损坏记录都必须走相同的隔离流程，且第二次读取仍保留端口。
+        for (path, value) in [
+            ("/streamSettings/security", Value::Null),
+            ("/streamSettings/security", json!("unexpected")),
+            ("/streamSettings/security", json!("none")),
+            ("/streamSettings/security", json!("reality")),
+            (
+                "/streamSettings",
+                json!({"security":"reality","network":"xhttp","realitySettings":{"publicKey":"   "}}),
+            ),
+            ("/settings/vnext/0/address", json!("other.invalid")),
+            ("/settings/vnext/0/port", json!(8443)),
+            ("/settings/vnext/0/users/0/id", json!("different-account")),
+            (
+                "/settings/vnext/0/users",
+                json!([{"id":old.proxy["uuid"]},{"id":"other"}]),
+            ),
+        ] {
+            let mut damaged = standard.clone();
+            *damaged.pointer_mut(path).unwrap() = value;
+            let mut node = old.clone();
+            node.legacy_outbound = Some(damaged);
+            let mut state = AppState {
+                nodes: vec![node],
+                ..Default::default()
+            };
+            for _ in 0..2 {
+                upgrade_nodes(&mut state);
+                assert_eq!(state.blocked(), [21210], "{path}");
+                assert!(!state.nodes[0].enabled);
+                assert!(state.nodes[0].check_credentials().is_err());
+            }
+        }
+    }
 
     #[test]
     fn imports_clash_yaml_with_comments_and_top_level_options() {

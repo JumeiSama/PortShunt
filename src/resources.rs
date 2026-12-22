@@ -423,6 +423,26 @@ fn content(a: &Asset, d: &Value, files: &Files) -> Result<Vec<u8>, String> {
         .map(String::into_bytes)
         .map_err(|_| "内联数据无效".into())
 }
+// 旧版把集合覆写保存在节点的 mihomo 部分，XHTTP 出站本身并不包含这些值。
+// 迁移和刷新复用同一份允许列表，显式 false 必须和未提供该字段区别处理。
+pub(crate) fn apply_proxy_options(proxy: &mut Value, opts: &Value) {
+    for key in [
+        "udp",
+        "tfo",
+        "mptcp",
+        "up",
+        "down",
+        "udp-over-tcp",
+        "skip-cert-verify",
+        "ip-version",
+        "name-cert-verify",
+    ] {
+        if !opts[key].is_null() {
+            proxy[key] = opts[key].clone();
+        }
+    }
+}
+
 fn parse_data(a: &mut Asset, d: &Value, bytes: &[u8], id: &str) -> Result<Vec<ProxyNode>, String> {
     if a.category == "rule" {
         a.count = match a.format.as_str() {
@@ -483,21 +503,7 @@ fn parse_data(a: &mut Asset, d: &Value, bytes: &[u8], id: &str) -> Result<Vec<Pr
             node.name,
             opts["additional-suffix"].as_str().unwrap_or("")
         );
-        for k in [
-            "udp",
-            "tfo",
-            "mptcp",
-            "up",
-            "down",
-            "udp-over-tcp",
-            "skip-cert-verify",
-            "ip-version",
-            "name-cert-verify",
-        ] {
-            if !opts[k].is_null() {
-                node.proxy[k] = opts[k].clone()
-            }
-        }
+        apply_proxy_options(&mut node.proxy, opts);
     }
     a.count = nodes.len();
     Ok(nodes)
@@ -521,7 +527,11 @@ fn filter(nodes: &mut Vec<ProxyNode>, d: &Value) -> Result<(), String> {
         .replace("shadowsocks", "ss");
     let skip = lower.split('|').collect::<HashSet<_>>();
     nodes.retain(|n| {
+        // 保留细分协议筛选，同时尊重上游按原生类型排除整类节点的配置。
         !skip.contains(n.protocol.as_str())
+            && !n.proxy["type"]
+                .as_str()
+                .is_some_and(|kind| skip.contains(kind))
             && include.as_ref().is_none_or(|r| r.is_match(&n.name))
             && exclude.as_ref().is_none_or(|r| !r.is_match(&n.name))
     });
@@ -1019,6 +1029,50 @@ impl Network {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn xhttp_filter_and_provider_overrides_survive_the_engine_migration() {
+        let mut asset = Asset {
+            category: "proxy".into(),
+            ..Default::default()
+        };
+        let opts = json!({"override":{
+            "udp":false, "tfo":true, "mptcp":false, "up":"12 Mbps", "down":"54 Mbps",
+            "udp-over-tcp":false, "skip-cert-verify":false, "ip-version":"ipv4-prefer",
+            "name-cert-verify":"example.invalid"
+        }});
+        let link = b"vless://00000000-0000-4000-8000-000000000000@edge.invalid:443?type=xhttp&path=%2Ftest&security=tls&insecure=1#Demo";
+        let fresh = parse_data(&mut asset, &opts, link, "sample").unwrap();
+        let mut old = fresh[0].clone();
+        old.proxy["type"] = json!("socks5");
+        old.proxy["server"] = json!("127.0.0.1");
+        old.proxy["port"] = json!(444);
+        old.proxy.as_object_mut().unwrap().remove("network");
+        old.proxy.as_object_mut().unwrap().remove("xhttp-opts");
+        old.legacy_outbound = Some(json!({
+            "protocol":"vless", "settings":{"vnext":[{"address":"edge.invalid","port":443,"users":[{"id":old.proxy["uuid"]}]}]},
+            "streamSettings":{"network":"xhttp","security":"tls","xhttpSettings":{"path":"/test"}}
+        }));
+        let mut state = AppState {
+            nodes: vec![old],
+            ..Default::default()
+        };
+        parser::upgrade_nodes(&mut state);
+        assert_eq!(state.nodes[0].proxy, fresh[0].proxy);
+        // XHTTP 是 VLESS 的传输方式。协议级筛选和只排除该传输的筛选都应有效。
+        for exclude in ["VLESS", "ss|vless", "vless-xhttp"] {
+            let mut nodes = fresh.clone();
+            filter(&mut nodes, &json!({"exclude-type":exclude})).unwrap();
+            assert!(nodes.is_empty());
+        }
+        let mut normal = parser::parse_import(
+            "vless://00000000-0000-4000-8000-000000000000@edge.invalid:443?type=ws",
+            None,
+        )
+        .unwrap();
+        filter(&mut normal, &json!({"exclude-type":"vless-xhttp"})).unwrap();
+        assert_eq!(normal.len(), 1);
+    }
+
     use crate::{
         core::CoreManager,
         profile::Catalog,

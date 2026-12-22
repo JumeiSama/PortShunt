@@ -26,6 +26,13 @@ fn key(n: &ProxyNode, pass: Match) -> Vec<u8> {
     let mut proxy = n.proxy.clone();
     if let Some(obj) = proxy.as_object_mut() {
         obj.remove("name");
+        // 0.8.x 重启时可能移除了 flow: null。只在比较时归一化可选空值，
+        // 不改写原生 YAML，也不能忽略任何实际指定的流控或账号。
+        if matches!(n.protocol.as_str(), "vless" | "vless-xhttp")
+            && obj.get("flow").is_some_and(serde_json::Value::is_null)
+        {
+            obj.remove("flow");
+        }
     }
     let identity = json!([n.subscription_id, n.protocol, n.server, n.remote_port]);
     // 凭据变更的候选数必须按完整原组计算，先匹配一个账号不能使其余账号变成唯一。
@@ -109,6 +116,53 @@ mod tests {
         n.delay_ms = n.enabled.then_some(40);
         n
     }
+    // 0.8.4 从原生 YAML 保存的 XHTTP 仍标作 vless。旧版启动还可能移除空 flow。
+    // 直接从旧格式磁盘状态启动，再以原订阅刷新，确保迁移没有误判成另一个账号。
+    #[test]
+    fn native_xhttp_keeps_the_same_owner_on_first_refresh_after_upgrade() {
+        use crate::state::{AppState, StateStore, new_id};
+        let yaml = r#"proxies:
+  - {name: Old, type: vless, server: test.invalid, port: 443, uuid: 00000000-0000-4000-8000-000000000000, network: xhttp, xhttp-opts: {path: /one}, flow: null}"#;
+        let import = || crate::parser::parse_import(yaml, Some("sub".into())).unwrap();
+        for flow_removed in [false, true] {
+            let mut old = import().remove(0);
+            old.id = "kept".into();
+            old.enabled = true;
+            old.protocol = "vless".into();
+            old.favorite = true;
+            old.local_port = 21199;
+            if flow_removed {
+                old.proxy.as_object_mut().unwrap().remove("flow");
+            }
+            let file = std::env::temp_dir().join(new_id());
+            let saved = AppState {
+                nodes: vec![old.clone()],
+                ..Default::default()
+            };
+            std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
+            let loaded = StateStore::from_file(file.clone()).snapshot();
+            std::fs::remove_file(file).unwrap();
+            assert_eq!(loaded.nodes[0].proxy, old.proxy);
+            assert_eq!(loaded.nodes[0].protocol, "vless-xhttp");
+            let mut fresh = import();
+            assert!(reconcile(loaded.nodes.clone(), &mut fresh).is_empty());
+            assert_eq!(fresh[0].id, "kept");
+            assert_eq!(fresh[0].local_port, 21199);
+            assert!(fresh[0].enabled && fresh[0].favorite);
+            // 账号、非空 flow 或路径变化仍须重新核对，不能借协议迁移放松身份检查。
+            for (key, value) in [
+                ("uuid", json!("00000000-0000-4000-8000-000000000001")),
+                ("flow", json!("xtls-rprx-vision")),
+                ("xhttp-opts", json!({"path":"/two"})),
+            ] {
+                let mut changed = import();
+                changed[0].proxy[key] = value;
+                assert_eq!(reconcile(loaded.nodes.clone(), &mut changed).len(), 1);
+                assert!(!changed[0].enabled);
+            }
+        }
+    }
+
     #[test]
     fn reorder_rename_and_remove_keep_only_the_right_owner() {
         let a = account("A", 21001);
