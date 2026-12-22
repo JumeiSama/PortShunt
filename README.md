@@ -268,7 +268,11 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 ## 版本更新检查
 
-稳定版检查 GitHub Releases。设置中的自动更新可关闭；开启后在启动时及每 6 小时检查，下载并验证版本签名后询问是否安装。选择稍后可在本次运行的设置页继续安装。发行时用 `node scripts/sign-update.mjs <两个 macOS 更新归档> <两个 Windows 安装程序> <两个 Linux DEB>` 签名，向同一版本的 Release 上传安装包、归档、签名、摘要与 `dist/v版本号/latest.json`。密钥留在构建机或由 TAURI_SIGNING_PRIVATE_KEY_PATH 指定。
+稳定版从 GitHub Releases 检查更新。设置中的自动更新可关闭。开启后在启动时及每 6 小时检查，下载并验证版本签名后询问是否安装。选择稍后可在本次运行的设置页继续安装。
+
+手动安装前也能离线验证项目签名。请使用已信任的同版本源码和其中 `tauri.conf.json` 的公钥，把原名安装包和同名 `.sig` 放在同一目录，再运行 `node scripts/sign-update.mjs --verify <安装包路径>`。此检查覆盖内容、原始文件名及版本，无法替代 Apple 公证或 Windows 发布者签名。
+
+发布时将 6 个安装包、2 个 macOS 更新归档及各自的 `.sha256` 置于 `dist/v版本号/`。运行 `node scripts/sign-update.mjs --release` 先核对 8 份摘要，再生成并复核 8 份 `.sig` 和 `latest.json`。清单只列出应用内使用的 6 个升级目标。将这 25 个文件上传到同一个 Release。签名密钥留在构建机，路径可用 `TAURI_SIGNING_PRIVATE_KEY_PATH` 指定。使用临时密钥进行本机回归可运行 `python3 scripts/check-signatures.py`。
 
 `PORTSHUNT_RELEASES_API` 仅覆盖版本查询地址。更新清单和包仍来自配置的正式发行仓库，签名须与应用内公钥和目标版本匹配。
 
