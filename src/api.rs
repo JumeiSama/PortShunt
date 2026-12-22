@@ -799,6 +799,11 @@ async fn rename_subscription(
 struct SectionEdit {
     #[serde(default)]
     edges: Option<[usize; 2]>,
+    // 旧编辑器不传 incremental，仍按整段覆写保存，不能静默改变历史用户的语义。
+    #[serde(default)]
+    incremental: bool,
+    #[serde(default)]
+    network: Option<crate::profile_patch::NetworkPatch>,
     section: String,
     revision: String,
     // null 表示恢复订阅原值，空列表表示明确删除全部规则或代理组。
@@ -839,6 +844,30 @@ async fn document(
         .find(|s| s.id == req.id)
         .ok_or_else(|| ApiError::bad_request("订阅已删除"))?;
     let key = req.section.as_str();
+    if key == "network" {
+        return Ok(Json(json!({
+            "revision":revision(sub), "custom":!sub.profile.network_patch.is_empty(),
+            "network":sub.profile.network_patch,
+            "defaults":crate::profile_patch::NetworkPatch::defaults(&snapshot.settings.network)
+        })));
+    }
+    if key == "effective" || key.starts_with("effective-") {
+        use crate::profile::Mode;
+        let mode = match key {
+            "effective" => None,
+            "effective-rule" => Some(Mode::Rule),
+            "effective-global" => Some(Mode::Global),
+            "effective-direct" => Some(Mode::Direct),
+            _ => return Err(ApiError::bad_request("未知代理模式")),
+        };
+        return tokio::task::spawn_blocking(move || {
+            crate::profile_patch::preview(snapshot, &req.id, mode)
+        })
+        .await
+        .map_err(|_| ApiError::internal("生成生效配置中断"))?
+        .map(Json)
+        .map_err(ApiError::bad_request);
+    }
     let raw = ports::local_document(&snapshot, sub)?;
     if key == "export" {
         let ext = if serde_yaml::from_str::<serde_yaml::Value>(&raw).is_ok_and(|v| v.is_mapping()) {
@@ -852,10 +881,8 @@ async fn document(
     let text = match key {
         "file" => raw,
         "rules" | "proxy-groups" => {
-            let mut doc = serde_yaml::from_str::<serde_yaml::Value>(&raw).unwrap_or_default();
-            doc.apply_merge()
-                .map_err(|_| ApiError::bad_request("无法解析 YAML 合并字段"))?;
-            let data = serde_json::to_value(doc).unwrap_or_default();
+            let data =
+                crate::profile_patch::source_document(&raw).map_err(ApiError::bad_request)?;
             // 必须从这一份快照取名称和覆盖值。另一订阅可以有同名组，系统
             // 代理的全局目录也可能刚刚换源。下拉选项只需名称，无需返回节点凭据。
             let group_names = sub
@@ -877,18 +904,14 @@ async fn document(
                 .flat_map(|o| o.keys())
                 .collect::<Vec<_>>();
             editor = json!({"nodes":nodes, "groups":group_names, "providers":providers,
+                "incremental":!sub.profile.sections.contains_key(key),
                 "edges":sub.profile.section_edges.get(key)});
             // 恢复操作先在草稿中预览。最终持久化仍通过 revision 校验并传 null。
-            if sub.profile.sections.contains_key(key) {
+            if sub.profile.customized(key) {
                 editor["original"] = data.get(key).cloned().unwrap_or(json!([]));
             }
-            let list = sub
-                .profile
-                .sections
-                .get(key)
-                .or_else(|| data.get(key))
-                .cloned()
-                .unwrap_or(json!([]));
+            let list = crate::profile_patch::section(&sub.profile, key, &data[key])
+                .map_err(ApiError::bad_request)?;
             if key == "rules" {
                 list.as_array()
                     .into_iter()
@@ -904,7 +927,7 @@ async fn document(
         _ => return Err(ApiError::bad_request("未知编辑类型")),
     };
     Ok(Json(
-        json!({"text":text,"editor":editor,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.sections.contains_key(key)}),
+        json!({"text":text,"editor":editor,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.customized(key)}),
     ))
 }
 
@@ -1004,6 +1027,11 @@ async fn refresh_subscription(
         return Err(ApiError::bad_request("请输入 1 至 80 个字符的订阅名称"));
     }
     let mut snapshot = context.store.snapshot();
+    let original = if payload.edit.is_some() {
+        ports::local_document(&snapshot, &old)?
+    } else {
+        String::new()
+    };
     let profile = &mut snapshot
         .subscriptions
         .iter_mut()
@@ -1031,21 +1059,24 @@ async fn refresh_subscription(
                 )
             }
             "rules" | "proxy-groups" => {
-                if let Some(text) = &edit.text {
-                    let rows = parse_section(key, text).map_err(ApiError::bad_request)?;
-                    profile.section_edges.remove(key);
-                    if let Some([head, tail]) = edit.edges {
-                        let len = rows.as_array().map_or(0, Vec::len);
-                        if head.saturating_add(tail) > len {
-                            return Err(ApiError::bad_request("编辑分区与条目数量不一致"));
-                        }
-                        profile.section_edges.insert(key.into(), [head, tail]);
-                    }
-                    profile.sections.insert(key.into(), rows);
-                } else {
-                    profile.sections.remove(key);
-                    profile.section_edges.remove(key);
-                }
+                let rows = edit
+                    .text
+                    .as_ref()
+                    .map(|text| parse_section(key, text))
+                    .transpose()
+                    .map_err(ApiError::bad_request)?;
+                crate::profile_patch::set_section(
+                    profile,
+                    key,
+                    rows,
+                    edit.edges,
+                    edit.incremental,
+                    &original,
+                )
+                .map_err(ApiError::bad_request)?;
+            }
+            "network" => {
+                profile.network_patch = edit.network.clone().unwrap_or_default();
             }
             _ => return Err(ApiError::bad_request("未知编辑类型")),
         }
@@ -1184,6 +1215,7 @@ async fn refresh_subscription(
             crate::profile::Catalog::check_overrides(state, &id)?;
             if payload.edit.is_some()
                 || !old.profile.sections.is_empty()
+                || !old.profile.incremental.is_empty()
                 || state.settings.rules.iter().any(
                     |r| matches!(&r.action,crate::routing::Action::Group{source,..} if source==&id),
                 )

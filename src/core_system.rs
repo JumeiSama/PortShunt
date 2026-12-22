@@ -169,7 +169,9 @@ impl CoreManager {
     // 网卡进程始终把 TCP 和 UDP 送到同一套普通权限规则引擎。切换线路先准备新内核，
     // 等网卡确认目标更新再替换旧内核，因此订阅数据不需要交给管理员进程。
     fn tun_network(state: &AppState) -> Result<crate::resources::Network, String> {
-        let net = state.settings.network.clone();
+        // 初次启动还没有显式选中来源，沿用规则引擎实际解析出的默认订阅。
+        // 手工节点和跨订阅配置不会借用某个成员订阅的 TUN 覆写。
+        let net = crate::profile_patch::effective_network(state, &Catalog::new(state).source)?;
         net.tun.validate()?;
         Ok(net)
     }

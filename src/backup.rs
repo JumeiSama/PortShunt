@@ -109,6 +109,7 @@ async fn restore(
     state.settings.network.apply(&mut json!({}))?;
     for sub in &state.subscriptions {
         crate::profile::Catalog::check_overrides(&state, &sub.id)?;
+        crate::profile_patch::effective_network(&state, &sub.id)?.apply(&mut json!({}))?;
         rules.extend(sub.profile.rules.iter().cloned());
         rules.extend(sub.profile.overrides.iter().cloned());
         for a in &sub.profile.assets {

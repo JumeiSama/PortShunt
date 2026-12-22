@@ -11,6 +11,7 @@ mod lan;
 mod network_service;
 mod parser;
 mod profile;
+mod profile_patch;
 mod resources;
 mod routing;
 mod shortcuts;
