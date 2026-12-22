@@ -100,6 +100,42 @@ async function loginItem(enable) {
 }
 $("autoStart").onchange = event => loginItem(event.target.checked);
 
+// 关窗行为和登录启动一样立即生效。只提交这个开关，避免顺带保存未完成的网络配置。
+const closeToggle = $("hideOnClose");
+let savingClose = false;
+function syncClosePreference() {
+  if (savingClose) return;
+  closeToggle.checked = appState.settings.hideOnClose ?? true;
+  closeToggle.disabled = false;
+  const windows = appState.platform === "windows";
+  const hint = closeToggle.checked
+    ? windows ? "代理继续运行。左键单击托盘图标打开窗口，右键选择退出。"
+              : "代理继续运行，程序坞图标隐藏。可从菜单栏打开窗口或退出。"
+    : "关闭窗口将退出 PortShunt 并停止代理。";
+  if ($("closeHint").textContent !== hint) $("closeHint").textContent = hint;
+  const button = document.querySelector('[data-window="close"]');
+  button.title = closeToggle.checked ? "关闭到托盘" : "退出 PortShunt";
+  button.setAttribute("aria-label", button.title);
+}
+closeToggle.onchange = async () => {
+  const next = closeToggle.checked;
+  savingClose = true;
+  closeToggle.disabled = true;
+  try {
+    const enabled = await api("/settings/hide-on-close", {method:"POST", body:next, signal:AbortSignal.timeout(10000)});
+    // 丢弃写入前发起的轮询，避免响应倒序时短暂显示旧值。
+    refreshSequence++;
+    appState.settings.hideOnClose = enabled;
+  } catch (error) {
+    notify("未能保存关窗设置，" + error.message);
+    void refresh();
+  } finally {
+    savingClose = false;
+    syncClosePreference();
+    document.dispatchEvent(new Event("portshunt:settings"));
+  }
+};
+
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach((button) => button.addEventListener("click", () => { if (button.dataset.tab) setScope(button.dataset.tab); navigate(button.dataset.goto); }));
 
@@ -570,13 +606,13 @@ function renderState() {
   if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
   syncTun();
   systemCommands();
+  syncClosePreference();
   if (!settingsDirty) {
     loadAdvanced();
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=appState.settings.network?.[k] ?? (k==="wakeRestart"));
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
     $("testMinutes").value = String(appState.settings.testMinutes || 0);
-    $("hideOnClose").checked = !!appState.settings.hideOnClose;
     $("basePort").value = appState.settings.basePort || 20001;
     $("allowLan").checked = Boolean(appState.settings.allowLan);
     $("settingsForm").classList.remove("dirty");
@@ -692,7 +728,7 @@ $("addSubscription").addEventListener("click", async (event) => {
   }
 });
 
-// 登录启动直接写入操作系统，不属于待保存的应用偏好。只有后者需要防止五秒轮询覆盖。
+// 单独生效的开关不计入表单草稿。其余应用偏好需要防止五秒轮询覆盖。
 const settingsForm = $("settingsForm");
 let settingsRevision = 0;
 let noticeTimer;
@@ -708,7 +744,7 @@ function showSaveState(pending) {
   $("settingsNotice").textContent = pending ? "" : settingsDirty ? "有未保存的修改" : "设置已保存";
 }
 function markPreferencesDirty(event) {
-  if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit")) return;
+  if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;
@@ -777,7 +813,6 @@ settingsForm.addEventListener("submit", async (event) => {
     },
     refreshMinutes: Number($("refreshMinutes").value),
     testMinutes: Number($("testMinutes").value),
-    hideOnClose: $("hideOnClose").checked,
     allowLan: $("allowLan").checked,
     basePort: Number($("basePort").value),
     theme: $("themeMode").value,

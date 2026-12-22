@@ -24,7 +24,7 @@
 </head>
 <body>
   <div id="titlebar" hidden>
-    <div id="dragZone"><img src="/mark.svg" alt=""> PortShunt</div>
+    <div id="dragZone"><img src="/app-icon.png" alt=""> PortShunt</div>
     <div class="caption-buttons">
       <button data-window="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 16 16"><path d="M3 11h10"/></svg></button>
       <button data-window="maximize" title="最大化" aria-label="最大化"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 3V1.5h8.5V10H13"/></svg></button>
@@ -35,7 +35,7 @@
   <div class="app-shell">
     <aside id="navigation" class="sidebar">
       <a class="brand" data-goto="dashboard" href="#dashboard" aria-label="PortShunt 仪表盘">
-        <img class="brand-mark" src="/mark.svg" alt="">
+        <img class="brand-mark" src="/app-icon.png" alt="">
         <strong>PortShunt</strong>
       </a>
 
@@ -424,7 +424,7 @@
               <button class="link-button" type="button" id="resetLook">恢复主题默认值</button>
             </details>
             <label class="setting-toggle"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">仅启动应用，不自动开启代理。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
-            <label class="setting-toggle"><span><b>关闭窗口后留在菜单栏或托盘</b><small>代理服务和定时任务继续运行，可从菜单栏或托盘退出。</small></span><input id="hideOnClose" type="checkbox"><i></i></label>
+            <label class="setting-toggle"><span><b>关闭窗口后继续在后台运行</b><small id="closeHint">代理和定时任务继续运行。切换后立即生效。</small></span><input id="hideOnClose" type="checkbox" checked disabled><i></i></label>
           </section>
           <details class="panel extra" id="shortcuts">
             <summary>全局快捷键 <small id="keyCount"></small></summary>

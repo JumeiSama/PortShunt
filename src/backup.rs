@@ -102,6 +102,7 @@ async fn restore(
     let Archive { mut state, assets } = archive;
     let root = context.store.directory();
     state.running = false;
+    state.upgrade_close_preference(cfg!(windows));
     crate::parser::upgrade_nodes(&mut state);
     state.assign_selected()?;
     let mut rules = crate::routing::compile(&state.settings.rules, "default")?;

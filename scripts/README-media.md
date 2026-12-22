@@ -11,7 +11,7 @@ npm run media:icons
 npm run media:capture
 ```
 
-生成 ICNS 需要 macOS 自带的 `iconutil`。截图支持 Playwright 自带 Chromium，未安装时可用 `PORTSHUNT_BROWSER` 指定浏览器程序；macOS 默认回退到已安装的 Chrome，使用独立临时配置。
+重新生成桌面图标需要 Xcode 附带的 Icon Composer 和 macOS 自带的 `iconutil`。截图支持 Playwright 自带 Chromium，未安装时可用 `PORTSHUNT_BROWSER` 指定浏览器程序。macOS 默认回退到已安装的 Chrome，使用独立临时配置。
 
 截图脚本只监听随机回环端口，拦截 API，拒绝外部网络。它使用产品页面的实际导航按钮生成仪表盘、多端口、系统代理、系统规则、订阅、资源与检查、实时连接、历史流量、运行日志和应用设置等十六张 1300×1000 图片（含深色和纯黑色仪表盘、软件更新悬停效果），以及 1200×630 分享封面。系统代理截图保留 Windows 窗口布局，以匹配 TUN 指南。
 

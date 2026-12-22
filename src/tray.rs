@@ -15,8 +15,27 @@ use tauri::{
     tray::TrayIconBuilder,
 };
 
+pub fn hide(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window("main") {
+        // 保留同一个 WebView 和所有监听器。仅在关窗成功后切换为菜单栏应用，
+        // 普通最小化和切换应用仍由系统管理，避免误删程序坞里的恢复入口。
+        window.hide()?;
+        #[cfg(target_os = "macos")]
+        app.set_activation_policy(tauri::ActivationPolicy::Accessory)?;
+    }
+    Ok(())
+}
+
 pub fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        // 菜单、快捷键、Finder 重开和退出失败共用此入口。先恢复普通应用身份，
+        // 再激活窗口，让 Dock 和应用菜单一起回来，避免连续开关时的延时竞争。
+        #[cfg(target_os = "macos")]
+        if let Err(error) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
+            app.state::<AppContext>()
+                .store
+                .log(format!("[桌面操作] 恢复程序坞失败：{error}"));
+        }
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -173,22 +192,56 @@ impl Services {
         }
     }
 
+    #[cfg(target_os = "macos")]
     fn image(self) -> tauri::image::Image<'static> {
-        // 闲置时保留 macOS 单色模板，Windows 使用灰色底图。运行时三个独立的
-        // 标记分别位于右下、右上和底边，同时开启也不会互相覆盖。
-        #[cfg(target_os = "macos")]
-        if self == Self::default() {
-            return tauri::image::Image::new(include_bytes!("../icons/tray-template.rgba"), 36, 36);
+        // 模板的 alpha 只描述交汇线。AppKit 根据菜单栏背景和选中状态着色，
+        // 使用与服务状态无关的模板，即使只改变壁纸也无需轮询深浅色模式。
+        const TEMPLATE: &[u8; 44 * 44 * 4] = include_bytes!("../icons/tray-template.rgba");
+        tauri::image::Image::new(TEMPLATE, 44, 44)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn image(self) -> tauri::image::Image<'static> {
+        self.windows_image()
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn badge_mask(self) -> u8 {
+        u8::from(self.system) | (u8::from(self.tun) << 1) | (u8::from(self.ports) << 2)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn update_icon(self, icon: &tauri::tray::TrayIcon) -> tauri::Result<()> {
+        use std::ffi::c_void;
+        unsafe extern "C" {
+            fn portshunt_status_badges(item: *const c_void, mask: u8);
         }
-        let mut pixels = include_bytes!("../icons/tray.rgba").to_vec();
+        // with_inner_tray_icon 把回调送到 AppKit 主线程。NSStatusItem 在回调中由
+        // Retained 持有，原生层只同步借用指针，绝不跨线程缓存或自行释放它。
+        icon.with_inner_tray_icon(move |inner| {
+            if let Some(item) = inner.ns_status_item() {
+                unsafe {
+                    portshunt_status_badges(std::ptr::from_ref(&*item).cast(), self.badge_mask())
+                }
+            }
+        })
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn update_icon(self, icon: &tauri::tray::TrayIcon) -> tauri::Result<()> {
+        icon.set_icon(Some(self.windows_image()))
+    }
+
+    #[cfg(any(not(target_os = "macos"), test))]
+    fn windows_image(self) -> tauri::image::Image<'static> {
+        // Windows 待机和运行时使用同一份分层图标的渲染结果，只给已开启的服务加标记。
+        const BASE: &[u8; 36 * 36 * 4] = include_bytes!("../icons/tray.rgba");
+        if self == Self::default() {
+            return tauri::image::Image::new(BASE, 36, 36);
+        }
+        let mut pixels = BASE.to_vec();
         for (index, px) in pixels.chunks_exact_mut(4).enumerate() {
             let (x, y) = ((index % 36) as f64 + 0.5, (index / 36) as f64 + 0.5);
-            if self == Self::default() {
-                // 保留明暗差，直接填充同一灰值会让 Windows 待机图标只剩一块方形。
-                let gray = (u16::from(px[0]) * 3 + u16::from(px[1]) * 6 + u16::from(px[2])) / 10;
-                px[..3].fill(gray as u8);
-                continue;
-            }
             // 距离场边缘按像素覆盖率混合，使系统缩放到 16 或 18 点后仍有清楚的轮廓。
             let badge = if self.system && y >= 18.0 {
                 ((x - 29.0).hypot(y - 29.0) - 5.7, [41, 236, 151])
@@ -579,11 +632,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                         if last.map(|v| v.0) == Some(services) {
                             return Ok(());
                         }
-                        if cfg!(target_os = "macos") && services == Services::default() {
-                            icon.set_icon_templated(Some(services.image()))
-                        } else {
-                            icon.set_icon(Some(services.image()))
-                        }
+                        services.update_icon(&icon)
                     });
                 match result {
                     Ok(()) => last = Some(key),
@@ -619,11 +668,28 @@ mod tests {
                 tun: mask & 2 != 0,
                 ports: mask & 4 != 0,
             };
-            let image = state.image();
+            let image = state.windows_image();
             assert_eq!(image.rgba().len(), 36 * 36 * 4);
             assert!(images.insert(image.rgba().to_vec()));
             assert!(tips.insert(state.description()));
+            assert_eq!(state.badge_mask(), mask);
+            #[cfg(target_os = "macos")]
+            assert_eq!(state.image().rgba(), Services::default().image().rgba());
         }
+        assert_eq!(
+            Services::default().windows_image().rgba(),
+            include_bytes!("../icons/tray.rgba")
+        );
+        let template = include_bytes!("../icons/tray-template.rgba");
+        assert_eq!(template.len(), 44 * 44 * 4);
+        let ink = template
+            .chunks_exact(4)
+            .filter(|p| p[3] > 0)
+            .collect::<Vec<_>>();
+        assert!((250..850).contains(&ink.len()));
+        assert!(ink.iter().all(|p| p[..3] == [0, 0, 0]));
+        // 底部 8 个像素是独立状态标记的位置，不能覆盖主图形的线路。
+        assert!(template[36 * 44 * 4..].chunks_exact(4).all(|p| p[3] == 0));
         assert_eq!(rate(1536.0 * 1024.0), "1.5 MB/s");
     }
 

@@ -15,12 +15,14 @@ fn main() {
     #[cfg(target_os = "macos")]
     {
         println!("cargo:rerun-if-changed=src/app_icon_macos.mm");
+        println!("cargo:rerun-if-changed=src/status_badges_macos.mm");
         println!("cargo:rustc-link-lib=framework=AppKit");
         cc::Build::new()
             .cpp(true)
             .std("c++14")
             .flag("-fobjc-arc")
             .file("src/app_icon_macos.mm")
+            .file("src/status_badges_macos.mm")
             .compile("app_icon");
     }
     #[cfg(windows)]

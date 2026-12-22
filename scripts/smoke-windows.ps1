@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $origin = 'http://127.0.0.1:23456'
 $headers = @{ Origin=$origin; 'X-PortShunt-UI'='1' }
-function Invoke-PortShuntPost([string]$Path, [hashtable]$Payload = @{}) {
+function Invoke-PortShuntPost([string]$Path, [object]$Payload = @{}) {
     Invoke-RestMethod -Uri "$origin/$Path" -Method Post -Headers $headers -NoProxy -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $Payload -Compress) -TimeoutSec 12
 }
 function Get-PortShuntState {
@@ -74,12 +74,33 @@ try {
     if (!$ready.restarted -or $newState.systemProxy.port -ne $state.systemProxy.port -or $newState.running) { throw 'Restart changed public listener' }
     $current = Get-ItemProperty $settings
     if ($state.running -or $state.systemProxy.message -or !$state.systemProxy.port -or $current.ProxyEnable -ne 1 -or $current.ProxyServer -ne "127.0.0.1:$($state.systemProxy.port)") {throw 'WinINet was not set to the independent listener'}
+    # 通过标题栏的真实关闭入口验证默认行为。窗口消失后继续读取状态并连接原有代理端口，
+    # 防止“只是最小化”或“主程序仍在但内核停了”也能通过测试。
+    if (!$state.settings.hideOnClose -or !(Invoke-PortShuntPost 'window?status').visible) { throw 'Expected a visible window with background mode on' }
+    Invoke-PortShuntPost 'window?close' | Out-Null
+    for ($i = 0; $i -lt 25; $i++) {
+        Start-Sleep -Milliseconds 200
+        if (!(Invoke-PortShuntPost 'window?status').visible) { break }
+    }
+    if ($i -eq 25) { throw 'Window stayed visible after close' }
+    $background = Get-PortShuntState
+    if ($background.systemProxy.port -ne $state.systemProxy.port -or $background.systemProxy.message) { throw 'Closing the window stopped the proxy' }
+    $client = [Net.Sockets.TcpClient]::new()
+    try {
+        $client.Connect('127.0.0.1', [int]$background.systemProxy.port)
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = 4000
+        $stream.Write([byte[]](5,1,0), 0, 3)
+        if ($stream.ReadByte() -ne 5 -or $stream.ReadByte() -ne 0) { throw 'SOCKS handshake failed in background' }
+    } finally { $client.Dispose() }
+    Write-Host 'Title bar close hid the window and preserved the live SOCKS listener'
 } finally {
     Invoke-PortShuntPost 'api/system-proxy' @{action='disable'} | Out-Null
 }
 $after = Get-ItemProperty $settings
 if ([int]$before.ProxyEnable -ne [int]$after.ProxyEnable -or [string]$before.ProxyServer -ne [string]$after.ProxyServer -or [string]$before.ProxyOverride -ne [string]$after.ProxyOverride) {throw 'Original Windows settings were not restored'}
 Write-Host 'Windows system proxy enable / restore passed without any selected ports'
-Invoke-PortShuntPost 'window?minimize' | Out-Null
-Start-Sleep -Milliseconds 400
+# 关闭驻留后再发送关窗请求，调用方等待安装后的同一个进程真正退出。
+Invoke-PortShuntPost 'api/settings/hide-on-close' $false | Out-Null
+if ((Get-PortShuntState).settings.hideOnClose) { throw 'Background preference was not disabled' }
 Invoke-PortShuntPost 'window?close' | Out-Null

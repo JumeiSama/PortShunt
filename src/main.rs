@@ -137,14 +137,18 @@ fn main() {
         }
         if let tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::CloseRequested { ref api, .. },
+            ref label,
             ..
         } = event
+            && label == "main"
         {
             // 关闭和彻底退出分开处理，避免窗口销毁后无法从菜单栏重新打开。
             api.prevent_close();
-            if store.data.read().unwrap().settings.hide_on_close {
-                if let Some(w) = handle.get_webview_window("main") {
-                    let _ = w.hide();
+            let background = store.data.read().unwrap().settings.hide_on_close;
+            if background {
+                if let Err(error) = tray::hide(handle) {
+                    store.log(format!("[桌面操作] 隐藏主窗口失败：{error}"));
+                    tray::show(handle);
                 }
             } else {
                 handle.exit(0);
@@ -210,5 +214,10 @@ async fn window_action(
     if result.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    axum::Json(serde_json::json!({"maximized":window.is_maximized().unwrap_or(false),"fullscreen":window.is_fullscreen().unwrap_or(false)})).into_response()
+    axum::Json(serde_json::json!({
+        "visible": window.is_visible().unwrap_or(false),
+        "maximized":window.is_maximized().unwrap_or(false),
+        "fullscreen":window.is_fullscreen().unwrap_or(false)
+    }))
+    .into_response()
 }

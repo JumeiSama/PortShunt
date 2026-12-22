@@ -47,7 +47,7 @@ jobs:
             python scripts/smoke-tun.py
             if ($LASTEXITCODE) { throw 'TUN smoke failed' }
             ./scripts/smoke-windows.ps1
-            if (!$app.WaitForExit(5000)) { throw 'Window close failed' }
+            if (!$app.WaitForExit(5000)) { throw 'Closing with background mode disabled should exit' }
           } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }
           $name = 'PortShunt_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_x64_setup.exe'
           New-Item -ItemType Directory -Path dist -Force | Out-Null

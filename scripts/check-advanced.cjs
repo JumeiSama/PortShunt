@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
   const browser=await chromium.launch({executablePath:fs.existsSync(chromium.executablePath())?undefined:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   try{
     const page=await browser.newPage({viewport:{width:920,height:640},colorScheme:'dark',reducedMotion:'reduce'});
-    let failRestart=false;
+    let failRestart=false,failClose=false;
     const errors=[],state=fixture.response('/api/state',{},'windows'),calls=[];
     state.portInfo={20001:{note:"个人环境",tags:["A01"]},20999:{missing:"旧订阅 · 节点 1",tags:[]}};
     state.nodes.push(...Array.from({length:682},(_,i)=>({...state.nodes[2],id:'n'+i,name:"示例节点 "+i,subscriptionId:i<226?'personal':i<451?'office':'third'})));
@@ -21,6 +21,12 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
       const send=json=>r.fulfill({json});
       if(key==='/window')return send({});
       if(key==='/api/state')return send(state);
+      if(key==='/api/settings/hide-on-close'){
+        calls.push([key,b]);
+        if(failClose)return r.fulfill({status:500,json:{error:'模拟写入失败'}});
+        state.settings.hideOnClose=b;
+        return send(b);
+      }
       if(key==='/api/settings/theme'){
         calls.push([key,b]);
         state.settings.theme=b;
@@ -140,10 +146,27 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     assert.equal(calls.at(-1)[1].section,'export');await click('#renameCancel');
     await click('[data-view=settings]');await click('.look-box summary');
     await page.fill('#fontSize','16');
+    // 操作真实玻璃开关。切换不能顺带保存草稿，写入失败要回滚，轮询不能丢失字体修改。
+    const background=page.locator('.flip.preference').filter({hasText:'关闭窗口后继续在后台运行'}).getByRole('switch');
+    assert.equal(await background.getAttribute('aria-checked'),'true');
+    assert.equal(await page.getAttribute('[data-window=close]','title'),'关闭到托盘');
+    for(const [requested,reject] of [[false,false],[true,true],[true,false]]){
+      failClose=reject;
+      await background.click();
+      await page.waitForFunction(()=>!document.getElementById('hideOnClose').disabled);
+      assert.deepEqual(calls.at(-1),['/api/settings/hide-on-close',requested]);
+      if(reject)await page.getByText(/未能保存关窗设置/).waitFor();
+      await page.evaluate(()=>refresh());
+      const expected=reject?!requested:requested;
+      assert.equal(await page.isChecked('#hideOnClose'),expected);
+      assert.equal(await page.getAttribute('[data-window=close]','title'),expected?'关闭到托盘':'退出 PortShunt');
+      assert.equal(await page.inputValue('#fontSize'),'16');
+    }
     await page.fill('#bypass','*.example.org\n192.0.2.3');await click('#bypassPills button');
     await page.fill('#dnsPolicy','+.example.org=1.1.1.1');
     await click('.settings-actions .press button');
     assert.equal(calls.at(-1)[1].appearance.fontSize,16);
+    assert.ok(!Object.hasOwn(calls.at(-1)[1],'hideOnClose'));
     assert.equal(calls.at(-1)[1].network.wakeRestart,true);
     assert.equal(calls.at(-1)[1].network.bypass,'192.0.2.3');
     await click('#openDns');await page.locator('#dnsRows').getByText('35 ms').waitFor();

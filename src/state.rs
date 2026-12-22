@@ -11,6 +11,12 @@ use uuid::Uuid;
 
 const MAX_LOG_LINES: usize = 500;
 
+// 新装和没有此字段的早期配置应有相同的关窗行为。serde 的 bool 默认值是 false，
+// 因此不能只改 AppSettings::default，否则升级用户仍会意外中止正在使用的代理。
+fn default_hide_on_close() -> bool {
+    true
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -25,7 +31,7 @@ pub struct AppSettings {
     pub refresh_minutes: u32,
     #[serde(default)]
     pub test_minutes: u32,
-    #[serde(default)]
+    #[serde(default = "default_hide_on_close")]
     pub hide_on_close: bool,
     #[serde(default)]
     pub network: crate::resources::Network,
@@ -60,7 +66,7 @@ impl Default for AppSettings {
             appearance: Default::default(),
             refresh_minutes: 0,
             test_minutes: 0,
-            hide_on_close: false,
+            hide_on_close: default_hide_on_close(),
             network: Default::default(),
             rules: vec![],
         }
@@ -130,6 +136,10 @@ pub struct AppState {
     #[serde(default)]
     pub ports: std::collections::BTreeMap<u16, PortInfo>,
     pub settings: AppSettings,
+    // 旧客户端在任何一次保存时都会写入 hideOnClose=false，无法据此判断用户是否操作过开关。
+    // 独立记录新版开关的主动选择，防止 Windows 下次启动时再次覆盖用户选择的“退出”。
+    #[serde(default)]
+    pub close_preference_set: bool,
     pub nodes: Vec<ProxyNode>,
     pub subscriptions: Vec<Subscription>,
     pub running: bool,
@@ -147,6 +157,12 @@ pub struct PortInfo {
     pub missing: Option<String>,
 }
 impl AppState {
+    pub fn upgrade_close_preference(&mut self, windows: bool) {
+        if windows && !self.close_preference_set {
+            self.settings.hide_on_close = default_hide_on_close();
+        }
+    }
+
     pub fn blocked(&self) -> Vec<u16> {
         self.ports
             .iter()
@@ -211,6 +227,7 @@ impl StateStore {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<AppState>(&bytes).ok())
             .unwrap_or_default();
+        initial.upgrade_close_preference(cfg!(windows));
         crate::parser::upgrade_nodes(&mut initial);
         // 升级时回收旧版分给未选节点的端口。已绑定端口不重新排序，浏览器配置无需修改。
         for node in initial.nodes.iter_mut().filter(|n| !n.enabled) {
@@ -241,6 +258,21 @@ impl StateStore {
     pub fn save(&self) -> Result<(), String> {
         let _guard = self.writes.lock().expect("save lock poisoned");
         self.write_snapshot(&self.snapshot())
+    }
+
+    pub fn set_hide_on_close(&self, enabled: bool) -> Result<(), String> {
+        // 此开关随时可改，不触碰代理内核或尚未提交的网络表单。沿用配置写锁顺序，
+        // 在落盘失败时恢复两个字段，保证关窗时读取到的行为与界面显示一致。
+        let _guard = self.writes.lock().expect("save lock poisoned");
+        let mut state = self.data.write().expect("state lock poisoned");
+        let previous = (state.settings.hide_on_close, state.close_preference_set);
+        state.settings.hide_on_close = enabled;
+        state.close_preference_set = true;
+        if let Err(error) = self.write_snapshot(&state) {
+            (state.settings.hide_on_close, state.close_preference_set) = previous;
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn update_subscription_info(
@@ -354,6 +386,42 @@ pub fn app_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_defaults_migrate_windows_and_preserve_saved_choices() {
+        assert!(AppState::default().settings.hide_on_close);
+        let mut legacy = serde_json::json!(AppState::default());
+        legacy.as_object_mut().unwrap().remove("closePreferenceSet");
+        legacy["settings"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hideOnClose");
+        let missing: AppState = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(missing.settings.hide_on_close);
+        legacy["settings"]["hideOnClose"] = false.into();
+        let mut old: AppState = serde_json::from_value(legacy).unwrap();
+        old.upgrade_close_preference(false);
+        assert!(!old.settings.hide_on_close);
+        old.upgrade_close_preference(true);
+        assert!(old.settings.hide_on_close);
+
+        let path = std::env::temp_dir().join(format!("{}.json", new_id()));
+        for enabled in [false, true, false] {
+            StateStore::from_file(path.clone())
+                .set_hide_on_close(enabled)
+                .unwrap();
+            let mut reloaded = StateStore::from_file(path.clone()).snapshot();
+            reloaded.upgrade_close_preference(true);
+            assert_eq!(reloaded.settings.hide_on_close, enabled);
+        }
+        // 将文件当作父目录，稳定制造一次写入失败，不依赖运行测试的用户权限。
+        let failed = StateStore::from_file(path.join("state.json"));
+        assert!(failed.set_hide_on_close(false).is_err());
+        assert!(failed.snapshot().settings.hide_on_close);
+        assert!(!failed.snapshot().close_preference_set);
+        fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn rename_one_of_two_same_host_subscriptions_and_reload() {
         let path = std::env::temp_dir().join(format!("{}.json", new_id()));

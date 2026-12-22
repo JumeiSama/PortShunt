@@ -85,6 +85,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/system-proxy", post(set_system_proxy))
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
+        .route("/api/settings/hide-on-close", post(save_hide_on_close))
         .route("/api/settings/theme", post(save_theme))
         .route("/api/settings/rules", post(save_rules))
         .route("/api/update", get(check_update))
@@ -531,6 +532,17 @@ async fn save_theme(
     Ok(Json(json!({"saved":true})))
 }
 
+async fn save_hide_on_close(
+    State(context): State<AppContext>,
+    Json(enabled): Json<bool>,
+) -> Result<Json<bool>, ApiError> {
+    context
+        .store
+        .set_hide_on_close(enabled)
+        .map_err(ApiError::internal)?;
+    Ok(Json(enabled))
+}
+
 async fn save_settings(
     State(context): State<AppContext>,
     Json(payload): Json<AppSettings>,
@@ -573,7 +585,12 @@ async fn save_settings(
         .cores
         .edit_nodes(|state| {
             let rules = std::mem::take(&mut state.settings.rules);
-            state.settings = AppSettings { rules, ..payload };
+            // 关窗行为与规则均有独立保存入口。即使表单请求晚到，也不能撤销已经生效的选择。
+            state.settings = AppSettings {
+                rules,
+                hide_on_close: state.settings.hide_on_close,
+                ..payload
+            };
             Ok(())
         })
         .map_err(ApiError::bad_request)?;
@@ -1975,6 +1992,9 @@ mod tests {
             store,
         };
         let mut stale = context.store.snapshot().settings;
+        let _ = save_hide_on_close(State(context.clone()), Json(false))
+            .await
+            .unwrap();
         let rules = vec![crate::routing::Rule {
             kind: crate::routing::Kind::Domain,
             value: "example.org".into(),
@@ -1995,6 +2015,8 @@ mod tests {
         .unwrap();
         let result = StateStore::from_file(file.clone()).snapshot();
         assert!(result.settings.network.geo_auto);
+        assert!(!result.settings.hide_on_close);
+        assert!(result.close_preference_set);
         assert_eq!(result.settings.rules, rules);
         drop(_downloading);
         let _ = save_rules(State(context.clone()), Json(vec![]))
