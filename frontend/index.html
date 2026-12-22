@@ -348,13 +348,36 @@
         <div class="page-heading"><div class="segments" id="connectionScopes" aria-label="连接入口"><button data-scope-id="system" aria-pressed="true">系统代理 / TUN</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
         <section class="panel monitor-panel">
           <div id="liveStats"></div>
+          <div class="journal-actions">
+            <div id="requestState" role="group" aria-label="连接状态">
+              <button aria-pressed="true" data-state="active">活动</button>
+              <button aria-pressed="false" data-state="ended">已结束</button>
+              <button aria-pressed="false" data-state="failed">失败</button>
+              <button aria-pressed="false" data-state="all">全部</button>
+            </div>
+            <button id="filterHelp" class="link-button" aria-expanded="false" aria-controls="buildFilter">组合筛选</button>
+            <button id="archiveToggle" class="link-button">暂停记录</button>
+            <button id="archiveClear" class="link-button">清空记录</button>
+          </div>
+          <form id="buildFilter" class="monitor-tools" hidden>
+            <select id="filterMode" aria-label="条件类型"><option value="">包含</option><option value="-">排除</option></select>
+            <select id="filterField" aria-label="查找字段">
+              <option value="app">应用</option><option value="process">进程</option><option value="host">域名</option><option value="ip">目标 IP</option>
+              <option value="port">目标端口</option><option value="in">入口端口</option><option value="node">出口节点</option><option value="route">完整线路</option>
+              <option value="rule">命中规则</option><option value="error">失败原因</option>
+            </select>
+            <input type="search" class="search-input" id="filterValue" aria-label="条件内容" placeholder="输入条件值" maxlength="253" autocomplete="off" required>
+            <button class="button button-small">添加条件</button><button class="link-button" type="button" id="clearFilters">重置筛选</button>
+            <small>空格连接多个条件，减号表示排除。示例  app:Mail -host:example.org</small>
+          </form>
           <div class="monitor-tools">
-            <input type="search" class="search-input" id="connectionFilter" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
+            <input type="search" class="search-input" id="connectionFilter" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
             <select id="protocolFilter" aria-label="协议"><option value="">全部协议</option><option>TCP</option><option>UDP</option></select>
             <select id="liveOrder" aria-label="排序"><option value="start">最新连接</option><option value="download">下载最多</option><option value="upload">上传最多</option><option value="duration">时长最长</option></select>
             <button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button>
           </div>
           <div class="monitor-strip"><span id="liveStatus"></span><button class="link-button" id="showFailures" hidden></button></div>
+          <p class="archive-note" id="archiveNotice"></p>
           <div id="connectionRows"></div>
           <button class="link-button" id="moreLive" hidden>显示更多连接</button>
         </section>
@@ -374,8 +397,12 @@
           <div id="historyTotals"></div>
           <div id="dailyBars" aria-label="每日上传与下载"></div>
           <div class="history-head">
-            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button></div>
+            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button><button data-rank="domains" aria-pressed="false">域名</button></div>
             <span id="rankHint"></span>
+          </div>
+          <div id="domainTools" hidden>
+            <small>仅统计开启后可识别的域名。仅存于内存，关闭或退出即清空。</small>
+            <button class="button button-small" id="toggleDomains">本次运行开启</button>
           </div>
           <div id="historyRows"></div>
         </section>

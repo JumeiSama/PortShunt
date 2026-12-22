@@ -66,3 +66,36 @@ span.app-badge { background:var(--primary-soft); color:var(--primary); }
   #liveStats b { font-size:16px; }
   .daily-series { gap:4px; }
 }
+
+/* 状态和记录开关按内容换行，长英文和较大的辅助字号仍保留完整含义。 */
+.journal-actions,#requestState,#domainTools,.detail-actions { display:flex;align-items:center;gap:12px;flex-wrap:wrap; }
+.journal-actions { padding:18px 22px 0; }
+.journal-actions .link-button,.detail-actions .link-button { font-size:13px; }
+#requestState { gap:3px; padding:3px; background:var(--surface-soft); border-radius:13px; margin-right:auto; }
+#requestState button { color:var(--muted); background:transparent; border:none; padding:7px 13px; font-size:13px; border-radius:10px; }
+#requestState button[aria-pressed=true] { background:var(--surface); box-shadow:0 1px 5px #07142620; color:var(--ink); font-weight:650; }
+#domainTools { padding:0 24px 18px; justify-content:space-between; }
+#buildFilter[hidden],#domainTools[hidden],#connectionRows [hidden] { display:none; }
+#buildFilter { background:var(--surface-soft); padding:12px; border-radius:14px; margin:12px 22px 0; }
+#buildFilter small { flex-basis:100%; }
+.archive-note { padding:0 22px 12px; color:var(--muted); font-size:12px; margin:0; line-height:1.55; }
+.archive-note:empty {display:none}
+.journal-state { color:var(--muted); font-size:12px; text-align:right; }
+.connection[data-status=failed] :is(.journal-state,.live-bytes b) {color:var(--amber)}
+#connectionDetail {width:min(520px,90vw)}
+#connectionDetail dl { margin:18px 0; gap:10px; grid-template-columns:minmax(76px,24%) minmax(0,1fr); }
+#connectionDetail .detail-actions { margin:10px 0; gap:9px; }
+#connectionDetail h3 { margin:20px 0 10px; font-size:14px; }
+#connectionDetail .timeline { list-style:none; padding:0; }
+.timeline li { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:6px 0 6px 16px; position:relative; font-size:13px; }
+.timeline li::before { position:absolute; left:0; top:12px; width:7px; height:7px; content:""; border-radius:50%; background:var(--primary); }
+.timeline time { color:var(--muted); font-variant-numeric:tabular-nums; }
+#connectionDetail .related-dns p {line-height:1.55; margin:5px 0 0;}
+.related-dns b { display:block; padding:10px 0 0; font-size:13px; }
+#connectionDetail .button-row {display:flex;flex-wrap:wrap;gap:9px;margin:20px 0 0}
+#connectionDetail button {white-space:normal}
+@media(max-width:1100px) {
+  .journal-actions {padding-inline:14px;gap:8px}
+  #requestState button {padding:7px 10px}
+  #buildFilter {margin-inline:14px}
+}
