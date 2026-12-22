@@ -146,8 +146,9 @@ async function check() {
     assert.equal(await page.innerText('#subscriptionCountNav'),'1');
     assert.equal(calls.length,4);
     await click('[data-sub-id=personal][data-sub-action=edit]');
-    assert.equal(await page.inputValue('#editRoute'),'direct');
-    await page.selectOption('#editRoute','proxy');
+    assert.equal(await page.innerText('#editRoute [aria-pressed=true]'),'直连');
+    await page.getByRole('button',{name:'仅用代理',exact:true}).click();
+    await page.getByRole('button',{name:'更换链接'}).click();
     await page.fill('#editUrl','https://subscription.example/new');
     const replacing = page.waitForRequest('**/api/subscriptions/refresh');
     await click('#renameSave');
@@ -159,7 +160,7 @@ async function check() {
     await page.waitForFunction(() => document.querySelector('#renameError').textContent.includes('不可用'));
     assert.ok(await page.isHidden('#editStatus'));
     await page.fill('#editUrl','');
-    assert.equal(await page.inputValue('#editRoute'),'proxy');
+    assert.equal(await page.innerText('#editRoute [aria-pressed=true]'),'仅用代理');
     await capture('windows-edit-route');
     // 不更换链接时只存新路线，无需先通过旧路线下载成功。
     await click('#renameSave');
@@ -169,7 +170,7 @@ async function check() {
     await respond({json:{saved:true}});
     await page.waitForFunction(()=>document.querySelector('#subscriptionCards').textContent.includes('仅用代理'));
     await click('[data-sub-id=personal][data-sub-action=edit]');
-    assert.equal(await page.inputValue('#editRoute'),'proxy');
+    assert.equal(await page.innerText('#editRoute [aria-pressed=true]'),'仅用代理');
     await click('#renameCancel');
     state.subscriptions[0].local=true;
     await refresh();

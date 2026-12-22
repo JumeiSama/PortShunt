@@ -2,7 +2,7 @@
 use crate::state::{AppState, ProxyNode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
 pub struct Quota {
@@ -59,6 +59,10 @@ pub struct Profile {
     // 将手动修改的两个区块与服务商原文分开保存，刷新节点时仍可沿用本地修改。
     #[serde(default)]
     pub sections: serde_json::Map<String, Value>,
+    // 前置、后置条数只描述编辑器分区。内核仍按 sections 中实际顺序执行，
+    // 避免把显示元数据作为代理配置导出，也兼容尚未记录分区的旧版。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub section_edges: BTreeMap<String, [usize; 2]>,
     #[serde(default)]
     pub local_file: bool,
     pub groups: Vec<Group>,
@@ -550,6 +554,38 @@ fn compile_rule(rule: &str, names: &HashMap<String, String>) -> Option<String> {
     Some(format!("{kind},{value},{}{flag}", alias(names.get(dest)?)))
 }
 
+// 删除或重命名组时，也要保护来自原始订阅的有效规则。只检查本次消失的目标，
+// 复用规则编译器处理逻辑条件和 no-resolve，避免已有的扩展语法阻塞无关修改。
+pub(crate) fn check_removed_groups(
+    old: &Profile,
+    new: &Profile,
+    nodes: &[ProxyNode],
+) -> Result<(), String> {
+    let remaining = new
+        .groups
+        .iter()
+        .map(|g| &g.name)
+        .chain(nodes.iter().map(|n| &n.name))
+        .collect::<HashSet<_>>();
+    let removed = old
+        .groups
+        .iter()
+        .filter(|g| !remaining.contains(&g.name))
+        .map(|g| (g.name.clone(), group_id(&g.name)))
+        .collect::<HashMap<_, _>>();
+    if !removed.is_empty() {
+        for (i, rule) in new.rules.iter().enumerate() {
+            if compile_rule(rule, &removed).is_some() {
+                return Err(format!(
+                    "第 {} 条规则仍在使用已删除或改名的代理组，请先修改代理策略",
+                    i + 1
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 // 在写入前按被编辑订阅构造目录，避免误用当前系统代理选中的另一份配置。
 // 只严格检查主动编辑的区块，兼容服务商原始配置中未受支持的扩展规则。
 pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), String> {
@@ -614,6 +650,21 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
 mod tests {
     use super::*;
     use crate::state::Subscription;
+    #[test]
+    fn removed_group_cannot_break_original_rules() {
+        let old = Profile::parse("proxy-groups: [{name: Work, proxies: [DIRECT]}]", &[]);
+        for rule in [
+            "MATCH,Work",
+            "IP-CIDR,10.0.0.0/8,Work,no-resolve",
+            "AND,((NETWORK,TCP),(DST-PORT,443)),Work",
+        ] {
+            let mut new = Profile::default();
+            new.rules.push(rule.into());
+            assert!(check_removed_groups(&old, &new, &[]).is_err());
+            new.rules = vec!["DOMAIN,Work,DIRECT".into(), "UNKNOWN,service,Work".into()];
+            assert!(check_removed_groups(&old, &new, &[]).is_ok());
+        }
+    }
     #[test]
     fn keeps_group_choices_scoped_to_each_source_after_refresh() {
         let mut state = AppState::default();

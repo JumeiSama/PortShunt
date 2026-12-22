@@ -36,3 +36,5 @@ The desktop application and website bundle [Liquid Glass UI](https://github.com/
 The source files used by PortShunt are copied unchanged under `ui/components/liquid-glass/`.
 React, React DOM and Scheduler (MIT), UI SDK (Apache-2.0), Tailwind CSS (MIT)
 and the controls' license texts are distributed in [glass-licenses.txt](frontend/glass-licenses.txt).
+
+The subscription editor bundles js-yaml (MIT) and lucide-react (ISC and MIT). Their license texts are also included in the desktop bundle.

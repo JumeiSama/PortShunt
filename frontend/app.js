@@ -427,7 +427,7 @@ function subscriptionRouteLabel(sub) {
 function syncRouteHint(field, hint) {
   hint.textContent = downloadRoutes[field.value][1];
 }
-for (const [field, hint] of [[$("subscriptionRoute"), $("routeHint")], [$("editRoute"), $("editRouteHint")]]) {
+for (const [field, hint] of [[$("subscriptionRoute"), $("routeHint")]]) {
   for (const [value, [title]] of Object.entries(downloadRoutes)) field.add(new Option(title, value));
   field.addEventListener("change", () => syncRouteHint(field, hint));
   syncRouteHint(field, hint);
@@ -521,100 +521,18 @@ function renderSubscriptions() {
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
 }
 
-// 每次只提交当前区块，订阅 ID 独立于系统代理选中的来源。慢请求不能跨标签写入。
-const subDialog=$("renameDialog"),subText=$("subText"),subForm=$("renameForm");
-let editingSub,subSection,subRevision,subOriginal,subRequest=0,subSaving=false;
-function subDirty(){
-  return subSection==="info" ? $("renameInput").value!==editingSub.name || !!$("editUrl").value ||
-    (!editingSub.local && $("editRoute").value !== (editingSub.downloadRoute || "system")) :
-    !subText.disabled && subText.value!==subOriginal;
-}
-function discardDraft(){return !subSaving && (!subDirty() || confirm("放弃当前页未保存的修改？"));}
-function editSubscription(sub){
-  editingSub=sub;
-  $("renameHeading").textContent="编辑订阅 · "+sub.name;
-  subDialog.showModal();
-  openSection("info");
-}
-async function openSection(key){
-  const request=++subRequest,info=key==="info";
-  subSection=key;
-  for(const tab of $("subTabs").children)tab.setAttribute("aria-pressed",String(tab.dataset.section===key));
-  $("renameError").textContent="";
-  $("subInfo").hidden=!info;
-  $("renameInput").disabled=!info;
-  $("renameInput").value=editingSub.name;
-  $("editUrl").value="";
-  $("editUrl").parentElement.hidden=editingSub.local;
-  $("editUrl").disabled=!info||editingSub.local;
-  $("editRoute").value = editingSub.downloadRoute || "system";
-  $("editRoute").disabled = !info || editingSub.local;
-  $("editRoute").parentElement.hidden = $("editRouteHint").hidden = editingSub.local;
-  syncRouteHint($("editRoute"), $("editRouteHint"));
-  $("subReset").hidden=true;
-  $("exportSub").hidden=true;
-  $("renameSave").disabled=!info;
-  subText.hidden=info;
-  subText.disabled=true;
-  subText.value="";
-  const help={
-    info:editingSub.local?"本地订阅可修改名称。":"单独修改路线会在下次刷新时生效。填写新链接时，下载并解析成功后才会替换。",
-    file:"原始文件可能含密钥，请勿分享。规则和代理组的单独修改优先生效。"+(editingSub.local?"":"保存后暂停本订阅的定时刷新，手动刷新可恢复。"),
-    rules:"每行一条，例如 DOMAIN-SUFFIX,example.org,DIRECT。按从上到下的顺序匹配，刷新后保留。",
-    "proxy-groups":"填写 YAML 列表，成员可使用节点名或其他组名。刷新后保留。清空全部组请填写 []。"
-  };
-  $("subHelp").textContent=help[key];
-  if(info){$("renameInput").select();return;}
-  subText.setAttribute("aria-label",$("subTabs").querySelector('[aria-pressed=true]').textContent);
-  subText.placeholder="正在读取订阅…";
-  try{
-    const res=await api("/subscriptions/document",{method:"POST",body:{id:editingSub.id,section:key}});
-    if(request!==subRequest)return;
-    subRevision=res.revision;
-    $("exportSub").hidden=key!=="file";
-    if(res.recovered)$("subHelp").textContent="旧版未保存原文，已从本地重建。注释和未保存的选项可能缺失。 "+help[key];
-    subText.value=res.text;
-    subOriginal=subText.value;
-    subText.placeholder=key==="rules"?"DOMAIN-SUFFIX,example.org,DIRECT":"";
-    subText.disabled=$("renameSave").disabled=false;
-    $("subReset").hidden=!res.custom;
-    subText.focus();
-  }catch(e){if(request===subRequest){subText.placeholder="";$("renameError").textContent=e.message;}}
-}
-$("subTabs").onclick=e=>{
-  const key=e.target.dataset.section;
-  if(key && key!==subSection && discardDraft())openSection(key);
-};
-subDialog.oncancel=e=>{if(!discardDraft())e.preventDefault();};
-subDialog.onclose=()=>{subRequest++;subText.value=subOriginal=$("editUrl").value="";editingSub=null;};
-$("renameCancel").onclick=()=>{if(discardDraft())subDialog.close();};
-$("subReset").onclick=()=>{if(confirm("恢复订阅原值并移除本页修改？"))saveSubscription(true);};
-subForm.onsubmit=e=>{e.preventDefault();saveSubscription(false);};
-async function saveSubscription(reset){
-  if(subSaving||$("renameSave").disabled)return;
-  const body={id:editingSub.id};
-  let endpoint="/subscriptions/refresh";
-  if(subSection==="info"){
-    body.name=$("renameInput").value.trim();
-    if (!editingSub.local) body.downloadRoute = $("editRoute").value;
-    const url=$("editUrl").value.trim();
-    if(!url)endpoint="/subscriptions/rename";
-    else{
-      if(editingSub.localFile && !await confirmSubscription("覆盖本地文件？", "更换链接将覆盖手动修改的文件。", "继续更换"))return;
-      body.url=url;body.discardFile=!!editingSub.localFile;
+// React 编辑器只接收本次选中的订阅，读写仍走带窗口令牌的同一 API。
+// 关闭后再轮询，避免提交期间卡片重建使当前草稿切换到其他订阅。
+function editSubscription(sub) {
+  if (!window.openProfileEditor) return notify("编辑器尚未就绪，请重新打开窗口");
+  window.openProfileEditor(sub, {
+    post: (action, body, signal) => api("/subscriptions/" + action, {method:"POST", body, signal}),
+    progress: subscriptionProgress,
+    saved: async result => {
+      await refresh();
+      notify(result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : geoHint(result) || "订阅已保存");
     }
-  }else body.edit={section:subSection,revision:subRevision,text:reset?null:subText.value};
-  subSaving=true;
-  subForm.inert=true;
-  const finish = subscriptionProgress($("editStatus"), body.url ? "正在下载并校验新订阅" : "正在保存订阅");
-  $("renameError").textContent="";
-  try{
-    const result = await api(endpoint,{method:"POST",body});
-    subDialog.close();
-    await refresh();
-    notify(result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : geoHint(result) || "订阅已保存");
-  }catch(e){$("renameError").textContent=e.message;}
-  finally{finish();subSaving=false;subForm.inert=false;}
+  });
 }
 
 // 状态文字与开关都从后端回读，避免授权取消或托盘操作时界面先行显示成功。

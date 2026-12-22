@@ -1,0 +1,1663 @@
+/* npm run build:ui | ui/editor.css */
+#profileEditor {
+  color-scheme: dark;
+  --app: #12161f;
+  --surface: #202329;
+  --panel: #25282e;
+  --bar: #282b31;
+  --input: #1b1e24;
+  --hair: #ffffff18;
+  --rim: #ffffff26;
+  --ink: #f3f5fa;
+  --dim: #c0c5cf;
+  --muted: #a1a9b8;
+  --hover: #ffffff0c;
+  --soft: #343841;
+  --blue: #8ebeff;
+  --active: #2b3e59;
+  --activeLine: #79acff55;
+  --accent: #2064dc;
+  --bad: #ff9c97;
+  --code: #171a20;
+  --value: #eabe91;
+  --comment: #8ccfb2;
+  --shadow: 0 24px 84px #0006;
+  --font:
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans SC",
+    sans-serif;
+  --mono:
+    ui-monospace,
+    "SFMono-Regular",
+    Menlo,
+    Consolas,
+    "PingFang SC",
+    monospace;
+  --edge: 24px;
+  --family: var(--font);
+}
+:is([data-theme=white], [data-theme=green]) #profileEditor {
+  color-scheme: light;
+  --app: #eff2f8;
+  --surface: #fff;
+  --panel: #f7f8fb;
+  --bar: #fbfcff;
+  --input: #fff;
+  --hair: #222b401a;
+  --rim: #15244030;
+  --ink: #172033;
+  --dim: #465268;
+  --muted: #59687c;
+  --hover: #1b27430a;
+  --soft: #e9ecf2;
+  --blue: #145bc0;
+  --active: #e6f0ff;
+  --activeLine: #4b8ee65c;
+  --bad: #af252d;
+  --code: #f6f8fc;
+  --value: #8d4810;
+  --comment: #176e55;
+  --shadow: 0 24px 76px #13244333;
+}
+#profileEditor * {
+  box-sizing: border-box;
+}
+#profileEditor {
+  font: var(--ui-size, 14px) / 1.5 var(--font);
+  color: var(--ink);
+  line-break: strict;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+#profileEditor button,
+#profileEditor input,
+#profileEditor textarea,
+#profileEditor select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  min-width: 0;
+}
+#profileEditor button {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  transition:
+    color 0.16s,
+    background-color 0.16s,
+    border-color 0.16s;
+}
+#profileEditor button:not([data-glass-host], [role=radio]),
+#profileEditor summary,
+#profileEditor .inline,
+#profileEditor .note,
+#profileEditor .error,
+#profileEditor .check,
+#profileEditor .choices,
+#profileEditor .bar,
+#profileEditor .sourceBar,
+#profileEditor .banner,
+#profileEditor .pickTabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#profileEditor button:disabled {
+  cursor: default;
+  opacity: 0.46;
+}
+#profileEditor button:focus-visible,
+#profileEditor summary:focus-visible,
+#profileEditor .switcher button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+#profileEditor h1,
+#profileEditor h2,
+#profileEditor h3,
+#profileEditor p,
+#profileEditor pre {
+  margin: 0;
+}
+#profileEditor h1,
+#profileEditor h2,
+#profileEditor h3,
+#profileEditor b,
+#profileEditor strong {
+  font-weight: 600;
+}
+#profileEditor h1 {
+  font-size: 18px;
+  line-height: 24px;
+  outline: none;
+}
+#profileEditor h2 {
+  font-size: 16px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+#profileEditor small,
+#profileEditor .muted,
+#profileEditor .count {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+#profileEditor svg {
+  flex: none;
+  display: block;
+}
+#profileEditor ::selection {
+  background: #417cd077;
+}
+#profileEditor * {
+  scrollbar-color: var(--rim) transparent;
+  scrollbar-width: thin;
+}
+#profileEditor *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+#profileEditor *::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: var(--rim);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+#profileEditor .inline,
+#profileEditor .bar,
+#profileEditor .sourceBar,
+#profileEditor .banner {
+  justify-content: space-between;
+}
+#profileEditor .note,
+#profileEditor .detail,
+#profileEditor .error {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+#profileEditor .error,
+#profileEditor .danger,
+#profileEditor .gl.danger {
+  color: var(--bad);
+}
+#profileEditor dialog {
+  margin: auto;
+  font: inherit;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--rim);
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  max-width: none;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+#profileEditor dialog::backdrop {
+  background: #060b1694;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+:is([data-theme=white], [data-theme=green]) #profileEditor dialog::backdrop {
+  background: #1a24374d;
+}
+#profileEditor .editor[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, calc(100vw - 64px));
+  height: min(696px, calc(100vh - 64px));
+}
+#profileEditor .editor.compact {
+  width: min(804px, calc(100vw - 64px));
+  height: auto;
+  max-height: calc(100vh - 64px);
+}
+#profileEditor header,
+#profileEditor footer,
+#profileEditor .editorBrand,
+#profileEditor .topTools,
+#profileEditor .end,
+#profileEditor .lead,
+#profileEditor .miniActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#profileEditor header,
+#profileEditor footer {
+  background: var(--bar);
+  padding: 0 var(--edge);
+  justify-content: space-between;
+  flex: none;
+}
+#profileEditor header {
+  height: 84px;
+  border-bottom: 1px solid var(--hair);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+#profileEditor .editorBrand {
+  min-width: 0;
+  gap: 12px;
+}
+#profileEditor .editorBrand img {
+  width: 40px;
+  height: 40px;
+}
+#profileEditor .editorBrand > div {
+  min-width: 0;
+}
+#profileEditor .editorBrand span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#profileEditor .switcher {
+  background: var(--input);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+#profileEditor .switcher button {
+  height: 32px;
+  padding-inline: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  min-width: 88px;
+}
+#profileEditor .switcher button:is(:hover, [aria-checked=true]) {
+  color: var(--ink);
+}
+#profileEditor .switcher .lens {
+  background: var(--soft);
+  box-shadow: inset 0 1px 0 var(--rim), 0 1px 3px #0002;
+}
+#profileEditor .switcher button[aria-checked=true] svg {
+  color: var(--blue);
+}
+:is([data-theme=white], [data-theme=green]) #profileEditor .switcher {
+  background: #e9edf3;
+}
+:is([data-theme=white], [data-theme=green]) #profileEditor .lens {
+  background: white;
+}
+#profileEditor .topTools {
+  justify-self: end;
+}
+#profileEditor button.tool {
+  width: 32px;
+  height: 32px;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--muted);
+  flex: none;
+}
+#profileEditor button.tool:hover,
+#profileEditor .tool[aria-expanded=true] {
+  color: var(--ink);
+  background: var(--hover);
+}
+#profileEditor .topTools .tool:last-child {
+  background: var(--soft);
+  color: var(--dim);
+}
+#profileEditor .topTools .tool:last-child:hover {
+  color: var(--ink);
+  background: var(--rim);
+}
+#profileEditor .bodyArea {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#profileEditor footer {
+  min-height: 76px;
+  border-top: 1px solid var(--hair);
+  padding-block: 16px;
+}
+#profileEditor .gl {
+  height: 40px;
+  min-width: 76px;
+  padding-inline: 16px;
+  font-size: 14px;
+  background: var(--soft);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 500;
+}
+#profileEditor .gl.primary {
+  background: var(--accent);
+  color: #fff;
+}
+#profileEditor .gl:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+#profileEditor footer .gl {
+  width: 112px;
+}
+#profileEditor footer .end {
+  flex: none;
+}
+#profileEditor .edited {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 8px;
+}
+#profileEditor .banner {
+  padding: 8px var(--edge);
+  font-size: 13px;
+  border-top: 1px solid var(--hair);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  max-height: 88px;
+  overflow: auto;
+  flex: none;
+}
+#profileEditor button.reset,
+#profileEditor .textAct,
+#profileEditor button.subtle {
+  min-height: 32px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--dim);
+  font-weight: 500;
+}
+#profileEditor button.textAct {
+  color: var(--blue);
+  gap: 4px;
+}
+#profileEditor button.textAct:hover,
+#profileEditor button.reset:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#profileEditor button.subtle {
+  border: 1px solid var(--rim);
+  padding: 0 12px;
+  border-radius: 8px;
+}
+#profileEditor button.subtle:hover,
+#profileEditor .placement button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+#profileEditor .label {
+  font-size: 13px;
+  color: var(--dim);
+  font-weight: 500;
+  line-height: 20px;
+}
+#profileEditor .label .muted {
+  margin-left: 4px;
+}
+#profileEditor .field,
+#profileEditor .memberBlock,
+#profileEditor .formstack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+#profileEditor input:not([type=checkbox]),
+#profileEditor .select select,
+#profileEditor .mask,
+#profileEditor .memberTokens,
+#profileEditor .finder,
+#profileEditor .unit {
+  width: 100%;
+  border: 1px solid var(--rim);
+  border-radius: 9px;
+  background: var(--input);
+  min-height: 40px;
+  color: var(--ink);
+  padding: 0 12px;
+}
+#profileEditor input::placeholder {
+  color: var(--muted);
+}
+#profileEditor input:not([type=checkbox]):focus,
+#profileEditor .select select:focus,
+#profileEditor .finder:focus-within,
+#profileEditor .unit:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+}
+#profileEditor .select {
+  position: relative;
+}
+#profileEditor .select select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#profileEditor .select svg {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  pointer-events: none;
+  color: var(--muted);
+}
+#profileEditor input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+#profileEditor input[type=number] {
+  -webkit-appearance: textfield;
+  appearance: textfield;
+}
+#profileEditor input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+#profileEditor .unit,
+#profileEditor .finder,
+#profileEditor .mask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+#profileEditor .unit span {
+  white-space: nowrap;
+  font-size: 12px;
+}
+#profileEditor .unit input[type=number],
+#profileEditor .finder input[type=search] {
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  outline: 0;
+}
+#profileEditor .unit input[type=number]:focus,
+#profileEditor .finder input[type=search]:focus {
+  outline: 0;
+}
+#profileEditor .finder input::-webkit-search-cancel-button {
+  display: none;
+}
+#profileEditor .finder .tool {
+  width: 24px;
+  height: 24px;
+  margin-right: -4px;
+}
+#profileEditor .infoPage {
+  padding: 32px 40px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+#profileEditor .infoPage > .field,
+#profileEditor .infoLine {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+#profileEditor .infoPage .label {
+  line-height: 40px;
+  font-size: 14px;
+}
+#profileEditor .infoLine > div,
+#profileEditor .mask span {
+  min-width: 0;
+}
+#profileEditor .mask span:first-of-type {
+  color: var(--ink);
+}
+#profileEditor .mask button {
+  margin-left: auto;
+  flex: none;
+}
+#profileEditor .secret {
+  overflow: hidden;
+  white-space: nowrap;
+}
+#profileEditor .infoPage small {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+#profileEditor .routeLine {
+  border-top: 1px solid var(--hair);
+  padding-top: 24px;
+}
+#profileEditor .choices button,
+#profileEditor .placement button {
+  height: 40px;
+  flex: 1;
+  justify-content: center;
+  border: 1px solid var(--rim);
+  border-radius: 9px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#profileEditor .choices button:hover {
+  background: var(--hover);
+}
+#profileEditor .choices [aria-pressed=true] {
+  background: var(--active);
+  border-color: var(--activeLine);
+  color: var(--blue);
+  font-weight: 500;
+}
+#profileEditor .split {
+  display: grid;
+  grid-template-columns: 37% minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+#profileEditor .inspector,
+#profileEditor .inventory {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+#profileEditor .inspector {
+  background: var(--panel);
+  border-right: 1px solid var(--hair);
+}
+#profileEditor .bar {
+  padding: 0 var(--edge);
+  height: 72px;
+  flex: none;
+  gap: 12px;
+}
+#profileEditor .bar h2 {
+  margin-right: auto;
+}
+#profileEditor .count {
+  margin-left: 8px;
+  font-size: 13px;
+}
+#profileEditor .finder {
+  width: min(54%, 260px);
+  font-size: 13px;
+  min-height: 36px;
+  border-color: var(--hair);
+}
+#profileEditor .inventory .subtle {
+  min-height: 36px;
+}
+#profileEditor .fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  flex: 1;
+  padding: 4px var(--edge) 20px;
+  overflow: auto;
+  scroll-padding: 12px;
+}
+#profileEditor .fields > * {
+  flex: none;
+}
+#profileEditor .two,
+#profileEditor .placement {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#profileEditor .placement {
+  padding: 16px var(--edge) 20px;
+  gap: 8px;
+}
+#profileEditor .placement button {
+  height: 36px;
+  color: var(--dim);
+  background: var(--hover);
+  border: 1px solid var(--hair);
+}
+#profileEditor .pathView {
+  padding-top: 16px;
+  margin-top: 4px;
+  border-top: 1px solid var(--hair);
+}
+#profileEditor .pathBody {
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  margin-top: 12px;
+}
+#profileEditor .pathLabels {
+  display: grid;
+  gap: 8px;
+  line-height: 24px;
+  min-width: 0;
+}
+#profileEditor .pathLabels span,
+#profileEditor .pathLabels strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#profileEditor .pathLabels span {
+  color: var(--ink);
+}
+#profileEditor .pathLabels small {
+  margin-left: 8px;
+}
+#profileEditor .pathLabels strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--blue);
+}
+#profileEditor .groupWork .fields {
+  gap: 12px;
+}
+#profileEditor .memberBlock {
+  gap: 4px;
+}
+#profileEditor .memberTokens {
+  min-height: 64px;
+  max-height: 104px;
+  overflow: auto;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  align-content: flex-start;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#profileEditor .memberTokens button {
+  background: var(--soft);
+  font-size: 12px;
+  height: 24px;
+  border-radius: 6px;
+  gap: 4px;
+  padding: 0 8px;
+  max-width: 100%;
+}
+#profileEditor .memberTokens button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#profileEditor .memberTokens .emptyMember {
+  background: none;
+  color: var(--muted);
+}
+#profileEditor .memberTokens button svg {
+  width: 14px;
+  color: var(--muted);
+}
+#profileEditor .memberTokens button:hover svg {
+  color: var(--ink);
+}
+#profileEditor .fold {
+  border-top: 1px solid var(--hair);
+  padding-top: 8px;
+}
+#profileEditor .foldTitle,
+#profileEditor summary {
+  font-size: 13px;
+  font-weight: 500;
+  width: 100%;
+  cursor: pointer;
+  min-height: 28px;
+}
+#profileEditor .foldTitle span {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+#profileEditor .fold svg,
+#profileEditor .foldTitle svg {
+  color: var(--muted);
+}
+#profileEditor summary {
+  list-style: none;
+}
+#profileEditor summary::-webkit-details-marker {
+  display: none;
+}
+#profileEditor details[open] summary > svg {
+  transform: rotate(90deg);
+}
+#profileEditor .formstack {
+  gap: 12px;
+  margin-top: 8px;
+}
+#profileEditor .check,
+#profileEditor .pickList label {
+  font-size: 13px;
+  cursor: pointer;
+}
+#profileEditor .raw {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+#profileEditor .list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 16px;
+  overflow-y: auto;
+  scroll-padding-block: 8px;
+  overscroll-behavior: contain;
+}
+#profileEditor .band {
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#profileEditor .band:first-child {
+  height: 24px;
+  margin-bottom: 4px;
+}
+#profileEditor .band i {
+  height: 1px;
+  flex: 1;
+  background: var(--hair);
+}
+#profileEditor .orderRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: background-color 0.14s;
+}
+#profileEditor .orderRow:hover {
+  background: var(--hover);
+}
+#profileEditor .orderRow.selected {
+  background: var(--active);
+  border-color: var(--activeLine);
+}
+#profileEditor .orderRow.over {
+  box-shadow: inset 0 2px var(--blue);
+}
+#profileEditor .orderRow.catch {
+  margin-top: 8px;
+}
+#profileEditor .orderRow.catch:before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--hair);
+}
+#profileEditor .grab {
+  width: 20px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#profileEditor .grab svg {
+  pointer-events: none;
+}
+#profileEditor .catch .grab {
+  cursor: default;
+}
+#profileEditor .catch .grab svg {
+  width: 14px;
+}
+#profileEditor button.item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px minmax(100px, 24%);
+  gap: 12px;
+  text-align: left;
+  min-height: 52px;
+  flex: 1;
+}
+#profileEditor .number,
+#profileEditor .mono,
+#profileEditor .codeStatus,
+#profileEditor code {
+  font-family: var(--mono);
+}
+#profileEditor .number,
+#profileEditor .kindIcon,
+#profileEditor .connector {
+  color: var(--muted);
+  font-size: 12px;
+}
+#profileEditor .selected :is(.number, .kindIcon, .connector, .dest) {
+  color: var(--blue);
+}
+#profileEditor .mainCell {
+  display: grid;
+  line-height: 20px;
+  gap: 2px;
+}
+#profileEditor .mainCell b,
+#profileEditor .mainCell small,
+#profileEditor .dest {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#profileEditor .mainCell b {
+  font-weight: 500;
+  font-size: 14px;
+}
+#profileEditor .mainCell small {
+  line-height: 16px;
+  color: var(--muted);
+}
+#profileEditor .dest {
+  font-size: 13px;
+  color: var(--dim);
+}
+#profileEditor .groupWork .orderRow {
+  min-height: 60px;
+}
+#profileEditor .groupWork .item {
+  grid-template-columns: 36px minmax(0, 1fr) minmax(84px, 24%);
+  min-height: 56px;
+}
+#profileEditor .groupWork .dest {
+  text-align: right;
+  padding-right: 12px;
+  color: var(--muted);
+}
+#profileEditor .kindIcon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--dim);
+  border: 1px solid var(--hair);
+}
+#profileEditor .selected .kindIcon {
+  background: var(--activeLine);
+  border-color: transparent;
+}
+#profileEditor .blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 220px;
+  color: var(--muted);
+}
+#profileEditor .menu {
+  position: fixed;
+  z-index: 10;
+  background: var(--bar);
+  border: 1px solid var(--rim);
+  box-shadow: 0 12px 40px #0003;
+  border-radius: 14px;
+  width: 164px;
+  padding: 8px;
+}
+#profileEditor .menu button {
+  width: 100%;
+  border-radius: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+#profileEditor .menu button:hover:not(:disabled),
+#profileEditor .pickList label:hover {
+  background: var(--hover);
+}
+#profileEditor .sourcePage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--edge) 16px;
+  gap: 12px;
+}
+#profileEditor .sourceBar {
+  margin-top: 8px;
+  min-height: 44px;
+}
+#profileEditor .sourceBar h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 15px;
+}
+#profileEditor .sourceBar h2 svg {
+  color: var(--muted);
+}
+#profileEditor .codeBox {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: var(--code);
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  overflow: hidden;
+}
+#profileEditor .codeBox:focus-within {
+  border-color: var(--activeLine);
+}
+#profileEditor .codeInner {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font: 13px/24px var(--mono);
+  font-variant-ligatures: none;
+}
+#profileEditor .gutter {
+  flex: 0 0 52px;
+  color: var(--muted);
+  text-align: right;
+  overflow: hidden;
+  border-right: 1px solid var(--hair);
+}
+#profileEditor .gutter > div {
+  padding: 16px 0;
+}
+#profileEditor .gutter > div div {
+  padding-right: 12px;
+}
+#profileEditor .gutter .lineHere {
+  color: var(--blue);
+}
+#profileEditor .source {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+#profileEditor .source pre,
+#profileEditor .source textarea {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  font: inherit;
+  white-space: pre;
+  tab-size: 2;
+  letter-spacing: 0;
+  border: none;
+  outline: none;
+  padding: 16px;
+  line-height: 24px;
+}
+#profileEditor .source textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  caret-color: var(--ink);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+#profileEditor .source pre {
+  overflow: visible;
+  pointer-events: none;
+  min-width: max-content;
+  right: auto;
+  width: 100%;
+}
+#profileEditor .source .lineHere {
+  background: var(--hover);
+  margin-inline: -16px;
+  padding-inline: 16px;
+}
+#profileEditor .keyword {
+  color: var(--blue);
+}
+#profileEditor .comment {
+  color: var(--comment);
+}
+#profileEditor .literal {
+  color: var(--value);
+}
+#profileEditor .codeStatus {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 16px;
+  height: 36px;
+}
+#profileEditor .codeStatus span:first-child {
+  margin-right: auto;
+}
+#profileEditor .mini {
+  width: min(432px, calc(100vw - 32px));
+  border-radius: 18px;
+}
+#profileEditor .miniBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+#profileEditor .mini p {
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.65;
+}
+#profileEditor .miniActions {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+#profileEditor .miniActions small {
+  margin-right: auto;
+}
+#profileEditor .pick .finder {
+  width: 100%;
+  min-height: 40px;
+}
+#profileEditor .pickTabs button {
+  font-size: 13px;
+  color: var(--muted);
+  height: 32px;
+  border-radius: 8px;
+  flex: 1;
+  justify-content: center;
+}
+#profileEditor .pickTabs button[aria-pressed=true] {
+  background: var(--active);
+  color: var(--blue);
+}
+#profileEditor .pickList {
+  overflow: auto;
+  height: min(260px, 36dvh);
+  border-block: 1px solid var(--hair);
+  padding-block: 8px;
+}
+#profileEditor .pickList label {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 12px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+@media (max-width: 1000px) {
+  #profileEditor {
+    --edge: 16px;
+  }
+  #profileEditor .editor[open] {
+    width: calc(100vw - 32px);
+    height: calc(100vh - 32px);
+  }
+  #profileEditor .editor.compact {
+    width: min(804px, calc(100vw - 32px));
+    height: auto;
+    max-height: calc(100vh - 32px);
+  }
+  #profileEditor .split {
+    grid-template-columns: minmax(300px, 38%) minmax(0, 1fr);
+  }
+  #profileEditor .bar {
+    gap: 8px;
+  }
+  #profileEditor .finder {
+    width: min(48%, 220px);
+  }
+  #profileEditor .list {
+    padding-inline: 8px;
+  }
+  #profileEditor button.item {
+    grid-template-columns: 24px minmax(0, 1fr) 20px minmax(76px, 24%);
+    gap: 8px;
+  }
+  #profileEditor .orderRow {
+    padding: 0 4px;
+  }
+  #profileEditor .switcher button {
+    min-width: 76px;
+    padding-inline: 10px;
+  }
+  #profileEditor .infoPage {
+    padding: 24px;
+  }
+}
+@media (max-width: 820px) {
+  #profileEditor .editorBrand img {
+    width: 32px;
+    height: 32px;
+  }
+  #profileEditor .editorBrand {
+    gap: 8px;
+  }
+  #profileEditor .switcher button {
+    min-width: auto;
+    padding-inline: 12px;
+  }
+  #profileEditor .switcher button svg {
+    display: none;
+  }
+  #profileEditor .switcher button {
+    gap: 0;
+  }
+  #profileEditor .inventory .subtle {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  #profileEditor .bar h2 {
+    font-size: 15px;
+  }
+  #profileEditor .count {
+    margin-left: 4px;
+  }
+  #profileEditor .infoPage > .field,
+  #profileEditor .infoLine {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  #profileEditor .groupWork .item {
+    grid-template-columns: 32px minmax(0, 1fr) 76px;
+  }
+  #profileEditor .groupWork .dest {
+    padding-right: 0;
+  }
+  #profileEditor .kindIcon {
+    width: 32px;
+    height: 32px;
+  }
+  #profileEditor .finder {
+    width: 42%;
+    min-width: 0;
+  }
+  #profileEditor .mainCell b {
+    font-size: 13px;
+  }
+  #profileEditor button.item {
+    grid-template-columns: 20px minmax(0, 1fr) 16px minmax(64px, 22%);
+    gap: 4px;
+  }
+  #profileEditor .inventory .bar {
+    gap: 6px;
+  }
+  #profileEditor .inventory .finder {
+    min-width: 0;
+    flex: 1;
+    margin-left: 8px;
+  }
+  #profileEditor .orderRow {
+    gap: 0;
+  }
+  #profileEditor .placement button {
+    gap: 4px;
+  }
+  #profileEditor .inspector .two {
+    gap: 8px;
+  }
+}
+@media (max-width: 719px) {
+  #profileEditor {
+    --edge: 12px;
+  }
+  #profileEditor .editor[open] {
+    width: calc(100vw - 16px);
+    height: calc(100vh - 16px);
+    max-height: calc(100vh - 16px);
+    border-radius: 16px;
+  }
+  #profileEditor .editor.compact {
+    height: auto;
+  }
+  #profileEditor header {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 40px 40px;
+    height: auto;
+    padding-block: 12px;
+    gap: 8px;
+  }
+  #profileEditor .switcher {
+    grid-area: 2/1/3/3;
+    justify-self: stretch;
+    display: flex;
+  }
+  #profileEditor .switcher button {
+    flex: 1;
+    padding-inline: 4px;
+  }
+  #profileEditor .editorBrand > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  #profileEditor .editorBrand h1 {
+    white-space: nowrap;
+    font-size: 16px;
+  }
+  #profileEditor .split {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  #profileEditor .split > * {
+    flex: none;
+  }
+  #profileEditor .inspector {
+    border-right: none;
+    border-bottom: 1px solid var(--hair);
+  }
+  #profileEditor .fields {
+    overflow: visible;
+    gap: 12px;
+    padding-bottom: 8px;
+  }
+  #profileEditor .bar {
+    height: 56px;
+  }
+  #profileEditor .placement {
+    padding: 8px var(--edge) 12px;
+  }
+  #profileEditor .inventory {
+    min-height: 320px;
+  }
+  #profileEditor .list {
+    overflow: visible;
+  }
+  #profileEditor .pathView {
+    display: none;
+  }
+  #profileEditor footer {
+    min-height: 64px;
+    padding-block: 12px;
+  }
+  #profileEditor footer .gl {
+    width: clamp(76px, 24vw, 108px);
+    padding-inline: 8px;
+  }
+  #profileEditor footer .lead > .gl {
+    width: 104px;
+  }
+  #profileEditor footer .lead .note,
+  #profileEditor footer .edited {
+    display: none;
+  }
+  #profileEditor .infoPage > .field,
+  #profileEditor .infoLine {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  #profileEditor .infoPage {
+    padding: 16px;
+    gap: 16px;
+  }
+  #profileEditor .infoPage .label {
+    line-height: 24px;
+  }
+  #profileEditor .routeLine {
+    padding-top: 16px;
+  }
+  #profileEditor .choices .endCheck {
+    display: none;
+  }
+  #profileEditor .choices button {
+    gap: 4px;
+    font-size: 12px;
+  }
+  #profileEditor .pick .miniActions small {
+    font-size: 12px;
+  }
+  #profileEditor .miniBody {
+    padding: 16px;
+    gap: 12px;
+  }
+  #profileEditor .note,
+  #profileEditor .detail {
+    font-size: 12px;
+  }
+  #profileEditor .gutter {
+    flex-basis: 36px;
+  }
+  #profileEditor .gutter > div div {
+    padding-right: 8px;
+  }
+  #profileEditor .codeInner {
+    font-size: 12px;
+  }
+  #profileEditor .source pre,
+  #profileEditor .source textarea {
+    padding: 12px;
+  }
+  #profileEditor .gutter > div {
+    padding-top: 12px;
+  }
+  #profileEditor .source .lineHere {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  #profileEditor .codeStatus {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  #profileEditor .sourcePage {
+    gap: 8px;
+  }
+  #profileEditor .topTools {
+    gap: 4px;
+  }
+  #profileEditor .sourceBar h2 {
+    font-size: 14px;
+  }
+  #profileEditor .lead small {
+    display: none;
+  }
+}
+@media (max-height: 700px) and (min-width: 720px) {
+  #profileEditor .editor[open] {
+    height: calc(100vh - 32px);
+  }
+  #profileEditor .editor.compact {
+    height: auto;
+    max-height: calc(100vh - 32px);
+  }
+  #profileEditor header {
+    height: 68px;
+  }
+  #profileEditor .bar {
+    height: 56px;
+  }
+  #profileEditor footer {
+    min-height: 64px;
+    padding-block: 12px;
+  }
+  #profileEditor .fields {
+    gap: 12px;
+  }
+  #profileEditor .placement {
+    padding-block: 12px;
+  }
+  #profileEditor .pathView {
+    margin-top: 0;
+    padding-top: 8px;
+  }
+  #profileEditor .pathBody {
+    margin-top: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #profileEditor button,
+  #profileEditor .orderRow {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  #profileEditor .source pre {
+    display: none;
+  }
+  #profileEditor .source textarea {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+  #profileEditor .orderRow.selected {
+    outline: 2px solid Highlight;
+  }
+}
+#profileEditor .editor[open].compact {
+  height: fit-content;
+}
+#profileEditor .editor.compact .bodyArea {
+  flex: 0 1 auto;
+}
+#profileEditor .groupWork .fields {
+  padding-bottom: 8px;
+  gap: 8px;
+}
+#profileEditor .groupWork :is(.field, .memberBlock) {
+  gap: 4px;
+}
+#profileEditor .groupWork .fold {
+  padding-top: 6px;
+}
+#profileEditor .groupWork .formstack {
+  gap: 8px;
+  margin-top: 4px;
+}
+#profileEditor .groupWork .foldTitle,
+#profileEditor .groupWork summary {
+  min-height: 24px;
+}
+#profileEditor .groupWork .orderRow {
+  min-height: 52px;
+}
+#profileEditor .groupWork .item {
+  min-height: 50px;
+}
+#profileEditor .groupWork .list {
+  padding-bottom: 8px;
+}
+#profileEditor .mask span:first-of-type,
+#profileEditor .sourceBar h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#profileEditor .infoPage .field > input {
+  max-width: 100%;
+}
+@media (min-width: 1001px) {
+  #profileEditor .groupWork .orderRow {
+    min-height: 52px;
+  }
+  #profileEditor .groupWork .list {
+    padding-top: 0;
+  }
+}
+[data-theme=pure-black] #profileEditor {
+  --bar: #151515;
+  --surface: #111;
+  --input: #090909;
+  --panel: #191919;
+  --soft: #292929;
+  --code: #050505;
+}
+[data-theme=green] #profileEditor {
+  --accent: #00735c;
+  --blue: #00654e;
+  --active: #d8f0e6;
+  --activeLine: #00654e66;
+}
+#profileEditor #editStatus,
+#profileEditor .loading {
+  color: var(--dim);
+  padding: 12px var(--edge);
+}
+#profileEditor #editStatus:empty {
+  display: none;
+}
+#profileEditor .loading {
+  margin: auto;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+#profileEditor footer .lead {
+  min-width: 0;
+}
+#profileEditor footer .lead .note {
+  font-size: 12px;
+}
+#profileEditor .gl [data-glass-letter] {
+  animation: none;
+}
+#profileEditor .pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-block: 6px;
+  border-top: 1px solid var(--hair);
+}
+#profileEditor .band button {
+  margin-left: auto;
+}
+#profileEditor .memberTokens {
+  align-items: center;
+}
+#profileEditor button.item {
+  background: transparent;
+  border: none;
+}
+#profileEditor button.tool {
+  padding: 0;
+}
+#profileEditor .gl {
+  line-height: 20px;
+}
+#profileEditor .miniActions .gl {
+  min-width: 80px;
+}
+@media (prefers-contrast: more) {
+  #profileEditor {
+    --muted: var(--ink);
+    --rim: var(--dim);
+  }
+  #profileEditor dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+#profileEditor .source textarea.plain {
+  color: var(--ink);
+  -webkit-text-fill-color: var(--ink);
+}
+#profileEditor .source textarea:focus-visible {
+  outline: none;
+}
+#profileEditor .source textarea.plain:focus {
+  outline: none;
+}
+#profileEditor .codeBox textarea {
+  min-height: 0;
+  max-width: none;
+}
+#profileEditor .infoPage .field input {
+  padding-inline: 12px;
+}
+#profileEditor .note.warn {
+  color: var(--value);
+}
+#profileEditor h1,
+#profileEditor h2,
+#profileEditor .editorBrand,
+#profileEditor .field,
+#profileEditor .item,
+#profileEditor .bar,
+#profileEditor .source,
+#profileEditor .menu,
+#profileEditor .split,
+#profileEditor .toggle,
+#profileEditor .label,
+#profileEditor .number,
+#profileEditor .unit,
+#profileEditor .mask {
+  letter-spacing: 0;
+}
+@media (prefers-reduced-transparency: reduce) {
+  #profileEditor dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+:is(#editDialog, #portDialog, #keyDialog, #updateDialog, #subscriptionConfirm) {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  max-height: calc(100vh - 48px);
+  background: var(--surface);
+  box-shadow: 0 20px 72px #05091942;
+  padding: 24px;
+  color: var(--ink);
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+:is(#editDialog, #portDialog, #keyDialog, #updateDialog, #subscriptionConfirm)::backdrop {
+  background: #060b1666;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+:is(#editDialog, #portDialog, #keyDialog, #updateDialog, #subscriptionConfirm) h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+:is(#editDialog, #portDialog, #keyDialog, #updateDialog, #subscriptionConfirm) :is(.button-row:last-child, .key-actions, .update-actions) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  margin: 20px -24px -24px;
+  padding: 16px 24px;
+  background: var(--surface);
+  position: sticky;
+  bottom: -24px;
+  z-index: 1;
+}
+:is(#editDialog, #portDialog, #keyDialog, #updateDialog, #subscriptionConfirm) :is(.button-row:last-child, .key-actions, .update-actions) .button {
+  height: 40px;
+  min-width: 92px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  transform: none;
+  box-shadow: none;
+}
+:is(#editDialog, #portDialog, #keyDialog) :is(.setting-field input, .setting-field select, #keyLetter) {
+  height: 40px;
+  border-radius: 9px;
+  scroll-margin-bottom: 96px;
+}
+#releasePort,
+#keyClear {
+  margin-right: auto !important;
+}
+:is(#editDialog, #portDialog) :is(#editError, #portError):empty {
+  display: none;
+}
+:is(#editDialog, #portDialog, #keyDialog) :is(input, select):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(#editDialog, #portDialog, #keyDialog, #updateDialog, #subscriptionConfirm)::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

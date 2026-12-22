@@ -787,6 +787,8 @@ async fn rename_subscription(
 
 #[derive(Deserialize)]
 struct SectionEdit {
+    #[serde(default)]
+    edges: Option<[usize; 2]>,
     section: String,
     revision: String,
     // null 表示恢复订阅原值，空列表表示明确删除全部规则或代理组。
@@ -836,6 +838,7 @@ async fn document(
         };
         return ports::write_export("subscription", ext, &raw);
     }
+    let mut editor = json!({});
     let text = match key {
         "file" => raw,
         "rules" | "proxy-groups" => {
@@ -843,6 +846,32 @@ async fn document(
             doc.apply_merge()
                 .map_err(|_| ApiError::bad_request("无法解析 YAML 合并字段"))?;
             let data = serde_json::to_value(doc).unwrap_or_default();
+            // 必须从这一份快照取名称和覆盖值。另一订阅可以有同名组，系统
+            // 代理的全局目录也可能刚刚换源。下拉选项只需名称，无需返回节点凭据。
+            let group_names = sub
+                .profile
+                .groups
+                .iter()
+                .map(|g| &g.name)
+                .collect::<Vec<_>>();
+            let nodes = snapshot
+                .nodes
+                .iter()
+                .filter(|n| n.subscription_id.as_deref() == Some(&sub.id))
+                .map(|n| &n.name)
+                .collect::<Vec<_>>();
+            let providers = data
+                .get("proxy-providers")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(|o| o.keys())
+                .collect::<Vec<_>>();
+            editor = json!({"nodes":nodes, "groups":group_names, "providers":providers,
+                "edges":sub.profile.section_edges.get(key)});
+            // 恢复操作先在草稿中预览。最终持久化仍通过 revision 校验并传 null。
+            if sub.profile.sections.contains_key(key) {
+                editor["original"] = data.get(key).cloned().unwrap_or(json!([]));
+            }
             let list = sub
                 .profile
                 .sections
@@ -865,7 +894,7 @@ async fn document(
         _ => return Err(ApiError::bad_request("未知编辑类型")),
     };
     Ok(Json(
-        json!({"text":text,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.sections.contains_key(key)}),
+        json!({"text":text,"editor":editor,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.sections.contains_key(key)}),
     ))
 }
 
@@ -993,12 +1022,19 @@ async fn refresh_subscription(
             }
             "rules" | "proxy-groups" => {
                 if let Some(text) = &edit.text {
-                    profile.sections.insert(
-                        key.into(),
-                        parse_section(key, text).map_err(ApiError::bad_request)?,
-                    );
+                    let rows = parse_section(key, text).map_err(ApiError::bad_request)?;
+                    profile.section_edges.remove(key);
+                    if let Some([head, tail]) = edit.edges {
+                        let len = rows.as_array().map_or(0, Vec::len);
+                        if head.saturating_add(tail) > len {
+                            return Err(ApiError::bad_request("编辑分区与条目数量不一致"));
+                        }
+                        profile.section_edges.insert(key.into(), [head, tail]);
+                    }
+                    profile.sections.insert(key.into(), rows);
                 } else {
                     profile.sections.remove(key);
+                    profile.section_edges.remove(key);
                 }
             }
             _ => return Err(ApiError::bad_request("未知编辑类型")),
@@ -1038,6 +1074,14 @@ async fn refresh_subscription(
     profile.local_file =
         !old.url.is_empty() && (editing_file || (partial && old.profile.local_file));
     if payload.edit.is_some() {
+        if payload
+            .edit
+            .as_ref()
+            .is_some_and(|e| e.section == "proxy-groups")
+        {
+            crate::profile::check_removed_groups(&old.profile, &profile, &fresh)
+                .map_err(ApiError::bad_request)?;
+        }
         // 编辑非活动订阅也做内核自检。先在副本上解析，错误不会替换现有节点和文件。
         let candidate_id = id.clone();
         let manager = context.cores.clone();
@@ -2214,7 +2258,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let app=router(AppContext{store,cores},addr).route("/fixture",get(||async {
-            ([("Subscription-Userinfo","upload=1024; download=3072; total=8192; expire=1800000000")],"proxies:\n  - {name: Sample, type: ss, server: localhost, port: 8443, cipher: aes-128-gcm, password: fixture}\nproxy-groups:\n  - {name: Main, type: select, proxies: [Sample, DIRECT]}\n")
+            ([("Subscription-Userinfo","upload=1024; download=3072; total=8192; expire=1800000000")],"proxies:\n  - {name: Sample, type: ss, server: localhost, port: 8443, cipher: aes-128-gcm, password: fixture}\nproxy-groups:\n  - {name: Main, type: select, proxies: [Sample, DIRECT]}\nrules: [\"MATCH,DIRECT\"]\n")
         }));
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -2459,17 +2503,34 @@ mod tests {
                 .status()
                 .is_client_error()
         );
-        change("rules", &rules["revision"], "MATCH,Work")
-            .await
-            .unwrap()
-            .error_for_status()
-            .unwrap();
+        assert_eq!(rules["editor"]["groups"], json!(["Work"]));
+        assert_eq!(rules["editor"]["nodes"], json!(["Sample"]));
+        assert!(!rules["editor"].to_string().contains("fixture"));
+        // 越界分区不得写入；同一 revision 随后仍可重试。
+        let ordered = |edges: [usize; 2]| {
+            post(
+                "subscriptions/refresh",
+                json!({"id":id,
+            "edit":{"section":"rules","revision":rules["revision"],"text":"DOMAIN,work.example,Work\nMATCH,Work","edges":edges}}),
+            )
+        };
+        assert!(ordered([3, 0]).await.unwrap().status().is_client_error());
+        ordered([1, 0]).await.unwrap().error_for_status().unwrap();
         post("subscriptions/refresh", json!({"id":id}))
             .await
             .unwrap()
             .error_for_status()
             .unwrap();
-        assert_eq!(get("rules").await["text"], "MATCH,Work");
+        let persisted = get("rules").await;
+        assert_eq!(persisted["text"], "DOMAIN,work.example,Work\nMATCH,Work");
+        assert_eq!(persisted["editor"]["edges"], json!([1, 0]));
+        assert_eq!(persisted["editor"]["original"], json!(["MATCH,DIRECT"]));
+        change("rules", &persisted["revision"], "MATCH,Work")
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        assert!(get("rules").await["editor"]["edges"].is_null());
         let raw = get("file").await;
         let content = raw["text"].as_str().unwrap();
         change("file", &raw["revision"], &format!("# local\n{content}"))

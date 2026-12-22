@@ -37,10 +37,10 @@
 button:disabled,select:disabled{cursor:default;transform:none;color:var(--muted);background:var(--surface-soft);border-color:var(--line);box-shadow:none}
 .subscription-details b,.subscription-details small{overflow-wrap:anywhere}
 .subscription-card{min-width:0}.subscription-list{grid-template-columns:minmax(0,1fr)}
-:is(#renameDialog,#editDialog,#subscriptionConfirm){width:min(420px,92vw);background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:25px 26px;border-radius:var(--radius);box-shadow:0 18px 72px #0a132833}
-:is(#renameDialog,#editDialog,#subscriptionConfirm)::backdrop{background:rgba(10,17,37,.38);backdrop-filter:blur(3px)}
-:is(#renameDialog,#editDialog,#subscriptionConfirm) h2{font-size:19px;margin:0}:is(#renameDialog,#editDialog,#subscriptionConfirm) p{margin:6px 0 22px;font-size:13px;color:var(--muted)}
-:is(#renameDialog,#editDialog,#subscriptionConfirm) .button-row{justify-content:flex-end}#renameError,#editError{display:block;min-height:33px;padding:5px 0;font-size:12px;color:var(--red)}
+:is(#editDialog,#subscriptionConfirm){width:min(420px,92vw);background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:25px 26px;border-radius:var(--radius);box-shadow:0 18px 72px #0a132833}
+:is(#editDialog,#subscriptionConfirm)::backdrop{background:rgba(10,17,37,.38);backdrop-filter:blur(3px)}
+:is(#editDialog,#subscriptionConfirm) h2{font-size:19px;margin:0}:is(#editDialog,#subscriptionConfirm) p{margin:6px 0 22px;font-size:13px;color:var(--muted)}
+:is(#editDialog,#subscriptionConfirm) .button-row{justify-content:flex-end}#editError{display:block;min-height:33px;padding:5px 0;font-size:12px;color:var(--red)}
 .system-panel{padding:19px 24px 12px}.system-main{display:flex;align-items:center;gap:12px}
 .system-info{margin-right:auto;min-width:176px}.system-info h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:9px}
 #tunBadge{border-radius:5px;font-size:11px;color:var(--muted);background:var(--surface-soft);padding:2px 7px;font-weight:600}
@@ -208,14 +208,5 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
   #resourceStatus { padding-inline: 16px; }
 }
 
-/* 编辑区独立滚动，标题、错误提示和保存操作始终留在对话框内。 */
-dialog#renameDialog {width:min(740px,90vw);max-height:90vh}
-#renameHeading {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#subTabs {display:flex;margin:18px 0 14px}
-#subTabs button {flex:1}
-#subInfo .setting-field {margin:14px 0}
-#subText {width:100%;height:min(42vh,420px);resize:vertical;max-height:45vh;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;font:13px/1.65 ui-monospace,monospace;white-space:pre;tab-size:2}
-#subReset {margin-right:auto}
-#renameError {overflow-wrap:anywhere}
 #ruleRows .rule-row {grid-template-columns:24px 120px minmax(110px,1fr) minmax(130px,25%) repeat(3,28px)}
 #pauseLogs[aria-pressed=true] {color:var(--primary);border-color:currentColor}

@@ -131,10 +131,13 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     }
     await page.locator('.rail [data-goto=system]').hover();
     await page.screenshot({path:'target/advanced-preview.png'});
-    await click('[data-view=subscriptions]');await click('[data-sub-action=edit]');await click('[data-section=file]');
+    await click('[data-view=subscriptions]');await click('[data-sub-action=edit]');await page.getByRole('radio',{name:'配置文件'}).click();
     await page.waitForSelector('#exportSub:visible');
     assert.equal(await page.inputValue('#subText'),'proxies: []');
-    await click('#exportSub');assert.equal(calls.at(-1)[1].section,'export');await click('#renameCancel');
+    await click('#exportSub');
+    await page.getByRole('button',{name:'确认导出'}).click();
+    await page.getByText('文件已导出至 sample.yaml').waitFor();
+    assert.equal(calls.at(-1)[1].section,'export');await click('#renameCancel');
     await click('[data-view=settings]');await click('.look-box summary');
     await page.fill('#fontSize','16');
     await page.fill('#bypass','*.example.org\n192.0.2.3');await click('#bypassPills button');

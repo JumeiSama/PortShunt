@@ -824,6 +824,7 @@ impl Import<'_> {
         // 用户覆写随订阅 ID 保存，每次刷新都先验证它引用的规则集仍然存在。
         if let Some(sub) = self.state.subscriptions.iter().find(|s| s.id == self.id) {
             profile.overrides = sub.profile.overrides.clone();
+            profile.section_edges = sub.profile.section_edges.clone();
         }
         let mut rules = profile.rules.clone();
         rules.extend(profile.overrides.iter().cloned());

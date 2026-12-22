@@ -63,8 +63,37 @@ function traffic() {
       device: { available: true, up: 182000, down: 6200000, uploadTotal: 6 * MB, downloadTotal: 320 * MB } },
   };
 }
+// 与真实编辑器共享数据契约。只使用保留网段和域名，截图、交互测试均不需要本机订阅。
+function subscriptionDocument(key){
+  const nodes=['香港 01','香港 02','东京 01','新加坡 01','洛杉矶 01','台北 01','东京 02','新加坡 02'];
+  const providers=['亚太线路','备用线路'];
+  const probe='https://check.example/generate_204';
+  const originalGroups=[
+    {name:'节点选择',type:'select',proxies:['自动选择','故障转移','香港 01','东京 01','新加坡 01','DIRECT']},
+    {name:'自动选择',type:'url-test',proxies:nodes.slice(0,3),use:[providers[0]],url:probe,interval:300,tolerance:50,lazy:false},
+    {name:'国外媒体',type:'select',proxies:['节点选择','香港 01','东京 01','新加坡 01']},
+    {name:'开发服务',type:'select',proxies:['节点选择','自动选择','DIRECT']},
+    {name:'故障转移',type:'fallback',proxies:nodes.slice(0,5),url:probe,interval:300},
+    {name:'流量均衡',type:'load-balance',proxies:nodes.slice(2),url:probe,interval:300,strategy:'round-robin'},
+    {name:'国内服务',type:'select',proxies:['DIRECT','节点选择']},
+    {name:'漏网之鱼',type:'select',proxies:['节点选择','DIRECT']}
+  ];
+  const originalRules=['DOMAIN-SUFFIX,code.example,开发服务','DOMAIN-SUFFIX,media.example,国外媒体','DOMAIN-KEYWORD,music,国外媒体','PROCESS-NAME,Transmission,DIRECT','IP-CIDR,192.168.0.0/16,DIRECT,no-resolve','GEOIP,CN,国内服务','MATCH,漏网之鱼'];
+  const file=require("js-yaml").dump({
+    mode:'rule',proxies:nodes.map((name,i)=>({name,type:'http',server:'192.0.2.'+(10+i),port:8080})),
+    'proxy-groups':originalGroups,rules:originalRules
+  },{noRefs:true,lineWidth:-1,flowLevel:2});
+  const editor={nodes,providers,groups:originalGroups.map(g=>g.name)};
+  if(key==='file')return {text:file,revision:'file-v1'};
+  if(key==='rules')return {revision:'rules-v1',custom:true,editor:{...editor,edges:[2,1],original:originalRules},
+   text:['DOMAIN-SUFFIX,team.example,节点选择','DOMAIN,api.example,开发服务',...originalRules.slice(0,-1),'DST-PORT,853,DIRECT',originalRules.at(-1)].join('\n')};
+  if(key==='proxy-groups')return {revision:'groups-v1',custom:false,editor,
+   text:require("js-yaml").dump(originalGroups,{noRefs:true})};
+  throw Error('未知的模拟订阅区块');
+}
 function response(url, body = {}, platform) {
   switch (url) {
+    case '/api/subscriptions/document': return subscriptionDocument(body.section);
     // 官网仅展示示例配置。正式应用首次启动时不占用任何全局组合键。
     case '/api/shortcuts': return { bindings: {open:'Super+Shift+P',system:'Super+Shift+J',restore:'Ctrl+Alt+S',tun:'Ctrl+Alt+T',test:'Ctrl+Alt+D'}, unavailable:[] };
     case '/api/autostart': return { enabled: false };

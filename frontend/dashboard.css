@@ -358,7 +358,7 @@ button.switch-tile:hover:not(:disabled) { color:var(--primary); border-color:var
   *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
-  :is(#renameDialog,#editDialog)::backdrop { backdrop-filter:none; background:#0d1324cc; }
+  #editDialog::backdrop { backdrop-filter:none; background:#0d1324cc; }
 }
 @media(prefers-contrast:more) {
   :root[data-theme] { --muted:var(--ink); --faint:var(--ink); --line:var(--ink); }

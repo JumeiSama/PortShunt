@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/monitor.css">
   <link rel="stylesheet" href="/advanced.css">
+  <link rel="stylesheet" href="/editor.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -521,28 +522,7 @@
     <p id="portError" role="alert"></p>
     <div class="button-row"><button id="releasePort" class="button danger" type="button">释放端口</button><button type="button" class="button" id="portCancel">取消</button><button class="button button-primary" type="submit" id="portSave">保存</button></div>
   </form></dialog>
-  <dialog id="renameDialog" aria-labelledby="renameHeading">
-    <div id="editStatus" class="subscription-status" role="status"></div>
-    <form id="renameForm">
-      <h2 id="renameHeading">编辑订阅</h2>
-      <div class="segments" id="subTabs" aria-label="订阅编辑选项">
-        <button type="button" data-section="info">编辑信息</button>
-        <button type="button" data-section="file">编辑文件</button>
-        <button type="button" data-section="rules">编辑规则</button>
-        <button type="button" data-section="proxy-groups">编辑代理组</button>
-      </div>
-      <p id="subHelp"></p>
-      <div id="subInfo">
-        <label class="setting-field">订阅名称<input id="renameInput" required maxlength="80" autocomplete="off"></label>
-        <label class="setting-field">新订阅链接<input id="editUrl" type="url" autocomplete="off" placeholder="留空保留原链接"></label>
-        <label class="setting-field">下载路线<select id="editRoute" aria-describedby="editRouteHint"></select></label>
-        <p class="route-hint" id="editRouteHint"></p>
-      </div>
-      <textarea id="subText" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
-      <span id="renameError" role="alert"></span>
-      <div class="button-row"><button id="exportSub" class="button button-small" type="button" hidden>导出文件</button><button id="subReset" class="link-button" type="button" hidden>恢复订阅原值</button><button id="renameCancel" class="button" type="button">取消</button><button class="button button-primary" id="renameSave" type="submit">保存</button></div>
-    </form>
-  </dialog>
+  <div id="profileEditor"></div>
   <div id="toast" class="toast" role="status"></div>
   <!-- 独立于偏好表单，避免确认快捷键时将未完成的网络设置一并提交。 -->
   <dialog id="keyDialog" aria-labelledby="keyTitle">

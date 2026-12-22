@@ -1,3 +1,4 @@
+import './subscription-editor';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { getGlassRuntime } from '@/components/liquid-glass/controls/glass/runtime';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';

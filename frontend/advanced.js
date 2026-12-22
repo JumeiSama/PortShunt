@@ -1,16 +1,5 @@
 "use strict";
-// 不把订阅正文交给通用下载器。磁盘写入由受编辑令牌保护的接口处理。
 const portPost=(path,body)=>api(path,{method:"POST",body});
-$("exportSub").onclick=async()=>{
-  if(subDirty()){ $("renameError").textContent="请先保存修改，再导出已保存的文件。";return; }
-  if(!confirm("导出当前本地文件到下载目录？文件可能包含节点密码，不包含单独编辑的规则和代理组覆盖。"))return;
-  $("exportSub").disabled=true;
-  try{
-    const res=await portPost("/subscriptions/document",{id:editingSub.id,section:"export"});
-    $("subHelp").textContent="已导出到 "+res.path;
-  }catch(e){$("renameError").textContent=e.message;}
-  finally{$("exportSub").disabled=false;}
-};
 let portDraft=null, portMeters={}, measuring=false, scanning=false;
 const portAddresses=new Map();
 function portAction(port,m){
