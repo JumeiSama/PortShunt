@@ -75,6 +75,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/ports/change", post(ports::change))
         .route("/api/ports/export", post(ports::export))
         .route("/api/ports/ip", post(exit_quality::port_ip))
+        .route("/api/ports/health", post(port_health::handle))
         .route("/api/nodes/edit", post(edit_node))
         .route("/api/nodes/favorite", post(favorite))
         .route("/api/traffic", get(traffic))
@@ -168,6 +169,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let snapshot: AppState = context.store.snapshot();
     let (system_proxy, listeners) = context.cores.system_status();
     let ports_health = context.cores.port_health();
+    let exit_changes = context.store.port_health.lock().unwrap().notice();
     // 界面只展示来源域名，订阅令牌和内核连接参数无需传给 WebView。
     let subscriptions: Vec<_> = snapshot
         .subscriptions
@@ -196,7 +198,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -372,6 +374,12 @@ async fn edit_node(
     .map_err(ApiError::bad_request)?;
     if changed_route {
         context.store.quality.lock().unwrap().forget(&edited_id);
+        context
+            .store
+            .port_health
+            .lock()
+            .unwrap()
+            .forget_owner(&edited_id);
     }
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
@@ -1700,6 +1708,8 @@ async fn tun(
 mod diagnostics;
 #[path = "exit_quality.rs"]
 mod exit_quality;
+#[path = "port_health.rs"]
+pub(crate) mod port_health;
 #[path = "ports.rs"]
 mod ports;
 #[derive(Deserialize)]

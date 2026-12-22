@@ -1,6 +1,6 @@
 //! 只记录探测结果，绝不写入网址、端口、IP、订阅名、凭据或用户访问记录。
 //! 端口可能被重新分配，按节点的持久 ID 隔离样本，避免另一条线路继承原出口的成绩。
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, VecDeque},
     fs,
@@ -19,6 +19,23 @@ const MAX_FILE: u64 = 16 * 1024 * 1024;
 type Samples = VecDeque<(i64, Option<u32>)>;
 type Records = HashMap<String, Samples>;
 
+// 只保存用户主动选择的间隔，IP、变化提醒、端口信息从不进入该文件或配置备份。
+// 和节点质量记录一起原子替换；从其他设备恢复订阅也不会意外开启后台访问。
+#[derive(Deserialize)]
+struct Stored {
+    records: Records,
+    #[serde(default)]
+    watch_minutes: u16,
+}
+#[derive(Serialize)]
+struct StoredRef<'a> {
+    records: &'a Records,
+    watch_minutes: u16,
+}
+pub fn valid_watch(minutes: u16) -> bool {
+    matches!(minutes, 0 | 15 | 30 | 60 | 180)
+}
+
 #[derive(Default, Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
@@ -35,6 +52,7 @@ pub struct Summary {
 pub struct QualityBook {
     file: PathBuf,
     data: Records,
+    watch_minutes: u16,
     count: usize,
     dirty: bool,
     last: Instant,
@@ -46,6 +64,7 @@ impl QualityBook {
         let mut book = Self {
             file,
             data: HashMap::new(),
+            watch_minutes: 0,
             count: 0,
             dirty: false,
             last: Instant::now(),
@@ -53,8 +72,11 @@ impl QualityBook {
         };
         match fs::File::open(&book.file) {
             Ok(f) if f.metadata().is_ok_and(|m| m.len() <= MAX_FILE) => {
-                if let Ok(data) = serde_json::from_reader::<_, Records>(BufReader::new(f)) {
-                    book.data = data;
+                if let Ok(data) = serde_json::from_reader::<_, Stored>(BufReader::new(f)) {
+                    book.data = data.records;
+                    if valid_watch(data.watch_minutes) {
+                        book.watch_minutes = data.watch_minutes;
+                    }
                     book.prune(chrono::Utc::now().timestamp_millis());
                 } else {
                     book.error = Some("无法读取节点质量历史，将从新样本开始记录".into());
@@ -194,6 +216,25 @@ impl QualityBook {
         result
     }
 
+    pub fn watch_minutes(&self) -> u16 {
+        self.watch_minutes
+    }
+    pub fn set_watch(&mut self, minutes: u16) -> Result<(), String> {
+        if !valid_watch(minutes) {
+            return Err("监控间隔无效".into());
+        }
+        let previous = self.watch_minutes;
+        self.watch_minutes = minutes;
+        self.dirty = true;
+        if let Err(e) = self.flush() {
+            // 写入失败时不能悄悄启动用户以为未开启的后台访问。关闭操作本次运行仍立即生效。
+            if minutes != 0 {
+                self.watch_minutes = previous;
+            }
+            return Err(e);
+        }
+        Ok(())
+    }
     pub fn clear(&mut self) {
         self.data.clear();
         self.count = 0;
@@ -208,15 +249,19 @@ impl QualityBook {
     }
 
     pub fn due(&self) -> bool {
-        self.dirty && self.last.elapsed().as_secs() >= 30
+        (self.dirty && self.last.elapsed().as_secs() >= 30)
+            || (self.count > 0 && self.last.elapsed().as_secs() >= 600)
     }
 
     pub fn flush(&mut self) -> Result<(), String> {
+        // 即使停用测速也定期移除 24 小时前的记录，不能只在下一次测速时才清掉过期样本。
+        self.last = Instant::now();
+        let before = self.count;
+        self.prune(chrono::Utc::now().timestamp_millis());
+        self.dirty |= self.count != before;
         if !self.dirty {
             return Ok(());
         }
-        self.last = Instant::now();
-        self.prune(chrono::Utc::now().timestamp_millis());
         let temp = self.file.with_extension(crate::state::new_id() + ".tmp");
         let save = || -> std::io::Result<()> {
             if let Some(parent) = self.file.parent() {
@@ -230,7 +275,13 @@ impl QualityBook {
                 opts.mode(0o600);
             }
             let mut out = BufWriter::new(opts.open(&temp)?);
-            serde_json::to_writer(&mut out, &self.data)?;
+            serde_json::to_writer(
+                &mut out,
+                &StoredRef {
+                    records: &self.data,
+                    watch_minutes: self.watch_minutes,
+                },
+            )?;
             out.flush()?;
             out.get_ref().sync_all()?;
             drop(out);
@@ -283,6 +334,10 @@ mod tests {
     fn bounded_ledger_persists_clears_and_forgets() {
         let file = temp();
         let mut b = QualityBook::open(file.clone());
+        assert_eq!(b.watch_minutes(), 0);
+        assert!(b.set_watch(1).is_err());
+        b.set_watch(30).unwrap();
+        assert_eq!(QualityBook::open(file.clone()).watch_minutes(), 30);
         for _ in 0..PER_NODE + 20 {
             b.record("a", Some(33));
         }

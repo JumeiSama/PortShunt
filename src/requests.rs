@@ -281,6 +281,28 @@ impl Journal {
         scope.retire_missing(chrono::Utc::now().timestamp_millis());
         scope.limited = false;
     }
+    // 健康看板只需每个端口当前使用的应用和连接数，绝不把域名、进程路径或
+    // 单条记录复制给它。采样暂停时明确返回缺失，不能把“未知”解释为空闲。
+    pub fn port_apps(&self) -> Value {
+        let scope = &self.scopes[0];
+        if scope.paused {
+            return Value::Null;
+        }
+        let mut ports =
+            std::collections::BTreeMap::<u16, std::collections::BTreeMap<&str, usize>>::new();
+        for entry in scope.active.values() {
+            let Some(port) = entry.inbound else {
+                continue;
+            };
+            let app = if entry.inferred {
+                ""
+            } else {
+                entry.app.as_str()
+            };
+            *ports.entry(port).or_default().entry(app).or_default() += 1;
+        }
+        json!({"limited":scope.limited,"ports":ports})
+    }
     pub fn clear_failures(&mut self) {
         for scope in &mut self.scopes {
             scope.failed.clear()

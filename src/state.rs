@@ -217,6 +217,7 @@ pub struct StateStore {
     pub dns: Mutex<crate::dns::Journal>,
     pub requests: Mutex<crate::traffic::requests::Journal>,
     pub quality: Mutex<crate::quality::QualityBook>,
+    pub port_health: Mutex<crate::api::port_health::Health>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
     writes: Mutex<()>,
@@ -243,6 +244,7 @@ impl StateStore {
             logs: Mutex::new(VecDeque::new()),
             dns: Default::default(),
             requests: Default::default(),
+            port_health: Default::default(),
             quality: Mutex::new(crate::quality::QualityBook::open(
                 file.with_extension("quality.json"),
             )),
