@@ -120,6 +120,25 @@ async function main() {
     await save('ports');
     await page.locator('[data-view="subscriptions"]').click();
     await save('subscriptions');
+    // 从订阅卡片打开实际弹窗，和应用使用相同的按页读取路径。导出、保存均不触发。
+    await page.locator('[data-sub-id=personal][data-sub-action=edit]').click();
+    const dialog = page.locator('#renameDialog');
+    await dialog.locator('#renameInput').waitFor();
+    await save('subscription-info');
+    for (const [tab, ready, name] of [
+      ['配置文件', '#subText', 'subscription-file'],
+      ['规则', '.ruleWork', 'subscription-rules'],
+      ['代理组', '.groupWork', 'subscription-groups'],
+    ]) {
+      await dialog.getByRole('radio', { name: tab, exact: true }).click();
+      await dialog.locator(ready).waitFor();
+      if (tab === '代理组') await dialog.locator('button.item').filter({hasText:'自动选择'}).click();
+      await page.mouse.move(12, 12);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await save(name);
+    }
+    await dialog.locator('#renameCancel').click();
+    await dialog.waitFor({state:'detached'});
     await page.getByRole('radio', {name:'资源与检查'}).click();
     await save('resources');
     await page.locator('[data-view="routing"]').click();

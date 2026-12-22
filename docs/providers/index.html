@@ -12,9 +12,9 @@
     <meta property="og:title" content="PortShunt · 外部集合与地理规则指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-082" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-083" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-082" />
+    <link rel="stylesheet" href="../site.css?v=glass-083" />
   </head>
   <body>
     <header>
@@ -34,13 +34,14 @@
       </p>
       <nav class="contents" aria-label="本页目录">
         <a href="#route">如何选择订阅下载路线？</a>
+        <a href="#edit">编辑订阅规则和代理组</a>
         <a href="#import">先导入，再检查配置</a>
         <a href="#yaml">看懂一份带集合的 YAML</a>
         <a href="#geo">什么时候需要下载地理库？</a>
         <a href="#rules">规则没生效时，先检查这三处</a>
       </nav>
       <h2 id="route">如何选择订阅下载路线？</h2>
-      <p>添加订阅时可在链接旁选择「下载路线」。每条订阅单独保存，手动和定时刷新沿用同一选择。已有订阅可进入「编辑 → 编辑信息」修改，保留原链接时不用重新下载。</p>
+      <p>添加订阅时可在链接旁选择「下载路线」。每条订阅单独保存，手动和定时刷新沿用同一选择。已有订阅可进入「编辑 → 基本信息」修改，保留原链接时不用重新下载。</p>
       <ul>
         <li><strong>直连</strong>适合首次安装、尚未配置代理，或订阅服务商只允许直连的情况。新添加的链接默认直连。应用会忽略系统及环境代理，TUN 和 VPN 仍可能接管流量。</li>
         <li><strong>仅用代理</strong>使用当前系统或环境变量中匹配的 HTTP(S) 代理。没有匹配的代理、命中代理例外或连接失败时，下载会停止，不会改为直连。</li>
@@ -50,8 +51,15 @@
       <h2>刷新后为什么提示待重绑？</h2>
       <p>订阅顺序和重名节点的自动编号可能变化。PortShunt 会核对账号、协议和传输配置。原节点被删除或新旧记录无法唯一对应时，固定端口会拒绝请求，备注和标签仍保留。请在「多端口代理」确认目标，避免把浏览器环境交给另一个账号。</p>
       <p>0.8.2 修正了 Trojan 分享密码、VLESS 的 flow 和 XHTTP 的 REALITY 解析。若旧版未保存可用原文，刷新订阅或重新导入原始链接后再核对绑定。</p>
+      <h2 id="edit">编辑订阅规则和代理组</h2>
+      <p>在「订阅管理」找到目标订阅，点击「编辑」。<a href="../assets/subscription-info.png?v=glass-083">基本信息</a>只显示链接的主机名。需要替换时选择「更换链接」，下载和解析成功后才会更新。</p>
+      <ol>
+        <li>打开<a href="../assets/subscription-rules.png?v=glass-083">订阅规则</a>，选中现有条目或点「新建」。例如，选择「域名后缀」，填写 <code>example.org</code>，再选择代理策略。前置规则优先匹配，后置规则在订阅规则之后、兜底规则 <code>MATCH</code> 之前匹配。可拖动排序，也可用行尾菜单上下移动。</li>
+        <li>打开<a href="../assets/subscription-groups.png?v=glass-083">代理组</a>，填写组名，选择手动选择、自动测速、故障转移或负载均衡。点「选择成员」加入节点、其他代理组或代理集合。删除或改名之前，先调整仍指向该组的规则和成员。</li>
+        <li>每次保存当前页的整个区块。更新订阅时仍使用本地修改，服务商后来新增的同类条目不会自动合并。想重新跟随订阅时，请点「恢复订阅原值」，核对后保存。需要直接编辑规则原文或代理组 YAML 时，点「高级」。</li>
+      </ol>
       <h2>订阅更新失败，还能编辑和导出吗？</h2>
-      <p>从「订阅管理 → 编辑」查看最近保存的文件、规则和代理组。点击「导出文件」保存主文件。独立规则、代理组覆写和外部集合附件需单独保留。旧版缺少原文时会从已有数据重建，注释和部分选项可能缺失。文件可能含凭据，请勿公开分享。</p>
+      <p>从「订阅管理 → 编辑」查看最近保存的文件、规则和代理组。进入<a href="../assets/subscription-file.png?v=glass-083">配置文件</a>，点击「导出文件」保存主文件。修改并保存远程订阅的主文件后，定时刷新会暂停，手动刷新时可确认覆盖并恢复。独立规则、代理组覆写和外部集合附件需单独保留。旧版缺少原文时会从已有数据重建，注释和部分选项可能缺失。文件可能含凭据，请勿公开分享。</p>
       <p>若提示身份验证失败，先核对链接、服务期限和供应商要求的下载路线。收到网页时检查登录和跳转。更新失败不会用错误页覆盖本地副本。</p>
       <h2 id="import">先导入，再检查配置</h2>
       <ol>
@@ -71,7 +79,7 @@
       <p>导入、刷新和更换订阅链接时，界面会显示已等待的时间。外部集合较多时可能需要更久，遇到超时可检查网络后重试。删除订阅前请核对确认框中的节点与端口数量。系统代理或 TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。</p>
       <figure>
         <img
-          src="../assets/resources.png?v=glass-082"
+          src="../assets/resources.png?v=glass-083"
           width="1300"
           height="1000"
           alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"

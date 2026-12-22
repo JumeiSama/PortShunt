@@ -17,12 +17,22 @@ module.exports = function checkAppearance() {
     if (el.matches('input[type=checkbox],input[type=radio],input[type=range]')) continue;
     if (!['INPUT','SELECT','TEXTAREA'].includes(el.tagName) &&
         ![...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) continue;
+    // 语法高亮开启时 textarea 只接收输入，文字实际由相邻的 pre 逐行绘制。
+    // 内容一致且绘制层可见才使用其文字色。纯文本模式和每个着色 span 仍单独检查。
+    let textColor = style.color;
+    if (el.matches('#subText:not(.plain)') && rgba(textColor)[3] === 0) {
+      const pre = el.previousElementSibling;
+      if (pre?.matches('pre') && pre.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+          Array.from(pre.children, line=>line.textContent).join('\n') === el.value.split('\n').map(line=>line || ' ').join('\n')) {
+        textColor = getComputedStyle(pre).color;
+      }
+    }
     const layers = [];
     for (let node = el; node; node = node.parentElement) {
       const css = getComputedStyle(node);
       // 玻璃引擎接管背景后，DOM 背景变成透明。用与引擎同源的底色测文字对比度。
-      if (node.matches('.glass-primary')) {
-        const fill = css.getPropertyValue('--button-fill').trim();
+      if (node.matches('.glass-primary, #profileEditor .gl.primary')) {
+        const fill = css.getPropertyValue(node.matches('.gl') ? '--accent' : '--button-fill').trim();
         if (/^#[0-9a-f]{6}$/i.test(fill)) {
           layers.push(fill.slice(1).match(/../g).map(pair => parseInt(pair,16)));
           break;
@@ -42,7 +52,7 @@ module.exports = function checkAppearance() {
       if (layers.at(-1).length === 3) break;
     }
     const bg = layers.reverse().reduce((base,layer) => over(layer,base),[255,255,255]);
-    const fg = over(rgba(style.color), bg);
+    const fg = over(rgba(textColor), bg);
     const a = luminance(fg), b = luminance(bg);
     const ratio = (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
     const key = hex(fg) + '/' + hex(bg);
