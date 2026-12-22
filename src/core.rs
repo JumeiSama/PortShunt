@@ -12,6 +12,8 @@ use crate::{
     state::{AppState, StateStore},
     system_proxy::{Controller, Platform, Status},
 };
+#[cfg(test)]
+pub(crate) use fixed::reserve_test_port;
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -681,6 +683,7 @@ mod engine_tests {
         }
         let _cleanup = Cleanup(manager.clone(), root);
         let mut ports = Vec::new();
+        let mut held = Vec::new();
         for label in ["first", "second", "direct"] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let upstream = listener.local_addr().unwrap().port();
@@ -737,8 +740,8 @@ mod engine_tests {
                 ports.push(upstream);
                 break;
             }
-            let bind = TcpListener::bind("127.0.0.1:0").unwrap();
-            let port = bind.local_addr().unwrap().port();
+            let (port, sockets) = reserve_test_port();
+            held.push(sockets);
             let config = format!(
                 "proxies:\n  - {{name: '{label}', type: http, server: 127.0.0.1, port: {upstream}}}"
             );
@@ -772,6 +775,7 @@ mod engine_tests {
                 action: Action::Direct,
             },
         ];
+        drop(held);
         let started = manager.start();
         assert!(started.is_ok(), "{started:?} {:?}", store.logs());
         let sample = tokio::spawn(crate::traffic::sample(manager.clone()));

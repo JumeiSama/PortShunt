@@ -878,12 +878,13 @@ async fn relay_owner_on_real_macos_mixed_port() {
     std::fs::create_dir_all(&path).unwrap();
     let store = StateStore::from_file(path.join("test.json"));
     let manager = CoreManager::new(store);
-    let mixed = spare().unwrap().local_addr().unwrap().port();
+    let (mixed, held) = crate::core::reserve_test_port();
     let channel = crate::traffic::Channel::new().unwrap();
     let mut cfg = json!({"mixed-port":mixed,"mode":"rule","rules":["MATCH,DIRECT"]});
     channel.0.configure(&mut cfg);
     let file = path.join("config.json");
     fs::write(&file, cfg.to_string()).unwrap();
+    drop(held);
     let child = manager
         .spawn(
             "Test",

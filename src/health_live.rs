@@ -42,9 +42,8 @@ impl Fixture {
         let primary = listener().await;
         let relay = listener().await;
         let other = listener().await;
-        let fixed = [listener().await, listener().await];
-        let owner_port = number(&fixed[0]);
-        let other_port = number(&fixed[1]);
+        let (owner_port, owner) = crate::core::reserve_test_port();
+        let (other_port, second) = crate::core::reserve_test_port();
         {
             let mut state = store.data.write().unwrap();
             for (id, server, local) in [
@@ -75,7 +74,7 @@ impl Fixture {
                 },
             );
         }
-        drop(fixed);
+        drop((owner, second));
         ctx.cores.start().unwrap();
         Self {
             ctx,

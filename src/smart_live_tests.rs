@@ -2,7 +2,7 @@
 //! 测试改成“只看状态 JSON”，真正的路径次序、回滚和失效阻断也无法蒙混过关。
 use super::*;
 use crate::{advanced::PortRoute, state::new_id};
-use std::{net::UdpSocket, path::PathBuf};
+use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 async fn upstream(exit_port: u16, label: char) -> u16 {
@@ -62,16 +62,7 @@ impl Live {
         let manager = CoreManager::new(store.clone());
         let a = upstream(1, 'A').await;
         let b = upstream(2, 'B').await;
-        let port = loop {
-            let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            let p = tcp.local_addr().unwrap().port();
-            if (1024..=60000).contains(&p)
-                && !(23456..=23465).contains(&p)
-                && UdpSocket::bind(("127.0.0.1", p)).is_ok()
-            {
-                break p;
-            }
-        };
+        let (port, held) = crate::core::reserve_test_port();
         let mut state = AppState::default();
         for (id, remote) in [("A", 1), ("B", 2), ("transit-A", a), ("transit-B", b)] {
             let raw =
@@ -104,6 +95,7 @@ impl Live {
             manager,
             port,
         };
+        drop(held);
         live.manager.start().unwrap();
         live
     }

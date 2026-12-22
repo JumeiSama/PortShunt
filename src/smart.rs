@@ -662,11 +662,7 @@ mod tests {
         let mut s=AppState{nodes:crate::parser::parse_import("proxies: [{name: A,type: http,server: 127.0.0.1,port: 1},{name: B,type: http,server: 127.0.0.1,port: 2}]",None).unwrap(),..Default::default()};
         let id = s.nodes[0].id.clone();
         let candidate = s.nodes[1].id.clone();
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let (port, held) = crate::core::reserve_test_port();
         s.nodes[0].enabled = true;
         s.nodes[0].local_port = port;
         s.advanced
@@ -687,6 +683,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(data["now"], alias(&candidate));
+        drop(held);
         manager.start().unwrap();
         let capture = || Round {
             system: None,

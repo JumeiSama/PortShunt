@@ -222,13 +222,15 @@ async fn port_access_http_socks_and_remote_udp_are_enforced() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn port_access_live_reload_isolates_connections_and_accounts_for_both_directions() {
-    let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // 这里前后两端都能接收已绑定的套接字，直接移交所有权，不留重新抢占的空隙。
+    let (port, (tcp, udp)) = crate::core::reserve_test_port();
     let public = tcp.local_addr().unwrap();
-    let port = public.port();
-    let udp = std::net::UdpSocket::bind(public).unwrap();
-    let core = AsyncListener::bind("127.0.0.1:0").await.unwrap();
+    let (_, (listener, packets)) = crate::core::reserve_test_port();
+    listener.set_nonblocking(true).unwrap();
+    packets.set_nonblocking(true).unwrap();
+    let core = AsyncListener::from_std(listener).unwrap();
     let backend = core.local_addr().unwrap();
-    let incoming = Datagram::bind(backend).await.unwrap();
+    let incoming = Datagram::from_std(packets).unwrap();
     let f = Fixture::open(port);
     let front = &f.manager.front;
     let open = front.prepare(vec![(tcp, udp)], &f.manager.access).unwrap();

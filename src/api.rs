@@ -2314,9 +2314,8 @@ mod tests {
                 .status()
                 .is_client_error()
         );
-        let chosen = (31000..32000)
-            .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
-            .unwrap();
+        let (chosen, held) = crate::core::reserve_test_port();
+        drop(held);
         post("nodes/edit", json!({"id":node,"localPort":chosen}))
             .await
             .unwrap()

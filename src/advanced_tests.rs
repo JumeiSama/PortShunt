@@ -136,11 +136,7 @@ async fn real_core_chained_system_probe_and_fixed_hot_reload() {
     let manager = CoreManager::new(store.clone());
     let mock = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut state = fixture(mock.local_addr().unwrap().port());
-    let local = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let (local, held) = crate::core::reserve_test_port();
     state.nodes[1].enabled = true;
     state.nodes[1].local_port = local;
     *store.data.write().unwrap() = state.clone();
@@ -206,6 +202,7 @@ async fn real_core_chained_system_probe_and_fixed_hot_reload() {
     };
     let system = manager.prepare_system(&state).unwrap();
     assert!(fetch(system.port).await);
+    drop(held);
     manager.start().unwrap();
     assert!(fetch(local).await);
     server.await.unwrap();

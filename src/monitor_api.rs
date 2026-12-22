@@ -395,12 +395,7 @@ mod tests {
         let _cleanup = Cleanup(manager.clone(), root);
         let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let upstream = proxy.local_addr().unwrap().port();
-        let local = TcpListener::bind("127.0.0.1:0")
-            .await
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let (local, held) = crate::core::reserve_test_port();
         let yaml = format!(
             "proxies:\n  - {{name: 'loop', type: http, server: 127.0.0.1, port: {upstream}}}"
         );
@@ -416,6 +411,7 @@ mod tests {
             .unwrap()
             .query("domains-on", "today", "ports", today)
             .unwrap();
+        drop(held);
         manager.start().unwrap();
         let sampler = tokio::spawn(crate::traffic::sample(manager.clone()));
         let echo = tokio::spawn(async move {

@@ -689,9 +689,46 @@ impl CoreManager {
     }
 }
 
+// 真实内核测试需要在同一号码上同时监听 TCP 与 UDP。系统分配的临时 TCP 端口
+// 可能被 DNS 等 UDP 请求占用，也可能在释放后马上被另一个测试的出站连接选中。
+// 在常用动态端口范围以下取号，避开 23456–23465 管理接口和默认节点起始区间。
+// 进程号分散不同测试进程的起点，原子计数让同进程并行任务即使已放开预留的
+// 套接字，也不会立即复用彼此的号码。仍然要实际绑定两个协议，不能只靠数字判空。
+#[cfg(test)]
+pub(crate) fn reserve_test_port() -> (u16, Reserved) {
+    use std::sync::atomic::AtomicUsize;
+    const FIRST: usize = 24_000;
+    const WIDTH: usize = 8_000;
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let offset = (std::process::id() as usize).wrapping_mul(251);
+    for _ in 0..1024 {
+        let index = NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = (FIRST + offset.wrapping_add(index) % WIDTH) as u16;
+        if let Ok(held) = reserve("127.0.0.1", port) {
+            return (port, held);
+        }
+    }
+    panic!("未能在 24000–31999 范围内预留测试用回环 TCP 和 UDP 端口，已尝试 1024 次");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_port_reservations_hold_both_protocols_and_do_not_recycle_on_release() {
+        let mut seen = HashSet::new();
+        for _ in 0..12 {
+            let (port, (tcp, udp)) = reserve_test_port();
+            let addr = (std::net::Ipv4Addr::LOCALHOST, port);
+            assert!((24_000..32_000).contains(&port) && seen.insert(port));
+            assert_eq!(tcp.local_addr().unwrap(), addr.into());
+            assert_eq!(udp.local_addr().unwrap(), addr.into());
+            assert!(TcpListener::bind(addr).is_err());
+            assert!(UdpSocket::bind(addr).is_err());
+        }
+    }
+
     #[test]
     fn recovery_is_rate_limited_per_engine() {
         let mut fixed = Budget::default();
@@ -754,15 +791,11 @@ mod tests {
             None,
         )
         .unwrap();
-        let p = reserve("127.0.0.1", 0)
-            .unwrap()
-            .0
-            .local_addr()
-            .unwrap()
-            .port();
+        let (p, held) = reserve_test_port();
         nodes[0].enabled = true;
         nodes[0].local_port = p;
         store.data.write().unwrap().nodes = nodes;
+        drop(held);
         manager.start().unwrap();
         // 只终止本测试持有的子进程，验证真实握手、重试，以及用户关闭后的最终状态。
         terminate(&manager.children.lock().unwrap()[0]);

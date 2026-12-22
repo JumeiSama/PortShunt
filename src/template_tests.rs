@@ -22,20 +22,8 @@ fn fixture() -> Fixture {
     let root = std::env::temp_dir().join(new_id());
     let store = StateStore::from_file(root.join("state.json"));
     let manager = CoreManager::new(store.clone());
-    let mut held = vec![];
-    let ports = std::array::from_fn(|_| {
-        loop {
-            let tcp = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-            let port = tcp.local_addr().unwrap().port();
-            if (1024..=60000).contains(&port)
-                && !(23456..=23465).contains(&port)
-                && let Ok(udp) = UdpSocket::bind(("127.0.0.1", port))
-            {
-                held.push((tcp, udp));
-                break port;
-            }
-        }
-    });
+    let held = std::array::from_fn(|_| crate::core::reserve_test_port());
+    let ports: [u16; 3] = held.each_ref().map(|(port, _)| *port);
     let mut state = store.data.write().unwrap();
     for i in 0..6 {
         let mut node=crate::parser::parse_import(&format!("proxies: [{{name: '同名节点', type: http, server: 127.0.0.1, port: {}, username: tester, password: private-sample}}]",3000+i),None).unwrap().remove(0);
@@ -68,6 +56,8 @@ fn fixture() -> Fixture {
         },
     );
     drop(state);
+    // 模板预览本身会校验端口空闲，交给预览及占用冲突用例前才释放。
+    drop(held);
     Fixture {
         root,
         store,
