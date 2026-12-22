@@ -502,15 +502,23 @@ fn migrate_xhttp(node: &ProxyNode, out: &Value) -> Option<Value> {
 pub(crate) fn upgrade_nodes(state: &mut crate::state::AppState) {
     for node in &mut state.nodes {
         if let Some(out) = node.legacy_outbound.take() {
+            // 旧版只有 XHTTP 使用这一字段。即使损坏记录还保留 socks5 标记，
+            // 也要进入下方失效分支并隔离旧端口，不可继续使用旧回环占位。
+            node.protocol = "vless-xhttp".into();
             if let Some(native) = migrate_xhttp(node, &out) {
                 node.proxy = native;
-                node.protocol = "vless-xhttp".into();
             } else {
                 node.proxy = json!({"name":node.name,"type":"invalid-xhttp"});
             }
         }
         if node.protocol == "vless-xhttp"
-            && (node.proxy["network"] != "xhttp" || node.proxy["type"] != "vless")
+            && (node.proxy["network"] != "xhttp"
+                || node.proxy["type"] != "vless"
+                || node.proxy["uuid"]
+                    .as_str()
+                    .is_none_or(|s| s.trim().is_empty())
+                || node.remote_port == 0
+                || node.server.trim().is_empty())
         {
             // 旧节点凭据缺失时，原端口继续被占用并拒绝转发，允许用户重新绑定。
             if node.enabled && node.local_port >= 1024 {

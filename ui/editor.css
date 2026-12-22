@@ -1761,6 +1761,7 @@
     opacity: 1;
   }
   .effectiveView { display: flex; flex-direction: column; gap: 12px; }
+  .editor header.previewOnly { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; height: 70px; }
   .effectiveView .codeBox { min-height: 140px; }
   .configSheet { overflow: auto; }
   .configSheet dl {

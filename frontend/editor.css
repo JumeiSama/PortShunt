@@ -1810,6 +1810,11 @@
   flex-direction: column;
   gap: 12px;
 }
+#profileEditor .editor header.previewOnly {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  height: 70px;
+}
 #profileEditor .effectiveView .codeBox {
   min-height: 140px;
 }

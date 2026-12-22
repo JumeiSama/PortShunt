@@ -96,6 +96,29 @@ pub(crate) fn display_name(name: &str) -> String {
     trimmed.chars().take(100).collect()
 }
 
+/// 无备注的分享链接常把主机名用作节点名。即使 YAML 的 server 已隐藏，
+/// 若对照表或更新差异把这个默认名原样显示，仍然会间接暴露主机或账号。
+pub(crate) fn node_label(node: &crate::state::ProxyNode) -> String {
+    let name = node.name.trim();
+    let matches = |secret: &str| {
+        !secret.is_empty()
+            && (name.eq_ignore_ascii_case(secret)
+                || (secret.len() >= 4
+                    && name
+                        .to_ascii_lowercase()
+                        .contains(&secret.to_ascii_lowercase())))
+    };
+    if matches(&node.server)
+        || ["username", "password", "uuid", "token", "private-key"]
+            .iter()
+            .filter_map(|k| node.proxy[*k].as_str())
+            .any(matches)
+    {
+        return "••••••".into();
+    }
+    display_name(name)
+}
+
 /// 默认隐藏目标地址、认证参数、URL 路径及任意扩展字段。采用允许列表，
 /// 避免将来 mihomo 新增某种密钥名称后，因为旧黑名单没有覆盖而意外外泄。
 fn sanitize(config: &mut Value) {
@@ -238,23 +261,33 @@ pub fn preview(
         state.selection.mode = m;
     }
     let menu = Catalog::new(&state);
-    if menu.source != id {
+    if id.is_empty() || menu.source != id || menu.issue.is_some() {
         return Err("请选择仍有可用节点的订阅".into());
     }
     Catalog::check_overrides(&state, id)?;
     let mut config = menu.config(&state, 0)?;
     sanitize(&mut config);
     let text = serde_yaml::to_string(&config).map_err(|_| "无法生成生效配置")?;
+    // 代理链可能从另一条订阅借用中转。只列出本次内核实际生成的别名，
+    // 既不会漏掉前置节点，也不会把其它未使用的订阅名称暴露在对照表中。
+    let aliases = ["proxies", "proxy-groups"]
+        .into_iter()
+        .flat_map(|k| config[k].as_array().into_iter().flatten())
+        .filter_map(|v| v["name"].as_str())
+        .collect::<HashSet<_>>();
     let labels = state
         .nodes
         .iter()
-        .filter(|n| n.subscription_id.as_deref() == Some(id))
-        .map(|n| (alias(&n.id), display_name(&n.name)))
-        .chain(
-            menu.groups
-                .iter()
-                .map(|g| (alias(&g.id), display_name(&g.name))),
-        )
+        .filter_map(|n| {
+            let key = alias(&n.id);
+            aliases.contains(key.as_str()).then(|| (key, node_label(n)))
+        })
+        .chain(menu.groups.iter().filter_map(|g| {
+            let key = alias(&g.id);
+            aliases
+                .contains(key.as_str())
+                .then(|| (key, display_name(&g.name)))
+        }))
         .collect::<BTreeMap<_, _>>();
     // TUN 选项传给独立的系统助手，不把这组值混入普通权限的 mihomo 配置。
     let network = effective_network(&state, id)?;
@@ -503,6 +536,26 @@ fn stationary(indices: &[Option<usize>]) -> HashSet<usize> {
 }
 
 impl Delta {
+    /// 原始订阅可以带有当前内核无法识别的扩展条件。增量编辑其它行时仍按原逻辑
+    /// 跳过这些条件。只对用户新增或改写的内容严格检查，排序本身不改变语法。
+    pub(crate) fn edited_rules(&self) -> HashSet<&str> {
+        let changes = self.changed.values().filter_map(|e| match e {
+            Edit::Rule(text) => Some(text.as_str()),
+            Edit::Group(_) => None,
+        });
+        let added = self
+            .head
+            .iter()
+            .chain(self.before.values().flatten())
+            .chain(&self.tail)
+            .chain(&self.last)
+            .filter_map(|row| match row {
+                Item::Added(value) => value.as_str(),
+                Item::Existing(_) => None,
+            });
+        changes.chain(added).collect()
+    }
+
     fn between(key: &str, old: &[Value], new: &[Value], edges: [usize; 2]) -> Result<Self, String> {
         let mut patch = Self::default();
         let before = indexed(key, old)?;

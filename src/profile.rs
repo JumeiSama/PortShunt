@@ -55,7 +55,11 @@ impl Quota {
 pub struct Profile {
     // 只有不含敏感内容的索引进入状态文件。快照按订阅单独加密限量保存，
     // 不随设备备份迁移，避免导入后覆盖另一台机器同名的历史。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::profile_history::read_index"
+    )]
     pub history: Vec<crate::profile_history::Version>,
     #[serde(default)]
     pub overrides: Vec<String>,
@@ -342,6 +346,19 @@ impl Catalog {
         }
         // 删除无可用成员的组，并递归清理对空组的引用，防止静默切到直连。
         loop {
+            // 账号消失后保留有明确手选记录的空组。删除这种组会连带移除指向
+            // 它的规则，原本应拒绝的流量就可能穿过下一条 MATCH,DIRECT。
+            for g in &mut groups {
+                if g.members.is_empty()
+                    && g.kind == "select"
+                    && sel
+                        .choices
+                        .get(current)
+                        .is_some_and(|choices| choices.contains_key(&g.id))
+                {
+                    g.members.push("REJECT".into());
+                }
+            }
             let invalid = groups
                 .iter()
                 .filter(|g| g.members.is_empty())
@@ -371,13 +388,21 @@ impl Catalog {
             );
         }
         for g in &mut groups {
-            g.selected = sel
-                .choices
-                .get(current)
-                .and_then(|map| map.get(&g.id))
-                .filter(|s| g.members.contains(s))
-                .unwrap_or(&g.members[0])
-                .clone();
+            let saved = sel.choices.get(current).and_then(|map| map.get(&g.id));
+            // 手选的账号被撤销后，即使同名的新节点排在首位，也不可静默换用新身份。
+            // 与跨订阅配置一致，明确拒绝该组流量，直到用户重新选择合法的成员。
+            if g.kind == "select" && saved.is_some_and(|s| !g.members.contains(s)) {
+                skipped += 1;
+                if !g.members.iter().any(|m| m == "REJECT") {
+                    g.members.insert(0, "REJECT".into());
+                }
+                g.selected = "REJECT".into();
+            } else {
+                g.selected = saved
+                    .filter(|s| g.members.contains(s))
+                    .unwrap_or(&g.members[0])
+                    .clone();
+            }
         }
         let mut compiled = vec![];
         let mut invalid_override = None;
@@ -649,7 +674,9 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
     if sub.profile.customized("proxy-groups") {
         let mut pending = HashMap::new();
         for g in &sub.profile.groups {
-            if !menu.groups.iter().any(|m| m.id == group_id(&g.name)) {
+            // 运行时给手选失效的组补了 REJECT。编辑校验仍看原始成员列表，
+            // 不能把这个安全兜底误当作用户配置的有效成员。
+            if g.members.is_empty() || !menu.groups.iter().any(|m| m.id == group_id(&g.name)) {
                 return Err(format!("代理组「{}」没有可用成员", g.name));
             }
             if let Some(bad) = g.members.iter().find(|m| !names.contains_key(*m)) {
@@ -673,8 +700,15 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
         }
     }
     if sub.profile.customized("rules") {
+        let edited = sub
+            .profile
+            .incremental
+            .get("rules")
+            .map(|delta| delta.edited_rules());
         for (i, r) in sub.profile.rules.iter().enumerate() {
-            if compile_rule(r, &names).is_none() {
+            if edited.as_ref().is_none_or(|set| set.contains(r.as_str()))
+                && compile_rule(r, &names).is_none()
+            {
                 return Err(format!("第 {} 条规则的语法或目标无效", i + 1));
             }
         }
@@ -687,6 +721,76 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
 mod tests {
     use super::*;
     use crate::state::Subscription;
+    #[test]
+    fn extensions_remain_skippable_but_new_invalid_targets_are_rejected() {
+        let raw = "proxies: [{name: A, type: http, server: localhost, port: 9000}]\nrules: ['VENDOR,feature,A','MATCH,DIRECT']";
+        let nodes = crate::parser::parse_import(raw, Some("feed".into())).unwrap();
+        let mut s = AppState {
+            nodes,
+            ..Default::default()
+        };
+        s.subscriptions.push(serde_json::from_value(json!({
+            "id":"feed","name":"Test","url":"","nodeIds":[],"profile":Profile::parse(raw,&s.nodes)
+        })).unwrap());
+        for (target, incremental, expected) in [
+            ("A", true, true),
+            ("missing", true, false),
+            ("A", false, false),
+        ] {
+            let p = &mut s.subscriptions[0].profile;
+            p.rules = vec![
+                format!("DOMAIN,local.example,{target}"),
+                "VENDOR,feature,A".into(),
+                "MATCH,DIRECT".into(),
+            ];
+            crate::profile_patch::set_section(
+                p,
+                "rules",
+                Some(json!(p.rules)),
+                Some([1, 0]),
+                incremental,
+                raw,
+            )
+            .unwrap();
+            assert_eq!(validate_edit(&s, "feed").is_ok(), expected);
+        }
+    }
+
+    #[test]
+    fn empty_selected_group_cannot_fall_through_to_direct() {
+        let raw = "proxies: [{name: A,type: http,server: localhost,port: 9000}]\nproxy-groups: [{name: Work,type: select,proxies: [Gone]}]\nrules: ['DOMAIN,work.test,Work','MATCH,DIRECT']";
+        let nodes = crate::parser::parse_import(raw, Some("feed".into())).unwrap();
+        let mut s = AppState {
+            nodes,
+            ..Default::default()
+        };
+        s.subscriptions.push(serde_json::from_value(json!({
+            "id":"feed","name":"Test","url":"","nodeIds":[],"profile":Profile::parse(raw,&s.nodes)
+        })).unwrap());
+        s.selection
+            .choices
+            .entry("feed".into())
+            .or_default()
+            .insert("group:Work".into(), "gone".into());
+        let cfg = Catalog::new(&s).config(&s, 0).unwrap();
+        assert_eq!(cfg["proxy-groups"][1]["proxies"], json!(["REJECT"]));
+        assert_eq!(
+            cfg["rules"][0],
+            format!("DOMAIN,work.test,{}", alias("group:Work"))
+        );
+        let profile = &mut s.subscriptions[0].profile;
+        profile.groups[0].members.clear();
+        profile.sections.insert(
+            "proxy-groups".into(),
+            json!([{"name":"Work","type":"select","proxies":[]}]),
+        );
+        assert!(
+            validate_edit(&s, "feed")
+                .unwrap_err()
+                .contains("没有可用成员")
+        );
+    }
+
     #[test]
     fn removed_group_cannot_break_original_rules() {
         let old = Profile::parse("proxy-groups: [{name: Work, proxies: [DIRECT]}]", &[]);

@@ -61,6 +61,7 @@ function renderSystemProxy() {
   updateOptions(select,choices.length?choices:[['','暂无订阅或节点']]);
   select.value=menu.source;
   select.disabled=systemBusy || !choices.length || status.pending;
+  $('previewEffective').disabled=systemBusy || !menu.source;
   const toggle=$('proxyButton');
   const restore=status.pending || active;
   toggle.disabled=systemBusy || (!restore && !!status.message);
@@ -211,6 +212,19 @@ $('groupList').onclick=e=>{
     if ($('groupSearch').value) $('groupSearch').value='';
     renderSystemProxy();
   } else if(member)changeSystem({action:'select',source:appState.catalog.source,group,member});
+};
+
+// 系统来源可以是跨订阅组合或手动节点。这个入口只提供运行配置的读取接口，
+// 不把它们伪装成可编辑的订阅，也不向窗口读取带有订阅凭据的原文。
+$('previewEffective').onclick=()=>{
+  const id=appState.catalog?.source;
+  if (!id) return;
+  if (!window.openProfileEditor) return notify('编辑器尚未就绪，请重新打开窗口');
+  const name=$('systemSource').selectedOptions[0]?.textContent || '';
+  window.openProfileEditor({id,name},{
+    previewOnly:true,
+    post:(_,body,signal)=>api('/subscriptions/document',{method:'POST',body,signal})
+  });
 };
 
 // Windows 标题栏点击与原生窗口行为共用关闭事件，保留“关闭到托盘”偏好。

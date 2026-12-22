@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     profile::{Catalog, Profile, Quota},
     profile_history::{self as history, Reason, Staged},
-    profile_patch::display_name,
+    profile_patch::node_label,
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -12,7 +12,10 @@ use std::{
 };
 
 const TTL: Duration = Duration::from_secs(300);
-const CONFLICT: &str = "预览后订阅、端口或网络设置已变化，请重新预览";
+#[path = "profile_impact.rs"]
+mod impact;
+
+const CONFLICT: &str = "预览后订阅、端口、线路或网络设置已变化，请重新预览";
 const EXPIRED: &str = "预览已失效或已处理，请重新预览";
 
 #[derive(Deserialize)]
@@ -146,7 +149,7 @@ fn previous(state: &AppState, id: &str) -> Vec<ProxyNode> {
         .cloned()
         .collect()
 }
-/// 只比较会改变本次提交结果的字段。测速、收藏、备注和其他来源的节点随时可变，
+/// 只比较会改变本次提交结果的字段。测速、收藏、备注随时可变，
 /// 使用最新状态中的值；不因用户在弹窗中停留而覆盖其间发生的无关编辑。
 fn signature(state: &AppState, id: &str) -> Result<String, String> {
     let sub = state
@@ -154,13 +157,18 @@ fn signature(state: &AppState, id: &str) -> Result<String, String> {
         .iter()
         .find(|s| s.id == id)
         .ok_or("订阅已删除")?;
+    // 配置代理链后，没有独立端口的中转也可能影响别的订阅。候选切换、端口重绑、
+    // 更新动态组条件都会改变用户确认的影响范围。无高级配置时仍只比较本订阅。
+    let plans = &state.advanced;
+    let linked = !plans.links.is_empty() || !plans.ports.is_empty() || !plans.profiles.is_empty();
     let bindings = state
         .nodes
         .iter()
-        .filter(|n| n.subscription_id.as_deref() == Some(id))
+        .filter(|n| linked || n.subscription_id.as_deref() == Some(id))
         .map(|n| {
             (
                 &n.id,
+                &n.subscription_id,
                 &n.name,
                 &n.protocol,
                 &n.server,
@@ -174,6 +182,9 @@ fn signature(state: &AppState, id: &str) -> Result<String, String> {
     let bytes = serde_json::to_vec(&(
         sub,
         bindings,
+        plans,
+        state.selection.choices.get(id),
+        linked.then_some(&state.selection.choices),
         &state.databases,
         &state.settings.rules,
         &state.settings.network,
@@ -266,6 +277,9 @@ impl Candidate {
         if self.update_time {
             sub.updated_at = Some(chrono_now())
         }
+        // 预演同样清理已失效的主节点策略，反向引用仍然保留并拒绝转发；
+        // 与正式写入时 edit_nodes_inner 的清理一致，便于准确列出受影响的候选与中转。
+        crate::advanced::prune(state);
         Catalog::check_overrides(state, id)?;
         crate::profile::validate_edit(state, id)?;
         Ok(protected)
@@ -309,20 +323,14 @@ impl Candidate {
         // 不开启监听，不切换系统代理。缺地理库时允许保存已有的离线编辑。
         let (candidate, details) = tokio::task::spawn_blocking(move || {
             let mut trial = manager.store.snapshot();
-            let previous = previous(&trial, &self.id);
-            let old = trial
-                .subscriptions
-                .iter()
-                .find(|s| s.id == self.id)
-                .ok_or("订阅已删除")?
-                .profile
-                .clone();
+            // 仅生成预览时需要保留原始路由图。定时更新和日常编辑无需复制所有来源。
+            let before = preview.then(|| trial.clone());
             let protected = self.apply(&mut trial)?;
-            let diff = if preview {
-                Some(diff(&previous, &trial, &old, &self, protected))
-            } else {
-                None
-            };
+            let diff = before
+                .as_ref()
+                .map(|s| diff(s, &trial, &self, protected))
+                .transpose()?;
+            drop(before);
             if validate && missing.is_empty() {
                 manager.validate_snapshot(trial, self.id.clone())?;
             }
@@ -406,20 +414,35 @@ impl Candidate {
     }
 }
 
+fn summary(mut names: Vec<String>) -> Value {
+    let count = names.len();
+    names.truncate(200);
+    json!({"count":count,"names":names})
+}
+
 fn diff(
-    previous: &[ProxyNode],
+    prior: &AppState,
     next: &AppState,
-    old: &Profile,
     candidate: &Candidate,
     protected: usize,
-) -> Value {
+) -> Result<Value, String> {
+    let previous = prior
+        .nodes
+        .iter()
+        .filter(|n| n.subscription_id.as_ref() == Some(&candidate.id));
+    let old = &prior
+        .subscriptions
+        .iter()
+        .find(|s| s.id == candidate.id)
+        .ok_or("订阅已删除")?
+        .profile;
     let current = next
         .nodes
         .iter()
         .filter(|n| n.subscription_id.as_ref() == Some(&candidate.id))
         .collect::<Vec<_>>();
     let before = previous
-        .iter()
+        .clone()
         .map(|n| (&n.id, n))
         .collect::<HashMap<_, _>>();
     let after = current
@@ -429,37 +452,26 @@ fn diff(
     let mut added = vec![];
     let mut removed = vec![];
     let mut changed = vec![];
-    let mut ports = vec![];
+    let mut touched = std::collections::HashSet::new();
     for node in previous {
-        let status = match after.get(&node.id) {
+        match after.get(&node.id) {
             None => {
-                removed.push(display_name(&node.name));
-                "blocked"
+                removed.push(node_label(node));
             }
             Some(new) if new.proxy != node.proxy || new.name != node.name => {
-                changed.push(display_name(&new.name));
-                "updated"
+                changed.push(node_label(new));
             }
             _ => continue,
-        };
-        if node.enabled && node.local_port != 0 {
-            ports.push(
-                json!({"port":node.local_port,"name":display_name(&node.name),"status":status}),
-            );
         }
+        touched.insert(node.id.as_str());
     }
     for node in current {
         if !before.contains_key(&node.id) {
-            added.push(display_name(&node.name))
+            added.push(node_label(node));
         }
     }
-    ports.sort_by_key(|p| p["port"].as_u64());
+    let impact = impact::compare(prior, next, &candidate.id, touched)?;
     let profile = &candidate.profile;
-    let summary = |mut names: Vec<String>| {
-        let count = names.len();
-        names.truncate(200);
-        json!({"count":count,"names":names})
-    };
     let list =
         |from: usize, to: usize, changed: bool| json!({"before":from,"after":to,"changed":changed});
     let changed_groups =
@@ -471,13 +483,17 @@ fn diff(
             .map(|v| serde_json::to_string(&v).unwrap_or_default())
             .collect::<Vec<_>>()
     };
-    json!({"reason":candidate.reason,"added":summary(added),"removed":summary(removed),"changed":summary(changed),
-        "ports":ports,"protected":protected,"total":candidate.fresh.len(),"stale":candidate.stale,
+    Ok(
+        json!({"reason":candidate.reason,"added":summary(added),"removed":summary(removed),"changed":summary(changed),
+        "ports":impact.ports,"chains":summary(impact.chains),"customGroups":summary(impact.custom_groups),
+        "needsSelection":summary(impact.needs_selection),"interrupted":impact.interrupted,
+        "protected":protected,"total":candidate.fresh.len(),"stale":candidate.stale,
         "rules":list(old.rules.len()+old.overrides.len(),profile.rules.len()+profile.overrides.len(),old.rules!=profile.rules||old.overrides!=profile.overrides),
         "groups":list(old.groups.len(),profile.groups.len(),changed_groups),
         "assets":list(old.assets.len(),profile.assets.len(),assets(old)!=assets(profile)),
         "networkChanged":old.network_patch!=profile.network_patch,"rollbackHold":profile.rollback_hold,
-        "missingGeo":resources::missing_geo(profile,&candidate.db)})
+        "missingGeo":resources::missing_geo(profile,&candidate.db)}),
+    )
 }
 
 #[cfg(test)]
@@ -566,6 +582,208 @@ mod tests {
         .await
         .unwrap()
         .0
+    }
+
+    #[tokio::test]
+    async fn review_follows_cross_source_routes_candidates_and_manual_selections() {
+        use crate::advanced::{PortRoute, port_blocked};
+        use crate::profile::alias;
+        let (ctx, id) = fixture().await;
+        let (first, second) = {
+            let mut s = ctx.store.data.write().unwrap();
+            let first = s.nodes[0].id.clone();
+            let second = s.nodes[1].id.clone();
+            // 这几条线路从另一来源借用未必有本地端口的上游。保留一条用独立前置
+            // 遮蔽共享链的线路，确认只标记真实经过旧账号的端口。
+            for (key, port) in [
+                ("chain", 20102),
+                ("active", 20103),
+                ("standby", 20104),
+                ("rotated", 20105),
+                ("override", 20106),
+                ("mid", 0),
+                ("unused", 0),
+            ] {
+                let mut node = parse_import(
+                    &format!(
+                        "proxies: [{{name: {key}, type: http, server: 127.0.0.1, port: 8888}}]"
+                    ),
+                    None,
+                )
+                .unwrap()
+                .remove(0);
+                node.id = key.into();
+                node.local_port = port;
+                node.enabled = port != 0;
+                s.nodes.push(node);
+            }
+            s.advanced.links.insert("mid".into(), first.clone());
+            s.advanced.links.insert("chain".into(), "mid".into());
+            s.advanced.links.insert("override".into(), first.clone());
+            s.advanced.ports.insert(
+                "active".into(),
+                PortRoute {
+                    candidates: vec![first.clone(), second.clone()],
+                    selected: Some(first.clone()),
+                    ..Default::default()
+                },
+            );
+            s.advanced.ports.insert(
+                "standby".into(),
+                PortRoute {
+                    candidates: vec![first.clone()],
+                    ..Default::default()
+                },
+            );
+            s.advanced.ports.insert(
+                "rotated".into(),
+                PortRoute {
+                    via: Some(second.clone()),
+                    ..Default::default()
+                },
+            );
+            s.advanced.ports.insert(
+                "override".into(),
+                PortRoute {
+                    via: Some("unused".into()),
+                    ..Default::default()
+                },
+            );
+            let profile = json!({
+                "id":"custom:work","name":"Office","groups":[
+                    {"id":"group:dyn","name":"Dynamic","kind":"select","sources":[id]},
+                    {"id":"group:shared","name":"Shared","kind":"select","members":["chain"]},
+                    {"id":"group:parent","name":"Nested","kind":"select","members":["group:shared"]}]
+            });
+            s.advanced
+                .profiles
+                .push(serde_json::from_value(profile).unwrap());
+            // 模拟旧状态文件中另一份已不可用的配置。它不应影响正常订阅的预览。
+            let invalid = json!({"id":"custom:broken","name":"Invalid","groups":[]});
+            s.advanced
+                .profiles
+                .push(serde_json::from_value(invalid).unwrap());
+            s.selection.source = "custom:work".into();
+            s.selection
+                .choices
+                .entry("custom:work".into())
+                .or_default()
+                .insert("group:dyn".into(), first.clone());
+            s.selection
+                .choices
+                .entry(id.clone())
+                .or_default()
+                .insert("default".into(), first.clone());
+            (first, second)
+        };
+        let read = |source: &str, section: &str| {
+            document(
+                State(ctx.clone()),
+                headers(),
+                Json(DocumentRequest {
+                    id: source.to_string(),
+                    section: section.to_string(),
+                }),
+            )
+        };
+        let compiled = read("custom:work", "effective").await.unwrap().0;
+        assert_eq!(compiled["labels"][alias("mid")], "mid");
+        assert_eq!(compiled["labels"][alias("chain")], "chain");
+        assert!(compiled["labels"].get(alias("unused")).is_none());
+        assert!(compiled["text"].as_str().unwrap().contains("dialer-proxy"));
+        assert!(read("custom:work", "file").await.is_err());
+        assert!(read("manual", "effective").await.is_ok());
+        assert!(read("manual", "network").await.is_err());
+        let rev = revision(&ctx.store.snapshot().subscriptions[0]);
+        let req =
+            json!({"id":id,"preview":true,"edit":{"section":"file","revision":rev,"text":NEW}});
+        let review = post(&ctx, req.clone()).await.unwrap();
+        let statuses = review["ports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    row["port"].as_u64().unwrap(),
+                    row["status"].as_str().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            statuses,
+            vec![
+                (20100, "blocked"),
+                (20101, "updated"),
+                (20102, "interrupted"),
+                (20103, "interrupted"),
+                (20104, "standby"),
+                (20105, "route")
+            ]
+        );
+        assert_eq!(review["interrupted"], 2);
+        assert_eq!(review["chains"]["count"], 3);
+        assert_eq!(review["customGroups"]["count"], 3);
+        assert_eq!(review["customGroups"]["names"][2], "Office · Nested");
+        assert_eq!(review["needsSelection"]["count"], 2);
+        for secret in [
+            "secret-",
+            "original",
+            "127.0.0.1",
+            "localhost",
+            &first,
+            &second,
+        ] {
+            assert!(!review.to_string().contains(secret));
+        }
+        // 即使后台切换没有更新编辑版本号，实际候选也必须纳入确认时的签名。
+        let change = |target: &str| {
+            ctx.store
+                .data
+                .write()
+                .unwrap()
+                .advanced
+                .ports
+                .get_mut("active")
+                .unwrap()
+                .selected = Some(target.into())
+        };
+        change(&second);
+        assert!(respond(&ctx, &id, &review, "apply").await.is_err());
+        change(&first);
+        let review = post(&ctx, req).await.unwrap();
+        respond(&ctx, &id, &review, "apply").await.unwrap();
+        let assert_safe = || {
+            let mut current = ctx.store.snapshot();
+            for (node, blocked) in [
+                ("chain", true),
+                ("active", true),
+                ("standby", false),
+                ("override", false),
+            ] {
+                let owner = current.nodes.iter().find(|n| n.id == node).unwrap();
+                assert_eq!(port_blocked(&current, owner), blocked);
+            }
+            assert_eq!(Catalog::new(&current).groups[1].selected, "REJECT");
+            current.selection.source = id.clone();
+            assert_eq!(Catalog::new(&current).groups[0].selected, "REJECT");
+            assert!(!current.nodes.iter().any(|n| n.id == first));
+        };
+        assert_safe();
+        let history = versions(&ctx, &id).await;
+        let restore = json!({
+            "id":id, "preview":true,
+            "rollback":{"record":history["versions"][0]["id"],"revision":history["revision"]}
+        });
+        let rollback = post(&ctx, restore).await.unwrap();
+        assert_eq!(rollback["interrupted"], 0);
+        respond(&ctx, &id, &rollback, "apply").await.unwrap();
+        // 旧账号回归也不凭曾经使用的 ID 复活链路、候选或手选。用户必须重新确认。
+        assert_safe();
+        assert_eq!(
+            ctx.cores.validate_profile("custom:work".into()).unwrap(),
+            Catalog::new(&ctx.store.snapshot()).skipped
+        );
+        fs::remove_dir_all(ctx.store.directory()).unwrap();
     }
 
     #[tokio::test]

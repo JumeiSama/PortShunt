@@ -126,6 +126,9 @@ pub fn port_blocked(state: &AppState, owner: &ProxyNode) -> bool {
 // 只有用户选定的具体节点才允许参与链路。对订阅中伪装为代理的 DIRECT、PASS 等内置
 // 适配器同样拒绝，避免经过上游后在最后一步回落到本机网络。
 fn remote(node: &ProxyNode) -> Result<(), &'static str> {
+    // 损坏的迁移占位会经 Proxies::add 生成独立拒绝出口。其它有效节点照常工作，
+    // 引用该节点的代理链仍保留原 ID，防止中转消失后绕到其他出口。
+    node.check_credentials()?;
     let raw = node.proxy.as_object().ok_or("无效的节点配置")?;
     let kind = node.proxy["type"]
         .as_str()
