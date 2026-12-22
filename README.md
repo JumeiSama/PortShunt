@@ -27,11 +27,19 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 及以上旧版的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.1。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 0.6.5 及以上旧版的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.2。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+
+### [0.8.2 · 固定端口绑定与故障恢复](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.2)
+
+- **同名账号分开匹配**。订阅中的账号 A、B 即使使用同一个服务器、协议、名称和远端端口，也会按完整配置匹配。若刷新后只剩 B，B 继续使用原端口，A 的端口保留备注并拒绝转发。无法唯一确认时，到「多端口代理 → 已选节点」手动重绑或释放。
+- **更新时保留无关连接**。增删和换绑先检查候选端口，撤销旧规则并断开受影响的连接。未改动的普通固定入口无需重启。XHTTP 出站集合变化时，共用 Xray 的连接可能需要重连。
+- **本机故障自动恢复**。固定端口与 Xray 分开检查进程和 SOCKS5 握手。每个内核一分钟最多自动尝试三次，间隔至少六秒。关闭开关后停止重试。上游拨号失败会显示在对应端口，不会触发自动换线。
+- **分享链接**。修复 Trojan 密码转义、VLESS 的 flow 和 XHTTP 的 REALITY 设置。旧记录会尝试从本地原文补回可唯一确认的字段。若提示凭据缺失，请刷新或重新导入。
+- **升级提示**。旧版曾经发生的错绑无法自动追溯。若曾使用同名账号，请按浏览器环境逐个核对原端口和实际出口。客户端也应关闭代理失败后自动直连。
 
 ### [0.8.1 · 新版仪表盘与浅深色界面](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1)
 
-- [浅色仪表盘](docs/assets/dashboard.png?v=glass-081)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-081)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
+- [浅色仪表盘](docs/assets/dashboard.png?v=glass-082)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-082)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
 - 上传与下载共用一条时间轴。把鼠标移到曲线上，或用 Tab 聚焦后按左右方向键，查看同一时刻的上下行速率。Home 和 End 可跳到最早和最新的采样点。
 - 可收起侧栏为列表腾出空间。展开后仍可单独控制系统代理和多端口代理。
 
@@ -51,7 +59,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 在「订阅管理 → 编辑 → 编辑信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
 
-[实时连接](docs/assets/connections.png?v=glass-081) · [连接详情](docs/assets/connection-detail.png?v=glass-081) · [历史流量](docs/assets/history.png?v=glass-081)
+[实时连接](docs/assets/connections.png?v=glass-082) · [连接详情](docs/assets/connection-detail.png?v=glass-082) · [历史流量](docs/assets/history.png?v=glass-082)
 
 ### 托盘与全局快捷键
 
@@ -61,15 +69,15 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-081) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-081)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-082) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-082)
 
 ### 界面主题
 
 点击窗口上方的外观按钮可在浅色与深色之间切换。若设置页还有未保存的修改，切换只会预览，请回到「应用设置」确认并保存。也可以在「界面主题」中选择跟随系统、绿色或纯黑色。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-081)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-082)
 
-[查看主题选择](docs/assets/settings.png?v=glass-081) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-081)
+[查看主题选择](docs/assets/settings.png?v=glass-082) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-082)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -99,18 +107,18 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 ## 多端口代理
 
-「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会重载端口服务，现有端口连接可能短暂中断。仅切换系统代理时不会重启固定端口。
+「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会更新相关监听，移出或换绑会关闭该入口的已有连接。仅切换系统代理时不会重启固定端口。
 
 在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可按 TXT、CSV、HTTP 或 SOCKS5 导出。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
 
-![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-081)
+![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-082)
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-081)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-082)
 
 ## 订阅管理
 
 - 订阅卡片读取服务商的 `Subscription-Userinfo` 响应头，用上传与下载之和计算已用量。剩余量最低显示为 0。未提供的字段显示「未提供」，用量随刷新更新。
-- 可重命名、更换订阅链接、刷新订阅或定时更新。新地址下载或解析失败时保留旧配置。按来源、名称、协议、服务器及远端端口匹配旧节点，以保留启用状态、端口和收藏。
+- 可重命名、更换订阅链接、刷新订阅或定时更新。新地址下载或解析失败时保留旧配置。仅在同一订阅内按完整代理配置匹配旧节点，保留启用状态、端口和收藏。HTTP 或 SOCKS5 在账号明确、原组与新组均唯一且只换密码时可以保留绑定。
 - 仪表盘的流量统计来自本机运行中的内核。订阅用量来自服务商，可能包含其他设备的使用量。
 
 ## 功能
@@ -147,7 +155,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-081)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-082)
 
 ## 外部集合和地理规则
 
@@ -155,7 +163,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-081)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-082)
 
 ## 网络与备份
 

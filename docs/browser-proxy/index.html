@@ -12,10 +12,10 @@
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-081" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-082" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-081" />
+    <link rel="stylesheet" href="../site.css?v=glass-082" />
   </head>
   <body>
     <header>
@@ -43,9 +43,11 @@
         <li>在「已选节点」记下节点名称和端口，打开侧栏下方的「多端口代理」开关。</li>
       </ol>
       <h2 id="manage">保留端口更换节点</h2>
+      <p>例如，账号 A 和 B 都叫「香港 01」，原端口分别为 20001、20002。订阅把 B 排到第一位，B 仍使用 20002。如果 A 消失，20001 会拒绝请求，直到你重新绑定或释放。</p>
+      <p>旧版已有的错绑无法从当前订阅追溯。升级后若发现同名账号，请逐个核对环境、端口和实际出口。身份无法确认时，先选中对应的待重绑端口，再明确选择目标节点。</p>
       <p>在「已选节点」为入口填写环境备注和标签。需要换线时选择还未占用的节点，原端口号不变。订阅刷新后消失的节点会显示「待重绑」，原入口拒绝转发。浏览器如有代理失败后直连的选项，请一并关闭。</p>
       <p>选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5 格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。</p>
-      <a href="../assets/fixed-ports.png?v=glass-081"><img src="../assets/fixed-ports.png?v=glass-081" alt="两个固定端口的环境备注、流量和活跃连接" width="1300" height="1000" loading="lazy" /></a>
+      <a href="../assets/fixed-ports.png?v=glass-082"><img src="../assets/fixed-ports.png?v=glass-082" alt="两个固定端口的环境备注、流量和活跃连接" width="1300" height="1000" loading="lazy" /></a>
       <h2 id="address">主机、协议和端口怎么填？</h2>
       <p>打开每个环境的手动代理设置。假设节点 A 和 B 分别监听 20001 和 20002，设置如下。请用「已选节点」里的实际端口替换示例数字。</p>
       <ul>
@@ -62,8 +64,9 @@
       <p>例如，另一台设备的代理主机填 <code>192.168.1.24</code>，端口填 <code>20001</code>。请替换为你复制的地址和端口。若无法连接，请检查防火墙和路由器的设备隔离设置。</p>
       <h2 id="exit">端口不同，为什么出口 IP 一样？</h2>
       <p>在「已选节点」点击「检测重复 IP」比较各入口的 IPv4 和 IPv6 回显，再分别运行浏览器环境里的代理检测。如果仪表盘显示不同 IP，但浏览器结果相同，先核对两个环境保存的端口和手动代理设置。如果仪表盘也显示相同 IP，两个节点可能共用一个公网出口，可换一个节点再测。</p>
-      <p>在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a href="../assets/history.png?v=glass-081">统计周期</a>，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。</p>
+      <p>在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a href="../assets/history.png?v=glass-082">统计周期</a>，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。</p>
       <h2 id="troubleshooting">连接失败时怎么排查？</h2>
+      <p>「监听中」表示本地入口已就绪。「拨号失败」表示最近一次连接上游失败，悬停可查看时间。若内核失去响应，应用会尝试恢复原入口。手动停止后不会继续重试。</p>
       <p>只有一个环境失败时，在「已选节点」测试对应节点的延迟，检查是否改过端口。全部失败时先确认多端口代理已开启。云端浏览器或虚拟机中的 127.0.0.1 指向它自己，无法直接使用这组本机设置。</p>
       <p><a href="../#download">下载 PortShunt</a>　<a href="../providers/">从外部集合选择节点</a>　<a href="../tun/">为其他应用配置 TUN</a></p>
     </main>
