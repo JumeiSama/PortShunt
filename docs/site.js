@@ -127,6 +127,9 @@
     const label = more.querySelector('summary span');
     const initialLabel = label.textContent;
     const dashboardAlt = screen.alt;
+    // 中英文预览分别使用对应语言的桌面截图。用初始选中项判断首页，
+    // 以便切回仪表盘时恢复完整的无障碍说明。
+    const dashboard = tabs.querySelector('[aria-pressed=true]').dataset.image;
     const compact = matchMedia('(max-width: 760px)');
     function describe() {
       const active = tabs.querySelector('[aria-pressed=true]');
@@ -148,7 +151,7 @@
       more.open = false;
       if (other) more.querySelector('summary').focus({preventScroll:true});
       const file = button.dataset.image;
-      screen.alt = file === 'dashboard' ? dashboardAlt : 'PortShunt ' + name + (en ? ' view' : '界面');
+      screen.alt = file === dashboard ? dashboardAlt : 'PortShunt ' + name + (en ? ' view' : '界面');
       full.href = full.href.replace(/[^/]+\.png/, file + '.png');
       syncLink(full);
       id('zoom').href = full.href;

@@ -57,6 +57,16 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
     assert.deepEqual(await page.locator('.lane:not(.sys) code').allTextContents(), ['20001','20002']);
     await page.locator('.actions .cta').click();
     assert.ok(page.url().endsWith('#download'));
+    // 不点击安装包或发起外部下载，核对每种架构的链接及可见文字一一对应。
+    const downloads=await page.locator('#download .packages a').evaluateAll(links=>links.map(link=>[
+      link.querySelector('b').textContent,link.querySelector('small').textContent,
+      new URL(link.href).pathname.split('/').pop().replace(/^PortShunt_\d+\.\d+\.\d+_/,'')
+    ]));
+    assert.deepEqual(downloads,[
+      ['Windows','x64 · EXE','windows_x64_setup.exe'],['Windows','ARM64 · EXE','windows_arm64_setup.exe'],
+      ['macOS','Apple Silicon · DMG','arm64_adhoc.dmg'],['macOS','Intel · DMG','x86_64_adhoc.dmg'],
+      ['Linux','amd64 · DEB','linux_amd64.deb'],['Linux','arm64 · DEB','linux_arm64.deb']
+    ]);
   }
   page.setDefaultTimeout(5000);
   for (const route of routes) {
@@ -74,7 +84,7 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
           await inspect('site-large-' + key);
           await zoom.evaluate(el => el.remove());
         }
-        if (route) continue;
+        if (route && route!=='en/') continue;
         if (width <= 390) {
           const rows = await page.locator('#tabs').evaluate(el =>
             new Set([...el.children].map(button => button.offsetTop)).size);
@@ -82,7 +92,7 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
         }
         // 在视口变化后的下一次绘制完成后取图，避免保留上一个尺寸的粘性页头。
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        await page.screenshot({path:path.join(artifacts, 'home-' + key + '.png')});
+        await page.screenshot({path:path.join(artifacts, 'home-' + key.replace('/','-') + '.png')});
         if (width < 500) {
           await page.locator('#menu').click();
           await page.locator('#links').waitFor();
@@ -94,25 +104,27 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
   }
   // 两种语言、相反系统外观与手动选择分别测试，覆盖二级菜单中的所有截图。
   for (const lang of ['', 'en/']) {
+    const file=name=>(lang?'en-':'')+name;
     for (const [width,height,colorScheme] of [[1440,980,'light'],[375,812,'dark']]) {
       await page.setViewportSize({width,height});
       await page.emulateMedia({colorScheme, reducedMotion:width > height ? 'no-preference' : 'reduce'});
       await page.goto(home + lang);
-      await preview('dashboard',colorScheme);
+      await preview(file('dashboard'),colorScheme);
       if (!lang && width===1440) {
         await page.screenshot({path:path.join(artifacts,'homepage.png'),fullPage:true});
         await page.locator('.showcase').screenshot({path:path.join(artifacts,'website-gallery.png')});
       }
       const files = await page.locator('#tabs button').evaluateAll(items => items.map(el=>el.dataset.image));
-      assert.ok(files.includes('ports') && files.includes('system') && !files.includes('dashboard-black'));
+      for(const key of ['ports','system','port-health','proxy-chain']) assert.ok(files.includes(file(key)));
+      assert.ok(files.every(key=>key.startsWith('en-')===Boolean(lang)) && !files.includes(file('dashboard-black')));
       for (const name of files) {
         await pick(name);
         await preview(name,colorScheme);
       }
-      await pick('ports');
+      await pick(file('ports'));
       const other = colorScheme === 'light' ? 'dark' : 'light';
       await mode(other);
-      await preview('ports', other);
+      await preview(file('ports'), other);
       await page.locator('#zoom').click();
       await page.locator('dialog[open] img').evaluate(img => img.decode());
       assert.equal(await page.locator('dialog img').getAttribute('src'), await page.locator('#full').getAttribute('href'));
@@ -124,18 +136,18 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       await mode('system');
       await verifyScheme(colorScheme);
       await page.goto(home + lang);
-      await pick('system');
+      await pick(file('system'));
       await page.emulateMedia({colorScheme:other});
-      await preview('system',other);
+      await preview(file('system'),other);
       await page.emulateMedia({colorScheme});
-      await preview('system',colorScheme);
+      await preview(file('system'),colorScheme);
       await demo(!!lang);
     }
     await page.setViewportSize({width:844,height:390});
     await page.goto(home + lang);
     await inspect('landscape-' + lang);
-    await pick('connections');
-    await preview('connections','dark');
+    await pick(file('connections'));
+    await preview(file('connections'),'dark');
     await demo(!!lang);
   }
   // 慢请求或连续切换不能使旧的亮色位图覆盖最后选中的深色页面。
@@ -155,13 +167,14 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
   try {
     const documentPage = await fallback.newPage();
     await documentPage.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    for (const colorScheme of ['dark','light']) {
+    for (const lang of ['', 'en/']) for (const colorScheme of ['dark','light']) {
       await documentPage.emulateMedia({colorScheme});
-      await documentPage.goto(home);
+      await documentPage.goto(home+lang);
       const visible = documentPage.locator('.shot:visible');
       assert.equal(await visible.count(),1);
       const src = await visible.locator('img').evaluate(img => img.currentSrc);
       assert.equal(src,await visible.evaluate(a => a.href));
+      assert.ok(src.includes(lang?'en-dashboard':'/dashboard'));
       assert.equal(src.includes('-dark.png'),colorScheme === 'dark');
     }
   } finally { await fallback.close(); }

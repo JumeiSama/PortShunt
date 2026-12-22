@@ -240,13 +240,14 @@ p a:hover, li a:hover { text-decoration-thickness: 2px; }
 .faq p { padding-bottom: 24px; }
 .faq p .text-link { text-decoration: none; margin-top: 4px; }
 #download { border-bottom: 0; }
-#download .split { grid-template-columns: 6fr 5fr; }
-.packages { display: grid; gap: 12px; }
-.packages a { display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 24px; gap: 16px; border: 1px solid var(--rule); background: var(--surface); border-radius: 12px; }
+#download .split { grid-template-columns: 5fr 6fr; }
+/* 每行对应一个平台，保留两种架构的完整名称。手机和放大字号时按可用宽度换行。 */
+.packages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.packages a { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; padding: 16px 20px; gap: 0 8px; border: 1px solid var(--rule); background: var(--surface); border-radius: 12px; }
 .packages a:hover { border-color: var(--link); }
 .packages b { font-size: 1.2rem; }
-.packages small { color: var(--muted); font-size: .875rem; }
-.packages .icon { color: var(--link); width: 24px; height: 24px; }
+.packages small { grid-area: 2 / 1; color: var(--muted); font-size: .875rem; }
+.packages .icon { grid-area: 1 / 2 / 3; color: var(--link); width: 24px; height: 24px; }
 .upgrade { margin: 32px 0 24px; font-size: .94rem; }
 .notes { border-block: 1px solid var(--rule); }
 .notes[open] { padding-bottom: 32px; }
@@ -406,7 +407,7 @@ body:has(dialog[open]) { overflow: hidden; }
   #demoTun { gap: 4px; font-size: .875rem; }
   #copy { width: 100%; }
   .directory { grid-template-columns: 1fr; }
-  .packages a { gap: 8px; padding: 16px; }
+  .packages a { padding: 12px 16px; }
   .packages b { font-size: 1.1rem; }
   .tray-legend { gap: 8px; }
   .tray-legend img { width: 28px; }
@@ -436,4 +437,9 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
+}
+
+@media (max-width: 32rem) {
+  .packages { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .packages a { padding: 12px 16px; }
 }

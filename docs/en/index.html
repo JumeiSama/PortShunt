@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>PortShunt | Multi-port HTTP and SOCKS5 proxy for Windows and macOS</title>
-    <meta name="description" content="PortShunt (formerly PortWeaver) runs multiple Clash nodes at once. Give each browser profile an HTTP or SOCKS5 proxy port on Windows or Apple Silicon Mac." />
+    <title>PortShunt | Multi-port HTTP and SOCKS5 proxy for Windows, macOS and Linux</title>
+    <meta name="description" content="PortShunt (formerly PortWeaver) runs multiple Clash nodes at once. Give each browser profile an HTTP or SOCKS5 proxy port on Windows, macOS or Linux." />
     <meta name="color-scheme" content="light dark" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/en/" />
     <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/" />
@@ -17,8 +17,8 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/en/" />
     <meta property="og:title" content="PortShunt | Multi-port HTTP and SOCKS5 proxy manager" />
-    <meta property="og:description" content="Give each browser profile a fixed local proxy port on Windows or macOS." />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-084" />
+    <meta property="og:description" content="Give each browser profile a fixed local proxy port on Windows, macOS or Linux." />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-cover.png?v=glass-100" />
     <meta property="og:image:alt" content="PortShunt showing two local proxy ports and a separate system route" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="robots" content="max-image-preview:large" />
@@ -28,7 +28,7 @@
         "@type": "WebPage",
         "@id": "https://portshunt.luxsylva.tech/en/#webpage",
         "url": "https://portshunt.luxsylva.tech/en/",
-        "name": "PortShunt | Multi-port HTTP and SOCKS5 proxy for Windows and macOS",
+        "name": "PortShunt | Multi-port HTTP and SOCKS5 proxy for Windows, macOS and Linux",
         "inLanguage": "en",
         "isPartOf": { "@id": "https://portshunt.luxsylva.tech/#website" },
         "mainEntity": { "@id": "https://portshunt.luxsylva.tech/#app" }
@@ -41,23 +41,23 @@
         "@id": "https://portshunt.luxsylva.tech/#app",
         "name": "PortShunt",
         "alternateName": "PortWeaver",
-        "inLanguage": "zh-CN",
+        "inLanguage": ["zh-CN", "en"],
         "license": "https://github.com/JumeiSama/PortShunt/blob/main/LICENSE",
-        "featureList": ["Per-profile HTTP and SOCKS5 ports", "Clash subscriptions", "System proxy and TUN routing"],
+        "featureList": ["Per-profile HTTP and SOCKS5 ports", "Clash subscriptions", "System proxy, PAC and TUN routing", "Port health and quotas", "Proxy chains", "Request timelines"],
         "sameAs": "https://github.com/JumeiSama/PortShunt",
-        "description": "Run multiple Clash nodes at once and give each browser profile a fixed local proxy port. The desktop interface is in Chinese.",
+        "description": "Run multiple Clash nodes at once and give each browser profile a fixed local proxy port. Switch between English and Simplified Chinese in Settings.",
         "applicationCategory": "UtilitiesApplication",
-        "operatingSystem": "macOS arm64, Windows x64",
-        "softwareVersion": "0.8.4",
+        "operatingSystem": ["macOS arm64", "macOS x86_64", "Windows x64", "Windows ARM64", "Linux amd64", "Linux arm64"],
+        "softwareVersion": "1.0.0",
         "url": "https://portshunt.luxsylva.tech/",
-        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.4",
-        "image": "https://portshunt.luxsylva.tech/assets/cover.png?v=glass-084",
-        "screenshot": "https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-084",
+        "downloadUrl": "https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.0",
+        "image": "https://portshunt.luxsylva.tech/assets/en-cover.png?v=glass-100",
+        "screenshot": "https://portshunt.luxsylva.tech/assets/en-dashboard.png?v=glass-100",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-2" />
+    <script src="../site.js?v=atlas-2"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -114,14 +114,14 @@
     <main id="main">
       <section class="wrap hero" aria-labelledby="headline">
         <div class="intro">
-          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.4"
-            >PortShunt 0.8.4
+          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.0"
+            >PortShunt 1.0.0
             <span
               >Release notes <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#go" /></svg></span
           ></a>
           <h1 id="headline">One port per<br />browser profile</h1>
           <p>
-            PortShunt is an open-source multi-port proxy for Windows and macOS. Run multiple Clash nodes at once and give
+            PortShunt is an open-source multi-port proxy for Windows, macOS and Linux. Run multiple Clash nodes at once and give
             each browser profile its own HTTP or SOCKS5 port.
           </p>
           <div class="actions">
@@ -167,15 +167,15 @@
         <h2 id="previews" class="sr">Explore PortShunt</h2>
         <div class="toolbar">
           <div id="tabs" role="group" aria-label="App preview">
-            <button data-image="dashboard" aria-pressed="true">
+            <button data-image="en-dashboard" aria-pressed="true">
               <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dashboard" /></svg><b>Overview</b
               ><span hidden>Compare the system route, fixed ports, and upload and download speeds at a glance.</span>
             </button>
-            <button data-image="ports" aria-pressed="false">
+            <button data-image="en-ports" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#ports" /></svg><b>Ports</b
               ><span hidden>Search across subscriptions and assign a local port to each selected node.</span>
             </button>
-            <button data-image="system" aria-pressed="false">
+            <button data-image="en-system" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#world" /></svg><b>Routing</b
               ><span hidden>Choose a proxy group and manage system proxy and TUN independently.</span>
             </button>
@@ -184,69 +184,75 @@
                 <span>More</span><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
               </summary>
               <div class="popover">
-                <button data-image="rules" aria-pressed="false">
+                <button data-image="en-port-health" aria-pressed="false">
+                  <b>Port health</b><span hidden>Compare exit addresses, success rates and latency. Check which apps are using each port.</span>
+                </button>
+                <button data-image="en-proxy-chain" aria-pressed="false">
+                  <b>Proxy chains</b><span hidden>Choose a relay from another subscription and test the route one hop at a time.</span>
+                </button>
+                <button data-image="en-rules" aria-pressed="false">
                   <b>System rules</b><span hidden>Set a custom rule to drop a connection or send it to a proxy group.</span>
                 </button>
-                <button data-image="subscriptions" aria-pressed="false">
+                <button data-image="en-subscriptions" aria-pressed="false">
                   <b>Subscriptions</b
                   ><span hidden>Update subscription links, select a download route or export a local copy.</span>
                 </button>
-                <button data-image="subscription-rules" aria-pressed="false">
+                <button data-image="en-subscription-rules" aria-pressed="false">
                   <b>Subscription rules</b><span hidden>Choose a match and a destination, then drag rules into order.</span>
                 </button>
-                <button data-image="subscription-groups" aria-pressed="false">
+                <button data-image="en-subscription-groups" aria-pressed="false">
                   <b>Proxy groups</b><span hidden>Choose group members and set health checks and test intervals.</span>
                 </button>
-                <button data-image="resources" aria-pressed="false">
+                <button data-image="en-resources" aria-pressed="false">
                   <b>Resources</b
                   ><span hidden>Refresh providers, check the configuration and download geographic databases.</span>
                 </button>
-                <button data-image="connections" aria-pressed="false">
+                <button data-image="en-connections" aria-pressed="false">
                   <b>Connections</b><span hidden>Filter connections by app, local port, destination or protocol.</span>
                 </button>
-                <button data-image="connection-detail" aria-pressed="false">
+                <button data-image="en-connection-detail" aria-pressed="false">
                   <b>Connection details</b
                   ><span hidden>Trace a request from the process to the matched rule and exit node.</span>
                 </button>
-                <button data-image="history" aria-pressed="false">
+                <button data-image="en-history" aria-pressed="false">
                   <b>Traffic history</b
                   ><span hidden>Compare traffic by app, node, subscription or port for today, this week or this month.</span>
                 </button>
-                <button data-image="logs" aria-pressed="false">
+                <button data-image="en-logs" aria-pressed="false">
                   <b>Logs</b><span hidden>Filter, pause or clear activity for apps, ports and proxy groups.</span>
                 </button>
-                <button data-image="shortcuts" aria-pressed="false">
+                <button data-image="en-shortcuts" aria-pressed="false">
                   <b>Shortcuts</b
                   ><span hidden>Assign keyboard shortcuts to switch modes, show the window or test latency.</span>
                 </button>
-                <button data-image="settings" aria-pressed="false">
+                <button data-image="en-settings" aria-pressed="false">
                   <b>Settings</b><span hidden>Manage the theme, automatic updates and local network service.</span>
                 </button>
               </div>
             </details>
           </div>
-          <a id="zoom" href="../assets/dashboard.png?v=pair-084" aria-label="Enlarge preview"
+          <a id="zoom" href="../assets/en-dashboard.png?v=pair-100" aria-label="Enlarge preview"
             ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#zoom" /></svg><span>Enlarge</span></a
           >
         </div>
         <figure>
-          <a id="full" class="shot" href="../assets/dashboard.png?v=pair-084">
+          <a id="full" class="shot" href="../assets/en-dashboard.png?v=pair-100">
             <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=pair-084" />
+              <source media="(prefers-color-scheme: dark)" srcset="../assets/en-dashboard-dark.png?v=pair-100" />
               <img
                 id="screen"
                 fetchpriority="high"
-                src="../assets/dashboard.png?v=pair-084"
+                src="../assets/en-dashboard.png?v=pair-100"
                 alt="PortShunt dashboard showing two fixed local ports and a separate system route"
                 width="1300"
                 height="1000"
               />
             </picture> </a
           ><noscript
-            ><a class="night-link shot" href="../assets/dashboard-dark.png?v=pair-084"
+            ><a class="night-link shot" href="../assets/en-dashboard-dark.png?v=pair-100"
               ><img
                 fetchpriority="high"
-                src="../assets/dashboard-dark.png?v=pair-084"
+                src="../assets/en-dashboard-dark.png?v=pair-100"
                 alt="PortShunt dashboard showing two fixed local ports and a separate system route"
                 width="1300"
                 height="1000" /></a
@@ -255,7 +261,7 @@
             <span id="featureCopy" aria-live="polite"
               >Compare the system route, fixed ports, and upload and download speeds at a glance.</span
             >
-            <span id="caption">Chinese interface · Sample data</span>
+            <span id="caption">English interface · Sample data</span>
           </figcaption>
         </figure>
       </section>
@@ -331,16 +337,16 @@
           <h2 id="setup">Set up two local proxy ports</h2>
           <p>
             Choose two nodes from one subscription or combine nodes from different subscriptions. Bring your own subscription or
-            node links. PortShunt includes mihomo and Xray, but supplies no proxy service.
+            node links. PortShunt includes the mihomo engine.
           </p>
           <ol>
-            <li>Open <strong>订阅管理</strong> to import a Clash subscription or a local configuration file.</li>
+            <li>Open <strong>Subscriptions</strong> to import a Clash subscription or a local configuration file.</li>
             <li>
-              Open <strong>多端口代理 → 全部节点</strong>. Select two nodes and click <strong>加入端口</strong>. Only selected
+              Open <strong>Multi-port proxy → All nodes</strong>. Select two nodes and click <strong>Add ports</strong>. Only selected
               nodes receive ports.
             </li>
             <li>
-              Check the assigned numbers under <strong>已选节点</strong> and turn on the <strong>多端口代理</strong> switch in
+              Check the assigned numbers under <strong>Selected nodes</strong> and turn on the <strong>Multi-port proxy</strong> switch in
               the sidebar.
             </li>
             <li>
@@ -364,11 +370,12 @@
             For the original Go versions, import your subscriptions into PortShunt and check the port numbers before
             reconnecting your profiles. Avoid copying the old <code>state.json</code> over your new settings. Early Rust builds
             already use the <code>PortWeaver-Rust</code> data folder, which PortShunt reuses when present.
+            PortShunt 1.0 uses mihomo for VLESS XHTTP and no longer bundles Xray. If a saved node is incomplete, its port stays reserved and blocks traffic. Reimport the original link and check the binding before use.
             <a href="../multiportproxy/" hreflang="zh-CN">Detailed migration guide (中文)</a>
           </p>
           <h2 id="rebind">Keep a port when switching nodes</h2>
           <p>
-            In 已选节点, label each port, compare exit IPs and view traffic per port. Export TXT, CSV, HTTP or SOCKS5 lists.
+            In Selected nodes, label each port, compare exit IPs and view traffic per port. Export TXT, CSV, HTTP or SOCKS5 lists.
             When a node disappears after a refresh, its port stays reserved and rejects traffic until you rebind it. You can
             open and export the saved subscription even when updates fail.
           </p>
@@ -379,23 +386,21 @@
           </p>
           <h2 id="edit">Edit a subscription</h2>
           <p>
-            Open 订阅管理 → 编辑. In <a href="../assets/subscription-rules.png?v=pair-084">订阅规则</a
-            ><noscript><a class="night-link" href="../assets/subscription-rules-dark.png?v=pair-084">订阅规则</a></noscript
+            Open Subscriptions → Edit. In <a href="../assets/en-subscription-rules.png?v=pair-100">Rules</a
+            ><noscript><a class="night-link" href="../assets/en-subscription-rules-dark.png?v=pair-100">Rules</a></noscript
             >, choose a condition and a destination. Drag to reorder rules. The last group of rules runs before MATCH. In
-            <a href="../assets/subscription-groups.png?v=pair-084">代理组</a
-            ><noscript><a class="night-link" href="../assets/subscription-groups-dark.png?v=pair-084">代理组</a></noscript
+            <a href="../assets/en-subscription-groups.png?v=pair-100">Groups</a
+            ><noscript><a class="night-link" href="../assets/en-subscription-groups-dark.png?v=pair-100">Groups</a></noscript
             >, choose members and configure health checks.
           </p>
           <p>
-            Saving either section overrides that entire section across refreshes. Select 恢复订阅原值 and save to remove the
-            override. <a href="../assets/subscription-file.png?v=pair-084">导出文件</a
-            ><noscript><a class="night-link" href="../assets/subscription-file-dark.png?v=pair-084">导出文件</a></noscript>
+            Use Incremental to keep upstream changes, or Replace section for a complete local list. Under Manage, preview the effective settings, review affected ports before a manual refresh and roll back to a saved version. <a href="../assets/en-subscription-file.png?v=pair-100">Export</a
+            ><noscript><a class="night-link" href="../assets/en-subscription-file-dark.png?v=pair-100">Export</a></noscript>
             exports only the saved main file, which may contain credentials.
           </p>
           <h2 id="recovery">Recover a connection after sleep</h2>
           <p>
-            The app checks local SOCKS5 handshakes and recovers the fixed-port engine and its Xray bridge independently. A
-            failed upstream request does not trigger a route change. A manual stop cancels recovery.
+            PortShunt checks the local SOCKS5 listener and can restart an unresponsive engine. Fixed ports keep their assigned exit unless you explicitly enable automatic switching and select candidates. A manual stop cancels recovery.
           </p>
           <p>
             Restart the system proxy and TUN rule engine from the dashboard. Fixed ports have a separate restart button. Active
@@ -412,40 +417,40 @@
           <p>
             Neither is required for apps with an explicit local proxy. Use the system proxy for apps that respect OS proxy
             settings. TUN routes other traffic through a virtual interface. Toggling TUN can briefly reconnect active fixed
-            ports while keeping their node assignments.
+            ports while keeping their node assignments. In System proxy, build a custom profile with groups from several subscriptions, or use a PAC script for compatible applications. TUN settings include the network interface, IP exclusions, stack and MTU.
           </p>
           <h2 id="lan">How do I connect another device on my LAN?</h2>
           <p>
-            Open 多端口代理 → 局域网 IP to copy a private IPv4 address. On a trusted network, enable 允许局域网访问, save the
-            settings and restart the ports if prompted. Return to 多端口代理 and select the network adapter to copy the address
-            and port for each node.
+            Open Multi-port proxy → LAN IP to copy a private IPv4 address. On a trusted network, enable Allow LAN access, save the
+            settings and restart the ports if prompted. Return to Multi-port proxy and select the network adapter to copy the address
+            and port for each node. In Port policies, restrict access by IPv4 address or subnet, set quotas and optionally require authentication. Use a trusted LAN because the credentials travel without encryption. Remote UDP is disabled when authentication is required.
           </p>
           <h2 id="inspect">Inspect a connection and compare port usage</h2>
           <p>
-            Open <a href="../assets/connections.png?v=pair-084">实时连接</a
-            ><noscript><a class="night-link" href="../assets/connections-dark.png?v=pair-084">实时连接</a></noscript> and filter
-            by app, port or protocol. Hover to pause updates. Click a row to view the
-            <a href="../assets/connection-detail.png?v=pair-084">route and rule</a
+            Open <a href="../assets/en-connections.png?v=pair-100">Connections</a
+            ><noscript><a class="night-link" href="../assets/en-connections-dark.png?v=pair-100">Connections</a></noscript> and filter
+            by status, app, port, domain or rule. Select a request to inspect its timeline and
+            <a href="../assets/en-connection-detail.png?v=pair-100">route and rule</a
             ><noscript
-              ><a class="night-link" href="../assets/connection-detail-dark.png?v=pair-084">route and rule</a></noscript
+              ><a class="night-link" href="../assets/en-connection-detail-dark.png?v=pair-100">route and rule</a></noscript
             >
-            or copy the destination and connection summary.
+            or copy a summary. Ended and failed requests stay in memory for up to 15 minutes. DNS records are optional and matches are approximate.
           </p>
           <p>
-            Open <a href="../assets/history.png?v=pair-084">历史流量</a
-            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-084">历史流量</a></noscript> for daily,
+            Open <a href="../assets/en-history.png?v=pair-100">Traffic history</a
+            ><noscript><a class="night-link" href="../assets/en-history-dark.png?v=pair-100">Traffic history</a></noscript> for daily,
             weekly or monthly totals by app, node, subscription or fixed port. Local summaries start after upgrading and cover
             up to 31 days. They exclude destinations and process paths. You can pause recording or clear the history. Very short
-            connections may count toward totals without an identified app.
+            connections may count toward totals without an identified app. Domain totals are optional and are erased when you turn them off or quit.
           </p>
           <h2 id="tray">Switch nodes without opening the window</h2>
           <p>
             On Windows, closing the window keeps your proxies running by default. Left-click the tray icon to reopen
-            PortShunt or right-click and choose 退出 PortShunt to quit. Change the setting under 应用设置 →
-            外观与启动 → 关闭窗口后继续在后台运行. The switch takes effect immediately.
+            PortShunt or right-click and choose Quit PortShunt to quit. Change the setting under Settings →
+            Appearance &amp; startup → Keep running when the window closes. The switch takes effect immediately.
           </p>
           <p>
-            On Mac, background mode hides the Dock icon when you close the window. Choose 打开 PortShunt in the menu bar
+            On Mac, background mode hides the Dock icon when you close the window. Choose Open PortShunt in the menu bar
             to bring it back. The menu bar icon uses a monochrome symbol with colored status indicators.
           </p>
           <p>
@@ -454,17 +459,17 @@
             rates.
           </p>
           <div class="tray-legend" role="group" aria-label="Windows tray icons">
-            <span><img src="../assets/tray-system.png?v=glass-084" alt="" width="36" height="36" />System proxy</span>
-            <span><img src="../assets/tray-tun.png?v=glass-084" alt="" width="36" height="36" />TUN</span>
-            <span><img src="../assets/tray-ports.png?v=glass-084" alt="" width="36" height="36" />Multi-port</span>
-            <span><img src="../assets/tray-all.png?v=glass-084" alt="" width="36" height="36" />All active</span>
+            <span><img src="../assets/tray-system.png?v=glass-100" alt="" width="36" height="36" />System proxy</span>
+            <span><img src="../assets/tray-tun.png?v=glass-100" alt="" width="36" height="36" />TUN</span>
+            <span><img src="../assets/tray-ports.png?v=glass-100" alt="" width="36" height="36" />Multi-port</span>
+            <span><img src="../assets/tray-all.png?v=glass-100" alt="" width="36" height="36" />All active</span>
           </div>
           <p>
-            Open 应用设置 → <a href="../assets/shortcuts.png?v=pair-084">全局快捷键</a
-            ><noscript><a class="night-link" href="../assets/shortcuts-dark.png?v=pair-084">全局快捷键</a></noscript> to assign
+            Open Settings → <a href="../assets/en-shortcuts.png?v=pair-100">Global shortcuts</a
+            ><noscript><a class="night-link" href="../assets/en-shortcuts-dark.png?v=pair-100">Global shortcuts</a></noscript> to assign
             global shortcuts for nine actions. All start unassigned. Bindings stay on this device. The
-            <a href="../assets/dashboard.png?v=pair-084">dashboard</a
-            ><noscript><a class="night-link" href="../assets/dashboard-dark.png?v=pair-084">dashboard</a></noscript> shows the
+            <a href="../assets/en-dashboard.png?v=pair-100">dashboard</a
+            ><noscript><a class="night-link" href="../assets/en-dashboard-dark.png?v=pair-100">dashboard</a></noscript> shows the
             system route and fixed ports together. Hover over the traffic chart or focus it and use the arrow keys to compare
             upload and download speeds at the same instant.
           </p>
@@ -474,53 +479,53 @@
         <div class="wrap">
           <div class="split">
             <div>
-              <div class="eyebrow">Windows and macOS</div>
-              <h2>Download PortShunt 0.8.4</h2>
+              <div class="eyebrow">Windows, macOS and Linux</div>
+              <h2>Download PortShunt 1.0.0</h2>
               <p>
-                The Windows installer is unsigned. The Mac build is ad hoc signed and has not been notarized by Apple. The
-                desktop interface is in Chinese.
+                Windows installers have no publisher signature. Mac builds use an ad hoc signature and have not been notarized by Apple. Linux packages target Debian-based desktops with WebKitGTK 4.1. System proxy and PAC use GNOME settings.
               </p>
-              <a class="text-link" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.4"
+              <a class="text-link" href="https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.0"
                 >Release notes and SHA-256 checksums
                 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
               ></a>
             </div>
             <div class="packages">
-              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.4/PortShunt_0.8.4_windows_x64_setup.exe"
-                ><b>Windows</b><small>x64 · EXE</small
-                ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg
-              ></a>
-              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.4/PortShunt_0.8.4_arm64_adhoc.dmg"
-                ><b>macOS</b><small>Apple Silicon · DMG</small
-                ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg
-              ></a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_windows_x64_setup.exe">
+                <b>Windows</b><small>x64 · EXE</small>
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg>
+              </a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_windows_arm64_setup.exe">
+                <b>Windows</b><small>ARM64 · EXE</small>
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg>
+              </a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_arm64_adhoc.dmg">
+                <b>macOS</b><small>Apple Silicon · DMG</small>
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg>
+              </a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_x86_64_adhoc.dmg">
+                <b>macOS</b><small>Intel · DMG</small>
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg>
+              </a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_linux_amd64.deb">
+                <b>Linux</b><small>amd64 · DEB</small>
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg>
+              </a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_linux_arm64.deb">
+                <b>Linux</b><small>arm64 · DEB</small>
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#down" /></svg>
+              </a>
             </div>
           </div>
           <p class="upgrade">
-            Users running version 0.6.5 or later can check for updates under 应用设置 → 软件更新. For earlier versions, quit the
-            app before installing manually.
+            Back up your settings first. From version 0.6.5 onward, check for updates in Settings → Software updates. On earlier versions, quit and install manually. The app verifies update signatures before asking you to install.
           </p>
           <details class="notes">
-            <summary>Features and usage notes for 0.8.4</summary>
-            <p>
-              Click the name or status of either proxy in the sidebar to open its page. Only the switch on the right turns it on
-              or off. On Windows, left-click the tray icon to show or restore the window. Right-click for the menu.
-            </p>
-            <p>
-              Collapse the sidebar to give node lists more room. Use the toolbar to switch between light and dark mode. If you
-              have unsaved settings, save them to keep the new theme. To use the pure black theme, open 应用设置 → 界面主题,
-              choose 纯黑色 and click 保存设置.
-            </p>
-            <p>
-              Choose a download route for each subscription under 订阅管理 → 下载路线. New subscriptions use direct connections
-              (直连). Proxy only (仅用代理) requires a matching HTTP(S) proxy and never retries directly. Existing subscriptions
-              keep following system settings (跟随系统). VPN and TUN routing may still apply.
-            </p>
-            <p>
-              If a geodata download fails, you can still import nodes and use fixed ports or global mode. Download the missing
-              databases under 订阅管理 → 资源与检查 before using the affected rules. You can now save preferences during
-              subscription refreshes.
-            </p>
+            <summary>What’s new in 1.0.0</summary>
+            <p>Open <a href="../assets/en-port-health.png?v=pair-100">Port health</a><noscript><a class="night-link" href="../assets/en-port-health-dark.png?v=pair-100">Port health</a></noscript> to compare IP addresses, locations, ASNs and recent test results. Turn on IP monitoring to receive a notice when an exit changes.</p>
+            <p>Build a <a href="../assets/en-proxy-chain.png?v=pair-100">proxy chain</a><noscript><a class="night-link" href="../assets/en-proxy-chain-dark.png?v=pair-100">proxy chain</a></noscript> across subscriptions and test each hop. Smart routing uses recent latency, jitter and success rates. Fixed ports keep their assignments by default.</p>
+            <p>Save your port selection as a template, then review changes before applying it. Set a traffic limit and a warning threshold for each port.</p>
+            <p>Choose dashboard cards and their order. Import a subscription from a QR image or a <code>portshunt://import</code> link. Check the draft before importing, and keep QR codes private.</p>
+            <p>For Linux setup, see the <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md#english-quick-checks">platform notes</a>. TUN needs PolicyKit, iproute2 and access to <code>/dev/net/tun</code>.</p>
           </details>
         </div>
       </section>

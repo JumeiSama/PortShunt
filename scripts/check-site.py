@@ -162,20 +162,41 @@ def check(live, release_tag=None):
     assert app['sameAs'] == 'https://github.com/JumeiSama/PortShunt'
     assert app['softwareVersion'] == json.loads(source('tauri.conf.json'))['version']
     assert captures['version'] == app['softwareVersion']
-    # 两份介绍面向不同语言的读者，但指向同一个软件。英文网页使用 en，桌面程序仍使用中文。
+    # 两份介绍指向同一份双语桌面程序，截图和分享封面则必须使用当前页面的语言。
     english = pages[BASE + 'en/']
     intro = english.structured_data['WebPage']
     assert intro['url'] == BASE + 'en/' and intro['inLanguage'] == 'en' and intro['name'] == english.title
     assert intro['isPartOf']['@id'] == site['@id'] and intro['mainEntity']['@id'] == app['@id']
     localized = english.structured_data['SoftwareApplication']
     for key in ('@id', 'name', 'alternateName', 'url', 'sameAs', 'inLanguage', 'license', 'applicationCategory',
-                'operatingSystem', 'softwareVersion', 'downloadUrl', 'offers', 'image', 'screenshot'):
+                'operatingSystem', 'softwareVersion', 'downloadUrl', 'offers'):
         assert localized[key] == app[key], f'中英文软件信息不一致 {key}'
     assert app['downloadUrl'] == app['sameAs'] + '/releases/tag/v' + captures['version']
-    for url in [BASE, BASE+'en/']:
-        downloads = [a['href'] for a in pages[url].tags_for('a') if '/releases/download/' in a.get('href','')]
-        version = captures['version']
-        assert len(downloads) == 2 and all(f'/v{version}/PortShunt_{version}_' in u for u in downloads)
+    assert set(app['inLanguage']) == {'zh-CN', 'en'}
+    targets = {
+        'Windows x64': 'windows_x64_setup.exe', 'Windows ARM64': 'windows_arm64_setup.exe',
+        'macOS arm64': 'arm64_adhoc.dmg', 'macOS x86_64': 'x86_64_adhoc.dmg',
+        'Linux amd64': 'linux_amd64.deb', 'Linux arm64': 'linux_arm64.deb',
+    }
+    assert sorted(app['operatingSystem']) == sorted(targets)
+    version = captures['version']
+    expected = {app['sameAs'] + f'/releases/download/v{version}/PortShunt_{version}_' + suffix
+                for suffix in targets.values()}
+    zh_gallery = [b['data-image'] for b in pages[BASE].tags_for('button') if 'data-image' in b]
+    assert {'dashboard','system','connections','port-health','proxy-chain','ports'} <= set(zh_gallery)
+    for url, prefix, meta in [(BASE, '', app), (BASE+'en/', 'en-', localized)]:
+        page = pages[url]
+        downloads = [a['href'] for a in page.tags_for('a') if '/releases/download/' in a.get('href','')]
+        assert len(downloads) == len(expected) and set(downloads) == expected, (url, downloads)
+        gallery = [b['data-image'] for b in page.tags_for('button') if 'data-image' in b]
+        assert gallery == [prefix + key for key in zh_gallery], url
+        assert meta['image'] == page.tags_for('meta', property='og:image')[0]['content']
+        for key, name in [('image','cover'),('screenshot','dashboard')]:
+            file = prefix + name + '.png'
+            assert file in captures['images'] and meta[key].split('?')[0] == BASE + 'assets/' + file
+        for link in page.tags_for('a'):
+            if '.png' in link.get('href',''):
+                assert Path(urlsplit(link['href']).path).name.startswith('en-') == bool(prefix), link
     if live:
         from concurrent.futures import ThreadPoolExecutor
 
@@ -195,6 +216,6 @@ def check(live, release_tag=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true')
-    parser.add_argument('--release-tag', help='指定与官网一致的正式发行标签，例如 v0.8.3')
+    parser.add_argument('--release-tag', help='指定与官网一致的正式发行标签，例如 v1.0.0')
     args = parser.parse_args()
     check(args.live, args.release_tag)
