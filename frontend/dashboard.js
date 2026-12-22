@@ -7,6 +7,13 @@ $('openLive').addEventListener('click',()=>{
   const id = scope==='ports' || (scope!=='system' && !hasSystem()) ? 'ports':'system';
   $('connectionScopes').querySelector(`[data-scope-id="${id}"]`).click();
 });
+// 单独同步测速入口，确保结果和可点击状态同时写回，其他卡片不必先刷新成功。
+function syncDashboardDelay() {
+  const route=currentRoute;
+  $('dashDelay').disabled = !route.node || !!delayRun;
+  $('dashDelay').textContent = delayText(route.node?.id,'测延迟');
+  $('dashDelay').title = delayHint(measured.get(route.node?.id), '使用系统代理页的测速网址');
+}
 function renderDashboard(menu,sub,status) {
   const ready = hasSystem(), tun = appState.tun || {}, route = currentRoute;
   const warning = status.message || tun.warning || (ready && appState.coreHealth?.warning) || status.pending;
@@ -17,9 +24,7 @@ function renderDashboard(menu,sub,status) {
   $('systemOverview').translate = !route.node;
   $('systemOverview').textContent = menu.mode === 'direct' ? '直接连接' : route.names.at(-1) || '未选择节点';
   $('systemOverview').title = route.text;
-  $('dashDelay').disabled = !route.node || !!delayRun;
-  $('dashDelay').textContent = delayText(route.node?.id,'测延迟');
-  $('dashDelay').title = delayHint(measured.get(route.node?.id), '使用系统代理页的测速网址');
+  syncDashboardDelay();
   for(const button of $('dashModes').children) {
     button.setAttribute('aria-pressed',String(menu.mode===button.dataset.mode));
     button.disabled=systemBusy;

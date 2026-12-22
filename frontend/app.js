@@ -424,7 +424,7 @@ document.querySelector('.main-area').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
     button.classList.add('copied');
-    notify(button.matches('.lan-copy,#dashIp') ? '局域网 IP 已复制' : '代理地址已复制');
+    notify(button.matches('.lan-copy,#dashIp') && !button.dataset.copy.includes(':') ? '局域网 IP 已复制' : '代理地址已复制');
     setTimeout(() => button.classList.remove('copied'), 1200);
   } catch { notify(`代理地址：${button.dataset.copy}`); }
 });
@@ -451,13 +451,14 @@ function subscriptionProgress(status, label) {
   };
 }
 
-// 使用应用内模态框。确认前捕获订阅 ID，不依赖轮询可能替换的按钮或系统确认框。
+// 订阅与共享操作共用应用内确认框。部分桌面 WebView 会直接取消 window.confirm。
 const subConfirm = $("subscriptionConfirm");
-function confirmSubscription(title, details, action) {
+function confirmInApp(title, details, action, danger=true) {
   $("confirmTitle").textContent = title;
   $("confirmDetails").textContent = details;
   $("confirmAction").textContent = action;
-  $("confirmAction").classList.toggle("danger", action !== "前往系统代理");
+  $("confirmAction").classList.toggle("danger", danger);
+  $("confirmAction").classList.toggle("button-primary", !danger);
   subConfirm.returnValue = "";
   subConfirm.showModal();
   return new Promise(resolve => {
@@ -513,7 +514,7 @@ $("subscriptionCards").addEventListener("click", async event => {
   if (deleting) {
     // 不自动中断现有连接。提前给出可操作的入口，服务端仍会在提交时再次检查。
     if (appState.catalog?.source === id && appState.catalog.mode !== "direct" && hasSystem()) {
-      if (await confirmSubscription("订阅正在使用", `系统代理或 TUN 正在使用「${sub.name}」。请先切换订阅来源，或关闭系统代理和 TUN，再返回删除。`, "前往系统代理")) {
+      if (await confirmInApp("订阅正在使用", `系统代理或 TUN 正在使用「${sub.name}」。请先切换订阅来源，或关闭系统代理和 TUN，再返回删除。`, "前往系统代理", false)) {
         navigate("system");
         $("systemSource").focus();
       }
@@ -521,8 +522,8 @@ $("subscriptionCards").addEventListener("click", async event => {
     }
     const nodes = appState.nodes.filter(n => n.subscriptionId === id);
     const ports = nodes.filter(n => n.localPort).length;
-    if (!await confirmSubscription("删除订阅？", `将删除「${sub.name}」及其 ${nodes.length} 个节点，释放 ${ports} 个固定端口。此操作无法撤销。`, "确认删除")) return;
-  } else if (sub.localFile && !await confirmSubscription("覆盖本地文件？", "刷新将覆盖手动修改的文件，单独编辑的规则和代理组会保留。", "继续刷新")) return;
+    if (!await confirmInApp("删除订阅？", `将删除「${sub.name}」及其 ${nodes.length} 个节点，释放 ${ports} 个固定端口。此操作无法撤销。`, "确认删除")) return;
+  } else if (sub.localFile && !await confirmInApp("覆盖本地文件？", "刷新将覆盖手动修改的文件，单独编辑的规则和代理组会保留。", "继续刷新")) return;
 
   const status = subscriptionTasks.get(id)?.status || document.createElement("div");
   status.className = "subscription-status";

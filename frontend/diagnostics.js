@@ -68,7 +68,16 @@ $('locateCurrent').onclick = $('dashLocate').onclick = locateCurrent;
 const defaultUrl = 'https://www.gstatic.com/generate_204';
 const urlField = $('delayUrl');
 // 旧版可选首次请求。统一用经确认的复用时间，首连仅保留在提示中。
-urlField.value = localStorage.getItem('portshunt-delay-url') || defaultUrl;
+// 测速网址只是可选偏好。WebView 拒绝存储或容量耗尽时，本次会话仍可正常测速。
+const delayUrlKey = 'portshunt-delay-url';
+try { urlField.value = localStorage.getItem(delayUrlKey) || defaultUrl; }
+catch { urlField.value = defaultUrl; }
+function rememberDelayUrl(url) {
+  try {
+    if (url) localStorage.setItem(delayUrlKey,url);
+    else localStorage.removeItem(delayUrlKey);
+  } catch { /* 保留输入框中的本次选择，不让存储异常打断测速或恢复默认。 */ }
+}
 let delayRun, measurementKey = '', measured = new Map(), resultVersion = 0;
 function measurementScope() {
   const source = appState.catalog?.source;
@@ -89,7 +98,7 @@ function resetMeasurements() {
 }
 urlField.oninput = () => { resetMeasurements(); renderSystemProxy(); };
 $('resetDelay').onclick = () => {
-  localStorage.removeItem('portshunt-delay-url');
+  rememberDelayUrl();
   urlField.value = defaultUrl; urlField.oninput();
 };
 $('sortDelay').onchange = renderSystemProxy;
@@ -129,36 +138,56 @@ async function measure(ids) {
   const run = delayRun = new AbortController();
   let count = 0, success = 0, message = '';
   const progress = () => $('testState').textContent = `已测试 ${count} / ${total} · 连通 ${success}`;
-  progress();
   const work = async () => {
     while (queue.length && delayRun === run && !run.signal.aborted) {
       const id = queue.shift();
       measured.set(id, {pending:true});
+      // 内核探测本身限时 8 秒，另留启动和本地通信时间。逐个请求计时，
+      // 一个失联的请求不会锁死首页，也不会把同组其他节点都当作超时。
+      const request = new AbortController();
+      const cancel = () => request.abort();
+      run.signal.addEventListener('abort',cancel,{once:true});
+      const timer = setTimeout(cancel, 15000);
       try {
-        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url},signal:run.signal});
+        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url},signal:request.signal});
         if (run.signal.aborted || run !== delayRun) return;
         if (!(data.delay > 0) && !(data.firstDelayMs >= 1)) throw Error('未获得有效延迟');
         measured.set(id,{delay:data.delay,firstDelayMs:data.firstDelayMs}); success++;
       } catch (e) {
         if (run.signal.aborted || run !== delayRun) return;
-        message = e.message;
+        message = request.signal.aborted ? '测速超时' : e.message;
         measured.set(id,{error:message});
         if (message.startsWith('请填写') || message.includes('订阅已变更')) queue.length = 0;
+      } finally {
+        clearTimeout(timer);
+        run.signal.removeEventListener('abort',cancel);
       }
       count++; progress();
       // 测试过程中只改标签，不整体替换数百个卡片，延迟排序在本轮结束后统一应用。
       for (const btn of $('groupList').querySelectorAll(`[data-probe="${CSS.escape(id)}"]`)) btn.textContent = delayText(id);
     }
   };
-  const jobs = Array.from({length:Math.min(6,total)},work);
-  resultVersion++; renderSystemProxy();
-  await Promise.all(jobs);
-  if (delayRun !== run) return;
-  for (const [id,sample] of measured) if(sample.pending) measured.delete(id);
-  if (run.signal.aborted) $('testState').textContent = `已取消 · 完成 ${count} / ${total}`;
-  else if (!success && message) { $('testState').textContent = message; notify(message); }
-  else if (success && !url.includes('?')) localStorage.setItem('portshunt-delay-url',url);
-  delayRun = null; resultVersion++; renderSystemProxy();
+  try {
+    progress();
+    const jobs = Array.from({length:Math.min(6,total)},work);
+    resultVersion++; renderSystemProxy();
+    await Promise.all(jobs);
+    if (delayRun !== run) return;
+    if (run.signal.aborted) $('testState').textContent = `已取消 · 完成 ${count} / ${total}`;
+    else if (!success && message) { $('testState').textContent = message; notify(message); }
+    else if (success && !url.includes('?')) rememberDelayUrl(url);
+  } finally {
+    // 先释放本轮，再刷新按钮。轮询中途切换订阅可能已启动新一轮，
+    // 旧请求的收尾不能清空新样本或把仍在测速的按钮提前解锁。
+    if (delayRun === run) {
+      delayRun = null;
+      run.abort();
+      for (const [id,sample] of measured) if(sample.pending) measured.delete(id);
+      resultVersion++;
+      syncDashboardDelay();
+      renderSystemProxy();
+    }
+  }
 }
 $('groupTest').onclick = () => {
   if (delayRun) return delayRun.abort();

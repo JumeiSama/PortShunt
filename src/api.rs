@@ -186,13 +186,16 @@ async fn health() -> Json<Value> {
 #[serde(deny_unknown_fields)]
 struct LanChoice {
     enabled: bool,
+    // 仅“开启并启动端口”提交此项。兼容只改共享偏好的旧请求。
+    #[serde(default)]
+    start: bool,
 }
 
 async fn set_lan(
     State(context): State<AppContext>,
     Json(choice): Json<LanChoice>,
 ) -> Result<Json<Value>, ApiError> {
-    tokio::task::spawn_blocking(move || context.cores.set_lan(choice.enabled))
+    tokio::task::spawn_blocking(move || context.cores.set_lan(choice.enabled, choice.start))
         .await
         .map_err(|_| ApiError::internal("局域网设置中断"))?
         .map_err(ApiError::bad_request)?;

@@ -442,10 +442,13 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
 .lan-tools { justify-content:space-between; border-bottom:1px solid var(--line); padding:0 0 8px; }
 .lan-switch { padding:0; gap:12px; white-space:nowrap; }
 .lan-switch>div { gap:12px; }
-.lan-address { min-width:0; gap:6px; }
+.lan-address { min-width:0; gap:6px; justify-content:flex-end; max-width:100%; }
 #dashNetwork { max-width:92px; }
+#dashPort { width:clamp(84px,21cqi,126px); text-overflow:ellipsis; }
+#dashLanHint { white-space:normal; }
 #dashIp { display:flex; align-items:center; gap:7px; background:none; border:0; border-radius:7px;
-  font:600 .92rem ui-monospace,Menlo,Consolas,monospace; color:var(--ink); padding:4px; margin:0; }
+  font:600 .92rem ui-monospace,Menlo,Consolas,monospace; color:var(--ink); padding:4px; margin:0;
+  white-space:nowrap; max-width:100%; font-size:min(.92rem,6.5cqi); }
 #dashIp:enabled:after { content:'⧉'; font-size:14px; color:var(--primary); }
 #dashIp:enabled:hover { background:var(--primary-soft); }
 #dashIp:disabled { font:inherit; font-size:12px; color:var(--muted); }

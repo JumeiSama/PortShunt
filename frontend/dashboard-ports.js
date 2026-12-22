@@ -3,24 +3,54 @@
 // 系统入口始终绑定回环，不把局域网网卡和系统代理的临时端口拼成不可用的地址。
 let dashboardPorts=[], dashHost='', lanSaving=false, portMarkup;
 const dashNetwork=$('dashNetwork'), dashList=$('dashboardRows'), dashSearch=$('dashSearch');
+const dashPort=$('dashPort');
+let lanError='';
 function syncDashboardLan(entries, error) {
   const old=dashHost;
   updateOptions(dashNetwork,entries.map(({interface:label,ip})=>[ip,label]));
   dashNetwork.hidden=entries.length<2;
   dashHost=dashNetwork.value;
-  const copy=$('dashIp');
-  copy.textContent=dashHost || '无局域网 IP';
-  copy.disabled=!dashHost;
-  if (dashHost) copy.dataset.copy=dashHost;
-  else delete copy.dataset.copy;
-  copy.title=error || (dashHost ? '复制局域网 IP' : '未找到私有 IPv4，请检查 Wi-Fi 或有线网络。');
+  lanError=error;
   if(old!==dashHost) renderPorts(dashboardPorts);
+  else syncLanAddress();
 }
 dashNetwork.onchange=()=>{
   dashHost=dashNetwork.value;
-  $('dashIp').dataset.copy=$('dashIp').textContent=dashHost;
   renderPorts(dashboardPorts);
 };
+dashPort.onchange=syncLanAddress;
+
+// 地址栏和下方每一行使用同一条件。已分配、仅本机或等待重启的端口都不能冒充可用入口。
+function canSharePort(node) {
+  return node.localPort>0 && node.lanAllowed!==false;
+}
+function sharedPort(node) {
+  return appState.settings.allowLan && appState.running && !appState.pendingRestart &&
+    node.listening && canSharePort(node);
+}
+function syncLanAddress() {
+  // 保留用户选择的端口号。筛选、收藏排序、自动轮询或网卡变化不应偷换出口。
+  // 开启前也能查看和预选已分配的端口，但只有监听成功后才拼出可连接的地址。
+  const enabled=appState.settings.allowLan;
+  const choices=dashboardPorts.filter(enabled?sharedPort:canSharePort);
+  updateOptions(dashPort,choices.map(n=>[String(n.localPort),n.localPort+' · '+(appState.portInfo?.[n.localPort]?.note||n.name)]));
+  dashPort.hidden=!dashHost || !choices.length || (enabled && choices.length===1);
+  const node=enabled && choices.find(n=>String(n.localPort)===dashPort.value);
+  dashPort.title=dashPort.selectedOptions[0]?.text || '';
+  const copy=$('dashIp'), hint=$('dashLanHint');
+  // 未共享时保留单独复制网卡 IP 的能力；显示端口时复制的必定是完整 IP:端口。
+  const address=dashHost && node ? addressFor(node,dashHost) : dashHost;
+  copy.textContent=address || '无局域网 IP';
+  copy.disabled=!address || lanSaving;
+  if(address && !lanSaving)copy.dataset.copy=address;
+  else delete copy.dataset.copy;
+  copy.title=lanError || (!dashHost?'未找到私有 IPv4，请检查 Wi-Fi 或有线网络。':node?'复制代理地址':'复制局域网 IP');
+  hint.hidden=!dashHost || !!node || !appState.settings.allowLan;
+  if(!hint.hidden) hint.textContent=!dashboardPorts.length?'请先分配固定端口':
+    !dashboardPorts.some(canSharePort)?'端口均仅限本机':
+    appState.pendingRestart?'请重启多端口代理，使端口设置生效。':
+    !appState.running?'请启动多端口代理':'暂无可共享的监听端口';
+}
 function syncDashboardSwitches(){
   const busy=portsBusy || !!restarting || lanSaving;
   $('dashLan').setAttribute('aria-checked',String(!!appState.settings.allowLan));
@@ -32,25 +62,36 @@ function syncDashboardSwitches(){
 $('dashLan').onclick=async ()=>{
   if(lanSaving || portsBusy || restarting || savingPreferences || $('testButton').disabled)return;
   const enabled=!appState.settings.allowLan;
-  if(enabled && !confirm(monitorText('仅在可信网络中开启。局域网设备将能访问允许共享的固定端口，运行中的端口会重连。继续？'))) {
-    syncDashboardSwitches();return;
-  }
-  lanSaving=portsBusy=true;
-  syncPortsSwitch();
+  const eligible=dashboardPorts.some(canSharePort);
+  const start=enabled && eligible && !appState.running;
+  // 先锁住入口再等待异步确认，避免连续点击重复提交。只有用户明确同意一起启动，
+  // 才让原本停止的多端口服务开始监听。取消或端口冲突时按实际配置恢复开关。
+  lanSaving=true;
+  let submitted=false;
+  syncDashboardSwitches();
   try {
-    await api('/lan',{method:'POST',body:{enabled}});
-    // 设置页可能保留尚未提交的其他字段，只同步这个开关，不代用户保存草稿。
-    $('allowLan').checked=enabled;
-    document.dispatchEvent(new Event('portshunt:settings'));
+    if(enabled) {
+      const detail=!eligible?'请只在可信网络中开启。当前没有可共享的固定端口，请先分配端口并允许局域网访问。':
+        start?'仅在可信网络中开启。这会启动多端口代理，同一网络的设备可访问允许共享的固定端口。':
+        '仅在可信网络中开启。局域网设备将能访问允许共享的固定端口，运行中的端口会重连。继续？';
+      if(!await confirmInApp('开启局域网代理？',detail,start?'开启并启动端口':'开启共享',false)) return;
+    }
+    submitted=portsBusy=true;
+    syncPortsSwitch();
+    syncLanAddress();
+    await api('/lan',{method:'POST',body:start?{enabled,start:true}:{enabled}});
   } catch(error){notify(error.message);}
   finally {
-    await refresh();
-    lanSaving=portsBusy=false;
-    syncPortsSwitch();
-    if($('allowLan').checked!==!!appState.settings.allowLan){
+    if(submitted) {
+      await refresh();
+      portsBusy=false;
+      // 设置页可能保留尚未提交的其他字段，只同步共享开关，不保存其他草稿。
       $('allowLan').checked=!!appState.settings.allowLan;
       document.dispatchEvent(new Event('portshunt:settings'));
     }
+    lanSaving=false;
+    syncPortsSwitch();
+    syncLanAddress();
   }
 };
 $('dashTest').onclick=()=>$('testButton').click();
@@ -65,6 +106,7 @@ dashSearch.oninput=()=>{dashList.scrollTop=0;renderPorts(dashboardPorts);};
 
 function renderPorts(active) {
   dashboardPorts=active;
+  syncLanAddress();
   const count=active.filter(n=>n.listening).length;
   $('listeningCount').textContent=`${count} / ${active.length}`;
   const empty=!active.length, system=appState.systemProxy;
@@ -97,7 +139,7 @@ function renderPorts(active) {
   }else{
     html=matches.map(n=>{
       const info=appState.portInfo?.[n.localPort], health=fixedStatus(n);
-      const shared=appState.settings.allowLan && !appState.pendingRestart && n.listening && n.lanAllowed!==false;
+      const shared=sharedPort(n);
       const address=escapeHtml(addressFor(n,shared && dashHost || '127.0.0.1'));
       const name=escapeHtml(info?.note||n.name);
       const hint=escapeHtml([n.name,...(info?.tags||[])].join(' · '));

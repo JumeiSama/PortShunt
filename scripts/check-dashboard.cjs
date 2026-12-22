@@ -11,7 +11,7 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
   try {
     const page=await browser.newPage({viewport:{width:1280,height:920},colorScheme:'dark',locale:'zh-CN'});
     const errors=[], calls=[],state=structuredClone(fixture.response('/api/state',{},'macos'));
-    let failLan=true,firstOnly=false;
+    let failLan=true,firstOnly=false,failDelay=false;
     const ips=[{interface:'en0',ip:'192.168.1.24'},{interface:'en1',ip:'10.0.1.55'}];
     state.display={language:'zh-CN',dashboard:[]};
     state.tun.enabled=false;
@@ -23,7 +23,8 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     const more=(count)=>Array.from({length:count},(_,i)=>({...sample,id:'extra'+i,localPort:20003+i,name:'新加坡 '+(i+1),delayMs:56+i}));
     state.nodes.push(...more(4));
     page.on('pageerror',e=>{errors.push(e.message);console.error(e)});
-    page.on('dialog',d=>d.accept());
+    // 与不支持阻塞确认的桌面 WebView 一致。开共享须走应用内对话框。
+    page.on('dialog',d=>{errors.push(d.type());return d.dismiss()});
     page.setDefaultTimeout(7000);
     await page.addInitScript(native=>{
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
@@ -45,13 +46,21 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
         if(!b)return send(ips);
         if(failLan)return r.fulfill({status:400,json:{error:'模拟端口已占用'}});
         state.settings.allowLan=b.enabled;
+        if(b.start) {
+          state.running=true;
+          state.nodes.forEach(n=>n.listening=n.enabled);
+        }
         return send({});
       }
-      if(key==='/api/diagnostics/delay')return send({delay:firstOnly?null:42,firstDelayMs:184});
+      if(key==='/api/diagnostics/delay'){
+        if(failDelay)return r.fulfill({status:400,json:{error:'测速超时'}});
+        return send({delay:firstOnly?null:42,firstDelayMs:184});
+      }
       if(key.startsWith('/api/')){
         const data=fixture.response(key,b,'macos');
         if(key==='/api/diagnostics/exit' && b.scope==='local')data.reports[0].country='CN';
         if(key==='/api/diagnostics/services'){
+          Object.assign(data.services[2],{status:'入口可达',state:'reachable',region:'HK'});
           Object.assign(data.services[3],{status:'连接失败',state:'uncertain'});
         }
         if(key==='/api/history'){
@@ -79,12 +88,30 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     assert.doesNotMatch(await visibleText('#exitResult'),/−20|上限|来源/);
     assert.doesNotMatch(await visibleText('.outlet'),/规则兜底/);
     assert.equal(await visibleText('.service-line:first-child span'),'SG');
+    assert.equal(await visibleText('.service-line:nth-child(3).reachable span'),'HK');
     assert.equal(await visibleText('.service-line:nth-child(4).uncertain span'),'超时');
     assert.doesNotMatch(await visibleText('.service-tile'),/片目可见|入口可达|免登录|服务回显/);
     assert.equal(await visibleText('#dashIp'),ips[0].ip);
+    assert.equal(await page.inputValue('#dashPort'),'20001');
+    assert.ok(await page.isVisible('#dashPort'));
     assert.match(await visibleText('#dashboardRows'),/42 ms/);
     assert.doesNotMatch(await visibleText('#dashboardRows'),/162 ms/);
-    const probe=async()=>{await page.evaluate(()=>$('dashDelay').click()); await page.waitForFunction(()=>!delayRun)};
+    // 点击用户看到的玻璃按钮，模拟无法保存网址。只点隐藏的原按钮会漏掉禁用态不同步。
+    await page.evaluate(()=>{
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key==='portshunt-delay-url')throw new DOMException('Quota','QuotaExceededError');
+        write.call(this,key,value);
+      };
+    });
+    const delay=page.locator('.out-buttons .press button');
+    const probe=async()=>{
+      const before=calls.filter(c=>c.key.endsWith('/delay')).length;
+      await delay.click();
+      await page.waitForFunction(()=>!delayRun && !$('dashDelay').disabled);
+      await wait('.out-buttons .press button:enabled');
+      assert.equal(calls.filter(c=>c.key.endsWith('/delay')).length,before+1);
+    };
     await probe();
     assert.equal(await page.textContent('#dashDelay'),'42 ms');
     await shot('仪表盘');
@@ -92,6 +119,10 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     firstOnly=true;await probe();
     assert.equal(await page.textContent('#dashDelay'),'仅首连');
     assert.match(await page.getAttribute('#dashDelay','title'),/184 ms/);
+    failDelay=true;await probe();
+    assert.equal(await page.textContent('#dashDelay'),'超时');
+    failDelay=firstOnly=false;await probe();
+    assert.equal(await page.textContent('#dashDelay'),'42 ms');
     for(const [width,font] of [[740,14],[920,14],[1024,18],[1280,14],[1440,18]]){
       await page.setViewportSize({width,height:840});
       await page.evaluate(size=>{document.documentElement.style.setProperty('--ui-size',size+'px')},font);
@@ -121,19 +152,53 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     assert.equal(await page.locator('.history-row .app-badge').count(),0);
     await click('[data-view=dashboard]');
     const toggle=()=>click('.lan-tools [role=switch]:visible');
+    const confirmLan=async()=>{
+      await toggle();
+      await wait('#subscriptionConfirm[open]');
+      await click('#confirmAction');
+    };
     await toggle();
+    await click('#confirmCancel');
+    await wait('.lan-tools [role=switch][aria-checked=false]:enabled:visible');
+    assert.equal(calls.filter(c=>c.key==='/api/lan').length,0);
+    await confirmLan();
     await page.waitForFunction(()=>!portsBusy && $('toast').textContent.includes('模拟端口'));
     assert.equal(await page.getAttribute('#dashLan','aria-checked'),'false');
     failLan=false;
-    await toggle();
+    await confirmLan();
     await page.waitForFunction(()=>!portsBusy && $('dashLan').getAttribute('aria-checked')==='true');
     assert.deepEqual(calls.filter(c=>c.key==='/api/lan'),Array(2).fill({key:'/api/lan',enabled:true}));
+    await wait('.lan-tools [role=switch][aria-checked=true]:enabled:visible');
+    assert.equal(await visibleText('#dashIp'),'192.168.1.24:20001');
+    assert.equal(await page.locator('#dashPort option[value="20002"]').count(),0);
+    await page.selectOption('#dashPort','20004');
+    await refresh();
     await page.selectOption('#dashNetwork','10.0.1.55');
     await click('#dashIp');
-    assert.equal(await page.evaluate(()=>window.copied),'10.0.1.55');
+    assert.equal(await page.evaluate(()=>window.copied),'10.0.1.55:20004');
+    assert.equal(await visibleText('#dashIp'),'10.0.1.55:20004');
+    await shot('共享端口',page.locator('.dash-ports'));
     await click('#dashboardRows [data-copy="10.0.1.55:20001"]');
     assert.equal(await page.evaluate(()=>window.copied),'10.0.1.55:20001');
     assert.equal(await page.locator('#dashboardRows [data-copy="127.0.0.1:20002"]').count(),1);
+    // 关闭后不再提供旧地址。停止服务时明确同意启动，避免只打开共享偏好却无端口监听。
+    await toggle();
+    await page.waitForFunction(()=>!lanSaving && !$('allowLan').checked);
+    assert.equal(await visibleText('#dashIp'),'10.0.1.55');
+    state.running=false;
+    state.nodes.forEach(n=>n.listening=false);
+    await refresh();
+    await toggle();
+    assert.equal(await visibleText('#confirmAction'),'开启并启动端口');
+    await click('#confirmAction');
+    await page.waitForFunction(()=>!lanSaving && $('allowLan').checked);
+    assert.deepEqual(calls.filter(c=>c.key==='/api/lan').at(-1),{key:'/api/lan',enabled:true,start:true});
+    assert.equal(await visibleText('#dashIp'),'10.0.1.55:20004');
+    state.pendingRestart=true;
+    await refresh();
+    assert.equal(await visibleText('#dashIp'),'10.0.1.55');
+    assert.ok(await page.isHidden('#dashPort'));
+    state.pendingRestart=false;
     state.nodes=state.nodes.filter(n=>!n.id.startsWith('extra')).concat(more(498));
     state.portInfo[20500]={note:'示例远端',tags:['重要标签']};
     await refresh();
@@ -154,6 +219,8 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     state.nodes=state.nodes.filter(n=>!n.id.startsWith('extra')).map(n=>({...n,enabled:false,listening:false,localPort:0}));
     state.running=false;
     await refresh();
+    assert.equal(await visibleText('#dashIp'),'10.0.1.55');
+    assert.equal(await visibleText('#dashLanHint'),'请先分配固定端口');
     await click('#dashboardRows [data-copy="127.0.0.1:7890"]');
     await click('#dashCommands [data-shell=Terminal]');
     assert.match(await page.evaluate(()=>window.copied),/127\.0\.0\.1:7890/);

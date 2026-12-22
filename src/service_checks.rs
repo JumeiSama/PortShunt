@@ -176,6 +176,26 @@ fn login_path(url: &reqwest::Url) -> bool {
         )
     })
 }
+// Disney+ 同一次响应中可能同时包含 physical-location: HK 和 region: us。
+// 前者是访客所在地，后者是页面市场，语言、片目产地和页面市场都不能代替访客地区。
+fn disney_location(headers: &reqwest::header::HeaderMap) -> Option<&'static str> {
+    let mut values = headers.get_all("physical-location").iter();
+    let code = super::region_code(values.next()?.to_str().ok()?)?;
+    values.next().is_none().then_some(code)
+}
+
+fn disney_page_location(body: &str) -> Option<&'static str> {
+    // 部分网关会移除非标准响应头。只读取同一页面 Next.js 初始数据的访客字段，
+    // 不执行脚本，不把任意 location 或调试信息当成证据，也不再请求第三方 IP 服务。
+    static NEXT_DATA: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?is)<script\b[^>]*\sid\s*=\s*["']__NEXT_DATA__["'][^>]*>(.*?)</script\s*>"#)
+            .unwrap()
+    });
+    let payload = NEXT_DATA.captures(body)?.get(1)?.as_str();
+    let data: Value = serde_json::from_str(payload).ok()?;
+    super::region_code(data.pointer("/props/pageProps/location")?.as_str()?)
+}
+
 fn region(service: Service, url: &reqwest::Url, text: &str) -> Option<String> {
     let extract = |pattern: &Regex| {
         let mut codes = pattern
@@ -404,6 +424,11 @@ async fn probe_at(
             .send()
             .await?;
         let code = response.status().as_u16();
+        let location = if service == Service::Disney {
+            disney_location(response.headers())
+        } else {
+            None
+        };
         if response.status().is_redirection() {
             let Some(next) = response
                 .headers()
@@ -417,7 +442,11 @@ async fn probe_at(
                     "公开入口返回了无效跳转。",
                 ));
             };
-            if let Some(result) = redirect(service, &target, &next) {
+            if let Some(mut result) = redirect(service, &target, &next) {
+                // 登录跳转不再跟进。只在可信入口可达时使用本次响应的访客地区。
+                if result.state == "reachable" {
+                    result.region = location.map(str::to_owned);
+                }
                 return Ok(result);
             }
             target = next;
@@ -436,13 +465,16 @@ async fn probe_at(
             }
             body.extend_from_slice(&chunk);
         }
-        return Ok(classify(
-            service,
-            &target,
-            code,
-            &String::from_utf8_lossy(&body),
-            truncated,
-        ));
+        let body = String::from_utf8_lossy(&body);
+        let mut result = classify(service, &target, code, &body, truncated);
+        if service == Service::Disney && result.state == "reachable" {
+            // 即使本地化路径含地区，也优先采用服务对这次连接的判断。
+            result.region = location
+                .or_else(|| disney_page_location(&body))
+                .map(str::to_owned)
+                .or(result.region);
+        }
+        return Ok(result);
     }
     Ok(Assessment::new(
         "无法确认",
@@ -803,6 +835,67 @@ mod tests {
             );
         }
     }
+    #[tokio::test]
+    async fn disney_uses_visitor_location_and_preserves_restrictions() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let page = r#"<title>Disney+</title><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"location":"sg","region":"us"}}}</script>"#;
+        // 在回环上重放响应格式。覆盖响应头和页面不同、网关丢头及受限、未知的情况。
+        for (status, headers, path, body, expected) in [
+            (
+                200,
+                "physical-location: HK\r\n",
+                "/en-us/",
+                page,
+                Some("HK"),
+            ),
+            (200, "", "/", page, Some("SG")),
+            (200, "Physical-Location: ??\r\n", "/", page, Some("SG")),
+            (
+                200,
+                "physical-location: HK\r\nphysical-location: CA\r\n",
+                "/",
+                "<title>Disney+</title>",
+                None,
+            ),
+            (
+                200,
+                "",
+                "/",
+                r#"<title>Disney+</title><script>{"location":"US"}</script>"#,
+                None,
+            ),
+            (451, "physical-location: HK\r\n", "/", page, None),
+            (
+                200,
+                "physical-location: HK\r\n",
+                "/",
+                "<title>Just a moment</title>",
+                None,
+            ),
+        ] {
+            let server = async {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = [0; 4096];
+                stream.read(&mut request).await.unwrap();
+                let reply = format!(
+                    "HTTP/1.1 {status} Test\r\n{headers}region: us\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(reply.as_bytes()).await.unwrap();
+            };
+            let url = reqwest::Url::parse(&format!("http://{address}{path}")).unwrap();
+            let (result, ()) = tokio::join!(probe_at(&client, Service::Disney, url), server);
+            let result = result.unwrap();
+            assert_eq!(result.region.as_deref(), expected);
+            if status == 451 {
+                assert_eq!(result.state, "limited");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn reads_late_metadata_without_cookies_or_authorization_and_caps_response() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};

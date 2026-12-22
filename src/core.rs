@@ -141,21 +141,33 @@ impl CoreManager {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.start_locked()
     }
-    // 首页只写一个偏好，不提交正在编辑的设置表单。和托盘/端口重启共用生命周期锁，
-    // 防止用户切换时把原本停止的端口启动。局域网监听只作用于固定端口。
-    pub(crate) fn set_lan(self: &Arc<Self>, enabled: bool) -> Result<(), String> {
+    // 共享和启动同属一次用户操作。持有同一生命周期锁，避免启动与托盘启停交错，
+    // 也避免在开关已保存但端口还未监听时向前端报告成功。
+    pub(crate) fn set_lan(self: &Arc<Self>, enabled: bool, start: bool) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
         let running = self.store.data.read().unwrap().running;
+        let launch = enabled && start && !running;
         self.store
             .update_preferences(|s| s.settings.allow_lan = enabled)?;
-        if running && let Err(error) = self.start_locked() {
-            // 重新绑定有可能失败，特别是其他网卡上同号端口已占用。失败时关闭共享，
-            // 不允许旧的通配监听残留，也不在下次启动时悄悄开启共享。
+        if !running && !launch {
+            return Ok(());
+        }
+        // 显式启动时也要和普通“启动多端口”一样持久化运行状态。重绑已有端口时
+        // 运行状态没有改变，无需再写一次。只更新共享开关，不提交设置页其它草稿。
+        let result = self
+            .start_locked()
+            .and_then(|()| if launch { self.store.save() } else { Ok(()) });
+        if let Err(error) = result {
+            // 新网卡上可能有同号端口。失败时撤销通配监听，只恢复原来已运行的服务，
+            // 保证原先停止的端口不会在出错后意外启动，下一次也不会自动对外共享。
             self.stop_processes();
             self.store
                 .update_preferences(|s| s.settings.allow_lan = false)?;
-            self.start_locked()
-                .map_err(|restore| format!("{error}。恢复本机端口失败：{restore}"))?;
+            if running {
+                self.start_locked()
+                    .map_err(|restore| format!("{error}。恢复本机端口失败：{restore}"))?;
+                self.store.save()?;
+            }
             return Err(error);
         }
         Ok(())
@@ -675,7 +687,7 @@ mod tests {
         store.data.write().unwrap().settings.base_port = 23517;
         let manager = CoreManager::new(store.clone());
         for enabled in [true, false] {
-            manager.set_lan(enabled).unwrap();
+            manager.set_lan(enabled, false).unwrap();
             let saved = StateStore::from_file(file.clone()).snapshot();
             assert_eq!(saved.settings.allow_lan, enabled);
             assert_eq!(saved.settings.base_port, 23517);
@@ -683,6 +695,53 @@ mod tests {
         }
         drop(manager);
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(all(
+        any(windows, target_os = "macos", target_os = "linux"),
+        not(feature = "signed-helpers")
+    ))]
+    #[test]
+    fn lan_start_rolls_back_on_conflict_and_rebinds_the_same_port() {
+        let root = std::env::temp_dir().join(crate::state::new_id());
+        let file = root.join("state.json");
+        let store = StateStore::from_file(file.clone());
+        let manager = CoreManager::new(store.clone());
+        struct Guard(Arc<CoreManager>, std::path::PathBuf);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                let _ = self.0.stop();
+                let _ = fs::remove_dir_all(&self.1);
+            }
+        }
+        let _cleanup = Guard(manager.clone(), root);
+        // 只启用临时测试节点，目的地限于本机丢弃端口。即使短暂开启通配监听，
+        // 这条线路也不会经过用户的订阅、系统代理或任何公网服务器。
+        let (port, held) = reserve_test_port();
+        let mut nodes = crate::parser::parse_import(
+            "proxies:\n  - {name: lan, type: http, server: 127.0.0.1, port: 9}",
+            None,
+        )
+        .unwrap();
+        nodes[0].enabled = true;
+        nodes[0].local_port = port;
+        let id = nodes[0].id.clone();
+        store.data.write().unwrap().nodes = nodes;
+        assert!(manager.set_lan(true, true).is_err());
+        let saved = StateStore::from_file(file.clone()).snapshot();
+        assert!(!saved.settings.allow_lan && !saved.running);
+        assert_eq!(manager.listening_port(&id), None);
+        drop(held);
+
+        for (enabled, start) in [(true, true), (false, false), (true, false), (false, false)] {
+            manager.set_lan(enabled, start).unwrap();
+            let saved = StateStore::from_file(file.clone()).snapshot();
+            assert_eq!(saved.settings.allow_lan, enabled);
+            assert!(store.snapshot().running);
+            assert_eq!(manager.listening_port(&id), Some(port));
+            assert!(system_runtime::handshake(port));
+            assert!(!manager.pending_restart(&store.snapshot()));
+        }
     }
 
     #[test]
