@@ -131,6 +131,10 @@ pub struct Subscription {
 #[serde(rename_all = "camelCase")]
 #[derive(Default)]
 pub struct AppState {
+    #[serde(default)]
+    pub pac: crate::pac::Settings,
+    #[serde(default)]
+    pub display: DisplaySettings,
     // 备注归本地端口所有，切换上游不搬动浏览器身份。失效记录只存展示信息，
     // 不保留可被路由选中的旧凭据，防止刷新后误连已经撤销的节点。
     #[serde(default)]
@@ -152,6 +156,47 @@ pub struct AppState {
     pub advanced: crate::advanced::Plans,
 }
 
+/// 仅保存用户选中的卡片键，顺序即显示顺序。由客户端决定卡片内容和布局，
+/// 配置和备份中没有模板、选择器或可执行代码，也不依赖每次启动的回环端口。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct DisplaySettings {
+    pub language: String,
+    pub dashboard: Vec<String>,
+}
+impl Default for DisplaySettings {
+    fn default() -> Self {
+        Self {
+            language: "zh-CN".into(),
+            dashboard: Self::CARDS.iter().map(|s| (*s).into()).collect(),
+        }
+    }
+}
+impl DisplaySettings {
+    pub const CARDS: [&'static str; 6] = [
+        "routes",
+        "monitor",
+        "quality",
+        "services",
+        "usage",
+        "subscription",
+    ];
+    pub fn validate(&self) -> Result<(), String> {
+        if !matches!(self.language.as_str(), "zh-CN" | "en" | "system") {
+            return Err("请选择支持的显示语言".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        if self.dashboard.is_empty()
+            || self
+                .dashboard
+                .iter()
+                .any(|s| !Self::CARDS.contains(&s.as_str()) || !seen.insert(s))
+        {
+            return Err("仪表盘需要保留至少一项，且卡片不能重复".into());
+        }
+        Ok(())
+    }
+}
 #[derive(Clone, Default, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct PortInfo {
@@ -218,9 +263,29 @@ pub struct StateStore {
     pub requests: Mutex<crate::traffic::requests::Journal>,
     pub quality: Mutex<crate::quality::QualityBook>,
     pub port_health: Mutex<crate::api::port_health::Health>,
+    // 等待确认的正文只保留在当前实例的内存里，不通过状态轮询或备份序列化。
+    pub(crate) reviews: Mutex<crate::api::config_api::Reviews>,
+    pub(crate) history_writes: Mutex<()>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
-    writes: Mutex<()>,
+    pub(crate) writes: Mutex<()>,
+}
+
+/// 文件同步与最终替换分开。配置验证或内核重载失败时，临时文件随对象释放，
+/// 旧的 state.json 可在下次启动时直接使用，也不会留下含订阅凭据的半份明文。
+pub(crate) struct PreparedState {
+    temporary: PathBuf,
+    target: PathBuf,
+}
+impl PreparedState {
+    pub(crate) fn commit(self) -> Result<(), String> {
+        fs::rename(&self.temporary, &self.target).map_err(|e| format!("替换配置文件失败：{e}"))
+    }
+}
+impl Drop for PreparedState {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
 }
 
 impl StateStore {
@@ -248,6 +313,8 @@ impl StateStore {
             quality: Mutex::new(crate::quality::QualityBook::open(
                 file.with_extension("quality.json"),
             )),
+            reviews: Default::default(),
+            history_writes: Default::default(),
             file,
             writes: Mutex::new(()),
         })
@@ -269,6 +336,18 @@ impl StateStore {
     pub fn save(&self) -> Result<(), String> {
         let _guard = self.writes.lock().expect("save lock poisoned");
         self.write_snapshot(&self.snapshot())
+    }
+
+    /// 在磁盘提交成功前持有写锁，防止轮询读到随后需要撤销的临时值。
+    /// 仅用于不需要重载内核的设置，避免在写锁范围内等待外部程序和网络。
+    pub fn update_preferences(&self, apply: impl FnOnce(&mut AppState)) -> Result<(), String> {
+        let _guard = self.writes.lock().expect("save lock poisoned");
+        let mut state = self.data.write().expect("state lock poisoned");
+        let mut next = state.clone();
+        apply(&mut next);
+        self.write_snapshot(&next)?;
+        *state = next;
+        Ok(())
     }
 
     pub fn set_hide_on_close(&self, enabled: bool) -> Result<(), String> {
@@ -332,15 +411,30 @@ impl StateStore {
     }
 
     fn write_snapshot(&self, snapshot: &AppState) -> Result<(), String> {
+        self.prepare_snapshot(snapshot)?.commit()
+    }
+
+    // 调用方已持有 writes。先同步临时文件，磁盘不足时不用尝试切换正在转发的内核。
+    pub(crate) fn prepare_snapshot(&self, snapshot: &AppState) -> Result<PreparedState, String> {
         let parent = self.file.parent().ok_or("无法确定应用数据目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败：{e}"))?;
         let bytes =
             serde_json::to_vec_pretty(snapshot).map_err(|e| format!("序列化配置失败：{e}"))?;
-        let temporary = self
-            .file
-            .with_extension(format!("{}.tmp", std::process::id()));
-        let mut output =
-            fs::File::create(&temporary).map_err(|e| format!("写入临时配置失败：{e}"))?;
+        let temporary = self.file.with_extension(format!("{}.tmp", new_id()));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut output = options
+            .open(&temporary)
+            .map_err(|e| format!("写入临时配置失败：{e}"))?;
+        let prepared = PreparedState {
+            temporary,
+            target: self.file.clone(),
+        };
         output
             .write_all(&bytes)
             .map_err(|e| format!("保存配置失败：{e}"))?;
@@ -348,7 +442,7 @@ impl StateStore {
             .sync_all()
             .map_err(|e| format!("同步配置失败：{e}"))?;
         // 同目录原子替换能避免应用在写入中途退出后留下半份 JSON。
-        fs::rename(&temporary, &self.file).map_err(|e| format!("替换配置文件失败：{e}"))
+        Ok(prepared)
     }
 
     pub fn log(&self, message: impl Into<String>) {
@@ -491,5 +585,32 @@ mod tests {
             serde_json::to_value(expected).unwrap()
         );
         fs::remove_file(path).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+    #[test]
+    fn display_settings_are_bounded_and_restore_order() {
+        let prefs: DisplaySettings =
+            serde_json::from_str(r#"{"language":"en","dashboard":["monitor","routes"]}"#).unwrap();
+        prefs.validate().unwrap();
+        assert_eq!(prefs.dashboard, ["monitor", "routes"]);
+        for value in [
+            r#"{"language":"foo"}"#,
+            r#"{"dashboard":[]}"#,
+            r#"{"dashboard":["quality","quality"]}"#,
+            r#"{"dashboard":["invalid"]}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<DisplaySettings>(value)
+                    .unwrap()
+                    .validate()
+                    .is_err()
+            );
+        }
+        let old: DisplaySettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old, DisplaySettings::default());
     }
 }

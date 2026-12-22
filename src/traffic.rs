@@ -854,7 +854,6 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn live_client_survives_relay_and_missing_process_metadata() {
         use std::net::{TcpListener, TcpStream};

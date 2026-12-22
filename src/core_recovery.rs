@@ -261,10 +261,16 @@ impl CoreManager {
         if self.system_run.lock().unwrap().is_none() {
             return Err("请先开启系统代理或 TUN".into());
         }
-        let device = self.tun.lock().unwrap().as_ref().map(|s| s.device.clone());
-        let uplink = device
-            .as_deref()
-            .map(crate::tun::active_uplink)
+        let adapter = self
+            .tun
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|s| (s.device.clone(), s.options.clone()));
+        let uplink = adapter
+            .map(|(device, opts)| {
+                crate::tun::active_uplink(&device).and_then(|v| opts.choose_uplink(v))
+            })
             .transpose()?;
         self.refresh_system_locked(uplink, "手动重启完成")
             .inspect_err(|e| self.store.log(format!("[内核] 手动重启失败：{e}")))?;
@@ -365,15 +371,16 @@ impl CoreManager {
             || watch.wake.is_some();
         // 读取路由表可能会启动系统工具。锁外完成并在提交前重新核对网卡身份。
         let route = if due {
-            self.tun
-                .try_lock()
-                .ok()
-                .and_then(|t| t.as_ref().map(|s| (s.device.clone(), s.uplink.clone())))
+            self.tun.try_lock().ok().and_then(|t| {
+                t.as_ref()
+                    .map(|s| (s.device.clone(), s.uplink.clone(), s.options.clone()))
+            })
         } else {
             None
         }
-        .map(|(device, previous)| {
-            let observed = crate::tun::active_uplink(&device);
+        .map(|(device, previous, options)| {
+            let observed =
+                crate::tun::active_uplink(&device).and_then(|v| options.choose_uplink(v));
             (device, previous, observed)
         });
         let Ok(_guard) = self.lifecycle.try_lock() else {

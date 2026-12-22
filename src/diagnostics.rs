@@ -59,11 +59,7 @@ pub(super) async fn delay(
     // 不影响正式代理组的定时健康检查和正在传输的连接。
     state.settings.network.unified_delay = req.unified.unwrap_or(true);
     let catalog = Catalog::new(&state);
-    if catalog.source != req.source
-        || !state.nodes.iter().any(|n| {
-            n.id == req.id && n.subscription_id.as_deref().unwrap_or("manual") == req.source
-        })
-    {
+    if catalog.source != req.source || !catalog.contains(&req.id) {
         return Err(ApiError::bad_request("节点或订阅已变更，请刷新后重试"));
     }
     // 独立实例可在系统代理关闭时工作，也不会把自定义网址的延迟写入自动选路的健康记录。
@@ -167,7 +163,7 @@ mod tests {
     // 本机模拟一个 HTTP 上游，真实内核只与它通信。读取隧道内的请求行，验证自定义
     // 路径与查询字符串保持原样，并确认没有启用系统代理或为候选节点分配固定端口。
     #[cfg(all(
-        any(windows, all(target_os = "macos", target_arch = "aarch64")),
+        any(windows, target_os = "macos", target_os = "linux"),
         not(feature = "signed-helpers")
     ))]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

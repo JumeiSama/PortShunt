@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>从 MultiPortProxy、PortWeaver 迁移到 PortShunt | 多端口代理指南</title>
-    <meta name="description" content="说明 MultiPortProxy、PortWeaver 和 PortShunt 的关系。按旧 Go 版或早期 Rust 版选择迁移方法，备份订阅、保留本地端口并核对浏览器出口。" />
+    <title>MultiPortProxy 和 PortShunt 功能对比 | PortWeaver 配置迁移指南</title>
+    <meta name="description" content="比较 MultiPortProxy 与 PortShunt 的系统支持、代理内核和节点导入方式。从 MultiPortProxy 或 PortWeaver 迁移时，按版本备份配置、保留本地端口并验证浏览器出口。" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta name="robots" content="max-image-preview:large" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="说明 MultiPortProxy、PortWeaver 和 PortShunt 的关系。按旧 Go 版或早期 Rust 版选择迁移方法，备份订阅、保留本地端口并核对浏览器出口。" />
+    <meta property="og:description" content="先比较系统、内核和订阅导入方式，再按旧版类型迁移节点，保留浏览器原来使用的本地端口。" />
     <meta property="og:image:alt" content="固定端口列表中的线路和浏览器环境备注" />
-    <meta property="og:title" content="从 MultiPortProxy、PortWeaver 迁移到 PortShunt | 多端口代理指南" />
+    <meta property="og:title" content="MultiPortProxy 和 PortShunt 功能对比 | PortWeaver 配置迁移指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta property="og:type" content="article" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-084" />
@@ -24,7 +24,7 @@
         "@type": "BreadcrumbList",
         "itemListElement": [
           { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "旧版配置迁移", "item": "https://portshunt.luxsylva.tech/multiportproxy/" }
+          { "@type": "ListItem", "position": 2, "name": "功能对比与配置迁移", "item": "https://portshunt.luxsylva.tech/multiportproxy/" }
         ]
       }
     </script>
@@ -49,8 +49,10 @@
             </summary>
             <div class="popover">
               <a href="../browser-proxy/">浏览器代理设置</a>
+              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
               <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
               <a href="../multiportproxy/" aria-current="page">从 MultiPortProxy 迁移</a>
+              <a href="../windows/">Windows 安装与端口设置</a>
               <a href="../macos/">Mac 安装与端口设置</a>
               <a href="../tun/">TUN 设置与网络恢复</a>
               <a href="../providers/">外部集合与地理规则</a>
@@ -98,16 +100,17 @@
     <main id="main">
       <div class="wrap reading">
         <div class="prose lead">
-          <div class="kicker"><a href="../">PortShunt</a> / 旧版配置迁移</div>
+          <div class="kicker"><a href="../">PortShunt</a> / 功能对比与配置迁移</div>
           <h1>从 MultiPortProxy 或 PortWeaver<span>迁移到 PortShunt</span></h1>
           <p>
-            如果你以前用一个端口对应一个浏览器环境，换到 PortShunt
-            后可以继续这样用。迁移前先记下每个环境对应的订阅、节点和本地端口。能否直接沿用配置，取决于你使用的版本。
+            想在 Mac 上继续使用 MultiPortProxy 的端口分配方式，或在 Windows 上直接导入 Clash 订阅？PortShunt
+            可以保留一个节点对应一个本地端口的用法。迁移前先记下每个环境的节点和端口号。
           </p>
         </div>
         <nav class="contents" aria-label="本页目录">
           <strong>本页目录</strong>
           <a href="#origin">这三个项目有什么关系？</a>
+          <a href="#compare">功能对比与选择建议</a>
           <a href="#classic">从旧版重新导入订阅</a>
           <a href="#rust">从早期 Rust 版升级</a>
           <a href="#verify">保留端口并核对出口</a>
@@ -119,9 +122,32 @@
             Go 版 PortWeaver，后来用 Rust 独立重写桌面应用，并将新版本命名为
             <a href="https://github.com/JumeiSama/PortShunt">PortShunt</a>。原项目保留 MultiPortProxy 名称。
           </p>
+          <h2 id="compare">MultiPortProxy 和 PortShunt 怎么选？</h2>
           <p>
-            PortShunt 提供 Windows x64 和 Apple Silicon Mac 安装包。你可以从多个订阅中选节点，给每个节点分配独立的 HTTP 和
-            SOCKS5 端口。其他应用可选用系统代理或 TUN，单独按规则分流。
+            两款工具都能让多个节点同时在线，每个本地端口都接受 HTTP 和 SOCKS5 连接。如果你在 Windows 上已有可用的内核，
+            只需要给几个浏览器分配端口，可以继续使用 MultiPortProxy。以下差异有助于判断是否值得迁移。
+          </p>
+          <ul>
+            <li>
+              MultiPortProxy 提供 <strong>Windows</strong> 可执行文件。PortShunt 提供
+              <a href="../windows/">Windows x64 安装程序</a>和<a href="../macos/">Apple Silicon Mac 安装包</a>。
+            </li>
+            <li>
+              MultiPortProxy 可复用 v2rayN 目录中的 mihomo 和 Xray，也可以手动指定路径。
+              PortShunt <strong>内置两个代理内核</strong>，首次设置时无需查找内核文件。
+            </li>
+            <li>
+              两个工具都能导入节点分享链接。PortShunt 还可以导入 <strong>Clash YAML 和订阅链接</strong>，
+              <a href="../clash-multiple-nodes/">从不同订阅中各选一个节点</a>，让它们同时工作。
+            </li>
+            <li>
+              在 PortShunt 里，可以给浏览器保留固定端口，让其他应用走<strong>系统代理</strong>或
+              <a href="../tun/">TUN 分流</a>。切换系统出口时，固定端口仍绑定原来的节点。
+            </li>
+          </ul>
+          <p>
+            你可以查阅 <a href="https://github.com/shao-ye/MultiPortProxy/blob/b16e9411e7c2eeefae3556c3015396537c297817/README.md">MultiPortProxy 项目说明</a>和
+            <a href="https://github.com/JumeiSama/PortShunt#readme">PortShunt 使用说明</a>核对支持的协议和导入格式。
           </p>
           <p>
             <a href="../#download">下载 PortShunt</a>　<a href="../#demo">试用网页分流演示</a>　<a

@@ -1,0 +1,114 @@
+/* 所有颜色继承桌面的主题变量。正文各自滚动，较矮的窗口和较大字号下仍可操作保存、返回。 */
+.routing-shortcuts {display:flex;align-items:center;flex-wrap:wrap;gap:4px 15px;margin:7px 0}
+.routing-shortcuts .link-button, #portRoute {display:inline-flex;align-items:center;gap:5px;font-size:12px;min-height:26px;padding:0}
+.routing-shortcuts svg, .rs-device svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#routingPath {min-width:65px;flex:1;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted)}
+#routingPath.warning, .route-broken {color:var(--red)!important}
+.route-row {display:block;border:0;color:var(--primary);font-size:12px;padding:1px 0;background:none;max-width:175px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+#portRoute {margin:10px 0 0}
+#routingStudio, #routingConfirm {margin:auto;border:1px solid var(--line);border-radius:20px;color:var(--ink);background:var(--surface);box-shadow:0 25px 88px #050b2038}
+#routingStudio::backdrop, #routingConfirm::backdrop {background:#050e234f;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+#routingStudio {width:min(975px,95vw);height:min(745px,93vh);padding:0;overflow:hidden;--rs-pad:clamp(14px,2vw,23px);font-size:var(--routing-font,14px)}
+#routingConfirm {width:min(370px,90vw);padding:22px}
+#routingConfirm .button-row {justify-content:flex-end;gap:10px;margin-top:22px}
+#routingConfirm h2, #routingStudio h2 {font-size:1.22em;line-height:1.4;font-weight:650;margin:0}
+.routing-frame {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100%;min-width:0}
+.routing-frame > header, .routing-frame > footer, .routing-actions, .rs-path-tools, .rs-profile-tools {display:flex;align-items:center;gap:10px}
+.routing-frame > header, .routing-frame > footer {padding:13px var(--rs-pad);justify-content:space-between}
+.routing-frame > header {padding-bottom:9px}
+.routing-frame > footer {border-top:1px solid var(--line);min-height:64px}
+.routing-actions {flex-shrink:0;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.routing-actions .button {height:36px;padding-inline:15px;font-size:13px}
+#routingStatus {font-size:12.5px;color:var(--muted);overflow-wrap:anywhere;max-height:4.5em;overflow:auto}
+#routingTools {padding:0 var(--rs-pad) 14px;border-bottom:1px solid var(--line)}
+#routingStudio .routing-x, #routingStudio .rs-square {display:grid;place-items:center;flex:none;border:0;background:var(--surface-soft);border-radius:8px;width:27px;height:27px;font-size:15px;font-weight:500;color:var(--muted);padding:0;line-height:1}
+#routingStudio .routing-x {border-radius:50%;width:30px;height:30px;font-size:21px}
+#routingStudio .rs-square:disabled {opacity:.4}
+#routingStudio :is(.routing-x,.rs-square):enabled:hover {color:var(--primary);background:var(--primary-soft)}
+#routingStudio :focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+#routingStudio label {display:block;font-size:12px;color:var(--muted);font-weight:550;min-width:0}
+#routingStudio :is(input:not([type=checkbox]),select) {width:100%;display:block;font-size:13px;font-weight:400;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:0 10px;height:36px;min-width:0;text-overflow:ellipsis}
+#routingStudio label > :is(input:not([type=checkbox]),select) {margin-top:5px}
+#routingStudio :is(input,select):focus {border-color:var(--primary)}
+#routingStudio input[type=checkbox] {flex:none;width:15px;height:15px;accent-color:var(--primary);margin:0;cursor:pointer}
+#routingStudio .rs-profile-tools {display:grid;grid-template-columns:minmax(130px,.9fr) auto auto minmax(175px,1.4fr);gap:8px}
+#routingStudio .rs-profile-tools .rs-name {display:flex;align-items:center;gap:11px;white-space:nowrap;margin-left:10px}
+#routingStudio .rs-name input {margin-top:0}
+#routingStudio .rs-profile-tools button {height:35px;min-width:0}
+#routingContent {display:flex;min-height:0;min-width:0}
+#routingContent > aside {background:color-mix(in srgb,var(--surface-soft) 67%,transparent);padding:14px 10px;width:clamp(155px,22%,210px);overflow:auto;border-right:1px solid var(--line);flex:none}
+#routingContent aside > .link-button {margin:10px 9px 17px;padding:3px;font-size:13px}
+.rs-groups {display:grid;gap:5px}
+.rs-tab {display:grid;align-items:center;width:100%;gap:3px 6px;grid-template-columns:minmax(0,1fr) auto;min-width:0;text-align:left;border-radius:11px;color:var(--ink);background:transparent;border:1px solid transparent;padding:9px 10px}
+.rs-tab b, .rs-tab small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-tab b {font-size:13px;font-weight:600}
+.rs-tab small {font-size:11.5px;color:var(--muted)}
+.rs-tab span {grid-area:1 / 2 / 3 / 3;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+.rs-tab:hover {background:var(--surface)}
+.rs-tab[aria-pressed=true] {background:var(--primary-soft);color:var(--primary)}
+.rs-tab[aria-pressed=true] small,.rs-tab[aria-pressed=true] span {color:inherit}
+.rules-tab {border-top:1px solid var(--line)}
+.rs-body {min-width:0;flex:1;overflow:auto;padding:19px var(--rs-pad) 24px;overscroll-behavior:contain}
+.rs-group-head,.rs-halves,.rs-search,.rs-rule,.rs-select-pair {display:grid;align-items:end;gap:10px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+.rs-halves {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:13px}
+.rs-search {grid-template-columns:minmax(95px,.8fr) minmax(110px,1.6fr);margin:10px 0}
+.rs-order {display:flex;gap:4px;align-items:center;min-height:34px}
+#routingContent p,#rsMatches {font-size:12px;color:var(--muted);margin:6px 0 10px;line-height:1.55;overflow-wrap:anywhere}
+#routingContent h3 {font-size:14px;line-height:1.4;margin:0}
+.rs-block {margin-top:18px;padding-top:16px;border-top:1px solid var(--line);min-width:0}
+#routingContent p.rs-note {border-radius:10px;background:var(--primary-soft);color:var(--primary);padding:9px 12px;margin-top:12px}
+.rs-chips {display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:8px;max-height:170px;overflow:auto}
+#routingStudio .rs-chips label {display:flex;align-items:center;gap:7px;max-width:100%;border-radius:9px;border:1px solid var(--line);padding:6px 9px;background:var(--surface);cursor:pointer;overflow-wrap:anywhere}
+#routingStudio .rs-chips label:has(input:checked) {background:var(--primary-soft);color:var(--primary);border-color:transparent}
+#routingStudio .rs-chips label:has(input:disabled) {opacity:.6;cursor:default}
+#rsMatches {color:var(--green);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rsOptions,.rs-chosen {display:grid;gap:5px 8px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));max-height:240px;overflow:auto}
+#routingStudio #rsOptions label {display:flex;gap:9px;align-items:center;cursor:pointer;border:1px solid transparent;background:var(--surface-soft);border-radius:9px;min-height:52px;padding:6px 10px;color:var(--ink)}
+#routingStudio #rsOptions label:has(input:checked) {background:var(--primary-soft);color:var(--primary)}
+#routingStudio #rsOptions label:hover {border-color:var(--primary)}
+#rsOptions span,.rs-chosen>div {min-width:0}
+#rsOptions :is(b,small),.rs-chosen b,.rs-steps :is(b,small) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rsOptions b,.rs-chosen b {font-weight:550;font-size:12px}
+#rsOptions small,.rs-steps small {font-weight:400;font-size:11.5px;color:var(--muted);margin-top:2px}
+.rs-chosen>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rs-chosen:not(:empty) {margin-top:9px}
+.rs-rule {grid-template-columns:23px minmax(95px,.85fr) minmax(100px,1.3fr) minmax(95px,1fr) auto;align-items:center;gap:6px;margin:10px 0}
+.rs-rule>span {color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.rs-empty {text-align:center;color:var(--muted);padding:28px 8px;font-size:13px}
+.rs-select-pair {align-items:center;grid-template-columns:minmax(82px,.65fr) minmax(100px,1fr) minmax(140px,3.8fr);margin-bottom:12px}
+.rs-path-tools {gap:15px}
+.rs-path-tools p {min-width:0;font-size:12px;color:var(--muted);margin:0}
+.rs-path-tools .segments button {font-size:12.5px}
+.rs-live,.rs-path-bottom,.rs-hop-actions {display:flex;align-items:center;gap:12px;justify-content:space-between}
+.rs-live {margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:12px;flex-wrap:wrap}
+.rs-live span {flex:1;min-width:110px;overflow-wrap:anywhere;color:var(--muted)}
+#routingStudio #rsTestId {width:min(340px,42%);flex:none}
+#routingContent .rs-steps {display:flex;align-items:center;gap:30px;list-style:none;overflow:auto;padding:7px 1px 11px;margin:15px 0 0}
+.rs-steps li {position:relative;min-width:138px;flex:1;max-width:235px;border:1px solid var(--line);background:var(--surface);border-radius:13px;padding:10px 13px}
+.rs-steps li+li:before {position:absolute;content:'→';top:50%;left:-24px;transform:translateY(-50%);color:var(--muted);font-size:18px}
+.rs-steps li:last-child {border-color:color-mix(in srgb,var(--primary) 38%,var(--line));background:var(--primary-soft)}
+.rs-steps .rs-device {display:flex;flex-direction:column;align-items:center;gap:6px;min-width:76px;max-width:95px;color:var(--muted);font-size:12px}
+.rs-device svg {height:22px;width:22px}
+.rs-hop-label {color:var(--primary);font-size:11px;font-weight:600;margin-bottom:3px}
+.rs-hop-actions {margin-top:8px}
+.rs-hop-actions .link-button {font-size:12px;padding:0}
+.rs-path-bottom .button {flex:none}
+#routingStudio .rs-enable {display:flex;align-items:center;gap:9px;cursor:pointer;font-size:14px;color:var(--ink)}
+#rsLinks {max-height:200px;overflow:auto;margin-top:8px}
+#rsLinks button {display:flex;gap:12px;width:100%;border:0;background:transparent;text-align:left;border-radius:9px;padding:8px;font-size:12.5px;overflow-wrap:anywhere}
+#rsLinks button:hover {background:var(--surface-soft)}
+#rsLinks button b {color:var(--primary);flex-shrink:0;max-width:40%}
+@media(max-width:870px){
+  .routing-frame>header,.routing-frame>footer {padding-block:10px}
+  #routingStudio .rs-profile-tools {grid-template-columns:minmax(100px,.75fr) auto auto minmax(160px,1fr)}
+  #routingStudio .rs-profile-tools .rs-name {gap:6px;margin-left:0}
+  #routingStudio :is(input:not([type=checkbox]),select) {padding-inline:7px}
+  .rs-rule {grid-template-columns:20px minmax(0,.85fr) minmax(0,1.1fr) minmax(0,1fr) auto;gap:4px}
+  .rs-order {gap:2px}
+  .rs-body {padding-top:13px}
+  #routingStudio .rs-square {width:24px;height:26px}
+  .route-row {max-width:121px}
+}
+@media(prefers-contrast:more){
+  #routingStudio .rs-chips label,#routingStudio #rsOptions label,.rs-tab[aria-pressed=true] {border-color:currentColor}
+}

@@ -6,6 +6,12 @@ const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
 process.chdir(join(__dirname, '..'));
 const read = file => readFileSync(file, 'utf8');
+// 二维码完全离线编解码，二维码内容不会提交给公共图片或识别服务。
+buildSync({entryPoints:['ui/qr.js'],outfile:'frontend/qr.js',bundle:true,minify:true,
+  target:['safari14','chrome100'],banner:{js:'/*! npm run build:ui | See qr-licenses.txt */'}});
+writeFileSync('frontend/qr-licenses.txt', [
+  ['jsQR','jsqr/LICENSE'],['qrcode','qrcode/license'],['dijkstrajs','dijkstrajs/LICENSE.md']
+].map(([name,file])=>name+'\\n'+read('node_modules/'+file)).join('\\n'));
 const license = [
   'Liquid Glass UI\n' + read('ui/components/liquid-glass/LICENSE'),
   'React, React DOM, Scheduler\n' + read('node_modules/react/LICENSE'),

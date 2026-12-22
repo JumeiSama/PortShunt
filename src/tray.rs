@@ -335,7 +335,7 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
     for node in &state.nodes {
         let source = node.subscription_id.as_deref().unwrap_or("manual");
         sources.insert(source);
-        if source != catalog.source {
+        if !catalog.contains(&node.id) {
             continue;
         }
         if node.favorite {
@@ -365,8 +365,15 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
         .iter()
         .map(|s| (s.id.as_str(), s.name.as_str()))
         .chain([("manual", "手动导入")])
+        .chain(
+            state
+                .advanced
+                .profiles
+                .iter()
+                .map(|p| (p.id.as_str(), p.name.as_str())),
+        )
     {
-        if !sources.contains(source) {
+        if !sources.contains(source) && !source.starts_with("custom:") {
             continue;
         }
         let chosen = source == catalog.source;
@@ -419,7 +426,11 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
         } else {
             rows.push(Row {
                 id: "ps-auto".into(),
-                title: "由内核自动选路".into(),
+                title: if g.kind == "smart" {
+                    "根据延迟、成功率和抖动智能选路".into()
+                } else {
+                    "由内核自动选路".into()
+                },
                 enabled: false,
             });
         }
@@ -434,7 +445,7 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
             .get(g.selected.as_str())
             .map(String::as_str)
             .unwrap_or(&g.selected);
-        let title = if manual {
+        let title = if manual || g.kind == "smart" {
             format!("{} · {chosen}", label(&g.name))
         } else {
             format!("{} · 自动", label(&g.name))
@@ -551,6 +562,7 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
 // 只检查菜单实际使用的字段。网络采样或日志变化不会触发规则重编译和原生菜单重建。
 fn revision(state: &AppState, delays: &HashMap<String, u64>) -> u64 {
     let mut hash = DefaultHasher::new();
+    state.advanced.revision.hash(&mut hash);
     for node in &state.nodes {
         (
             &node.id,

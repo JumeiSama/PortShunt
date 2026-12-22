@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在 Apple Silicon Mac 上构建预览包，或使用钥匙串中的 Developer ID 完成公证。"""
+"""在原生 Apple Silicon 或 Intel Mac 上构建安装包，或使用钥匙串中的 Developer ID 完成公证。"""
 import argparse
 import gzip
 import hashlib
@@ -50,8 +50,11 @@ def main():
     args = parser.parse_args()
     if bool(args.identity) != bool(args.profile):
         parser.error('正式打包需同时指定 --identity 和 --profile')
-    if platform.system() != 'Darwin' or platform.machine() != 'arm64':
-        parser.error('内置辅助程序需要 Apple Silicon Mac')
+    arch = platform.machine()
+    if platform.system() != 'Darwin' or arch not in ('arm64','x86_64'):
+        parser.error('仅在原生 macOS 上构建')
+    target = 'darwin-arm64' if arch == 'arm64' else 'darwin-amd64'
+    updater_arch = 'aarch64' if arch == 'arm64' else arch
     if args.identity:
         identities = subprocess.check_output(['security', 'find-identity', '-p', 'codesigning', '-v'], text=True)
         if not any(args.identity in line and 'Developer ID Application:' in line for line in identities.splitlines()):
@@ -60,7 +63,8 @@ def main():
                  '--timestamp' if args.identity else '--timestamp=none']
     # 统一由下方脚本签名。未放入辅助程序之前，不应让 Tauri 提前上传不完整的包。
     env = {k: v for k, v in os.environ.items() if not k.startswith('APPLE_')}
-    subprocess.run(['cargo', 'tauri', 'build', '--bundles', 'app', '--features', 'signed-helpers',
+    cli = ['npx','--yes','@tauri-apps/cli@2.13.1'] if os.environ.get("GITHUB_ACTIONS") else ['cargo','tauri']
+    subprocess.run([*cli, 'build', '--bundles', 'app', '--features', 'signed-helpers',
                     '--ci', '--', '--locked'], check=True, cwd=ROOT, env=env)
     app = BUNDLE / 'macos' / f'{NAME}.app'
     # 将分层图标与旧系统回退图标一起写入资源目录。签名必须在资源和 Info.plist 最终确定后完成。
@@ -76,8 +80,10 @@ def main():
     helpers = app / 'Contents/Helpers'
     helpers.mkdir(exist_ok=True)
     cores = ROOT / 'resources/cores'
+    if arch == 'x86_64':
+        cores /= target
     manifest = json.loads((cores / 'manifest.json').read_text())
-    if {e['name'] for e in manifest['cores']} != {'mihomo'} or manifest['target'] != 'darwin-arm64':
+    if {e['name'] for e in manifest['cores']} != {'mihomo'} or manifest['target'] != target:
         raise SystemExit('内核清单不匹配')
     for entry in manifest['cores']:
         name = entry['name']
@@ -87,14 +93,15 @@ def main():
         path = helpers / name
         path.write_bytes(binary)
         path.chmod(0o755)
-        run('lipo', '-verify_arch', 'arm64', path)
+        run('lipo', '-verify_arch', arch, path)
         # 先验原始内容，再签辅助程序，最后签主应用。重新签名后文件摘要会改变。
         run(*signature, path)
         run(path, '-v')
+    run('lipo', '-verify_arch', arch, app / 'Contents/MacOS' / merged['CFBundleExecutable'])
     directory = BUNDLE / 'dmg'
     directory.mkdir(exist_ok=True)
     suffix = '' if args.identity else '_adhoc'
-    output = directory / f'PortShunt_{VERSION}_arm64{suffix}.dmg'
+    output = directory / f'PortShunt_{VERSION}_{arch}{suffix}.dmg'
     # 同步文件夹可能给 .app 自动添加 FinderInfo，导致 codesign 拒绝签名。
     # 在系统临时目录生成干净副本，直接校验将装入镜像的内容，不清除项目目录的文件属性。
     with tempfile.TemporaryDirectory() as stage_dir, tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -104,7 +111,7 @@ def main():
         run(*signature, staged_app)
         run('codesign', '--verify', '--deep', '--strict', '--verbose=2', staged_app)
         # 不能使用 Tauri 提前生成的归档，因为其中尚未包含已签名的辅助程序。
-        archive = directory / f'PortShunt_{VERSION}_aarch64.app.tar.gz'
+        archive = directory / f'PortShunt_{VERSION}_{updater_arch}.app.tar.gz'
         package_update(staged_app, archive)
         # 同时保留已签名的本地 .app，便于开发者直接验证。镜像始终读取临时目录的副本。
         run('ditto', staged_app, app)

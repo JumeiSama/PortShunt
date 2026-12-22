@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { load, dump, CORE_SCHEMA } from 'js-yaml';
+import { ManagementNav, NetworkOptions, EffectiveView, VersionList, ReviewContent } from './profile-controls';
 import {
   X,
   Plus,
@@ -48,7 +49,12 @@ import {
 
 let serial = 0;
 const uid = () => ++serial;
-const kinds = { select: '手动选择', 'url-test': '自动测速', fallback: '故障转移', 'load-balance': '负载均衡' };
+const kinds = {
+  select: '手动选择',
+  'url-test': '自动测速',
+  fallback: '故障转移',
+  'load-balance': '负载均衡',
+};
 const glyph = { select: MousePointer2, 'url-test': Activity, fallback: GitFork, 'load-balance': Shuffle };
 const builtins = ['DIRECT', 'REJECT', 'REJECT-DROP'];
 const types = {
@@ -135,6 +141,7 @@ const tabs = [
   ['file', '配置文件', FileCode2],
   ['rules', '规则', Route],
   ['groups', '代理组', Layers3],
+  ['manage', '管理', ShieldCheck],
 ];
 const icon = (Icon, props = {}) => <Icon size={16} strokeWidth={1.65} aria-hidden="true" {...props} />;
 const same = (a, b) => a === b || (typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b));
@@ -375,7 +382,7 @@ function InfoPage({ data, set, local, save }) {
 }
 
 // 光标和选择始终由浏览器维护。背景的行号、语法着色只负责显示，避免编辑中文时重建输入节点。
-function CodeEditor({ value, change, label }) {
+function CodeEditor({ value, change, label, readOnly = false }) {
   const box = useRef(),
     paint = useRef(),
     number = useRef();
@@ -446,7 +453,8 @@ function CodeEditor({ value, change, label }) {
           )}
           <textarea
             className={plain ? 'plain' : ''}
-            id="subText"
+            id={readOnly ? 'effectiveYaml' : 'subText'}
+            readOnly={readOnly}
             ref={box}
             aria-label={label}
             wrap="off"
@@ -456,7 +464,7 @@ function CodeEditor({ value, change, label }) {
             value={value}
             onScroll={sync}
             onSelect={locate}
-            onChange={(e) => change(e.target.value)}
+            onChange={(e) => change?.(e.target.value)}
           />
         </div>
       </div>
@@ -832,7 +840,10 @@ function RuleFields({ row, update, env, advanced }) {
         <Select
           label="代理策略"
           value={row.target}
-          items={opts.map((v) => [v, v === 'DIRECT' ? '直连 · DIRECT' : v === 'REJECT' ? '拒绝 · REJECT' : v])}
+          items={opts.map((v) => [
+            v,
+            v === 'DIRECT' ? '直连 · DIRECT' : v === 'REJECT' ? '拒绝 · REJECT' : v,
+          ])}
           onChange={(target) => update({ target })}
         />
       </Field>
@@ -900,7 +911,10 @@ function Workspace({ section, rows, env, change, selected, select, openCode, onR
   const matches = useMemo(
     () =>
       rows.filter((r) =>
-        (rule ? ruleText(r) : [r.name, kinds[r.type], r.type, ...(r.proxies || []), ...(r.use || [])].join(' '))
+        (rule
+          ? ruleText(r)
+          : [r.name, kinds[r.type], r.type, ...(r.proxies || []), ...(r.use || [])].join(' ')
+        )
           .toLowerCase()
           .includes(q.toLowerCase().trim()),
       ),
@@ -1008,7 +1022,9 @@ function Workspace({ section, rows, env, change, selected, select, openCode, onR
   // 命中测试以行 ID 为准，释放在空白区或兜底行时取消，本次操作不修改草稿。
   function dropTarget(e) {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-row]');
-    return el && list.current?.contains(el) && !el.classList.contains('catch') ? Number(el.dataset.row) : null;
+    return el && list.current?.contains(el) && !el.classList.contains('catch')
+      ? Number(el.dataset.row)
+      : null;
   }
   function grip(item) {
     if (item.band === 'last') return {};
@@ -1327,7 +1343,9 @@ function readAdvanced(key, text, old) {
         typeof g.name !== 'string' ||
         (g.type != null && typeof g.type !== 'string') ||
         !Object.keys(kinds).includes(g.type || 'select') ||
-        [g.proxies, g.use].some((v) => v != null && (!Array.isArray(v) || v.some((m) => typeof m !== 'string')))
+        [g.proxies, g.use].some(
+          (v) => v != null && (!Array.isArray(v) || v.some((m) => typeof m !== 'string')),
+        )
       )
         throw Error('请检查组名、类型和成员列表。');
       if (
@@ -1393,19 +1411,28 @@ function Editor({ sub, services, close }) {
     [resetting, reset] = useState(false);
   const [chosen, select] = useState(),
     [busy, lock] = useState(false);
+  const [incremental, setIncremental] = useState(false);
   const ref = useRef(),
     read = useRef(),
     status = useRef(),
     writing = useRef(false);
   const visual = ['groups', 'rules'].includes(section),
     isRule = section === 'rules';
+  const effective = section.startsWith('effective');
+  const managed = effective || section === 'network' || section === 'history';
+  const readOnly = effective || section === 'history';
   // 高级模式输入时不重新序列化数万条规则。切换表单或更改草稿后才生成一次基线。
   const baseline = useMemo(
-    () => (!doc || !visual || advanced === null ? null : doc.rawOnly ? doc.text : sectionText(section, draft)),
+    () =>
+      !doc || !visual || advanced === null ? null : doc.rawOnly ? doc.text : sectionText(section, draft),
     [doc, draft, visual, advanced === null, section],
   );
   const dirty =
-    !!doc && (resetting || !same(draft, doc.initial) || (advanced !== null && advanced !== baseline));
+    !!doc &&
+    (resetting ||
+      (visual && incremental !== !!doc.editor?.incremental) ||
+      !same(draft, doc.initial) ||
+      (advanced !== null && advanced !== baseline));
   const env = useMemo(
     () => ({
       groups: section === 'groups' ? draft || [] : (doc?.editor?.groups || []).map((name) => ({ name })),
@@ -1449,8 +1476,9 @@ function Editor({ sub, services, close }) {
     try {
       const res = await services.post('document', { id: sub.id, section: apiKey(key) }, controller.signal);
       if (controller.signal.aborted) return;
-      let initial = res.text;
-      if (key !== 'file') {
+      let initial = key === 'network' ? res.network : res.text;
+      if (key === 'rules' || key === 'groups') {
+        setIncremental(!!res.editor?.incremental);
         try {
           initial = hydrate(key, res.text, res.editor?.edges);
         } catch (e) {
@@ -1518,7 +1546,15 @@ function Editor({ sub, services, close }) {
     const exporting = body.section === 'export';
     const finish = services.progress(
       status.current,
-      exporting ? '正在导出文件' : body.url ? '正在下载并校验新订阅' : '正在保存订阅',
+      exporting
+        ? '正在导出文件'
+        : body.url
+          ? '正在下载并校验新订阅'
+          : body.rollback
+            ? '正在检查历史配置'
+            : body.action === 'clear'
+              ? '正在清空历史'
+              : '正在保存订阅',
     );
     let response;
     try {
@@ -1530,6 +1566,12 @@ function Editor({ sub, services, close }) {
       finish();
       writing.current = false;
       lock(false);
+    }
+    // 预览弹窗独立于编辑器。取消时留下当前主文件草稿或历史列表以便继续修改。
+    if (response.cancelled) return;
+    if (response.cleared) {
+      await goto('history');
+      return;
     }
     if (exporting) {
       notify('文件已导出至 ' + response.path);
@@ -1567,7 +1609,18 @@ function Editor({ sub, services, close }) {
     } else {
       const edit = { section: apiKey(section), revision: doc.revision, text: null };
       if (section === 'file') edit.text = draft;
-      else if (!resetting) {
+      else if (section === 'network') {
+        const network = { ...draft };
+        if (network.mtu != null) {
+          network.mtu = Number(network.mtu);
+          if (!Number.isInteger(network.mtu) || network.mtu < 1280 || network.mtu > 9000) {
+            fail('MTU 需为 1280 到 9000 的整数');
+            return;
+          }
+        }
+        edit.network = network;
+      } else if (!resetting) {
+        if (incremental) edit.incremental = true;
         try {
           const rows = advanced === null ? draft : readAdvanced(section, advanced, draft);
           check(rows);
@@ -1632,6 +1685,24 @@ function Editor({ sub, services, close }) {
   }
   function leading() {
     if (!doc) return null;
+    if (readOnly)
+      return (
+        <div className="note">
+          {icon(ShieldCheck)}
+          {effective ? '仅查看，不会切换实际模式' : '历史仅保存在本机'}
+        </div>
+      );
+    if (section === 'network')
+      return (
+        <button
+          type="button"
+          className="reset"
+          disabled={Object.values(draft).every((v) => v == null)}
+          onClick={() => change(Object.fromEntries(Object.keys(draft).map((k) => [k, null])))}
+        >
+          {icon(RefreshCcw)}全部跟随应用
+        </button>
+      );
     if (section === 'file')
       return (
         <Glass id="exportSub" icon={icon(Download)} iconPosition="start" onClick={exportFile}>
@@ -1676,14 +1747,20 @@ function Editor({ sub, services, close }) {
     return (
       <div className="note">
         {icon(visual ? FolderSync : ShieldCheck)}
-        {visual ? (resetting ? '保存后恢复订阅原值' : '保存本页会覆盖整段，刷新订阅仍保留。') : '原链接已隐藏'}
+        {visual
+          ? resetting
+            ? '保存后恢复订阅原值'
+            : incremental
+              ? '仅保留本地修改，其余跟随订阅。'
+              : '保存本页会覆盖整段，刷新订阅仍保留。'
+          : '原链接已隐藏'}
       </div>
     );
   }
   return (
     <dialog
       id="renameDialog"
-      className={'editor ' + (section === 'info' ? 'compact' : '')}
+      className={'editor ' + (section === 'info' ? 'compact' : managed ? 'managed' : '')}
       ref={ref}
       aria-labelledby="renameHeading"
       onCancel={(e) => {
@@ -1707,9 +1784,9 @@ function Editor({ sub, services, close }) {
           className="switcher"
           highlightClassName="lens"
           options={tabs.map(([value, label, Icon]) => ({ value, label, icon: icon(Icon) }))}
-          value={section}
+          value={managed ? 'manage' : section}
           onValueChange={(v) => {
-            if (v !== section) leave(v);
+            if (v !== (managed ? 'manage' : section)) leave(v === 'manage' ? 'network' : v);
           }}
         />
         <div className="topTools">
@@ -1719,6 +1796,25 @@ function Editor({ sub, services, close }) {
         </div>
       </header>
       <div className="bodyArea" key={section} inert={busy}>
+        {managed && <ManagementNav section={section} leave={leave} />}
+        {visual && doc && !resetting && (
+          <div className="patchMode">
+            <Select
+              label="覆写模式"
+              items={[
+                [true, '增量覆写'],
+                [false, '整段覆写'],
+              ]}
+              value={String(incremental)}
+              onChange={(v) => setIncremental(v === 'true')}
+            />
+            <small>
+              {incremental
+                ? '刷新时保留你的增删改与排序，自动接收订阅的其他变化。'
+                : '固定当前列表，刷新时不接收此区块的新内容。'}
+            </small>
+          </div>
+        )}
         {!doc ? (
           <div className="loading">
             {error ? (
@@ -1729,6 +1825,26 @@ function Editor({ sub, services, close }) {
               '正在读取订阅…'
             )}
           </div>
+        ) : section === 'network' ? (
+          <NetworkOptions defaults={doc.defaults} draft={draft} change={change} />
+        ) : effective ? (
+          <EffectiveView doc={doc} navigate={goto} CodeEditor={CodeEditor} Select={Select} />
+        ) : section === 'history' ? (
+          <VersionList
+            doc={doc}
+            rollback={(record) =>
+              submit('refresh', { id: sub.id, rollback: { record, revision: doc.revision } })
+            }
+            clear={() =>
+              prompt({
+                title: '清空本地历史？',
+                hint: '此订阅的所有历史版本将被移除。当前配置保持不变。',
+                action: '确认清空',
+                danger: true,
+                run: () => submit('review', { id: sub.id, action: 'clear', revision: doc.revision }),
+              })
+            }
+          />
         ) : section === 'info' ? (
           <InfoPage data={draft} set={change} local={sub.local} save={save} />
         ) : section === 'file' || advanced !== null ? (
@@ -1789,11 +1905,13 @@ function Editor({ sub, services, close }) {
         <div className="end">
           {dirty && <span className="edited">本页未保存</span>}
           <Glass id="renameCancel" onClick={() => leave()}>
-            取消
+            {readOnly ? '关闭' : '取消'}
           </Glass>
-          <Glass id="renameSave" primary disabled={!doc || busy} onClick={save}>
-            保存
-          </Glass>
+          {!readOnly && (
+            <Glass id="renameSave" primary disabled={!doc || busy} onClick={save}>
+              保存
+            </Glass>
+          )}
         </div>
       </footer>
       {ask && (
@@ -1819,7 +1937,41 @@ function Editor({ sub, services, close }) {
 }
 
 // 每次打开都创建全新草稿。卸载对话框后不在 DOM、全局状态或浏览器存储里保留密钥。
-const root = createRoot(document.getElementById('profileEditor'));
+const container = document.getElementById('profileEditor');
+const editorHost = document.createElement('div');
+container.append(editorHost);
+const root = createRoot(editorHost);
+// 刷新、替换链接、更新集合、修改主文件、回滚共用一个模态层。采用独立的
+// React 根，弹层关闭后立即卸载详情；未提交的编辑器草稿不因预览而被清空。
+window.reviewProfile = (diff) =>
+  new Promise((resolve) => {
+    const host = document.createElement('div');
+    container.append(host);
+    const modal = createRoot(host);
+    let done = false;
+    function finish(apply) {
+      if (done) return;
+      done = true;
+      modal.unmount();
+      host.remove();
+      resolve(apply);
+    }
+    modal.render(
+      <Layer
+        extra="reviewLayer"
+        title={diff.reason === 'rollback' ? '回滚前检查' : '订阅变更预览'}
+        close={() => finish(false)}
+      >
+        <ReviewContent diff={diff} />
+        <div className="miniActions">
+          <Glass onClick={() => finish(false)}>取消</Glass>
+          <Glass primary onClick={() => finish(true)}>
+            {diff.reason === 'rollback' ? '确认回滚' : '应用更新'}
+          </Glass>
+        </div>
+      </Layer>,
+    );
+  });
 window.openProfileEditor = (sub, services) => {
   const opener = document.activeElement;
   const close = () => {

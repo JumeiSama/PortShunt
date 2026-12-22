@@ -21,7 +21,7 @@ function resolveRoute(start, groups, runtime, describe) {
   let group = start, leaf;
   while (group && !seen.has(group.id)) {
     seen.add(group.id);
-    const choice = group.kind === 'select' ? group.selected : runtime.groups?.[group.id];
+    const choice = group.kind === 'select' || group.kind === 'smart' ? group.selected : runtime.groups?.[group.id];
     if (group.kind === 'load-balance' || !group.members.includes(choice)) {
       steps.push({group:group.id});
       names.push(group.kind === 'load-balance' ? '负载均衡' : hasSystem() ? '等待内核返回' : kindNames[group.kind]);
@@ -31,6 +31,10 @@ function resolveRoute(start, groups, runtime, describe) {
     names.push(describe(choice));
     group = groups.get(choice);
     if (!group) leaf = choice;
+  }
+  if (leaf && appState.advanced?.links?.[leaf]) {
+    const path = window.psRouting?.path(leaf);
+    if(path)names.splice(-1,1,...path.ids.map(describe));
   }
   return {steps, leaf, names, text:names.join('  →  ') || '尚未选择线路'};
 }
@@ -74,7 +78,9 @@ let delayRun, measurementKey = '', measured = new Map(), resultVersion = 0;
 function measurementScope() {
   const source = appState.catalog?.source;
   const revision = source==='manual' ? appState.nodes.filter(n=>!n.subscriptionId).map(n=>[n.id,n.server,n.remotePort]) : appState.subscriptions.find(s=>s.id===source)?.updatedAt;
-  return JSON.stringify([source,revision,urlField.value.trim(),delayKind.value]);
+  const dependencies=source?.startsWith('custom:') || Object.keys(appState.advanced?.links || {}).length
+    ? [appState.subscriptions.map(s=>[s.id,s.updatedAt]),appState.nodes.map(n=>[n.id,n.server,n.remotePort])] : null;
+  return JSON.stringify([source,revision,appState.advanced?.revision,dependencies,urlField.value.trim(),delayKind.value]);
 }
 function resetMeasurements() {
   const key = measurementScope();

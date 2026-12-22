@@ -1,0 +1,181 @@
+'use strict';
+// 所有外部请求在浏览器层拦截。默认使用离线样例，也可由 Rust 集成测试提供仅在本次
+// 测试中创建的回环 API 和进程密钥，验证同一套交互与真实编译、保存、重载的契约。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const fixture = require('./site-fixture.cjs');
+
+(async () => {
+  const live = process.env.PORTSHUNT_ROUTING_TEST;
+  if (live) assert.match(live,/^http:\/\/127\.0\.0\.1:\d+$/);
+  const origin = live || 'http://127.0.0.1:23456';
+  const browser = await chromium.launch({
+    executablePath: fs.existsSync(chromium.executablePath()) ? undefined
+      : process.env.PORTSHUNT_BROWSER || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  });
+  const page = await browser.newPage({viewport:{width:1150,height:800},reducedMotion:'reduce'});
+  const errors=[], calls=[];
+  const state=fixture.response('/api/state');
+  state.settings.theme='white';
+  state.nodes.push({...state.nodes[0],id:'manual-0',subscriptionId:null,enabled:false,listening:false,localPort:0});
+  for(let i=1;i<501;i++)state.nodes.push({...state.nodes.at(-1),id:'manual-'+i,name:'同名区域 / 节点 '+i});
+  const plans={revision:'',links:{},ports:{},profiles:[],broken:{},blocked:{}};
+  state.advanced=plans;
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+  page.setDefaultTimeout(8000);
+  if (live) await page.addInitScript(key=>{window.__PORTSHUNT_UI__=key;},process.env.PORTSHUNT_ROUTING_KEY);
+  const write = body => {
+    if (body.action==='save') {
+      const p=body.profile;
+      plans.profiles=plans.profiles.filter(item=>item.id!==p.id).concat([p]);
+      if(body.activate){
+        const groups=p.groups.map(g=>({...g,selected:g.members[0]||'personal-0',members:[...g.members,'personal-0','office-0']}));
+        groups.unshift({id:'default',kind:'select',name:'默认出口',members:groups.map(g=>g.id),selected:groups[0].id});
+        state.catalog={source:p.id,mode:'rule',groups,rules:p.rules.length};
+      }
+    } else if(body.action==='remove') {
+      plans.profiles=plans.profiles.filter(item=>item.id!==body.id);
+      state.catalog=fixture.response('/api/state').catalog;
+    } else if(body.action==='route'){
+      const r=body.route;
+      if(r.fixed) plans.ports[r.owner]={via:r.via,candidates:r.candidates,selected:null};
+      else plans.links[r.owner]=r.via;
+    }
+    plans.revision=String(calls.length);
+  };
+  await page.route('**/*', async route=>{
+    const request=route.request(), url=new URL(request.url()), key=url.pathname;
+    if(url.origin!==origin)return route.abort();
+    const send=json=>route.fulfill({json});
+    if(key==='/window')return send({});
+    if(key.startsWith('/api/')){
+      const body=request.postDataJSON();
+      if(key==='/api/advanced'){
+        calls.push(body);
+        // UI 测速只检查提交的链路与结果归属，实际拨号由单元测试的双层本机隧道覆盖。
+        if(body.action==='test') return send({delays:body.through?{[body.through]:25}:{[body.route.owner]:56,[body.route.via]:25}});
+        if(live)return route.continue();
+        if(body.action==='list')return send(plans);
+        if(body.action==='preview') {
+          if(body.profile.groups[0].include==='(')return route.fulfill({status:400,json:{error:'正则表达式无效'}});
+          return send({groups:body.profile.groups.map(g=>({id:g.id,count:3,sample:['personal-0','office-0','manual-0']})),rules:body.profile.rules.length,broken:0});
+        }
+        write(body);
+        return send({saved:true});
+      }
+      if(live && ['/api/state','/api/rules'].includes(key))return route.continue();
+      if(key==='/api/state')return send(state);
+      if(key==='/api/rules' && plans.profiles.length) return send({source:state.catalog.source,custom:true,rules:['DOMAIN-SUFFIX,example.org,低抖动']});
+      return send(fixture.response(key, body));
+    }
+    return route.fulfill({path:path.join(__dirname,'../frontend',key==='/'?'index.html':path.basename(key))});
+  });
+  const field=id=>page.locator('#'+id);
+  const action=name=>page.locator('#routingStudio [data-do="'+name+'"]');
+  const shot=async name=>{
+    if(!process.env.PORTSHUNT_ROUTING_SCREENSHOTS)return;
+    fs.mkdirSync(path.join(__dirname,'../target'),{recursive:true});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await page.screenshot({path:path.join(__dirname,'../target/routing-'+name+'.png')});
+  };
+  async function checkWidths(name) {
+    for(const [width,height] of [[1280,820],[920,640],[768,600]]){
+      await page.setViewportSize({width,height});
+      const overflow=await page.locator('#routingStudio,#routingContent,#routingTools,.rs-body,#routingStudio footer').evaluateAll(nodes=>
+        nodes.filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>[n.id||n.className,n.scrollWidth,n.clientWidth]));
+      assert.deepEqual(overflow,[],name+' '+width+'px '+JSON.stringify(overflow));
+      if(width!==920)await shot(name+'-'+width);
+    }
+  }
+  try {
+    await page.goto(origin);
+    await page.locator('[data-view=system]').click();
+    await field('openComposite').click();
+    await field('routeName').fill('办公 · 低延迟');
+    await field('rsGroupName').fill('低抖动');
+    await field('rsGroupKind').selectOption('smart');
+    await page.locator('[data-source-id=office]').check();
+    await field('rsInclude').fill('(');
+    await field('routingStatus').filter({hasText:'正则'}).waitFor();
+    await field('rsInclude').fill('香港|东京');
+    await field('rsExclude').fill('试用');
+    await field('rsSearch').fill('节点 500');
+    await page.locator('[data-member-id="manual-500"]').check();
+    await field('rsSearch').fill('');
+    assert.equal(await page.locator('#rsOptions input').count(),48);
+    await field('rsMatches').filter({hasText:'个成员'}).waitFor();
+    await checkWidths('profile');
+    await action('add-group').click();
+    await field('rsGroupName').fill('手动优先');
+    await page.locator('.rs-chips [data-member-id]').first().check();
+    await action('group-up').click();
+    await action('rules').click();
+    await action('add-rule').click();
+    await page.locator('.rs-rule input').fill('example.org');
+    await page.locator('.rs-rule [data-field=action]').selectOption({label:'低抖动'});
+    await checkWidths('rules');
+    await action('activate').click();
+    await field('routingStudio').waitFor({state:'hidden'});
+    const payload=calls.find(c=>c.action==='save').profile;
+    assert.deepEqual(payload.groups[1].members,['manual-500']);
+    assert.deepEqual(payload.groups[1].sources,['personal','office']);
+    assert.deepEqual(payload.rules[0].action.group,{source:payload.id,id:payload.groups[1].id});
+    await page.waitForFunction(id=>document.getElementById('systemSource').value===id,payload.id);
+    assert.equal(await page.locator('#nodeSource option[value^="custom:"]').count(),0);
+    await field('openComposite').click();
+    await field('routeName').fill('不要保存');
+    await page.keyboard.press('Escape');
+    await field('routingKeep').click();
+    assert.equal(await field('routeName').inputValue(),'不要保存');
+    await action('cancel').click();
+    await field('routingDiscard').click();
+    await field('openChain').click();
+    await field('rs-owner').selectOption('personal-0');
+    await field('rs-via').selectOption('office-0');
+    await action('probe').first().click();
+    assert.equal(calls.at(-1).through,'office-0');
+    await action('test').click();
+    await page.locator('#rsPath').filter({hasText:'56 ms'}).waitFor();
+    await checkWidths('chain');
+    await action('save').click();
+    await field('routingStudio').waitFor({state:'hidden'});
+    await field('openChain').click();
+    await field('rs-owner').selectOption('office-0');
+    await field('rs-via').selectOption('personal-0');
+    assert.ok(await action('save').isDisabled());
+    assert.ok(await action('test').isDisabled());
+    await action('cancel').click();
+    await field('routingDiscard').click();
+    await page.locator('[data-view=nodes]').click();
+    assert.equal(await page.locator('[data-scope=selected]').getAttribute('aria-pressed'),'true');
+    await page.locator('[data-manage="20001"]').click();
+    await field('portNote').fill('另存备注');
+    await field('portRoute').click();
+    assert.equal(await field('rsAuto').isChecked(),false);
+    await field('rsAuto').check();
+    assert.ok(await action('save').isDisabled());
+    await page.locator('[data-member-id="office-1"]').check();
+    await field('rs-via').selectOption('manual-0');
+    await field('rsTestId').selectOption('office-1');
+    await page.evaluate(()=>document.documentElement.dataset.theme='black');
+    await checkWidths('fixed');
+    await action('save').click();
+    await field('routingStudio').waitFor({state:'hidden'});
+    assert.equal(await field('portNote').inputValue(),'另存备注');
+    const fixed=calls.filter(c=>c.action==='route').at(-1).route;
+    assert.deepEqual(fixed,{owner:'personal-0',fixed:true,via:'manual-0',candidates:['office-1'],reset:false});
+    await field('portCancel').click();
+    await page.locator('[data-view=routing]').click();
+    await field('editCompositeRules').click();
+    assert.equal(await page.locator('.rs-rule input').inputValue(),'example.org');
+    await action('delete').click();await field('routingDiscard').click();
+    await field('routingStudio').waitFor({state:'hidden'});
+    assert.deepEqual(errors,[]);
+    console.log('Routing editor passed: profiles, nested groups, rules, loop blocking, hop tests, fixed candidates, 513 nodes, 3 widths.',live?'Live API.':'Offline fixture.');
+  } catch (error) {
+    console.error('Editor status:',await field('routingStatus').textContent().catch(()=>''),errors);
+    await shot('error');throw error;
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

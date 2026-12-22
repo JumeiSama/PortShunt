@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(path==="/subscriptions/document"?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document","/subscriptions/refresh","/subscriptions/review","/settings/pac","/import/preview","/subscriptions/share"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -181,6 +181,8 @@ function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}
 function delayLabel(node) { return node.delayMs == null ? "未测试" : node.delayMs < 0 ? "连接失败" : `${node.delayMs} ms`; }
 // 本地握手只能确认内核接收请求。拨号结果由实际连接产生，空闲时不推断远端可用。
 function fixedStatus(node) {
+  const blocked=appState.advanced?.blocked?.[node.id];
+  if(blocked)return {status:"链路已阻断",detail:blocked};
   const h=appState.portsHealth, event=h?.events?.[node.localPort];
   const fault=h?.local;
   const status=node.needsImport?'需重新导入':fault?'等待恢复':!node.listening?'未监听':
@@ -202,7 +204,7 @@ function nodeRow(node, selectable) {
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
-    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info):''}</td>
+    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info)+(window.psRouting?.row(node)||''):''}</td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed || node.needsImport?'<small class="port-live" title="'+escapeHtml(health.detail)+'">'+health.status+'</small>':''}</td>
     ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'">'+escapeHtml(node.server)+':'+node.remotePort+'</td>'}
     ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
@@ -515,7 +517,10 @@ $("subscriptionCards").addEventListener("click", async event => {
   syncSubscriptionTasks();
   const finish = subscriptionProgress(status, deleting ? "正在删除订阅" : sub.local ? "正在更新本地配置" : `正在下载并更新订阅 · ${subscriptionRouteLabel(sub)}`);
   try {
-    const result = await api("/subscriptions/" + action, {method:"POST", body:deleting ? {id} : {id, discardFile:!!sub.localFile}});
+    const result = deleting
+      ? await api("/subscriptions/delete", {method:"POST", body:{id}})
+      : await reviewSubscription({id, discardFile:!!sub.localFile});
+    if (result.cancelled) return finish("已取消更新");
     const message = deleting ? "订阅及其节点已删除" : result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : result.stale
       ? `${result.stale} 个集合更新失败，已使用缓存` : `已更新 ${result.updated} 个节点`;
     finish(message, !!result.stale || !!result.protected);
@@ -543,7 +548,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -557,12 +562,30 @@ function renderSubscriptions() {
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
 }
 
+// 通过短效令牌确认后端保留的同一份候选，确认时不再提交网址、原文或凭据。
+// 该入口也供主文件、集合与回滚调用，避免某个刷新按钮绕过端口影响检查。
+async function reviewSubscription(body) {
+  if (!window.reviewProfile) throw Error("编辑器尚未就绪，请重新打开窗口");
+  const preview = await api("/subscriptions/refresh", {method: "POST", body:{...body, preview:true}});
+  if (!preview.token) {
+    // 兼容仍返回已完成结果的旧服务。此时绝不能重发刷新请求。
+    if (typeof preview.updated === "number" || preview.saved === true) return preview;
+    throw Error("未取得订阅预览，请重试");
+  }
+  const apply = await window.reviewProfile(preview);
+  return api("/subscriptions/review", {
+    method: "POST", body:{id:body.id, token:preview.token, action:apply ? "apply" : "cancel"}
+  });
+}
+
 // React 编辑器只接收本次选中的订阅，读写仍走带窗口令牌的同一 API。
 // 关闭后再轮询，避免提交期间卡片重建使当前草稿切换到其他订阅。
 function editSubscription(sub) {
   if (!window.openProfileEditor) return notify("编辑器尚未就绪，请重新打开窗口");
   window.openProfileEditor(sub, {
-    post: (action, body, signal) => api("/subscriptions/" + action, {method:"POST", body, signal}),
+    post: (action, body, signal) => action === "refresh" && (!body.edit || body.edit.section === "file")
+      ? reviewSubscription(body)
+      : api("/subscriptions/" + action, {method:"POST", body, signal}),
     progress: subscriptionProgress,
     saved: async result => {
       await refresh();
@@ -607,8 +630,11 @@ function renderState() {
   syncTun();
   systemCommands();
   syncClosePreference();
+  syncPersonalization();
+  if (appState.hasImport) void window.psOfferImport?.();
   if (!settingsDirty) {
     loadAdvanced();
+    fillTunOptions(appState.settings.network?.tun);
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=appState.settings.network?.[k] ?? (k==="wakeRestart"));
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
@@ -743,7 +769,7 @@ function showSaveState(pending) {
   $("settingsNotice").textContent = pending ? "" : settingsDirty ? "有未保存的修改" : "设置已保存";
 }
 function markPreferencesDirty(event) {
-  if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
+  if (event.target.closest(".optics") || event.target === $("displayLanguage") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;
@@ -806,6 +832,7 @@ settingsForm.addEventListener("submit", async (event) => {
   const settings = {
     appearance:readLook(),
     network: {
+      tun: readTunOptions(),
       dnsPolicy:$("dnsPolicy").value.trim(),fakeFilter:$("fakeFilter").value.trim(),bypass:$("bypass").value.trim(),
       dns: $("dns").value.trim(),
       ...Object.fromEntries(networkFields.map(key => [key, $(key).checked])),

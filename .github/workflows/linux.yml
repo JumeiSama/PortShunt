@@ -1,0 +1,59 @@
+name: Linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/portshunt-stable, codex/portshunt-v1-1.0]
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'resources/cores/**', 'scripts/smoke-linux.py', 'scripts/prepare-core.py', 'scripts/cores.json', 'scripts/smoke-tun.py', 'icons/**', 'build.rs', '.github/workflows/linux.yml']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Install native WebKit, desktop and test dependencies
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev gsettings-desktop-schemas xvfb dbus-x11 pkexec
+      - name: Test native engine in an isolated desktop session
+        run: |
+          python3 scripts/prepare-core.py linux-${{ matrix.arch }}
+          dbus-run-session -- xvfb-run -a cargo test --locked
+          GSETTINGS_BACKEND=memory cargo test --locked gnome_proxy_and_pac_restore_in_memory -- --ignored
+      - name: Check kernel forwarding and route restoration on a disposable runner
+        run: |
+          cargo build --locked
+          ls -l /dev/net/tun
+          ip route get 192.0.2.12
+          gzip -dc "resources/cores/linux-${{ matrix.arch }}/mihomo.gz" > "$RUNNER_TEMP/mihomo"
+          chmod 700 "$RUNNER_TEMP/mihomo"
+          python3 scripts/smoke-tun.py "$PWD/target/debug/portshunt" "$RUNNER_TEMP/mihomo"
+      - name: Verify Debian package architecture and startup
+        run: |
+          npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles deb -- --locked
+          mkdir -p dist
+          version=$(python3 -c 'import json; print(json.load(open("tauri.conf.json"))["version"])')
+          name="PortShunt_${version}_linux_${{ matrix.arch }}.deb"
+          cp target/release/bundle/deb/*.deb "dist/$name"
+          test "$(dpkg-deb --field "dist/$name" Architecture)" = "${{ matrix.arch }}"
+          (cd dist && sha256sum "$name" > "$name.sha256")
+          sudo apt-get install -y "./dist/$name"
+          dbus-run-session -- xvfb-run -a python3 scripts/smoke-linux.py "${{ matrix.arch }}" "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PortShunt-Linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error

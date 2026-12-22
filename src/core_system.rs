@@ -168,6 +168,14 @@ impl CoreManager {
     }
     // 网卡进程始终把 TCP 和 UDP 送到同一套普通权限规则引擎。切换线路先准备新内核，
     // 等网卡确认目标更新再替换旧内核，因此订阅数据不需要交给管理员进程。
+    fn tun_network(state: &AppState) -> Result<crate::resources::Network, String> {
+        // 初次启动还没有显式选中来源，沿用规则引擎实际解析出的默认订阅。
+        // 手工节点和跨订阅配置不会借用某个成员订阅的 TUN 覆写。
+        let net = crate::profile_patch::effective_network(state, &Catalog::new(state).source)?;
+        net.tun.validate()?;
+        Ok(net)
+    }
+
     pub fn set_tun(self: &Arc<Self>, enable: Option<bool>) -> Result<bool, String> {
         let _guard = self.lifecycle.lock().unwrap();
         let was_on = self.tun_active();
@@ -181,7 +189,8 @@ impl CoreManager {
             _ => (),
         }
         let state = self.store.snapshot();
-        let uplink = crate::tun::uplink()?;
+        let net = Self::tun_network(&state)?;
+        let uplink = net.tun.choose_uplink(crate::tun::uplink()?)?;
         *self.uplink.lock().unwrap() = Some(uplink.clone());
         let mut rebound = false;
         let result = (|| {
@@ -205,16 +214,17 @@ impl CoreManager {
                 .and_then(|mut s| s.still_running().then_some(s));
             #[cfg(not(target_os = "macos"))]
             let cached: Option<crate::tun::Session> = None;
-            let session =
-                if let Some(mut old) = cached.filter(|s| s.ipv6 == state.settings.network.ipv6) {
-                    old.uplink = uplink.clone();
-                    old.warning = None;
-                    // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
-                    old.switch(engine.port)?;
-                    old
-                } else {
-                    crate::tun::Session::open(engine.port, uplink, state.settings.network.ipv6)?
-                };
+            let session = if let Some(mut old) =
+                cached.filter(|s| s.ipv6 == net.ipv6 && s.options == net.tun)
+            {
+                old.uplink = uplink.clone();
+                old.warning = None;
+                // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
+                old.switch(engine.port)?;
+                old
+            } else {
+                crate::tun::Session::open(engine.port, uplink, net.ipv6, net.tun)?
+            };
             let mut active = self.system_run.lock().unwrap();
             if let Some(run) = active.as_mut() {
                 run.relay.destination.store(engine.port, Ordering::Release);
@@ -240,7 +250,7 @@ impl CoreManager {
         }
         result
     }
-    fn stop_tun_locked(self: &Arc<Self>, resume: bool) -> Result<(), String> {
+    pub(super) fn stop_tun_locked(self: &Arc<Self>, resume: bool) -> Result<(), String> {
         let Some(mut session) = self.tun.lock().unwrap().take() else {
             return Ok(());
         };
@@ -326,14 +336,37 @@ impl CoreManager {
         let mut probes = self.probes.lock().unwrap();
         state.selection.mode = Mode::Global;
         state.selection.source = source.to_owned();
-        state
-            .nodes
-            .retain(|n| n.subscription_id.as_deref().unwrap_or("manual") == source);
+        let catalog = Catalog::new(&state);
+        if catalog.source != source || catalog.issue.is_some() {
+            return Err("测速来源已失效，请重新选择".into());
+        }
+        // 保留所有实际出口及它们的拨号依赖。临时统一归入手动来源，既支持跨订阅链，
+        // 也不会意外启动服务商的健康检查组或把其他订阅的节点加入本次探测。
+        let mut ids = std::collections::HashSet::<String>::new();
+        for n in state.nodes.iter().filter(|n| catalog.contains(&n.id)) {
+            ids.insert(n.id.clone());
+            if let Ok(hops) = crate::advanced::path(&state, n, None) {
+                ids.extend(hops.into_iter().map(|hop| hop.id.clone()));
+            }
+        }
+        state.nodes.retain_mut(|n| {
+            n.subscription_id = None;
+            ids.contains(&n.id)
+        });
+        state.advanced.links.retain(|id, _| ids.contains(id));
+        state.advanced.profiles.clear();
+        state.selection.source = "manual".into();
+        state.selection.choices.clear();
         state.subscriptions.clear();
         let uplink = self.uplink.lock().unwrap().clone();
         let revision = Sha256::digest(
-            serde_json::to_vec(&(&state.nodes, &state.settings.network, uplink))
-                .map_err(|_| "无法读取测速配置")?,
+            serde_json::to_vec(&(
+                &state.nodes,
+                &state.advanced.links,
+                &state.settings.network,
+                uplink,
+            ))
+            .map_err(|_| "无法读取测速配置")?,
         )
         .to_vec();
         if let Some(run) = probes.as_mut()
@@ -500,6 +533,27 @@ impl CoreManager {
             thread::sleep(Duration::from_millis(50));
         }
     }
+    fn activate_proxy(&self, state: &AppState, port: u16) -> Result<(), String> {
+        if self.has_system_proxy() {
+            return Ok(());
+        }
+        let extra = state.settings.network.bypass_list()?;
+        // 在系统指向新地址之前完成监听。申请权限失败时按作用域释放候选服务。
+        let server = state
+            .pac
+            .enabled
+            .then(|| crate::pac::Server::start(&state.pac, port, &extra))
+            .transpose()?;
+        self.system.lock().unwrap().enable_mode(
+            "system".into(),
+            port,
+            None,
+            extra,
+            server.as_ref().map(|p| p.endpoint.clone()),
+        )?;
+        *self.pac_server.lock().unwrap() = server;
+        Ok(())
+    }
     fn replace_system(&self, state: &AppState) -> Result<(), String> {
         let next = self.prepare_system(state)?;
         self.install_system(state, next)
@@ -508,8 +562,9 @@ impl CoreManager {
         let mut running = self.system_run.lock().unwrap();
         if let Some(run) = running.as_mut() {
             if let Some(session) = self.tun.lock().unwrap().as_mut() {
-                if session.ipv6 != state.settings.network.ipv6 {
-                    return Err("修改 IPv6 设置前请先关闭 TUN".into());
+                let net = Self::tun_network(state)?;
+                if session.ipv6 != net.ipv6 || session.options != net.tun {
+                    return Err("修改 IPv6 或虚拟网卡设置前请先关闭 TUN".into());
                 }
                 if let Err(error) = session.switch(next.port) {
                     let _ = session.switch(run.engine.port);
@@ -520,12 +575,7 @@ impl CoreManager {
             run.engine = next;
         } else {
             let relay = Relay::open(next.port)?;
-            self.system.lock().unwrap().enable_for_network(
-                "system".into(),
-                relay.port,
-                None,
-                state.settings.network.bypass_list()?,
-            )?;
+            self.activate_proxy(state, relay.port)?;
             *running = Some(SystemRun {
                 relay,
                 engine: next,
@@ -543,12 +593,7 @@ impl CoreManager {
                 if self.tun_active() {
                     let active = self.system_run.lock().unwrap();
                     let run = active.as_ref().ok_or("虚拟网卡入口不可用")?;
-                    self.system.lock().unwrap().enable_for_network(
-                        "system".into(),
-                        run.relay.port,
-                        None,
-                        state.settings.network.bypass_list()?,
-                    )?;
+                    self.activate_proxy(&state, run.relay.port)?;
                 } else {
                     self.replace_system(&state)?;
                 }
@@ -587,6 +632,7 @@ impl CoreManager {
                         .nodes
                         .iter()
                         .any(|n| n.subscription_id.as_deref().unwrap_or("manual") == source)
+                        && !state.advanced.profiles.iter().any(|p| p.id == source)
                     {
                         return Err("该订阅没有可用节点".into());
                     }
@@ -626,6 +672,16 @@ impl CoreManager {
     pub(super) fn sync_system(&self, old: &AppState, next: &AppState) -> Result<(), String> {
         if !self.has_system_proxy() && !self.tun_active() {
             return Ok(());
+        }
+        // 仅修改网卡参数不会改变规则内核的指纹，仍须明确禁止在线套用，避免界面与实际网卡不一致。
+        if let Some(session) = self.tun.lock().unwrap().as_ref() {
+            let effective = Self::tun_network(next)?;
+            if effective.tun != session.options || effective.ipv6 != session.ipv6 {
+                return Err("此配置会更改虚拟网卡，请先关闭 TUN 再操作".into());
+            }
+        }
+        if old.pac != next.pac && self.has_system_proxy() {
+            return Err("请先关闭系统代理再修改 PAC".into());
         }
         let before = Catalog::new(old);
         let after = Catalog::new(next);

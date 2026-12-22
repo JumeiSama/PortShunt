@@ -66,7 +66,7 @@ autoExit.onchange = () => {
   syncExitSelection(appState.catalog);
 };
 function canInspect() {
-  return !document.hidden && $('view-dashboard').classList.contains('active') && !systemBusy && !portsBusy;
+  return !document.hidden && document.querySelector('.deck > :is(.quality,.service-tile):not([hidden])') && $('view-dashboard').classList.contains('active') && !systemBusy && !portsBusy;
 }
 function syncExitSelection(menu) {
   const choices = hasSystem() ? [['system',appState.systemProxy?.nodeId?'系统入口':'TUN 规则入口']] : [];
@@ -90,6 +90,7 @@ function syncExitSelection(menu) {
   $('offlineCheck').hidden = !offline;
   $('inspectExit').hidden = offline;
   const key = offline ? 'offline' : JSON.stringify([id,revision,select.selectedOptions[0]?.text,node?.server,node?.remotePort,
+    id!=='local' && [appState.advanced?.revision,appState.advanced?.ports?.[id]?.selected],
     id==='system' && [source,menu.mode,menu.groups.map(g=>[g.id,g.selected,liveGroups.groups?.[g.id]]),menu.catchall,
       currentRoute.leaf,appState.settings.rules,appState.tun?.enabled,appState.systemProxy?.port]]);
   if (key !== exitSignature) {
@@ -112,6 +113,11 @@ function syncExitSelection(menu) {
     $('exitNote').textContent = closed?'':offline?'支持 drop_v4.json 或 drop_v6.json':'通过所选入口检测';
   }
   if (offline || closed || !autoExit.checked || !canInspect() || exitTimer || exitRequest || Date.now()<nextExit) return;
+  if (document.querySelector('.quality').hidden) {
+    // 只保留服务卡片时不查询 IP 风险名单，也不产生隐藏卡片的后台流量。
+    if (Date.now() >= nextServices) void inspectServices();
+    return;
+  }
   // 连续切换节点时只测最终稳定的线路，避免自动组选路与首屏状态同步造成重复请求。
   exitTimer = setTimeout(()=>{ exitTimer=null; if (canInspect()) inspectExit(false); },650);
 }
@@ -123,7 +129,7 @@ function checkedAt() {
   return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
 }
 async function inspectServices() {
-  if (!canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
+  if (document.querySelector('.service-tile').hidden || !canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
   const run = serviceRequest = new AbortController();
   $('refreshServices').disabled=true;
   $('refreshServices').setAttribute('aria-busy','true');

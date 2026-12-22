@@ -1658,3 +1658,232 @@
     backdrop-filter: none;
   }
 }
+
+/* 配置管理与已有编辑器共享色板和触控尺寸。中部单独滚动，底部确认按钮
+   始终可达；单个超长名称、网址或 CIDR 不能把桌面弹窗撑出小窗口。 */
+#profileEditor {
+  .configNav, .configChoices, .configToolbar, .patchMode, .configHint, .netPanel h2, .inherit,
+  .changeLists, .configEmpty, .changeNames {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .configNav, .patchMode {
+    flex: none;
+    border-bottom: 1px solid var(--hair);
+    padding: 8px var(--edge);
+  }
+  .configNav {
+    justify-content: center;
+    min-height: 54px;
+  }
+  .configNav button, .configChoices button {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 7px 12px;
+    border-radius: 9px;
+    justify-content: center;
+  }
+  .configNav button:hover, .configChoices button:hover { background: var(--hover); }
+  .configNav button[aria-pressed="true"], .configChoices button[aria-pressed="true"] {
+    background: var(--active);
+    color: var(--blue);
+    box-shadow: inset 0 0 0 1px var(--activeLine);
+  }
+  .configToolbar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    flex: none;
+  }
+  .patchMode { gap: 14px; }
+  .patchMode .select, .configToolbar .select { flex: none; }
+  .patchMode .select select, .configToolbar .select select {
+    min-height: 32px;
+    font-size: 13px;
+  }
+  .patchMode .select svg, .configToolbar .select svg { top: 8px; }
+  .configScroll, .effectiveView {
+    flex: 1;
+    min-height: 0;
+    padding: 16px var(--edge);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .configHint {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+    flex: none;
+  }
+  .configHint svg, .netPanel h2 svg, .highlight { color: var(--blue); }
+  .netGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .netPanel {
+    display: grid;
+    align-content: start;
+    background: var(--panel);
+    padding: 16px;
+    gap: 14px 12px;
+    border: 1px solid var(--hair);
+    border-radius: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .netPanel h2, .netField.wide, .netPanel:first-child .netField { grid-column: 1/-1; }
+  .netField { min-width: 0; }
+  .netField .inline { flex-wrap: wrap; gap: 4px 8px; margin-bottom: 6px; }
+  .netField .inherit { cursor: pointer; font-size: 12px; gap: 6px; color: var(--muted); }
+  .netField select, .netField textarea {
+    width: 100%;
+    border: 1px solid var(--rim);
+    color: var(--ink);
+    background: var(--input);
+    border-radius: 9px;
+    padding: 8px 10px;
+    min-height: 40px;
+  }
+  .netField textarea {
+    display: block;
+    resize: vertical;
+    font: 13px/20px var(--mono);
+    min-height: 64px;
+  }
+  .netField :is(textarea, select):focus-visible { outline: 2px solid var(--blue); }
+  .netField :is(textarea, input, select):disabled {
+    background: var(--hover);
+    border-color: var(--hair);
+    color: var(--muted);
+    -webkit-text-fill-color: var(--muted);
+    opacity: 1;
+  }
+  .effectiveView { display: flex; flex-direction: column; gap: 12px; }
+  .effectiveView .codeBox { min-height: 140px; }
+  .configSheet { overflow: auto; }
+  .configSheet dl {
+    display: grid;
+    grid-template-columns: minmax(100px, 30%) minmax(0, 1fr);
+    margin: 12px 0;
+  }
+  .configSheet dt, .configSheet dd {
+    font-size: 13px;
+    margin: 0;
+    border-top: 1px solid var(--hair);
+    padding: 10px 8px;
+    overflow-wrap: anywhere;
+  }
+  .configSheet dt { color: var(--dim); }
+  .configSheet dd { font-family: var(--mono); white-space: pre-wrap; user-select: text; }
+  .historyPage .configHint { margin: 8px 0 16px; }
+  .versionRow {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--hair);
+  }
+  .versionRow time { font-size: 13px; color: var(--dim); margin-left: 12px; }
+  .versionRow small { display: block; margin-top: 4px; }
+  .configEmpty {
+    min-height: 160px;
+    justify-content: center;
+    color: var(--muted);
+  }
+  .mini.reviewLayer { width: min(542px, calc(100vw - 24px)); }
+  .reviewLayer > .miniBody { overflow: hidden; max-height: calc(100vh - 32px); }
+  .reviewLayer .miniActions, .reviewLayer .miniBody > .inline { flex: none; }
+  .reviewDetails {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+    gap: 12px;
+    padding-right: 3px;
+    overscroll-behavior: contain;
+  }
+  .reviewDetails > * { flex: none; }
+  .changeTotals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    background: var(--panel);
+    border: 1px solid var(--hair);
+    border-radius: 12px;
+    padding: 12px 0;
+  }
+  .changeTotals > div { text-align: center; }
+  .changeTotals > div + div { border-left: 1px solid var(--hair); }
+  .changeTotals b { font-size: 22px; display: block; }
+  .reviewLayer p.configWarning, .historyPage .configWarning {
+    color: var(--bad);
+    font-size: 13px;
+    border-left: 3px solid currentColor;
+    padding: 4px 12px;
+  }
+  .historyPage .configWarning { margin-bottom: 14px; }
+  .affectedPorts h3 { font-size: 13px; margin-bottom: 8px; }
+  .affectedPorts > div {
+    display: grid;
+    grid-template-columns: 48px minmax(0,1fr) auto;
+    gap: 12px;
+    font-size: 13px;
+    padding: 6px 0;
+    border-top: 1px solid var(--hair);
+  }
+  .affectedPorts span { overflow-wrap: anywhere; }
+  .changeLists, .changeNames { flex-wrap: wrap; gap: 6px 12px; }
+  .changeNames { padding-top: 6px; }
+  .changeNames span {
+    font-size: 12px;
+    color: var(--dim);
+    background: var(--panel);
+    padding: 4px 8px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+  .reviewDetails details { border-top: 1px solid var(--hair); }
+  .reviewDetails summary {
+    cursor: pointer;
+    display: flex;
+    font-size: 13px;
+    padding-top: 10px;
+  }
+  .reviewDetails summary::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
+    transform: rotate(-45deg);
+  }
+  .reviewDetails details[open] summary::before { transform: rotate(45deg); }
+  @media (min-width: 941px) {
+    .editor[open].managed { height: min(758px, calc(100vh - 48px)); }
+  }
+  @media (min-width: 720px) {
+    .editor.compact header { grid-template-columns: minmax(0, 1fr) auto minmax(40px, .72fr); }
+  }
+  @media (max-width: 940px) {
+    .netGrid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 719px) {
+    .switcher { min-width: 0; overflow: clip; }
+    .switcher button { padding-inline: 3px; font-size: 12px; }
+    .configNav { gap: 4px; }
+    .configNav button, .configChoices button { padding-inline: 8px; font-size: 12px; }
+    .configNav button svg, .patchMode small { display: none; }
+    .versionRow time { display: block; margin-left: 0; }
+    .netPanel { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+    .configScroll, .effectiveView { padding-block: 12px; }
+    .netField .inherit { font-size: 12px; }
+    .patchMode { padding: 6px var(--edge); }
+    .configChoices { gap: 4px; }
+    .effectiveView .configToolbar { gap: 6px; }
+    .configToolbar .select select { padding: 0 26px 0 8px; }
+    .configToolbar .select svg { right: 6px; }
+    .configHint { flex-wrap: wrap; }
+  }
+}

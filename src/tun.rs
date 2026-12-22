@@ -1,7 +1,10 @@
 //! TUN 的特权边界只包含一条固定的回环 SOCKS5 转发和虚拟网卡。
 //! 订阅、规则、数据库及用户提供的路径一律留在普通权限的系统内核里。
 //! 临时助手与已安装的网络服务共用会话协议。应用异常退出时，EOF 会触发网卡清理。
+#[path = "tun_options.rs"]
+mod options;
 use crate::state::new_id;
+pub use options::TunOptions;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -53,14 +56,29 @@ fn route(target: &str) -> Result<String, String> {
         ))
         .env("PS_TUN_TARGET", target)
         .output();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let result = Command::new("false").arg(target).output();
+    #[cfg(target_os = "linux")]
+    let result = {
+        let mut ip = Command::new("/usr/sbin/ip");
+        // 查看主路由表的真实缺省出口。普通流量使用策略路由，由 ip route get 验证。
+        if target == "default" {
+            ip.args(["-4", "route", "show", "table", "main", "default"]);
+        } else {
+            ip.args(["-4", "route", "get", target]);
+        }
+        ip.output()
+    };
     let out = result.map_err(|_| "不能读取系统路由表")?;
     let text = String::from_utf8_lossy(&out.stdout);
     #[cfg(target_os = "macos")]
     let text = text
         .lines()
         .find_map(|s| s.trim().strip_prefix("interface:"))
+        .unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    let text = text
+        .split_ascii_whitespace()
+        .skip_while(|v| *v != "dev")
+        .nth(1)
         .unwrap_or_default();
     let name = text.trim();
     if !out.status.success() || name.is_empty() || name.chars().any(char::is_control) {
@@ -95,8 +113,8 @@ pub fn active_uplink(device: &str) -> Result<String, String> {
         )).output().map_err(|_|"无法检查默认网络")?;
         String::from_utf8_lossy(&result.stdout).trim().to_owned()
     };
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let physical = String::new();
+    #[cfg(target_os = "linux")]
+    let physical = route("default")?;
     if physical.is_empty()
         || physical == device
         || physical.starts_with("utun")
@@ -137,10 +155,11 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
         .env("PS_TUN_ARGS", args.join(" "));
         cmd
     };
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     let mut cmd = {
-        let mut cmd = Command::new(exe);
-        cmd.args(args);
+        // 交由发行版的 PolicyKit 授权，不保存密码，也不给应用或内核永久能力。
+        let mut cmd = Command::new("/usr/bin/pkexec");
+        cmd.arg(exe).args(args);
         cmd
     };
     cmd.stdin(Stdio::null())
@@ -179,9 +198,15 @@ pub struct Session {
     pub device: String,
     pub uplink: String,
     pub ipv6: bool,
+    pub options: TunOptions,
 }
 impl Session {
-    pub fn open(port: u16, uplink: String, ipv6: bool) -> Result<Self, String> {
+    pub fn open(
+        port: u16,
+        uplink: String,
+        ipv6: bool,
+        options: TunOptions,
+    ) -> Result<Self, String> {
         #[cfg(target_os = "macos")]
         if crate::network_service::installed() {
             // 已选择服务模式时若服务失效，只提示修复，不悄悄退回到反复弹窗的临时模式。
@@ -191,6 +216,7 @@ impl Session {
                 port,
                 uplink,
                 ipv6,
+                options,
             );
         }
         let listener = TcpListener::bind((LOCAL, 0)).map_err(|_| "无法分配授权通道")?;
@@ -228,7 +254,14 @@ impl Session {
             }
             thread::sleep(Duration::from_millis(50));
         };
-        Self::attach(Box::new(stream), Some(launcher), port, uplink, ipv6)
+        Self::attach(
+            Box::new(stream),
+            Some(launcher),
+            port,
+            uplink,
+            ipv6,
+            options,
+        )
     }
     fn attach(
         mut stream: Box<dyn SessionIo>,
@@ -236,13 +269,12 @@ impl Session {
         port: u16,
         uplink: String,
         ipv6: bool,
+        options: TunOptions,
     ) -> Result<Self, String> {
         stream
             .set_read_timeout(Some(WAIT))
             .map_err(|_| "授权通道异常")?;
-        stream
-            .write_all(&[u8::from(ipv6)])
-            .map_err(|_| "授权通道已中断")?;
+        options.send(&mut stream, ipv6)?;
         let mut this = Self {
             stream,
             launcher,
@@ -250,6 +282,7 @@ impl Session {
             warning: None,
             uplink,
             ipv6,
+            options,
         };
         if let Err(error) = this.switch(port) {
             let _ = this.close();
@@ -335,18 +368,17 @@ impl Drop for Session {
 
 // 此配置完全由程序生成。DNS 映射把域名交给普通内核匹配，SOCKS5 传递 TCP 和 UDP，
 // 即使系统规则或代理组更换，也无需重新创建网卡。只有回环地址和数字端口能进入转发目标。
-fn config(port: u16, ipv6: bool, control: u16, secret: &str) -> Value {
+fn config(port: u16, ipv6: bool, control: u16, secret: &str, options: &TunOptions) -> Value {
     let mut cfg = json!({
         "allow-lan":false,"find-process-mode":"always","mode":"rule","log-level":"warning","ipv6":ipv6,
         "external-controller":format!("127.0.0.1:{control}"),"secret":secret,
-        "tun":{"enable":true,"stack":"mixed","auto-route":true,"auto-detect-interface":true,
-               "mtu":1500,"dns-hijack":["any:53","tcp://any:53"],
-               "route-exclude-address":["127.0.0.0/8","::1/128","169.254.0.0/16","fe80::/10"]},
+        "tun":{"enable":true,"auto-route":true,"auto-detect-interface":true},
         "dns":{"enable":true,"enhanced-mode":"redir-host","ipv6":ipv6,"nameserver":["system","1.1.1.1","8.8.8.8"]},
         "proxies":[{"name":"local","type":"socks5","server":"127.0.0.1","port":port,"udp":true}],
         "rules":["MATCH,local"]
     });
-    if cfg!(windows) {
+    options.configure(&mut cfg["tun"]);
+    if cfg!(any(windows, target_os = "linux")) {
         cfg["tun"]["device"] = json!("PortShunt");
     }
     cfg
@@ -363,6 +395,9 @@ impl WorkDir {
         // 只在管理员可写的目录中新建随机子目录，不复用普通用户的数据目录和解压缓存。
         let root = if cfg!(windows) {
             r"C:\Program Files"
+        } else if cfg!(target_os = "linux") {
+            // /run 常以 noexec 挂载；私有临时目录只在特权会话存活时存在。
+            "/var/lib"
         } else {
             "/private/var/run"
         };
@@ -389,6 +424,7 @@ struct Adapter {
     control: u16,
     secret: String,
     ipv6: bool,
+    options: TunOptions,
     device: String,
 }
 impl Drop for Adapter {
@@ -399,7 +435,7 @@ impl Drop for Adapter {
     }
 }
 impl Adapter {
-    fn start(port: u16, ipv6: bool) -> Result<Self, String> {
+    fn start(port: u16, ipv6: bool, options: TunOptions) -> Result<Self, String> {
         let dir = WorkDir::new()?;
         let path = dir.0.join(if cfg!(windows) {
             "mihomo.exe"
@@ -446,8 +482,16 @@ impl Adapter {
             .arg(&dir.0)
             .args(["-f", "-"])
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(if cfg!(debug_assertions) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
+            .stderr(if cfg!(debug_assertions) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
             .spawn()
             .map_err(|_| "启动网卡内核失败")?;
         let mut run = Self {
@@ -459,9 +503,10 @@ impl Adapter {
             control,
             secret,
             ipv6,
+            options,
             device: String::new(),
         };
-        let cfg = config(port, ipv6, control, &run.secret);
+        let cfg = config(port, ipv6, control, &run.secret, &run.options);
         run.child
             .stdin
             .take()
@@ -507,7 +552,8 @@ impl Adapter {
         }
     }
     async fn update(&mut self, port: u16) -> Result<(), u8> {
-        let payload = config(port, self.ipv6, self.control, &self.secret).to_string();
+        let payload =
+            config(port, self.ipv6, self.control, &self.secret, &self.options).to_string();
         self.client
             .put(&self.url)
             .bearer_auth(&self.secret)
@@ -562,12 +608,17 @@ pub fn helper() -> Result<(), String> {
         .write_all(nonce.as_bytes())
         .and_then(|_| stream.read_exact(&mut flags))
         .map_err(|_| "无法确认会话")?;
+    let options = TunOptions::receive(&mut stream, flags[0])?;
     stream.set_read_timeout(None).map_err(|_| "授权通道异常")?;
-    serve(stream, flags[0] == 1)
+    serve(stream, flags[0] & 1 == 1, options)
 }
 
 // 只接受固定长度的控制字和本机端口，不接受调用方提供的程序路径或内核配置。
-pub(crate) fn serve(mut stream: impl Read + Write, ipv6: bool) -> Result<(), String> {
+pub(crate) fn serve(
+    mut stream: impl Read + Write,
+    ipv6: bool,
+    options: TunOptions,
+) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -614,13 +665,19 @@ pub(crate) fn serve(mut stream: impl Read + Write, ipv6: bool) -> Result<(), Str
                 }
                 (1, Some(run)) => run.check(false).await,
                 (1024.., Some(run)) => run.update(port).await,
-                (1024.., None) => match Adapter::start(port, ipv6) {
+                (1024.., None) => match Adapter::start(port, ipv6, options.clone()) {
                     Ok(mut run) => {
                         let result = run.check(true).await;
                         active = Some(run);
                         result
                     }
-                    Err(_) => Err(4),
+                    Err(error) => {
+                        // 错误只包含固定阶段，不含用户目标或口令，方便隔离测试定位权限问题。
+                        #[cfg(debug_assertions)]
+                        eprintln!("TUN: {error}");
+                        let _ = error;
+                        Err(4)
+                    }
                 },
                 _ => Err(2),
             };

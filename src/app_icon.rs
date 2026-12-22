@@ -1,4 +1,5 @@
 //! 按应用缓存小尺寸 PNG，查询仅来自采样器。图标按响应去重，路径不进入页面或磁盘。
+#[cfg(any(target_os = "macos", windows))]
 use base64::Engine;
 use std::collections::HashMap;
 #[cfg(any(target_os = "macos", windows))]
