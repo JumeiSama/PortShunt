@@ -18,7 +18,7 @@
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-104" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-105" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -148,22 +148,22 @@
             选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5
             格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。
           </p>
-          <a class="shot" href="../assets/fixed-ports.png?v=pair-104">
+          <a class="shot" href="../assets/fixed-ports.png?v=pair-105">
             <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-104" />
+              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-105" />
               <img
                 loading="lazy"
-                src="../assets/fixed-ports.png?v=pair-104"
+                src="../assets/fixed-ports.png?v=pair-105"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000"
               />
             </picture> </a
           ><noscript
-            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-104"
+            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-105"
               ><img
                 loading="lazy"
-                src="../assets/fixed-ports-dark.png?v=pair-104"
+                src="../assets/fixed-ports-dark.png?v=pair-105"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000" /></a
@@ -198,18 +198,18 @@
           </p>
           <h2 id="lan">如何让同一局域网的设备使用代理？</h2>
           <ol>
-            <li>在「多端口代理」点击「局域网 IP」，查看本机网卡。点击地址即可复制。</li>
+            <li>在仪表盘的「局域网代理」旁选择与另一台设备同网段的网卡，点击地址可复制本机 IP。</li>
             <li>
               先打开「端口策略」，选中要共享的端口，将「允许的设备」设为「仅允许列表中的设备」。
               填入另一台设备的 IPv4 地址，例如 <code>192.168.1.12</code>。也可按 CIDR 填写网段，每行一条，最多 64 条。
               其他不想共享的端口请设为「仅本机」。
             </li>
             <li>
-              确认在可信网络中，再开启「应用设置 → 允许局域网访问」并保存。默认跟随全局开关的端口也会对局域网开放。
-              端口已运行时，请按提示重启端口。
+              确认在可信网络中，再打开仪表盘的「局域网代理」。默认跟随全局开关的端口也会对局域网开放。
+              正在运行的固定端口会重新连接。
             </li>
             <li>
-              回到「多端口代理」，从顶部的「代理地址」选择与另一台设备同网段的网卡，点击节点的代理地址即可复制 IP 和端口。
+              在仪表盘的「固定端口」中查找目标节点，点击允许共享的端口地址即可复制 IP 和端口号。系统代理入口仍然只允许本机连接。
             </li>
           </ol>
           <p>
@@ -239,9 +239,9 @@
           </p>
           <p>
             在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a
-              href="../assets/history.png?v=pair-104"
+              href="../assets/history.png?v=pair-105"
               >统计周期</a
-            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-104">统计周期</a></noscript
+            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-105">统计周期</a></noscript
             >，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。
           </p>
           <h2 id="troubleshooting">连接失败时怎么排查？</h2>
