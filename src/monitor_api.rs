@@ -174,24 +174,61 @@ pub(super) async fn monitor(
     let mut paths = std::collections::HashMap::new();
     let connections = {
         let state = context.store.data.read().unwrap();
-        let names = crate::traffic::requests::labels(&state);
-        data["connections"].as_array().into_iter().flatten().map(|c|{
-            let m=&c["metadata"];
-            let chains=c["chains"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
-            let (route,exit_id)=route_for(&chains,&names);
-            let (entry,inbound)=match &relay {
-                Some((listen,clients)) if !tun || crate::traffic::port(&m["sourcePort"]).is_some_and(|p|clients.contains_key(&p))=>(format!("系统代理 :{listen}"),Some(*listen)),
-                Some(_)=>("TUN".into(),None),
-                _=>crate::traffic::requests::fixed_port(&chains).map_or(("固定端口".into(),None),|p|(format!("固定端口 :{p}"),Some(p))),
+        let rows = data["connections"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let names = crate::traffic::requests::labels(
+            &state,
+            rows.iter().flat_map(|c| {
+                c["chains"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+            }),
+        );
+        let mut connections = Vec::with_capacity(rows.len());
+        for c in rows {
+            let m = &c["metadata"];
+            let chains = c["chains"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let (route, exit_id) = route_for(&chains, &names);
+            let (entry, inbound) = match &relay {
+                Some((listen, clients))
+                    if !tun
+                        || crate::traffic::port(&m["sourcePort"])
+                            .is_some_and(|p| clients.contains_key(&p)) =>
+                {
+                    (format!("系统代理 :{listen}"), Some(*listen))
+                }
+                Some(_) => ("TUN".into(), None),
+                _ => crate::traffic::requests::fixed_port(&chains)
+                    .map_or(("固定端口".into(), None), |p| {
+                        (format!("固定端口 :{p}"), Some(p))
+                    }),
             };
             // 只有采样器确认过且具有相同 ID 的应用可以归属。路径仅在本机读取图标，绝不交给界面。
-            let owner=c["id"].as_str().and_then(|id|owners.get(id));
-            if let Some(owner)=owner && !owner.path.is_empty(){paths.insert(owner.app.clone(),owner.path.clone());}
-            json!({"id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],"network":m["network"],
-                "app":owner.map(|o|&o.app),"process":owner.map(|o|&o.process),"inferred":owner.is_some_and(|o|o.inferred),
-                "entry":entry,"inbound":inbound,"rule":c["rule"],"payload":c["rulePayload"],"route":route,"exitId":exit_id,
-                "upload":c["upload"],"download":c["download"],"start":c["start"]})
-        }).collect::<Vec<_>>()
+            let owner = c["id"].as_str().and_then(|id| owners.get(id));
+            if let Some(owner) = owner
+                && !owner.path.is_empty()
+            {
+                paths.insert(owner.app.clone(), owner.path.clone());
+            }
+            connections.push(json!({
+                "id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],
+                "network":m["network"],"app":owner.map(|o|&o.app),"process":owner.map(|o|&o.process),
+                "inferred":owner.is_some_and(|o|o.inferred),"entry":entry,"inbound":inbound,
+                "rule":c["rule"],"payload":c["rulePayload"],"route":route,"exitId":exit_id,
+                "upload":c["upload"],"download":c["download"],"start":c["start"]
+            }));
+        }
+        connections
     };
     let icons = tokio::task::spawn_blocking(move || crate::app_icon::icons(paths))
         .await

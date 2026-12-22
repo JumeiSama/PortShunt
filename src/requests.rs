@@ -81,10 +81,7 @@ pub(crate) fn fixed_port(chains: &[String]) -> Option<u16> {
 
 // 同名节点可以代表不同账号。批量断开依据稳定节点 ID；展示名只作文字说明。
 // 对没有固定出口的 DIRECT 或 REJECT 不生成可用于“按节点断开”的 ID。
-pub(crate) fn fixed_exit<'a>(
-    state: &'a AppState,
-    port: u16,
-) -> Option<&'a crate::state::ProxyNode> {
+pub(crate) fn fixed_exit(state: &AppState, port: u16) -> Option<&crate::state::ProxyNode> {
     state
         .nodes
         .iter()
@@ -93,31 +90,53 @@ pub(crate) fn fixed_exit<'a>(
         .map(|owner| advanced::port_exit(state, owner))
 }
 pub(crate) type Labels = HashMap<String, (String, Vec<String>)>;
-pub(crate) fn labels(state: &AppState) -> Labels {
-    let mut map = HashMap::with_capacity(state.nodes.len() * 2);
-    for n in &state.nodes {
-        let chain = |path: Vec<&crate::state::ProxyNode>| {
-            path.into_iter()
-                .rev()
-                .map(|hop| capped(&hop.name, 128))
-                .collect::<Vec<_>>()
-        };
-        if let Ok(path) = advanced::path(state, n, None) {
-            map.insert(crate::profile::alias(&n.id), (n.id.clone(), chain(path)));
-        }
-        if n.enabled
-            && let Ok(path) = advanced::port_path(state, n)
+
+// 一个大型订阅可能有数千个候选，但同一快照通常只经过几个出口。先去重实际出现的别名，
+// 再扫描节点表一次，只为命中的节点展开代理链和复制展示名。不构建全量候选的编码表。
+pub(crate) fn labels<'a>(state: &AppState, keys: impl IntoIterator<Item = &'a str>) -> Labels {
+    use base64::Engine;
+    let mut ids = HashMap::new();
+    let mut ports = HashMap::new();
+    for key in keys.into_iter().collect::<std::collections::HashSet<_>>() {
+        if let Some(port) = key
+            .strip_prefix("ps-")
+            .and_then(|s| s.parse::<u16>().ok())
+            .filter(|p| *p > 0)
         {
-            let exit = advanced::port_exit(state, n);
-            map.insert(
-                format!("ps-{}", n.local_port),
-                (exit.id.clone(), chain(path)),
-            );
+            ports.insert(port, key);
+        } else if let Some(raw) = key.strip_prefix("sys-")
+            && let Ok(bytes) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw)
+            && let Ok(id) = String::from_utf8(bytes)
+        {
+            ids.insert(id, key);
+        }
+    }
+    let mut map = HashMap::with_capacity(ports.len() + ids.len());
+    let chain = |path: Vec<&crate::state::ProxyNode>| {
+        path.into_iter()
+            .rev()
+            .map(|hop| capped(&hop.name, 128))
+            .collect::<Vec<_>>()
+    };
+    for node in &state.nodes {
+        if ids.is_empty() && ports.is_empty() {
+            break;
+        }
+        if let Some(key) = ids.remove(&node.id)
+            && let Ok(path) = advanced::path(state, node, None)
+        {
+            map.insert(key.to_owned(), (node.id.clone(), chain(path)));
+        }
+        if node.enabled
+            && let Some(key) = ports.remove(&node.local_port)
+            && let Ok(path) = advanced::port_path(state, node)
+        {
+            let exit = advanced::port_exit(state, node);
+            map.insert(key.to_owned(), (exit.id.clone(), chain(path)));
         }
     }
     map
 }
-
 pub(crate) fn route_for(chains: &[String], names: &Labels) -> (Vec<String>, Option<String>) {
     let mut route = Vec::new();
     let mut exit_id = None;
@@ -263,7 +282,16 @@ impl Scope {
                     continue;
                 }
                 // 仅当有新连接时建立映射，避免长期下载时每 500 ms 重建数千个代理别名。
-                let names = names.get_or_insert_with(|| labels(state));
+                let names = names.get_or_insert_with(|| {
+                    labels(
+                        state,
+                        sample
+                            .connections
+                            .iter()
+                            .flatten()
+                            .flat_map(|row| row.chains.iter().map(String::as_str)),
+                    )
+                });
                 self.active
                     .entry(c.id.clone())
                     .or_insert_with(|| Entry::new(c, relay, tun, names, now))

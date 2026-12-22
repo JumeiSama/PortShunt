@@ -252,18 +252,15 @@ impl Sample {
         if fresh.is_empty() {
             return;
         }
-        let mut labels = HashMap::new();
-        {
+        let labels = {
             let state = store.data.read().unwrap();
-            for n in &state.nodes {
-                // 固定入口与系统代理使用相同的中转别名；入口归属和实际出口需要分别解释。
-                labels.insert(crate::profile::alias(&n.id), n.name.clone());
-                if relay.is_none() && n.enabled && !crate::advanced::port_blocked(&state, n) {
-                    let exit = crate::advanced::port_exit(&state, n);
-                    labels.insert(format!("ps-{}", n.local_port), exit.name.clone());
-                }
-            }
-        }
+            requests::labels(
+                &state,
+                fresh
+                    .iter()
+                    .flat_map(|c| c.chains.iter().map(String::as_str)),
+            )
+        };
         let mut seen = std::collections::HashSet::new();
         for c in fresh {
             let m = &c.metadata;
@@ -298,33 +295,15 @@ impl Sample {
                 .map(|p| format!(" · 目标端口 {p}"))
                 .unwrap_or_default();
             // mihomo 将实际节点放在首位。按从入口到出口的顺序展示嵌套组。
-            let route = c
-                .chains
+            let route = requests::route_for(&c.chains, &labels)
+                .0
                 .iter()
                 .rev()
-                .map(|key| {
-                    if let Some(label) = labels.get(key) {
-                        return label.clone();
-                    }
-                    use base64::Engine;
-                    if let Some(raw) = key.strip_prefix("sys-")
-                        && let Ok(bytes) =
-                            base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw)
-                        && let Ok(id) = String::from_utf8(bytes)
-                    {
-                        if id == "default" {
-                            return "默认出口".into();
-                        }
-                        if let Some(name) = id.strip_prefix("group:") {
-                            return name.into();
-                        }
-                    }
-                    match key.as_str() {
-                        "DIRECT" => "直连".into(),
-                        "REJECT" => "拒绝".into(),
-                        "REJECT-DROP" => "丢弃".into(),
-                        _ => key.clone(),
-                    }
+                .map(|key| match key.as_str() {
+                    "DIRECT" => "直连",
+                    "REJECT" => "拒绝",
+                    "REJECT-DROP" => "丢弃",
+                    name => name,
                 })
                 .collect::<Vec<_>>()
                 .join(" → ");
@@ -777,7 +756,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             manager.usage.lock().unwrap().device = sample;
         }
         if manager.store.quality.lock().unwrap().due() {
-            // 只在有新的测速样本时落盘，后台任务隐藏窗口时仍可运行。
+            // 仅在新样本或过期清理需要时写盘，窗口隐藏后仍按时清理。
             let store = manager.store.clone();
             let _ =
                 tokio::task::spawn_blocking(move || store.quality.lock().unwrap().flush()).await;
