@@ -7,3 +7,6 @@
 /resources/cores/windows-*/
 /resources/cores/linux-*/
 /resources/cores/darwin-*/
+
+# Tauri 根据当前平台和插件重新生成，不将某台构建机的权限描述当作跨平台源码。
+/gen/schemas/

@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>MultiPortProxy 和 PortShunt 功能对比 | PortWeaver 配置迁移指南</title>
-    <meta name="description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。从 PortWeaver 或旧版 PortShunt 迁移时核对 XHTTP 节点、端口绑定和实际出口。" />
+    <title>MultiPortProxy 和 PortShunt 功能对比 | 代理端口迁移指南</title>
+    <meta name="description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。迁移或升级时核对 XHTTP 节点、端口绑定和实际出口。" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta name="robots" content="max-image-preview:large" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。从 PortWeaver 或旧版 PortShunt 迁移时核对 XHTTP 节点、端口绑定和实际出口。" />
+    <meta property="og:description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。迁移或升级时核对 XHTTP 节点、端口绑定和实际出口。" />
     <meta property="og:image:alt" content="固定端口列表中的线路和浏览器环境备注" />
-    <meta property="og:title" content="MultiPortProxy 和 PortShunt 功能对比 | PortWeaver 配置迁移指南" />
+    <meta property="og:title" content="MultiPortProxy 和 PortShunt 功能对比 | 代理端口迁移指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-102" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-103" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -101,7 +101,7 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / 功能对比与配置迁移</div>
-          <h1>从 MultiPortProxy 或 PortWeaver<span>迁移到 PortShunt</span></h1>
+          <h1>从 MultiPortProxy<span>迁移到 PortShunt</span></h1>
           <p>
             在 Windows、Mac 和 Linux 上都可以用 PortShunt 给每个节点分配独立端口。
             迁移前先记下每个环境的节点和端口号。已有 PortShunt 配置的用户可直接查看<a href="#xhttp">1.0 升级说明</a>。
@@ -109,21 +109,14 @@
         </div>
         <nav class="contents" aria-label="本页目录">
           <strong>本页目录</strong>
-          <a href="#origin">这三个项目有什么关系？</a>
           <a href="#compare">功能对比与选择建议</a>
           <a href="#linux">Linux 安装与桌面支持</a>
           <a href="#classic">从旧版重新导入订阅</a>
-          <a href="#rust">从早期 Rust 版升级</a>
+          <a href="#rust">在本机保留已有配置</a>
           <a href="#xhttp">升级到 1.0，检查 XHTTP</a>
           <a href="#verify">保留端口并核对出口</a>
         </nav>
         <article class="prose">
-          <h2 id="origin">这三个项目有什么关系？</h2>
-          <p>
-            <a href="https://github.com/shao-ye/MultiPortProxy">shao-ye/MultiPortProxy</a> 是原项目。JumeiSama 早期基于它开发了
-            Go 版 PortWeaver，后来用 Rust 独立重写桌面应用，并将新版本命名为
-            <a href="https://github.com/JumeiSama/PortShunt">PortShunt</a>。原项目保留 MultiPortProxy 名称。
-          </p>
           <h2 id="compare">MultiPortProxy 和 PortShunt 怎么选？</h2>
           <p>
             两款工具都能让多个节点同时在线，每个本地端口都接受 HTTP 和 SOCKS5 连接。如果你在 Windows 上已有可用的内核，
@@ -161,6 +154,7 @@
             >
           </p>
           <h2 id="linux">在 Linux 桌面安装 PortShunt</h2>
+          <p><strong>Linux amd64 和 arm64 版均需自行验证。</strong>维护者没有对应实机。请先确认桌面启动、端口转发以及退出后的网络恢复。</p>
           <ol>
             <li>
               在使用 DEB 包的系统上运行 <code>dpkg --print-architecture</code>，按结果从<a href="../#download">下载区</a>选择
@@ -179,7 +173,7 @@
             <a href="../tun/#enable">开启 TUN</a> 需要系统提供 <code>/dev/net/tun</code> 和可用的 PolicyKit 授权。
             普通固定端口无需以管理员身份运行。
           </p>
-          <h2 id="classic">使用 MultiPortProxy 或 Go 版 PortWeaver</h2>
+          <h2 id="classic">从 MultiPortProxy 导入订阅</h2>
           <p>
             先保留旧配置。旧版的 <code>state.json</code> 和 PortShunt
             的配置格式不同，请勿用旧文件覆盖新文件。订阅链接和备份可能含凭据，请只保存在自己控制的位置。
@@ -187,8 +181,7 @@
           <ol>
             <li>记录每个浏览器环境的协议、主机、端口、订阅和节点名。若同一订阅里有重名节点，再记下用于区分它们的备注。</li>
             <li>
-              退出旧程序，确认它已经释放端口。旧版 PortWeaver 默认在 Windows 程序目录或 Mac 的
-              <code>~/Library/Application Support/PortWeaver/</code> 中保存配置。备份该目录后再继续。
+              先备份原程序的订阅和配置。退出旧程序，确认它已经释放端口。
             </li>
             <li>
               安装 PortShunt，在「订阅管理」中重新导入原来的订阅链接或 Clash
@@ -196,13 +189,8 @@
             </li>
             <li>进入「全部节点」，按记录选择线路，点击「加入端口」。先核对「已选节点」里的本地端口，再开启多端口代理。</li>
           </ol>
-          <h2 id="rust">使用早期 PortWeaver Rust 版</h2>
-          <p>
-            退出旧程序并备份数据。PortShunt 启动时会检查同一用户的本地应用数据目录。如果已有
-            <code>PortWeaver-Rust</code>
-            文件夹，新版会沿用它。请保留该目录，避免新旧程序同时运行。首次安装且没有旧目录时，应用才使用
-            <code>PortShunt</code> 目录。
-          </p>
+          <h2 id="rust">在本机保留已有配置</h2>
+          <p>在相同系统用户下升级 PortShunt 时，保留应用数据目录。先导出加密备份，退出正在运行的应用，再安装新版。</p>
           <p>
             打开后先核对订阅、端口和主题。若列表为空，先确认当前系统用户和备份位置，再决定是否重新导入。可以查阅<a
               href="https://github.com/JumeiSama/PortShunt/blob/main/src/state.rs"
@@ -234,22 +222,22 @@
             空闲，可在「已选节点」点击端口号改回 20001。若已被占用，则保留 20003，并同步修改浏览器 A 的代理端口。
           </p>
           <figure>
-            <a class="shot" href="../assets/fixed-ports.png?v=pair-102">
+            <a class="shot" href="../assets/fixed-ports.png?v=pair-103">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-102" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-103" />
                 <img
                   loading="lazy"
-                  src="../assets/fixed-ports.png?v=pair-102"
+                  src="../assets/fixed-ports.png?v=pair-103"
                   alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-102"
+              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-103"
                 ><img
                   loading="lazy"
-                  src="../assets/fixed-ports-dark.png?v=pair-102"
+                  src="../assets/fixed-ports-dark.png?v=pair-103"
                   alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
                   width="1300"
                   height="1000" /></a
@@ -273,7 +261,7 @@
       <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
       <a href="../en/" hreflang="en">English</a>
       <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="../multiportproxy/">配置迁移与升级</a>
       <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
       <a href="https://github.com/JumeiSama/PortShunt/issues"
         >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg

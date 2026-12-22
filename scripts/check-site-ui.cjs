@@ -62,6 +62,11 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       link.querySelector('b').textContent,link.querySelector('small').textContent,
       new URL(link.href).pathname.split('/').pop().replace(/^PortShunt_\d+\.\d+\.\d+_/,'')
     ]));
+    // 四种目前没有对应实机的构建在每个下载按钮里单独提醒，中英文都要可见。
+    const verify = en ? 'Verify on device' : '需自行验证';
+    assert.deepEqual(await page.locator('#download .packages a').evaluateAll(links =>
+      links.map(link=>link.querySelector('.check-device')?.innerText || '')),
+      ['', verify, '', verify, verify, verify]);
     assert.deepEqual(downloads,[
       ['Windows','x64 · EXE','windows_x64_setup.exe'],['Windows','ARM64 · EXE','windows_arm64_setup.exe'],
       ['macOS','Apple Silicon · DMG','arm64_adhoc.dmg'],['macOS','Intel · DMG','x86_64_adhoc.dmg'],

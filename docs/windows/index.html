@@ -15,7 +15,7 @@
     <meta property="og:title" content="Windows 多端口代理设置 | 安装 PortShunt 并分配 HTTP 和 SOCKS5 端口" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/windows/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=glass-102" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=glass-103" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -116,6 +116,7 @@
         </nav>
         <article class="prose">
           <h2 id="install">下载并核对 Windows 安装包</h2>
+          <p><strong>Windows ARM64 版需自行验证。</strong>维护者没有对应实机。请先确认启动、端口转发和退出后的网络恢复。</p>
           <ol>
             <li>
               在 Windows 设置中搜索「系统类型」。基于 x64 的电脑选择 <code>windows_x64</code>，基于 ARM64 的电脑选择
@@ -175,22 +176,22 @@
             需要接管忽略系统代理的应用时，再阅读<a href="../tun/">TUN 设置与网络恢复指南</a>。切换系统代理组不会改变固定端口绑定的节点。
           </p>
           <figure>
-            <a class="shot" href="../assets/system.png?v=pair-102">
+            <a class="shot" href="../assets/system.png?v=pair-103">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/system-dark.png?v=pair-102" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/system-dark.png?v=pair-103" />
                 <img
                   loading="lazy"
-                  src="../assets/system.png?v=pair-102"
+                  src="../assets/system.png?v=pair-103"
                   alt="Windows 版 PortShunt 的系统代理、固定端口和虚拟网卡开关"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/system-dark.png?v=pair-102"
+              ><a class="night-link shot" href="../assets/system-dark.png?v=pair-103"
                 ><img
                   loading="lazy"
-                  src="../assets/system-dark.png?v=pair-102"
+                  src="../assets/system-dark.png?v=pair-103"
                   alt="Windows 版 PortShunt 的系统代理、固定端口和虚拟网卡开关"
                   width="1300"
                   height="1000" /></a
@@ -214,7 +215,7 @@
       <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
       <a href="../en/" hreflang="en">English</a>
       <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="../multiportproxy/">配置迁移与升级</a>
       <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
       <a href="https://github.com/JumeiSama/PortShunt/issues"
         >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg

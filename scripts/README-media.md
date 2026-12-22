@@ -39,9 +39,13 @@ npm run media:capture
 
 ```sh
 node scripts/check-navigation.cjs
+node scripts/check-port-display.cjs
 npx playwright install webkit
 PORTSHUNT_WEBKIT=1 node scripts/check-navigation.cjs
+PORTSHUNT_WEBKIT=1 node scripts/check-port-display.cjs
 ```
+
+多端口回归检查覆盖中英文、6 种窗口和 3 种字号。用本地示例验证表头与文字起点、星形路径与选中填充、收藏筛选、首连和复用读数。Windows 构建流程还会读取已安装应用的桌面快捷方式，比较两个原生窗口图标与 ICO 的实际像素。
 
 ## 测试范围
 

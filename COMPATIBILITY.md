@@ -2,9 +2,11 @@
 
 [English quick checks](#english-quick-checks) · [安装包](#安装包与系统集成) · [导入与覆写](#订阅与配置) · [端口和分流](#固定端口与分流) · [诊断与恢复](#诊断与恢复)
 
-PortShunt 1.0.2 只内置 **mihomo**。它从订阅读取节点、代理组、规则和集合，由应用生成监听、控制和网卡配置。系统代理与 TUN 共用规则，固定端口分别绑定节点。只为两个应用分配独立出口时，在应用中填入各自的 HTTP 或 SOCKS5 端口即可。
+PortShunt 1.0.3 只内置 **mihomo**。它从订阅读取节点、代理组、规则和集合，由应用生成监听、控制和网卡配置。系统代理与 TUN 共用规则，固定端口分别绑定节点。只为两个应用分配独立出口时，在应用中填入各自的 HTTP 或 SOCKS5 端口即可。
 
 ## 安装包与系统集成
+
+> **Linux（amd64、arm64）、Intel Mac 和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
 
 | 平台 | 安装包与架构 | 使用边界 |
 | --- | --- | --- |
@@ -63,6 +65,7 @@ PortShunt 1.0.2 只内置 **mihomo**。它从订阅读取节点、代理组、�
 | 仪表盘 | 上传与下载、本次用量、应用排行、连接、内核内存、订阅配额和快捷开关 | 默认显示系统代理与 TUN，可切换多端口或全部代理。Mac 可按网卡统计含直连的流量 |
 | 线路与出口 | 自定义 HTTP(S) 测试目标，节点、代理组与搜索结果测速。分别检测 IPv4 和 IPv6，查看本地估分及原因 | 公网地址检测依赖回显服务。已知地址可离线核对 DROP 网段与 ASN。分数为经验估算，证据不足时不评分 |
 | 流媒体与 AI | 检查 Netflix、Disney+、YouTube Premium、ChatGPT、Claude 和 Gemini 的公开页面 | 免登录检查无法确认账号权益和实际播放能力 |
+| 固定端口延迟 | 经实际端口测试 gstatic，主值优先取同一连接的第二次 HTTPS 请求，另列首连耗时 | 两次共用 8 秒。只有首次请求有效时标为「仅首连」，旧版本保存的单次读数也按首连显示 |
 | 端口健康 | 监听状态、重复 IP、拨号错误、节点测速历史，可按需启用 IP 变化监控并复制脱敏报告 | 监控默认关闭。启用后会通过所有监听端口请求公网回显，首次成功建立基准。IP 与变化记录仅在内存保存，最长 24 小时 |
 | 实时连接 | 按应用、入口、域名、出口、规则等组合筛选，查看请求时间线和失败原因，按应用、端口或出口批量断开 | 结束和失败记录仅在内存中保留 15 分钟，可暂停或清空。极短连接可能漏采。批量断开包括被筛选隐藏的匹配连接 |
 | DNS 与日志 | 分流 DNS、Fake-IP 排除、清理缓存、查询记录和连接详情中的关联 DNS | 默认关闭查询记录，开启后规则内核最近 200 条留在内存。同域名和邻近时间只能提示可能关联，不能证明来自同一进程 |
@@ -75,6 +78,8 @@ PortShunt 1.0.2 只内置 **mihomo**。它从订阅读取节点、代理组、�
 [网络测试](scripts/smoke-tun.py)在独立的 GitHub 托管环境中使用两个受控出口，通过虚拟网卡发送 IPv4 TCP 请求，核对路由切换与关闭行为。它不覆盖用户网络中的其他 VPN、所有 UDP 和 IPv6 场景或图形授权交互。切换网络后可按 [TUN 恢复指南](https://portshunt.luxsylva.tech/tun/#restore)逐项核对。
 
 ## English quick checks
+
+> **Please verify Linux (amd64 and arm64), Intel Mac and Windows ARM64 on your own device.** The maintainer has no matching hardware for hands-on testing. Check startup, port forwarding and network restoration after quitting.
 
 - **Install the matching build.** Choose Windows x64 or ARM64, macOS Apple Silicon or Intel, or a Linux DEB for amd64 or arm64. Linux system proxy and PAC settings target GNOME. Check the download source and SHA-256 digest before installing.
 - **Check older VLESS XHTTP nodes.** PortShunt 1.0 uses mihomo directly and no longer bundles Xray. If a saved node lacks required settings, its old port stays reserved and rejects traffic. Refresh the subscription or import the original link, then verify the account before rebinding.

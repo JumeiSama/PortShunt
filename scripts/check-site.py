@@ -168,7 +168,8 @@ def check(live, release_tag=None):
     assert intro['url'] == BASE + 'en/' and intro['inLanguage'] == 'en' and intro['name'] == english.title
     assert intro['isPartOf']['@id'] == site['@id'] and intro['mainEntity']['@id'] == app['@id']
     localized = english.structured_data['SoftwareApplication']
-    for key in ('@id', 'name', 'alternateName', 'url', 'sameAs', 'inLanguage', 'license', 'applicationCategory',
+    assert 'alternateName' not in app and 'alternateName' not in localized
+    for key in ('@id', 'name', 'url', 'sameAs', 'inLanguage', 'license', 'applicationCategory',
                 'operatingSystem', 'softwareVersion', 'downloadUrl', 'offers'):
         assert localized[key] == app[key], f'中英文软件信息不一致 {key}'
     assert app['downloadUrl'] == app['sameAs'] + '/releases/tag/v' + captures['version']
