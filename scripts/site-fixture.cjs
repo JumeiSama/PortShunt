@@ -148,4 +148,176 @@ function response(url, body = {}, platform) {
     default: throw Error(`截图遇到未定义 API：${url}`);
   }
 }
-module.exports = { version, capturedAt, nodes, response, traffic };
+
+// 交互测试会自行改写 response() 里的节点、规则与显示语言。截图专用的快照独立创建，
+// 两份数据都保留相同的 ID。英文仅提供英文示例名称，按钮、表头与动态状态交给应用自身翻译。
+function media(language) {
+  const label = (zh, en) => language === 'en' ? en : zh;
+  const now = Date.parse(capturedAt);
+  const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const sample = structuredClone(nodes);
+  const citiesEn = ['Hong Kong', 'Tokyo', 'Singapore', 'Los Angeles', 'London', 'Frankfurt'];
+  for (const [i,node] of sample.entries()) {
+    node.name = label(node.name, citiesEn[i % 6] + (i < 6 ? ' 01' : ' 02'));
+    // 短域名能让端口表格完整露出示例服务器，不涉及任何实际服务地址。
+    node.server = node.server.replace('.personal.', '.a.').replace('.office.', '.b.');
+    node.favorite = i % 6 < 3;
+  }
+  const personal = label('个人网络', 'Personal'), office = label('办公网络', 'Office');
+  const labels = {
+    default:label('默认出口','Default'), asia:label('亚洲线路','Asia'),
+    global:label('全球线路','Global'), auto:label('自动选择','Auto select'),
+  };
+  const [provider, ads, work] = language === 'en'
+    ? ['Asia Pacific','Ad filter','Work sites'] : ['亚太线路','广告过滤','办公站点'];
+  const menu = groups.map(g => ({...g,name:labels[g.id]}));
+  const [hk, jp, sg, us, uk, de] = sample.map(n => n.name);
+  const original = [
+    'DOMAIN-SUFFIX,office.example,DIRECT', 'DOMAIN-SUFFIX,cdn.example,' + labels.global,
+    'RULE-SET,' + ads + ',REJECT', 'RULE-SET,' + work + ',' + labels.global,
+    'GEOSITE,cn,DIRECT', 'GEOIP,CN,DIRECT', 'MATCH,' + labels.asia,
+  ];
+  const before = ['DOMAIN-SUFFIX,team.example,' + labels.asia, 'DOMAIN,api.example,' + labels.global];
+  const edited = [...before,...original.slice(0,-1),'DST-PORT,853,DIRECT',original.at(-1)];
+  const groupsYaml = [
+    {name:labels.asia,type:'select',proxies:[hk,jp,sg]},
+    {name:labels.global,type:'select',proxies:[us,uk,de]},
+    {name:labels.auto,type:'url-test',proxies:[hk,jp,sg],use:[provider],url:'https://check.example/generate_204',interval:300,tolerance:50,lazy:false},
+  ];
+  // 在配置文件、编辑器、资源和规则预览之间复用名称。通过不含凭据的示例提供器声明节点，
+  // 不把真实用户的导入链接、密钥或任何本地配置拼进演示 YAML。
+  function document(section) {
+    const yaml = require('js-yaml');
+    const editor = {nodes:[hk,jp,sg,us,uk,de], providers:[provider], groups:groupsYaml.map(g=>g.name), incremental:true};
+    if (section === 'file') return {revision:'file-v1',text:yaml.dump({
+      mode:'rule',
+      'proxy-providers':{[provider]:{type:'http',url:'https://personal.example/nodes',interval:3600}},
+      'rule-providers':{
+        [ads]:{type:'http',behavior:'domain',format:'mrs',url:'https://rules.example/ads.mrs',interval:86400},
+        [work]:{type:'http',behavior:'classical',format:'yaml',url:'https://rules.example/work.yaml',interval:86400},
+      },
+      'proxy-groups':groupsYaml,rules:original,
+    },{noRefs:true,lineWidth:-1})};
+    if (section === 'rules') return {revision:'rules-v1',custom:true,text:edited.join('\n'),
+      editor:{...editor,edges:[before.length,1],original}};
+    if (section === 'proxy-groups') return {revision:'groups-v1',custom:false,editor,
+      text:yaml.dump(groupsYaml,{noRefs:true})};
+    throw Error('截图没有声明该订阅区块');
+  }
+  const advanced = {
+    revision:'demo-v1',profiles:[],broken:{},blocked:{},
+    links:{'personal-3':'office-2','office-2':'personal-0'},
+    ports:{'office-1':{via:null,candidates:['personal-1'],selected:null}},
+  };
+  const scores = Object.fromEntries(sample.map(n => [n.id,{
+    samples:24,lastMs:n.delayMs,lastAt:now-30000,meanMs:n.delayMs+2,jitterMs:n.enabled?4:7,
+    successRate:n.id==='office-1'?23/24:1,streak:0,
+  }]));
+  const health = {
+    minutes:30,notice:{latest:1,count:0},progress:{active:false,round:3,total:2,done:2,skipped:0},
+    changes:[{id:1,port:20002,before:'198.51.100.52',after:'198.51.100.64',at:now-780000}],
+    scores,apps:{ports:{20001:{Safari:5,Mail:2},20002:{Firefox:5}}},
+    ports:Object.fromEntries(sample.filter(n=>n.enabled).map((n,i)=>[n.localPort,{
+      id:n.id,exitId:n.id,listening:true,reading:{at:now-13000,round:3,addresses:[
+        {ip:i?'198.51.100.64':'192.0.2.85',country:i?'JP':'HK',asn:64500+i},
+      ]},
+    }])),
+  };
+  const profileA = label('浏览器环境 A','Profile A'), profileB = label('浏览器环境 B','Profile B');
+  const music = label('音乐','Music'), terminal = label('终端','Terminal');
+  const meters = traffic();
+  // 定时读取与首屏曲线引用同一个末次采样。切换系统配色时即使发生轮询，
+  // 仪表盘也不会在最右侧突然跳回旧数据，连接详情和首页的速率显示保持一致。
+  const series = Array.from({length:60},(_,i)=>({
+    down:Math.round(4200000 + Math.sin(i/3)*1100000 + Math.cos(i/7)*600000),
+    up:Math.round(165000 + Math.sin(i/5)*50000),
+  }));
+  Object.assign(meters.system,series.at(-1));
+  meters.system.connections = 5;
+  meters.usage.ports.apps = {[profileA]:45*MB,[profileB]:31*MB};
+  meters.usage.system.apps = {Safari:68*MB,Firefox:26*MB,Mail:16*MB,[music]:8*MB,[terminal]:6*MB};
+  // 采样时间、DNS 记录和流量使用同一基准，避免出现“尚未开始的连接”或无关查询。
+  const sessions = response('/api/monitor',{action:'list'}).connections.map((r,i)=>({
+    ...r,app:['Safari','Firefox','Mail',music,terminal][i],
+    entry:i%2?'TUN':'系统代理 :7890',exitId:i===2?null:i===1||i===4?'personal-3':'personal-0',
+    firstSeen:Date.parse(r.start)+428,lastSeen:now-185,
+    rule:i===2||i===1?'DOMAIN-SUFFIX':i===4?'DOMAIN':'MATCH',
+    payload:i===2?'office.example':i===1?'cdn.example':i===4?'api.example':'',
+    route:i===2?['DIRECT']:i===1||i===4?[us,labels.global]:[hk,labels.asia],
+  }));
+  function read(url,body = {},platform) {
+    if (url === '/api/state') {
+      const data = state(platform);
+      data.cores.target = platform === 'windows' ? 'windows-amd64' : 'darwin-arm64';
+      data.display = {language,dashboard:[]};
+      data.nodes = sample;
+      data.advanced = advanced;
+      data.exitChanges = health.notice;
+      data.settings.network.dnsLog = true;
+      data.portInfo = {20001:{note:profileA,tags:[label('个人','Home')]},20002:{note:profileB,tags:[label('办公','Work')]}};
+      data.subscriptions[0].name = personal;
+      data.subscriptions[1].name = office;
+      data.subscriptions[0].assets.forEach((asset,i)=>{asset.name=[provider,ads,work][i]});
+      data.subscriptions[0].assets[0].count = 6;
+      data.catalog = {...data.catalog,groups:menu,rules:edited.length};
+      return data;
+    }
+    if (url === '/api/subscriptions/document') return document(body.section);
+    if (url === '/api/rules') return {source:'personal',overrides:[],rules:edited};
+    if (url === '/api/traffic') return meters;
+    if (url === '/api/ports/health' && body.action === 'list') return health;
+    if (url === '/api/advanced') {
+      if (body.action === 'list') return advanced;
+      if (body.action === 'test' && body.route?.owner === 'personal-3')
+        return {delays:{'personal-0':42,'office-2':99,'personal-3':188}};
+      throw Error('截图只允许读取和模拟预设链路测试');
+    }
+    if (url === '/api/history') {
+      const data = response(url,body,platform);
+      // 排名标签本身是用户数据，应用不会翻译。为两种语言都保留一致的节点和订阅名称。
+      const labels = {
+        apps:['Safari','Mail','Firefox',music,terminal],
+        nodes:[hk + ' · ' + personal,sample[7].name + ' · ' + office,label('直连','Direct')],
+        subscriptions:[personal,office,label('直连','Direct')],
+      };
+      for (const [field,names] of Object.entries(labels)) {
+        const values = Object.values(data.totals[field]);
+        data.totals[field] = Object.fromEntries(names.map((key,i)=>[key,values[i]]));
+      }
+      return data;
+    }
+    if (url === '/api/monitor' && body.action === 'dns') return {rows:sessions.map((r,i)=>{
+      const at = Date.parse(r.start)-106;
+      return {at,time:clock.format(at),host:r.host,kind:'A',addresses:[r.ip],server:'dns.example',ms:16+3*i};
+    })};
+    if (url === '/api/monitor' && body.action === 'list') {
+      const data = response(url,body,platform);
+      Object.assign(data,{up:meters.system.up,down:meters.system.down});
+      data.connections = body.scope === 'ports'
+        ? sessions.map(r=>({...r,inbound:20001,entry:'固定端口 :20001',exitId:'personal-0',route:[hk]})) : sessions;
+      data.failures[0].at = now-228000;
+      data.failures[0].id = 'failure-1';
+      data.ended = [{...sessions[0],id:'ended-1',host:'art.example',start:new Date(now-85000).toISOString(),
+        firstSeen:now-84005,lastSeen:now-80100,endedBy:now-79700}];
+      return data;
+    }
+    if (url === '/api/logs') {
+      // 日志正文由客户端原样显示。英文使用内核产生的英文提示，不把中文日志伪装成翻译结果。
+      if (language === 'en') return {logs:[
+        '10:17:12 [mihomo] warning "connect error: network is unreachable"',
+        '10:17:19 [mihomo] warning "connect error: i/o timeout"',
+        '10:24:12 [mihomo] warning "connect error: context deadline exceeded"',
+      ]};
+      return {logs:[
+        '10:24:05 [连接] Safari → 固定端口 :20001 → 香港 01 · 目标端口 443',
+        '10:25:06 [连接] Firefox → 固定端口 :20002 → 东京 02 · 目标端口 443',
+        '10:25:54 [连接] Mail → 系统代理 :7890 → 直连 · 目标端口 443',
+        '10:26:09 [连接] 音乐（推断） → TUN → 亚洲线路 → 香港 01 · 目标端口 443',
+        '10:27:12 [连接] Safari → 系统代理 :7890 → 亚洲线路 → 香港 01 · 目标端口 443',
+      ]};
+    }
+    return response(url,body,platform);
+  }
+  return {read,traffic:meters,series};
+}
+module.exports = { version, capturedAt, nodes, response, traffic, media };
