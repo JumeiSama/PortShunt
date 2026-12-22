@@ -59,14 +59,44 @@ pub(super) async fn delay(
     // 不影响正式代理组的定时健康检查和正在传输的连接。
     state.settings.network.unified_delay = req.unified.unwrap_or(true);
     let catalog = Catalog::new(&state);
-    if catalog.source != req.source
-        || !state.nodes.iter().any(|n| {
-            n.id == req.id && n.subscription_id.as_deref().unwrap_or("manual") == req.source
-        })
-    {
+    if catalog.source != req.source || !catalog.contains(&req.id) {
         return Err(ApiError::bad_request("节点或订阅已变更，请刷新后重试"));
     }
     // 独立实例可在系统代理关闭时工作，也不会把自定义网址的延迟写入自动选路的健康记录。
+    let sample = (url.as_str() == crate::jobs::DEFAULT_TARGET)
+        .then(|| {
+            state
+                .nodes
+                .iter()
+                .find(|n| n.id == req.id)
+                .and_then(|n| crate::advanced::path(&state, n, None).ok())
+                .map(|path| {
+                    path.iter()
+                        .map(|v| (v.id.clone(), v.proxy.clone()))
+                        .collect::<Vec<_>>()
+                })
+        })
+        .flatten();
+    let record = |delay: Option<u64>| {
+        let Some(expected) = &sample else { return };
+        let current = context.store.data.read().unwrap();
+        let Some(path) = current
+            .nodes
+            .iter()
+            .find(|n| n.id == req.id)
+            .and_then(|n| crate::advanced::path(&current, n, None).ok())
+        else {
+            return;
+        };
+        if expected.len() == path.len()
+            && expected
+                .iter()
+                .zip(path)
+                .all(|((id, proxy), v)| *id == v.id && *proxy == v.proxy)
+        {
+            context.store.quality.lock().unwrap().record(&req.id, delay);
+        }
+    };
     let cores = context.cores.clone();
     context.cores.tray_delays.lock().unwrap().remove(&req.id);
     let ep = tokio::task::spawn_blocking(move || cores.probe_endpoint(state, &req.source))
@@ -97,6 +127,13 @@ pub(super) async fn delay(
         .send()
         .await
         .map_err(|_| ApiError::bad_request("测速内核未响应"))?;
+    // 只统计收到内核确认的外部测速失败。取消、探测内核不可达或数据错误不能归咎于节点。
+    if matches!(
+        response.status(),
+        StatusCode::GATEWAY_TIMEOUT | StatusCode::SERVICE_UNAVAILABLE
+    ) {
+        record(None);
+    }
     if response.status() == StatusCode::GATEWAY_TIMEOUT {
         return Err(ApiError::bad_request("测速超时"));
     }
@@ -110,6 +147,7 @@ pub(super) async fn delay(
         .as_u64()
         .filter(|v| *v > 0)
         .ok_or_else(|| ApiError::bad_request("未获得有效延迟"))?;
+    record(Some(delay));
     context
         .cores
         .tray_delays
@@ -125,7 +163,7 @@ mod tests {
     // 本机模拟一个 HTTP 上游，真实内核只与它通信。读取隧道内的请求行，验证自定义
     // 路径与查询字符串保持原样，并确认没有启用系统代理或为候选节点分配固定端口。
     #[cfg(all(
-        any(windows, all(target_os = "macos", target_arch = "aarch64")),
+        any(windows, target_os = "macos", target_os = "linux"),
         not(feature = "signed-helpers")
     ))]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -198,6 +236,7 @@ mod tests {
         received.await.unwrap();
         println!("first={} ms unified={} ms", samples[0], samples[1]);
         assert!(samples[0] >= 420 && samples[1] >= 40 && samples[1] < samples[0]);
+        assert_eq!(store.quality.lock().unwrap().summary(&id).samples, 0);
         assert!(cores.system_endpoint().is_none());
         assert!(!store.snapshot().running);
         assert_eq!(store.snapshot().nodes[0].local_port, 0);

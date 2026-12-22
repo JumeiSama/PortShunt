@@ -117,7 +117,11 @@ $('geoRows').onclick = event => {
 // 原始顺序是规则优先级。只对显示结果分页，检索后仍保留原行号。
 let imported=[],rulePage=0;
 async function loadRules(){
-  try{const result=await postData('/rules',{});if($('overrides').dataset.source!==result.source||!overrideDirty){$('overrides').dataset.source=result.source||'';$('overrides').value=(result.overrides||[]).join('\n');overrideDirty=false;} $('saveOverrides').disabled=!result.source||result.source==='manual';imported=(result.rules||[]).map((text,i)=>({text,index:i+1}));rulePage=0;drawRules()}
+  try{const result=await postData('/rules',{});if($('overrides').dataset.source!==result.source||!overrideDirty){$('overrides').dataset.source=result.source||'';$('overrides').value=(result.overrides||[]).join('\n');overrideDirty=false;} $('saveOverrides').disabled=!result.source||result.source==='manual'||!!result.custom;
+    $('saveOverrides').closest('details').hidden=!!result.custom;
+    $('importedTitle').textContent=result.custom?'当前配置的独立规则':'当前订阅的原始规则';
+    $('editCompositeRules').hidden=!result.custom;
+    imported=(result.rules||[]).map((text,i)=>({text,index:i+1}));rulePage=0;drawRules()}
   catch(e){$('importedCount').textContent=e.message}
 }
 function drawRules(){

@@ -84,7 +84,9 @@ impl Journal {
                 .remove(&(host.into(), kind.into(), server.into()))
                 .map(|t| now.duration_since(t).as_millis())
         };
-        self.rows.push_front(json!({"time":chrono::Local::now().format("%H:%M:%S").to_string(),"host":host,"kind":kind,"addresses":ips,"server":server,"ms":elapsed,"cached":cached}));
+        // 追加绝对时间供短时关联使用，避免午夜跨日时把上一天同名查询误作当前命中。
+        let received = chrono::Local::now();
+        self.rows.push_front(json!({"at":received.timestamp_millis(),"time":received.format("%H:%M:%S").to_string(),"host":host,"kind":kind,"addresses":ips,"server":server,"ms":elapsed,"cached":cached}));
         self.rows.truncate(200);
     }
 }

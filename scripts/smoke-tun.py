@@ -151,11 +151,13 @@ def windows():
             api('stop')
 
 
-def macos():
+def unix_session():
     # CI 没有图形授权对话框。只在此脚本用 runner 的 sudo 启动同一个会话入口。
     # 规则内核保持普通用户身份，使用与客户端相同的接口绑定和本地 mixed-port。
     import tempfile
     def route():
+        if sys.platform == 'linux':
+            return json.loads(subprocess.check_output(['ip', '-j', '-4', 'route', 'get', ADDRESS]))[0]['dev']
         text = subprocess.check_output(['/sbin/route', '-n', 'get', ADDRESS], text=True)
         return next(line.split(':')[-1].strip() for line in text.splitlines() if 'interface:' in line)
     original = route()
@@ -183,7 +185,12 @@ def macos():
                 with server.accept()[0] as stream:
                     stream.settimeout(40)
                     assert stream.recv(32, socket.MSG_WAITALL).decode() == nonce
-                    stream.sendall(b'\x00')
+                    # 正常退出覆盖高级设置帧，断开父进程覆盖旧协议。两种情况下都应还原路由。
+                    if abrupt:
+                        stream.sendall(b'\x00')
+                    else:
+                        options = json.dumps({'stack':'mixed','mtu':1420,'excludeAddress':'198.51.100.0/24'}).encode()
+                        stream.sendall(b'\x02' + len(options).to_bytes(2,'big') + options)
                     def switch(port):
                         stream.sendall(port.to_bytes(2, 'big'))
                         reply = stream.recv(40, socket.MSG_WAITALL)
@@ -196,7 +203,7 @@ def macos():
                         return json.loads(stream.recv(length, socket.MSG_WAITALL))["apps"]
                     for label, port in zip(labels, ports):
                         device = switch(port)
-                        assert device == route() and device.startswith('utun')
+                        assert device == route() and (device == 'PortShunt' if sys.platform == 'linux' else device.startswith('utun'))
                         print('TUN ready', device, flush=True)
                         if label == labels[0] and not abrupt:
                             verify_owner(read_apps)
@@ -222,8 +229,8 @@ for label in labels:
     nodes.append({'name': label.decode(), 'type': 'http', 'server': '127.0.0.1', 'port': local.server_port})
 if sys.platform == 'win32':
     windows()
-elif sys.platform == 'darwin':
-    macos()
+elif sys.platform in ('darwin','linux'):
+    unix_session()
 else:
     raise SystemExit('unsupported platform')
 print('TUN routing, exit switching, fixed ports and shutdown passed')

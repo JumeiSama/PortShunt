@@ -1,5 +1,7 @@
 //! 使用仅当前用户可进入的短路径目录。macOS 的 Unix 套接字路径有长度限制，
 //! 放在用户数据目录里可能超长。控制接口无需另开 TCP 端口，也不向网页返回访问目标。
+#[path = "requests.rs"]
+pub mod requests;
 use crate::history::{Totals, add};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -145,6 +147,10 @@ struct Connection {
     id: String,
     metadata: AppInfo,
     chains: Vec<String>,
+    start: String,
+    rule: String,
+    #[serde(rename = "rulePayload")]
+    rule_payload: String,
     upload: u64,
     download: u64,
 }
@@ -168,7 +174,7 @@ struct AppInfo {
 mod socket_owner;
 
 // 内核以字符串输出端口，兼容不同版本的数字形式。无法确认来源时不猜端口。
-fn port(v: &serde_json::Value) -> Option<u16> {
+pub(crate) fn port(v: &serde_json::Value) -> Option<u16> {
     v.as_str()
         .and_then(|s| s.parse().ok())
         .or_else(|| u16::try_from(v.as_u64()?).ok())
@@ -246,17 +252,15 @@ impl Sample {
         if fresh.is_empty() {
             return;
         }
-        let mut labels = HashMap::new();
-        {
+        let labels = {
             let state = store.data.read().unwrap();
-            for n in &state.nodes {
-                if relay.is_some() {
-                    labels.insert(crate::profile::alias(&n.id), n.name.clone());
-                } else if n.enabled {
-                    labels.insert(format!("ps-{}", n.local_port), n.name.clone());
-                }
-            }
-        }
+            requests::labels(
+                &state,
+                fresh
+                    .iter()
+                    .flat_map(|c| c.chains.iter().map(String::as_str)),
+            )
+        };
         let mut seen = std::collections::HashSet::new();
         for c in fresh {
             let m = &c.metadata;
@@ -291,33 +295,15 @@ impl Sample {
                 .map(|p| format!(" · 目标端口 {p}"))
                 .unwrap_or_default();
             // mihomo 将实际节点放在首位。按从入口到出口的顺序展示嵌套组。
-            let route = c
-                .chains
+            let route = requests::route_for(&c.chains, &labels)
+                .0
                 .iter()
                 .rev()
-                .map(|key| {
-                    if let Some(label) = labels.get(key) {
-                        return label.clone();
-                    }
-                    use base64::Engine;
-                    if let Some(raw) = key.strip_prefix("sys-")
-                        && let Ok(bytes) =
-                            base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw)
-                        && let Ok(id) = String::from_utf8(bytes)
-                    {
-                        if id == "default" {
-                            return "默认出口".into();
-                        }
-                        if let Some(name) = id.strip_prefix("group:") {
-                            return name.into();
-                        }
-                    }
-                    match key.as_str() {
-                        "DIRECT" => "直连".into(),
-                        "REJECT" => "拒绝".into(),
-                        "REJECT-DROP" => "丢弃".into(),
-                        _ => key.clone(),
-                    }
+                .map(|key| match key.as_str() {
+                    "DIRECT" => "直连",
+                    "REJECT" => "拒绝",
+                    "REJECT-DROP" => "丢弃",
+                    name => name,
                 })
                 .collect::<Vec<_>>()
                 .join(" → ");
@@ -508,10 +494,7 @@ fn classify(
                 .find(|v| Some(v.id.as_bytes()) == id.as_deref())
         } else {
             let port = key.strip_prefix("ps-").and_then(|s| s.parse::<u16>().ok());
-            state
-                .nodes
-                .iter()
-                .find(|v| v.enabled && Some(v.local_port) == port)
+            port.and_then(|p| requests::fixed_exit(state, p))
         };
         if let Some(node) = node {
             let source = match &node.subscription_id {
@@ -539,6 +522,7 @@ impl Baseline {
         tun: Option<TunReport>,
     ) -> Totals {
         let system = tun.is_some();
+        let track_domains = manager.history.lock().unwrap().track_domains();
         let mut delta = Totals::default();
         let mut exits = HashMap::new();
         let mut usage = manager.usage.lock().unwrap();
@@ -598,6 +582,15 @@ impl Baseline {
                 }
             }
             if amount > 0 {
+                if track_domains {
+                    let domain = m.host.trim_end_matches('.');
+                    // 原始 IP、URL 路径与异常主机名都不纳入域名榜；不做额外 DNS 查询以猜测归属。
+                    if crate::dns::plain_domain(domain)
+                        && domain.parse::<std::net::IpAddr>().is_err()
+                    {
+                        add(&mut delta.domains, &domain.to_ascii_lowercase(), amount);
+                    }
+                }
                 if !owner.app.is_empty() && !owner.inferred {
                     add(&mut delta.apps, &owner.app, amount);
                 }
@@ -615,6 +608,9 @@ impl Baseline {
         });
         delta.upload = current.upload - before.0;
         delta.download = current.download - before.1;
+        if track_domains {
+            delta.tracked_bytes = delta.upload.saturating_add(delta.download);
+        }
         if let Some(report) = tun {
             // TUN 历史使用网卡实测的应用增量，不用目标相同这一推断来记账。
             // 两个采样时钟存在偏差，只分配本轮剩余字节，不把跨日或暂停前的余额带入新记录。
@@ -759,6 +755,12 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             let sample = device.read();
             manager.usage.lock().unwrap().device = sample;
         }
+        if manager.store.quality.lock().unwrap().due() {
+            // 仅在新样本或过期清理需要时写盘，窗口隐藏后仍按时清理。
+            let store = manager.store.clone();
+            let _ =
+                tokio::task::spawn_blocking(move || store.quality.lock().unwrap().flush()).await;
+        }
         if manager.history.lock().unwrap().due() {
             // 文件同步放到阻塞线程，不占用网络执行器，也不持有用量或配置锁。
             let writer = manager.clone();
@@ -775,6 +777,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         // TUN 和系统代理共用同一个内核，只采一次。两个计数器各自做差，切换时不会出现流量尖峰。
         let ep = manager.system_endpoint();
         if path.is_none() {
+            manager.store.requests.lock().unwrap().stop(false);
             let mut u = manager.usage.lock().unwrap();
             u.owners[0].clear();
             for v in u.fixed.values_mut() {
@@ -782,6 +785,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             }
         }
         if ep.is_none() {
+            manager.store.requests.lock().unwrap().stop(true);
             manager.usage.lock().unwrap().owners[1].clear();
         }
         let tun = manager.clone();
@@ -824,6 +828,7 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
                 meter.record(data.totals, Instant::now());
                 drop(meter);
                 let delta = ports.1.capture(&manager, &data, None);
+                requests::capture(&manager.store, &manager.usage, &data, None, false);
                 manager.history.lock().unwrap().record(false, delta);
             }
         }
@@ -834,6 +839,13 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             data.identify(Some(&clients), &system.1);
             data.log_connections(&manager.store, &system.1, Some(&clients), Some(&apps));
             let delta = system.1.capture(&manager, &data, Some(apps));
+            requests::capture(
+                &manager.store,
+                &manager.usage,
+                &data,
+                Some(&clients),
+                manager.tun_active(),
+            );
             manager.history.lock().unwrap().record(true, delta);
             manager.record_system(&path, data.totals);
         }
@@ -842,7 +854,6 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn live_client_survives_relay_and_missing_process_metadata() {
         use std::net::{TcpListener, TcpStream};

@@ -1,4 +1,33 @@
 fn main() {
+    // 读取 Cargo 的目标平台，不能根据运行 build.rs 的宿主机猜测。若忘记准备
+    // 对应的单个内核，编译即失败，避免用户启用代理时才发现架构不匹配。
+    let os = match std::env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
+        "macos" => "darwin",
+        "windows" => "windows",
+        "linux" => "linux",
+        other => panic!("不支持的目标操作系统 {other}"),
+    };
+    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        other => panic!("不支持的目标架构 {other}"),
+    };
+    let target = format!("{os}-{arch}");
+    let mut path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
+        .join("resources/cores");
+    if target != "darwin-arm64" {
+        path.push(&target);
+    }
+    for file in ["manifest.json", "mihomo.gz"] {
+        let file = path.join(file);
+        assert!(
+            file.is_file(),
+            "请先运行 python3 scripts/prepare-core.py {target}"
+        );
+        println!("cargo:rerun-if-changed={}", file.display());
+    }
+    println!("cargo:rustc-env=PORTSHUNT_CORE_DIR={}", path.display());
+
     // Tauri 生成平台资源索引和应用清单，保证调试版与正式安装包使用同一套窗口配置。
     #[cfg(target_os = "macos")]
     {

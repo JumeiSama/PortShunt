@@ -66,7 +66,7 @@ autoExit.onchange = () => {
   syncExitSelection(appState.catalog);
 };
 function canInspect() {
-  return !document.hidden && $('view-dashboard').classList.contains('active') && !systemBusy && !portsBusy;
+  return !document.hidden && document.querySelector('.deck > :is(.quality,.service-tile):not([hidden])') && $('view-dashboard').classList.contains('active') && !systemBusy && !portsBusy;
 }
 function syncExitSelection(menu) {
   const choices = hasSystem() ? [['system',appState.systemProxy?.nodeId?'系统入口':'TUN 规则入口']] : [];
@@ -90,6 +90,7 @@ function syncExitSelection(menu) {
   $('offlineCheck').hidden = !offline;
   $('inspectExit').hidden = offline;
   const key = offline ? 'offline' : JSON.stringify([id,revision,select.selectedOptions[0]?.text,node?.server,node?.remotePort,
+    id!=='local' && [appState.advanced?.revision,appState.advanced?.ports?.[id]?.selected],
     id==='system' && [source,menu.mode,menu.groups.map(g=>[g.id,g.selected,liveGroups.groups?.[g.id]]),menu.catchall,
       currentRoute.leaf,appState.settings.rules,appState.tun?.enabled,appState.systemProxy?.port]]);
   if (key !== exitSignature) {
@@ -112,6 +113,11 @@ function syncExitSelection(menu) {
     $('exitNote').textContent = closed?'':offline?'支持 drop_v4.json 或 drop_v6.json':'通过所选入口检测';
   }
   if (offline || closed || !autoExit.checked || !canInspect() || exitTimer || exitRequest || Date.now()<nextExit) return;
+  if (document.querySelector('.quality').hidden) {
+    // 只保留服务卡片时不查询 IP 风险名单，也不产生隐藏卡片的后台流量。
+    if (Date.now() >= nextServices) void inspectServices();
+    return;
+  }
   // 连续切换节点时只测最终稳定的线路，避免自动组选路与首屏状态同步造成重复请求。
   exitTimer = setTimeout(()=>{ exitTimer=null; if (canInspect()) inspectExit(false); },650);
 }
@@ -123,7 +129,7 @@ function checkedAt() {
   return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
 }
 async function inspectServices() {
-  if (!canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
+  if (document.querySelector('.service-tile').hidden || !canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
   const run = serviceRequest = new AbortController();
   $('refreshServices').disabled=true;
   $('refreshServices').setAttribute('aria-busy','true');
@@ -132,15 +138,19 @@ async function inspectServices() {
   try {
     const {services}=await api('/diagnostics/services',{method:'POST',body:selectedEntry(),signal:run.signal});
     if (run!==serviceRequest) return;
-    $('serviceResults').innerHTML=services.map(({name,status,state,detail,region})=>{
+    $('serviceResults').innerHTML=services.map(({name,status,state,detail,region,observed})=>{
       // 使用后端的证据等级，不再由中文文案推断成功；白名单防止未知值进入样式。
       const tone=['reachable','limited'].includes(state)?state:'uncertain';
       const country=/^[A-Z]{2}$/.test(region||'')?region:'';
       const label=status+(country?` · ${country}`:'');
-      const evidence=(detail||'暂无检测依据。')+(country?` 页面地区参考：${country}。`:'');
+      // 页面地区、服务自身回显和通用 IP 查询各有独立证据，绝不把其中一个当作另外两个。
+      const actual=observed?.ip?' '+monitorText('服务回显')+' '+[observed.ip,observed.region].filter(Boolean).join(' · '):'';
+      const evidence=actual+' '+(detail||'暂无检测依据。')+(country?` 页面地区参考：${country}。`:'');
       return `<div class="service-line ${tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(`${name}：${label}。${evidence}`)}"><b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
     }).join('');
     $('serviceNote').textContent=`${checkedAt()} · 免登录检测 · 可达不代表地区或会员权益解锁`;
+    const echoes=services.filter(s=>s.observed?.ip).map(s=>s.name+' '+s.observed.ip);
+    if(echoes.length)$('serviceNote').textContent+=' · '+monitorText('服务回显')+' '+echoes.join(' · ');
     nextServices=Date.now()+1800000;
   } catch(e) {
     if (run!==serviceRequest) return;

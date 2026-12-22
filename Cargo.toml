@@ -1,6 +1,6 @@
 [package]
 name = "portshunt"
-version = "0.8.4"
+version = "1.0.0"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"
@@ -41,13 +41,21 @@ plist = "1"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-deep-link = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 libc = "0.2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# 复用 Tauri/GTK 已使用的 GIO。读写真实类型的 GSettings，不解析 shell 字符串。
+gio = "0.22"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Threading"] }
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [build-dependencies]
 cc = "1"

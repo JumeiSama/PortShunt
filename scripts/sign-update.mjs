@@ -19,7 +19,12 @@ const pub=Buffer.from(decode(cfg.plugins.updater.pubkey)[1],'base64');
 const verifier=createPublicKey({type:'spki',format:'der',key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),pub.subarray(10)])});
 for(const file of packages){
   const name=basename(file);
-  const target=name==='PortShunt_'+version+'_aarch64.app.tar.gz'?'darwin-aarch64':name==='PortShunt_'+version+'_windows_x64_setup.exe'?'windows-x86_64':null;
+  const prefix='PortShunt_'+version+'_';
+  const target=name.startsWith(prefix) && new Map([
+    ['aarch64.app.tar.gz','darwin-aarch64'],['x86_64.app.tar.gz','darwin-x86_64'],
+    ['windows_x64_setup.exe','windows-x86_64'],['windows_arm64_setup.exe','windows-aarch64'],
+    ['linux_amd64.deb','linux-x86_64'],['linux_arm64.deb','linux-aarch64']
+  ]).get(name.slice(prefix.length));
   if(!target || platforms[target])throw Error('不支持的更新包名或重复平台：'+name);
   execFileSync('cargo',['tauri','signer','sign','-f',key,'--app-version',version,file],{cwd:root,stdio:['ignore','ignore','inherit'],env:{...process.env,TAURI_SIGNING_PRIVATE_KEY_PASSWORD:process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD??''}});
   const signature=readFileSync(file+'.sig','utf8').trim();

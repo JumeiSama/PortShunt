@@ -2,6 +2,8 @@
 const portPost=(path,body)=>api(path,{method:"POST",body});
 let portDraft=null, portMeters={}, measuring=false, scanning=false;
 const portAddresses=new Map();
+// 固定端口可显式启用候选。出口变化后立即清理上一身份的 IP，延迟返回的旧请求同样不再写入。
+const routeIdentity=n=>JSON.stringify([n.id,appState.advanced?.revision,appState.advanced?.ports?.[n.id]?.selected]);
 function portAction(port,m){
   const label=[m?.note,...(m?.tags||[]).map(t=>"#"+t)].filter(Boolean).join(" · ");
   return '<button class="manage-port" data-manage="'+Number(port)+'" title="'+escapeHtml(label||"备注、流量与上游节点")+'">'+escapeHtml(label||"管理端口")+' ↗</button>';
@@ -18,13 +20,14 @@ function updatePortCount(){
   $("scanPorts").disabled=scanning||!count;
 }
 function renderPortTools(selected){
+  renderHealthNotice(appState.exitChanges);
   $("portTools").hidden=!selected;
   $("portColumn").textContent=selected?"本次流量 / 连接":"服务器";
   $("searchNodes").placeholder="搜索节点、端口、备注或标签";
   const lost=Object.entries(appState.portInfo||{}).filter(([,m])=>m.missing);
   $("lostPorts").hidden=!lost.length;
   $("lostPorts").innerHTML=lost.map(([p,m])=>'<div><b>:'+Number(p)+' · 待重绑</b><span>'+escapeHtml([m.note,m.missing].filter(Boolean).join(" · "))+' · 已保留，禁止转发</span><button class="button button-small" data-manage="'+Number(p)+'">重新绑定</button></div>').join("");
-  const ids=new Map(appState.nodes.filter(n=>n.listening).map(n=>[n.localPort,n.id]));
+  const ids=new Map(appState.nodes.filter(n=>n.listening).map(n=>[n.localPort,routeIdentity(n)]));
   for(const [p,v] of portAddresses)if(ids.get(p)!==v.id)portAddresses.delete(p);
   if(selected){updatePortCount();paintMeters();paintIps();}
 }
@@ -70,10 +73,10 @@ $("scanPorts").onclick=async()=>{
   // 限制同时回显的端口数，避免大订阅占满本地连接。失败记录绝不作为同一地址分组。
   async function worker(){
     while(queue.length){
-      const n=queue.shift();
+      const n=queue.shift(), identity=routeIdentity(n);
       let addresses=[];
       try{const r=await portPost("/ports/ip",{scope:"ports",id:n.id});if(r.port===n.localPort)addresses=r.addresses;}catch{}
-      if(appState.nodes.some(v=>v.id===n.id&&v.localPort===n.localPort&&v.listening))portAddresses.set(n.localPort,{id:n.id,addresses});
+      if(appState.nodes.some(v=>routeIdentity(v)===identity&&v.localPort===n.localPort&&v.listening))portAddresses.set(n.localPort,{id:identity,addresses});
       $("scanSummary").textContent="检测中 "+portAddresses.size+" / "+total;
       paintIps();
     }
@@ -107,6 +110,7 @@ $("view-nodes").addEventListener("click",event=>{
   $("portTags").value=(m?.tags||[]).join(", ");
   $("portError").textContent=$("portQuery").value="";
   $("releasePort").hidden=!!n;
+  $("portRoute").hidden=!n;
   $("portCommands").hidden=!n;
   populateTargets();paintMeters();$("portDialog").showModal();
 });

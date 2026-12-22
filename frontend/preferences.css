@@ -1,0 +1,29 @@
+/* 网络偏好和仪表盘编辑共用已有颜色变量，避免透明度和亮色主题下提示失去对比度。 */
+#pacFields,#tunFields{border:0;min-inline-size:0;margin:0;padding:0}
+#pacFields:disabled,#tunFields:disabled{opacity:.7}
+#pacState{font-size:12px;color:var(--muted);margin-inline-start:6px;font-weight:400}
+#tunInterface,#pacScript{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;max-width:100%}
+#tunInterface{width:164px}
+#pacScript{resize:vertical;min-height:120px;font:12px/1.65 ui-monospace,monospace}
+#pacScript:focus,#tunInterface:focus{outline:2px solid var(--primary);outline-offset:1px}
+#pacForm .button-row,#dashboardDialog .button-row{align-items:center;flex-wrap:wrap}
+#pacForm #savePac,#dashboardDialog #dashboardCancel{margin-inline-start:auto}
+#pacForm .setting-toggle b{font-size:14px}
+#dashboardDialog{width:min(460px,92vw);max-height:90vh;overflow:auto}
+#dashboardDialog p{color:var(--muted);font-size:13px}
+#dashboardDialog #dashboardError{color:var(--red)}
+#dashboardItems>div{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);cursor:grab}
+#dashboardItems label{display:flex;align-items:center;gap:8px;flex:auto;cursor:pointer;min-height:32px}
+#dashboardItems input{width:16px;height:16px}
+#editDashboard{flex:none;background:var(--surface);border:1px solid var(--line);color:var(--ink);width:32px;height:32px;border-radius:9px}
+#editDashboard svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;fill:none}
+#view-dashboard .deck>[hidden]{display:none!important}
+
+button.subscription-icon{border:0;padding:0}
+button.subscription-icon:hover{outline:2px solid var(--primary)}
+#shareQr,#importDraft{width:min(410px,92vw);max-height:90vh;overflow:auto}
+#shareQr p,#importDraft p{overflow-wrap:anywhere;color:var(--muted)}
+#importDraft #draftLabel{font:600 15px/1.55 ui-monospace,monospace;color:var(--ink)}
+#shareQr .button-row,#importDraft .button-row{justify-content:flex-end;flex-wrap:wrap}
+#qrCanvas{width:min(100%,320px,48vh);height:auto;image-rendering:pixelated;margin:auto}
+#qrCanvas:not([hidden]){display:block}

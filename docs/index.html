@@ -6,7 +6,7 @@
     <title>PortShunt 多端口代理 | Windows 和 macOS 的 MultiPortProxy 替代方案</title>
     <meta
       name="description"
-      content="PortShunt（原 PortWeaver）是开源多端口代理工具。用 Clash 订阅为每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口，多个节点同时在线。提供 Windows x64、Apple Silicon Mac 下载和 MultiPortProxy 迁移指南。"
+      content="PortShunt（原 PortWeaver）是开源多端口代理工具。让多个 Clash 节点同时在线，为每个浏览器分配独立的 HTTP 或 SOCKS5 端口。提供 Windows x64、Apple Silicon Mac 下载和 MultiPortProxy 迁移指南。"
     />
     <meta name="google-site-verification" content="XPx2f8XADNTlALhEVgmMiWzHKoRJBDTTPPwJSqIns1E" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/" />
@@ -85,8 +85,10 @@
             </summary>
             <div class="popover">
               <a href="browser-proxy/">浏览器代理设置</a>
+              <a href="browser-ip/">Edge 与 Firefox 独立代理</a>
               <a href="clash-multiple-nodes/">同时使用多个 Clash 节点</a>
               <a href="multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="windows/">Windows 安装与端口设置</a>
               <a href="macos/">Mac 安装与端口设置</a>
               <a href="tun/">TUN 设置与网络恢复</a>
               <a href="providers/">外部集合与地理规则</a>
@@ -141,8 +143,7 @@
           ></a>
           <h1 id="headline">一个节点，<br />一个端口</h1>
           <p>
-            用 PortShunt（原 PortWeaver）给每个浏览器环境分配独立的 HTTP 或 SOCKS5
-            端口。切换系统线路时，固定端口仍走原来的节点。
+            PortShunt（原 PortWeaver）是开源多端口代理工具。你可以同时运行多个 Clash 节点，为每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口。
           </p>
           <div class="actions">
             <a class="cta" href="#download"
@@ -366,20 +367,29 @@
           <a href="browser-proxy/"
             >指纹浏览器代理设置<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
           ></a>
-          <a href="clash-multiple-nodes/"
-            >跨订阅使用多个 Clash 节点<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          <a href="browser-ip/"
+            >Edge 与 Firefox 独立代理<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="browser-proxy/#lan"
+            >局域网设备代理设置<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="windows/"
+            >Windows 安装与端口设置<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
           ></a>
           <a href="macos/"
             >Mac 安装与端口设置<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="multiportproxy/"
+            >MultiPortProxy 对比与迁移<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="clash-multiple-nodes/"
+            >跨订阅使用多个 Clash 节点<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
           ></a>
           <a href="tun/"
             >TUN 设置与恢复指南<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
           ></a>
           <a href="providers/"
             >外部集合与地理规则<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
-          ></a>
-          <a href="multiportproxy/"
-            >旧版配置迁移指南<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
           ></a>
         </nav>
       </section>
@@ -407,6 +417,8 @@
             <p>
               多端口代理让同一台电脑同时提供多个本地代理入口。比如把浏览器 A 设为 127.0.0.1 的 20001 端口，浏览器 B 设为
               20002，两个环境就能分别使用不同节点。已指定本地端口的浏览器无需开启系统代理。
+              <a class="text-link" href="browser-ip/">查看 Edge 和 Firefox 的设置与出口验证步骤
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg></a>
             </p>
           </details>
           <details>

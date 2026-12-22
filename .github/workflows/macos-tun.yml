@@ -1,24 +1,57 @@
-name: Apple Silicon TUN
+name: macOS
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/portshunt-stable]
-    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'resources/cores/**', 'scripts/smoke-tun.py', '.github/workflows/macos-tun.yml']
+    branches: [main, codex/portshunt-stable, codex/portshunt-v1-1.0]
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'resources/cores/**', 'scripts/smoke-tun.py', 'scripts/prepare-core.py', 'scripts/cores.json', 'scripts/package-macos.py', 'icons/**', 'build.rs', '.github/workflows/macos-tun.yml']
 permissions:
   contents: read
 jobs:
   tunnel:
-    runs-on: macos-15
-    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            core: darwin-arm64
+            directory: resources/cores
+          - os: macos-15-intel
+            arch: x86_64
+            core: darwin-amd64
+            directory: resources/cores/darwin-amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo build --locked
+      - name: Verify native engine and desktop tests
+        run: |
+          python3 scripts/prepare-core.py ${{ matrix.core }}
+          # Intel 链接器不会像 Apple Silicon 一样自动签名。测试也要验证真实的
+          # SecCode 身份，因此先给刚构建的测试二进制本地签名，保留相同的校验强度。
+          test_path="$(cargo test --locked --no-run --message-format=json | jq -r 'select(.profile.test == true and .executable != null) | .executable')"
+          codesign --force --sign - --timestamp=none "$test_path"
+          codesign --verify --strict "$test_path"
+          "$test_path"
+          cargo build --locked
       - name: Verify native utun traffic, switching, shutdown and parent loss
         run: |
-          gzip -dc resources/cores/mihomo.gz > "$RUNNER_TEMP/mihomo"
+          gzip -dc "${{ matrix.directory }}/mihomo.gz" > "$RUNNER_TEMP/mihomo"
           chmod 700 "$RUNNER_TEMP/mihomo"
           python3 scripts/smoke-tun.py "$PWD/target/debug/portshunt" "$RUNNER_TEMP/mihomo"
+      - name: Bundle, sign and verify the app, update archive and disk image
+        run: |
+          for xcode in /Applications/Xcode_26*.app; do
+            if [ -d "$xcode" ]; then sudo xcode-select --switch "$xcode"; break; fi
+          done
+          xcodebuild -version
+          python3 scripts/package-macos.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PortShunt-macOS-${{ matrix.arch }}
+          path: target/release/bundle/dmg/PortShunt_*
+          if-no-files-found: error

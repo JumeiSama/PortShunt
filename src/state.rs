@@ -131,6 +131,10 @@ pub struct Subscription {
 #[serde(rename_all = "camelCase")]
 #[derive(Default)]
 pub struct AppState {
+    #[serde(default)]
+    pub pac: crate::pac::Settings,
+    #[serde(default)]
+    pub display: DisplaySettings,
     // 备注归本地端口所有，切换上游不搬动浏览器身份。失效记录只存展示信息，
     // 不保留可被路由选中的旧凭据，防止刷新后误连已经撤销的节点。
     #[serde(default)]
@@ -147,8 +151,52 @@ pub struct AppState {
     pub databases: crate::resources::Databases,
     #[serde(default)]
     pub selection: crate::profile::Selection,
+    // 自定义线路独立于服务商的订阅。旧版本没有该项时保持直达各节点、固定出口的行为。
+    #[serde(default)]
+    pub advanced: crate::advanced::Plans,
 }
 
+/// 仅保存用户选中的卡片键，顺序即显示顺序。由客户端决定卡片内容和布局，
+/// 配置和备份中没有模板、选择器或可执行代码，也不依赖每次启动的回环端口。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct DisplaySettings {
+    pub language: String,
+    pub dashboard: Vec<String>,
+}
+impl Default for DisplaySettings {
+    fn default() -> Self {
+        Self {
+            language: "zh-CN".into(),
+            dashboard: Self::CARDS.iter().map(|s| (*s).into()).collect(),
+        }
+    }
+}
+impl DisplaySettings {
+    pub const CARDS: [&'static str; 6] = [
+        "routes",
+        "monitor",
+        "quality",
+        "services",
+        "usage",
+        "subscription",
+    ];
+    pub fn validate(&self) -> Result<(), String> {
+        if !matches!(self.language.as_str(), "zh-CN" | "en" | "system") {
+            return Err("请选择支持的显示语言".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        if self.dashboard.is_empty()
+            || self
+                .dashboard
+                .iter()
+                .any(|s| !Self::CARDS.contains(&s.as_str()) || !seen.insert(s))
+        {
+            return Err("仪表盘需要保留至少一项，且卡片不能重复".into());
+        }
+        Ok(())
+    }
+}
 #[derive(Clone, Default, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct PortInfo {
@@ -212,6 +260,9 @@ pub struct StateStore {
     pub data: RwLock<AppState>,
     logs: Mutex<VecDeque<String>>,
     pub dns: Mutex<crate::dns::Journal>,
+    pub requests: Mutex<crate::traffic::requests::Journal>,
+    pub quality: Mutex<crate::quality::QualityBook>,
+    pub port_health: Mutex<crate::api::port_health::Health>,
     // 等待确认的正文只保留在当前实例的内存里，不通过状态轮询或备份序列化。
     pub(crate) reviews: Mutex<crate::api::config_api::Reviews>,
     pub(crate) history_writes: Mutex<()>,
@@ -257,6 +308,11 @@ impl StateStore {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
             dns: Default::default(),
+            requests: Default::default(),
+            port_health: Default::default(),
+            quality: Mutex::new(crate::quality::QualityBook::open(
+                file.with_extension("quality.json"),
+            )),
             reviews: Default::default(),
             history_writes: Default::default(),
             file,
@@ -280,6 +336,18 @@ impl StateStore {
     pub fn save(&self) -> Result<(), String> {
         let _guard = self.writes.lock().expect("save lock poisoned");
         self.write_snapshot(&self.snapshot())
+    }
+
+    /// 在磁盘提交成功前持有写锁，防止轮询读到随后需要撤销的临时值。
+    /// 仅用于不需要重载内核的设置，避免在写锁范围内等待外部程序和网络。
+    pub fn update_preferences(&self, apply: impl FnOnce(&mut AppState)) -> Result<(), String> {
+        let _guard = self.writes.lock().expect("save lock poisoned");
+        let mut state = self.data.write().expect("state lock poisoned");
+        let mut next = state.clone();
+        apply(&mut next);
+        self.write_snapshot(&next)?;
+        *state = next;
+        Ok(())
     }
 
     pub fn set_hide_on_close(&self, enabled: bool) -> Result<(), String> {
@@ -378,9 +446,12 @@ impl StateStore {
     }
 
     pub fn log(&self, message: impl Into<String>) {
+        let message: String = message.into();
+        if message.contains("] dial ") {
+            self.requests.lock().unwrap().on_log(&message);
+        }
         let mut logs = self.logs.lock().expect("log lock poisoned");
         // 保留统一的本地时分秒，内核的时区、纳秒和重复字段不再进入显示缓冲区。
-        let message: String = message.into();
         logs.push_back(format!(
             "{}  {}",
             chrono::Local::now().format("%H:%M:%S"),
@@ -393,6 +464,7 @@ impl StateStore {
 
     pub fn clear_logs(&self) {
         self.logs.lock().unwrap().clear();
+        self.requests.lock().unwrap().clear_failures();
     }
     pub fn logs(&self) -> Vec<String> {
         self.logs
@@ -513,5 +585,32 @@ mod tests {
             serde_json::to_value(expected).unwrap()
         );
         fs::remove_file(path).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+    #[test]
+    fn display_settings_are_bounded_and_restore_order() {
+        let prefs: DisplaySettings =
+            serde_json::from_str(r#"{"language":"en","dashboard":["monitor","routes"]}"#).unwrap();
+        prefs.validate().unwrap();
+        assert_eq!(prefs.dashboard, ["monitor", "routes"]);
+        for value in [
+            r#"{"language":"foo"}"#,
+            r#"{"dashboard":[]}"#,
+            r#"{"dashboard":["quality","quality"]}"#,
+            r#"{"dashboard":["invalid"]}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<DisplaySettings>(value)
+                    .unwrap()
+                    .validate()
+                    .is_err()
+            );
+        }
+        let old: DisplaySettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old, DisplaySettings::default());
     }
 }

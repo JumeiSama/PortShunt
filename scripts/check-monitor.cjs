@@ -16,6 +16,8 @@ module.exports=async page=>{
   await page.locator('#pauseHistory').click();
   await page.getByRole('button',{name:'继续记录'}).click({timeout:3000});
   await page.locator('[data-view=connections]').click();
+  // 等待首个真实快照，避免网络响应稍慢时把空列表当作筛选结果。
+  await page.locator('.live-row').first().waitFor({timeout:4000});
   await page.locator('#protocolFilter').selectOption('UDP');
   assert.equal(await page.locator('.live-row').count(),1);
   await page.locator('#protocolFilter').selectOption('');

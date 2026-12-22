@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document", "/subscriptions/refresh", "/subscriptions/review"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document","/subscriptions/refresh","/subscriptions/review","/settings/pac","/import/preview","/subscriptions/share"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -181,6 +181,8 @@ function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}
 function delayLabel(node) { return node.delayMs == null ? "未测试" : node.delayMs < 0 ? "连接失败" : `${node.delayMs} ms`; }
 // 本地握手只能确认内核接收请求。拨号结果由实际连接产生，空闲时不推断远端可用。
 function fixedStatus(node) {
+  const blocked=appState.advanced?.blocked?.[node.id];
+  if(blocked)return {status:"链路已阻断",detail:blocked};
   const h=appState.portsHealth, event=h?.events?.[node.localPort];
   const fault=h?.local;
   const status=node.needsImport?'需重新导入':fault?'等待恢复':!node.listening?'未监听':
@@ -202,7 +204,7 @@ function nodeRow(node, selectable) {
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
-    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info):''}</td>
+    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info)+(window.psRouting?.row(node)||''):''}</td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed || node.needsImport?'<small class="port-live" title="'+escapeHtml(health.detail)+'">'+health.status+'</small>':''}</td>
     ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'">'+escapeHtml(node.server)+':'+node.remotePort+'</td>'}
     ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
@@ -546,7 +548,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -628,8 +630,11 @@ function renderState() {
   syncTun();
   systemCommands();
   syncClosePreference();
+  syncPersonalization();
+  if (appState.hasImport) void window.psOfferImport?.();
   if (!settingsDirty) {
     loadAdvanced();
+    fillTunOptions(appState.settings.network?.tun);
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=appState.settings.network?.[k] ?? (k==="wakeRestart"));
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
@@ -764,7 +769,7 @@ function showSaveState(pending) {
   $("settingsNotice").textContent = pending ? "" : settingsDirty ? "有未保存的修改" : "设置已保存";
 }
 function markPreferencesDirty(event) {
-  if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
+  if (event.target.closest(".optics") || event.target === $("displayLanguage") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;
@@ -827,6 +832,7 @@ settingsForm.addEventListener("submit", async (event) => {
   const settings = {
     appearance:readLook(),
     network: {
+      tun: readTunOptions(),
       dnsPolicy:$("dnsPolicy").value.trim(),fakeFilter:$("fakeFilter").value.trim(),bypass:$("bypass").value.trim(),
       dns: $("dns").value.trim(),
       ...Object.fromEntries(networkFields.map(key => [key, $(key).checked])),

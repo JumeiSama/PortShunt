@@ -1,18 +1,22 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod advanced;
 mod api;
 mod app_icon;
 mod backup;
 mod core;
 mod dns;
 mod history;
+mod import_link;
 mod jobs;
 mod lan;
 #[cfg(target_os = "macos")]
 mod network_service;
+mod pac;
 mod parser;
 mod profile;
 mod profile_history;
 mod profile_patch;
+mod quality;
 mod resources;
 mod routing;
 mod shortcuts;
@@ -46,30 +50,18 @@ fn main() {
         }
         return;
     }
-    // 只有一个进程可以管理同一份恢复记录，避免第二个窗口误还原第一个窗口的系统代理。
-    let directory = state::app_dir();
-    std::fs::create_dir_all(&directory).expect("无法创建应用目录");
-    let instance = std::fs::File::create(directory.join("instance.lock")).expect("无法创建运行锁");
-    if instance.try_lock().is_err() {
-        eprintln!("PortShunt 已在运行或无法锁定配置目录");
-        return;
-    }
-    let store = StateStore::load();
-    // 一个新进程不继承磁盘里的运行状态，防止崩溃重启后界面误报代理仍在运行。
-    store.data.write().expect("state lock poisoned").running = false;
-    let cores = CoreManager::new(store.clone());
-    if let Err(e) = cores.disable_system() {
-        store.log(format!("[系统代理] 上次设置未能恢复：{e}"));
-    }
-    let (listener, address) = bind_local_server().expect("无法启动 PortShunt 本地接口");
-    let context = AppContext {
-        store: store.clone(),
-        cores: cores.clone(),
-    };
-
-    let url = format!("http://{address}");
-
-    let app = tauri::Builder::default()
+    // 桌面协议可能重复启动进程。先把链接交给已运行的实例，再由真正的主实例
+    // 取得数据目录锁并读取设置；第二个实例绝不能抢先恢复已有的系统代理。
+    let builder = tauri::Builder::default();
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if let [_, link] = args.as_slice() {
+            import_link::enqueue(link);
+        }
+        tray::show(app);
+    }));
+    let app = builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
@@ -79,14 +71,44 @@ fn main() {
                 .build(),
         )
         .setup(move |app| {
+            // 只有一个进程可以管理同一份恢复记录，避免第二个窗口误还原第一个窗口的系统代理。
+            let directory = state::app_dir();
+            std::fs::create_dir_all(&directory).expect("无法创建应用目录");
+            let instance = std::fs::File::create(directory.join("instance.lock")).expect("无法创建运行锁");
+            if instance.try_lock().is_err() {
+                eprintln!("PortShunt 已在运行或无法锁定配置目录");
+                std::process::exit(0);
+            }
+            app.manage(instance);
+            let store = StateStore::load();
+            // 一个新进程不继承磁盘里的运行状态，防止崩溃重启后界面误报代理仍在运行。
+            store.data.write().expect("state lock poisoned").running = false;
+            let cores = CoreManager::new(store.clone());
+            if let Err(e) = cores.disable_system() {
+                store.log(format!("[系统代理] 上次设置未能恢复：{e}"));
+            }
+            let (listener, address) = bind_local_server().expect("无法启动 PortShunt 本地接口");
+            let context = AppContext {
+                store: store.clone(),
+                cores: cores.clone(),
+            };
+
+            let url = format!("http://{address}");
+
             app.manage(context.clone());
+            #[cfg(any(windows, target_os = "linux"))]
+            if let [_, link] = std::env::args().collect::<Vec<_>>().as_slice() {
+                import_link::enqueue(link);
+            }
             tray::install(app)?;
             // 先初始化本机快捷键状态，再启动处理设置请求的回环服务。
             shortcuts::install(app.handle());
             tauri::async_runtime::spawn(context.cores.clone().watch_system());
+            tauri::async_runtime::spawn(context.cores.clone().watch_smart());
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));
             tauri::async_runtime::spawn(jobs::schedule_tests(context.clone()));
+            tauri::async_runtime::spawn(api::port_health::schedule(context.clone()));
             let api_router =
                 router(context.clone(), address).layer(axum::Extension(app.handle().clone()));
             #[cfg(windows)]
@@ -133,6 +155,18 @@ fn main() {
         .expect("构建 PortShunt 桌面窗口失败");
 
     app.run(move |handle, event| {
+        let Some(context) = handle.try_state::<AppContext>() else {
+            return;
+        };
+        let store = &context.store;
+        let cores = &context.cores;
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { ref urls } = event {
+            for url in urls.iter().take(4) {
+                import_link::enqueue(url.as_str());
+            }
+            tray::show(handle);
+        }
         #[cfg(target_os = "macos")]
         if matches!(event, tauri::RunEvent::Reopen { .. }) {
             tray::show(handle);
@@ -168,6 +202,9 @@ fn main() {
                 eprintln!("退出时未能恢复系统代理：{e}");
             }
             // 真正退出时提交最后不足 30 秒的增量。隐藏到托盘时采样保持运行。
+            if let Err(e) = store.quality.lock().unwrap().flush() {
+                eprintln!("{e}");
+            }
             if let Err(e) = cores.history.lock().unwrap().flush() {
                 eprintln!("{e}");
             }

@@ -56,14 +56,29 @@ fn route(target: &str) -> Result<String, String> {
         ))
         .env("PS_TUN_TARGET", target)
         .output();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let result = Command::new("false").arg(target).output();
+    #[cfg(target_os = "linux")]
+    let result = {
+        let mut ip = Command::new("/usr/sbin/ip");
+        // 查看主路由表的真实缺省出口。普通流量使用策略路由，由 ip route get 验证。
+        if target == "default" {
+            ip.args(["-4", "route", "show", "table", "main", "default"]);
+        } else {
+            ip.args(["-4", "route", "get", target]);
+        }
+        ip.output()
+    };
     let out = result.map_err(|_| "不能读取系统路由表")?;
     let text = String::from_utf8_lossy(&out.stdout);
     #[cfg(target_os = "macos")]
     let text = text
         .lines()
         .find_map(|s| s.trim().strip_prefix("interface:"))
+        .unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    let text = text
+        .split_ascii_whitespace()
+        .skip_while(|v| *v != "dev")
+        .nth(1)
         .unwrap_or_default();
     let name = text.trim();
     if !out.status.success() || name.is_empty() || name.chars().any(char::is_control) {
@@ -98,8 +113,8 @@ pub fn active_uplink(device: &str) -> Result<String, String> {
         )).output().map_err(|_|"无法检查默认网络")?;
         String::from_utf8_lossy(&result.stdout).trim().to_owned()
     };
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let physical = String::new();
+    #[cfg(target_os = "linux")]
+    let physical = route("default")?;
     if physical.is_empty()
         || physical == device
         || physical.starts_with("utun")
@@ -140,10 +155,11 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
         .env("PS_TUN_ARGS", args.join(" "));
         cmd
     };
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     let mut cmd = {
-        let mut cmd = Command::new(exe);
-        cmd.args(args);
+        // 交由发行版的 PolicyKit 授权，不保存密码，也不给应用或内核永久能力。
+        let mut cmd = Command::new("/usr/bin/pkexec");
+        cmd.arg(exe).args(args);
         cmd
     };
     cmd.stdin(Stdio::null())
@@ -362,7 +378,7 @@ fn config(port: u16, ipv6: bool, control: u16, secret: &str, options: &TunOption
         "rules":["MATCH,local"]
     });
     options.configure(&mut cfg["tun"]);
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "linux")) {
         cfg["tun"]["device"] = json!("PortShunt");
     }
     cfg
@@ -379,6 +395,9 @@ impl WorkDir {
         // 只在管理员可写的目录中新建随机子目录，不复用普通用户的数据目录和解压缓存。
         let root = if cfg!(windows) {
             r"C:\Program Files"
+        } else if cfg!(target_os = "linux") {
+            // /run 常以 noexec 挂载；私有临时目录只在特权会话存活时存在。
+            "/var/lib"
         } else {
             "/private/var/run"
         };
@@ -463,8 +482,16 @@ impl Adapter {
             .arg(&dir.0)
             .args(["-f", "-"])
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(if cfg!(debug_assertions) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
+            .stderr(if cfg!(debug_assertions) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
             .spawn()
             .map_err(|_| "启动网卡内核失败")?;
         let mut run = Self {
@@ -644,7 +671,13 @@ pub(crate) fn serve(
                         active = Some(run);
                         result
                     }
-                    Err(_) => Err(4),
+                    Err(error) => {
+                        // 错误只包含固定阶段，不含用户目标或口令，方便隔离测试定位权限问题。
+                        #[cfg(debug_assertions)]
+                        eprintln!("TUN: {error}");
+                        let _ = error;
+                        Err(4)
+                    }
                 },
                 _ => Err(2),
             };

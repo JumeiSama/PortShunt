@@ -25,6 +25,7 @@ const PROXY: u8 = 1;
 // 扩展协议使用独立操作码。旧服务会拒绝未知帧，避免把列表长度误读为代理端口。
 const WITH_BYPASS: u8 = 3;
 const TUN: u8 = 2;
+const WITH_PAC: u8 = 4;
 static PROXY_LINK: Mutex<Option<UnixStream>> = Mutex::new(None);
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
@@ -200,11 +201,28 @@ pub fn open_tun() -> Result<UnixStream, String> {
 }
 
 // 连接的生命周期就是代理的生命周期。若桌面端崩溃，服务收到 EOF 后仍会主动恢复。
-pub fn change_proxy(id: &str, port: u16, extra: &[String]) -> Result<(), String> {
+pub fn change_proxy(
+    id: &str,
+    port: u16,
+    extra: &[String],
+    pac: Option<&crate::pac::Endpoint>,
+) -> Result<(), String> {
     let mut link = PROXY_LINK.lock().unwrap();
     if link.is_none() {
-        let mut session = connect(if extra.is_empty() { PROXY } else { WITH_BYPASS })?;
-        if !extra.is_empty() {
+        let mut session = connect(if pac.is_some() {
+            WITH_PAC
+        } else if extra.is_empty() {
+            PROXY
+        } else {
+            WITH_BYPASS
+        })?;
+        if let Some(pac) = pac {
+            pac.validate()?;
+            session
+                .write_all(&pac.port.to_be_bytes())
+                .and_then(|_| session.write_all(pac.token.as_bytes()))
+                .map_err(|_| REPAIR)?;
+        } else if !extra.is_empty() {
             let list = extra.join("\n");
             let n = u16::try_from(list.len()).map_err(|_| "绕过列表过长")?;
             session
@@ -244,15 +262,16 @@ unsafe extern "C" {
     fn portshunt_verify_peer(fd: i32, owner: u32) -> bool;
 }
 
-fn proxy_session(stream: UnixStream, extra: Vec<String>) {
+fn proxy_session(stream: UnixStream, extra: Vec<String>, pac: Option<crate::pac::Endpoint>) {
     // 不信任客户端提交的旧代理地址或恢复路径。由管理员端独立读取、备份、逐字段恢复。
     let mut proxy = Controller::new(Platform, BACKUP.into());
-    proxy_protocol(stream, &mut proxy, extra);
+    proxy_protocol(stream, &mut proxy, extra, pac);
 }
 pub(crate) fn proxy_protocol<B: Backend>(
     mut stream: UnixStream,
     proxy: &mut Controller<B>,
     extra: Vec<String>,
+    pac: Option<crate::pac::Endpoint>,
 ) {
     let mut buf = [0u8; 2];
     let mut network = [0u8; 32];
@@ -268,7 +287,13 @@ pub(crate) fn proxy_protocol<B: Backend>(
         let result = match port {
             0 => proxy.restore(),
             1024.. if proxy.status().port == Some(port) => proxy.guard().map(|_| ()),
-            1024.. => proxy.enable_for_network("system".into(), port, Some(network), extra.clone()),
+            1024.. => proxy.enable_mode(
+                "system".into(),
+                port,
+                Some(network),
+                extra.clone(),
+                pac.clone(),
+            ),
             _ => break,
         };
         if stream.write_all(&[u8::from(result.is_ok())]).is_err() || port == 0 {
@@ -288,7 +313,7 @@ fn handle(mut stream: UnixStream) -> std::io::Result<()> {
     stream.read_exact(&mut op)?;
     match op[0] {
         PING => stream.write_all(&[1])?,
-        PROXY | WITH_BYPASS => {
+        PROXY | WITH_BYPASS | WITH_PAC => {
             let Ok(_exclusive) = PROXY_SLOT.try_lock() else {
                 return Ok(());
             };
@@ -310,8 +335,25 @@ fn handle(mut stream: UnixStream) -> std::io::Result<()> {
                     extra.push(host.to_owned());
                 }
             }
+            // PAC 只能指向本机的随机令牌文件，服务不接收外部 URL 或脚本。
+            let pac = if op[0] == WITH_PAC {
+                let mut p = [0; 2];
+                let mut token = [0; 32];
+                stream.read_exact(&mut p)?;
+                stream.read_exact(&mut token)?;
+                let ep = crate::pac::Endpoint {
+                    port: u16::from_be_bytes(p),
+                    token: String::from_utf8_lossy(&token).into_owned(),
+                };
+                if ep.validate().is_err() {
+                    return Ok(());
+                }
+                Some(ep)
+            } else {
+                None
+            };
             stream.set_read_timeout(None)?;
-            proxy_session(stream, extra);
+            proxy_session(stream, extra, pac);
         }
         TUN => {
             let Ok(_exclusive) = TUN_SLOT.try_lock() else {

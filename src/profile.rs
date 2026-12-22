@@ -1,4 +1,7 @@
 //! 订阅只提供节点、组和路由数据。应用自己决定监听地址和控制接口，不能直接执行整份远程配置。
+#[path = "composite.rs"]
+mod composite;
+
 use crate::state::{AppState, ProxyNode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -214,11 +217,17 @@ pub struct Menu {
     pub members: Vec<String>,
     pub selected: String,
 }
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Catalog {
     pub source: String,
     pub mode: Mode,
     pub groups: Vec<Menu>,
+    // 自定义配置与普通订阅共享一个入口。只把允许作为出口的节点传给测速和托盘；
+    // 仅用作拨号中转的节点即使在同一内核内，也不自动出现在默认出口列表。
+    #[serde(skip)]
+    exits: HashSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
     pub skipped: usize,
     pub rules: usize,
     // UI 要定位规则真正的兜底目标，不能把全局选择器当成每条订阅的 MATCH。
@@ -249,8 +258,27 @@ fn source(n: &ProxyNode) -> &str {
     n.subscription_id.as_deref().unwrap_or("manual")
 }
 impl Catalog {
+    pub fn contains(&self, id: &str) -> bool {
+        self.exits.contains(id)
+    }
     pub fn new(state: &AppState) -> Self {
         let sel = &state.selection;
+        if sel.source.starts_with("custom:") {
+            // 旧备份缺少引用时也不可退回第一条订阅，否则会把原本限制在特定来源的流量送错出口。
+            return state
+                .advanced
+                .profiles
+                .iter()
+                .find(|p| p.id == sel.source)
+                .ok_or_else(|| "自定义配置已不存在，请重新选择来源".to_owned())
+                .and_then(|p| p.catalog(state, false))
+                .unwrap_or_else(|error| Self {
+                    source: sel.source.clone(),
+                    mode: sel.mode.clone(),
+                    issue: Some(error),
+                    ..Default::default()
+                });
+        }
         let current = state
             .nodes
             .iter()
@@ -368,6 +396,8 @@ impl Catalog {
             .find_map(|rule| rule.strip_prefix("MATCH,"))
             .and_then(|target| names.values().find(|id| alias(id) == target).cloned());
         Self {
+            exits: nodes.iter().map(|n| n.id.clone()).collect(),
+            issue: None,
             catchall,
             invalid_override,
             source: current.into(),
@@ -404,14 +434,15 @@ impl Catalog {
     }
     pub fn config(&self, state: &AppState, port: u16) -> Result<Value, String> {
         let mut groups = vec![];
-        let mut proxies = vec![];
+        let mut proxies = crate::advanced::Proxies::default();
         let mut rules = vec![];
         if self.mode != Mode::Direct {
+            if let Some(issue) = &self.issue {
+                return Err(issue.clone());
+            }
             let root = self.groups.first().ok_or("请先导入订阅或节点")?;
-            for n in state.nodes.iter().filter(|n| source(n) == self.source) {
-                let mut proxy = n.proxy.clone();
-                proxy["name"] = json!(alias(&n.id));
-                proxies.push(proxy);
+            for n in state.nodes.iter().filter(|n| self.contains(&n.id)) {
+                proxies.add(alias(&n.id), crate::advanced::path(state, n, None));
             }
             for g in &self.groups {
                 let mut opts = self.options.get(&g.id).cloned().unwrap_or(json!({}));
@@ -419,7 +450,10 @@ impl Catalog {
                 opts["type"] = json!(g.kind);
                 let mut members = g.members.clone();
                 // select 以首项作为初始选择。每次启动禁用内核缓存，保证界面保存的选择优先。
-                if g.kind == "select" {
+                if matches!(g.kind.as_str(), "select" | "smart") {
+                    // 智能组使用本机 24 小时记录决策，内核只负责立即执行选择，
+                    // 不再叠加另一套 url-test 选择逻辑或发送第二轮定时请求。
+                    opts["type"] = json!("select");
                     members.sort_by_key(|id| id != &g.selected)
                 } else {
                     if opts.get("url").is_none() {
@@ -478,7 +512,7 @@ impl Catalog {
         } else {
             rules.push("MATCH,DIRECT".into());
         }
-        let mut cfg = json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies,"proxy-groups":groups,"rules":rules});
+        let mut cfg = json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies.values,"proxy-groups":groups,"rules":rules});
         // 只给该订阅的系统代理/TUN 规则引擎合并本地覆写。固定端口不继承其他来源设置。
         crate::profile_patch::effective_network(state, &self.source)?.apply(&mut cfg)?;
         if self.mode == Mode::Rule {

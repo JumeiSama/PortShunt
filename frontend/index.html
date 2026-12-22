@@ -11,7 +11,10 @@
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/monitor.css">
   <link rel="stylesheet" href="/advanced.css">
+  <link rel="stylesheet" href="/health.css">
   <link rel="stylesheet" href="/editor.css">
+  <link rel="stylesheet" href="/preferences.css">
+  <link rel="stylesheet" href="/advanced-routing.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -119,6 +122,7 @@
       <section class="view active" id="view-dashboard">
         <div class="page-heading traffic-controls">
           <button type="button" id="dashRestart" data-restart="system" class="button core-restart" title="重启系统代理与 TUN 共用的规则内核，保留入口和线路。现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启系统内核</span></button>
+          <button id="editDashboard" type="button" class="icon-action" title="自定义仪表盘" aria-label="自定义仪表盘"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M9 3v6m8 6v6M3 12h12m4 0h2M15 9v6"/></svg></button>
           <label for="trafficScope">流量范围</label>
           <select id="trafficScope"><option value="system" selected>系统代理 / TUN</option><option value="all">全部代理</option><option value="ports">多端口</option></select>
         </div>
@@ -229,6 +233,11 @@
               <button class="link-button" data-goto="routing">系统规则 ↗</button>
             </div>
             <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select><strong id="routeValue" hidden></strong></div>
+            <div class="routing-shortcuts">
+              <button class="link-button" id="openComposite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>自定义配置</button>
+              <button class="link-button" id="openChain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg>代理链</button>
+              <span id="routingPath"></span>
+            </div>
             <p id="systemNetwork"></p><small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
           </section>
           <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
@@ -271,13 +280,14 @@
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
-          <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
+          <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button type="button" class="button button-small" data-read-qr>识别二维码</button><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
           <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <p id="portHealthSummary" class="muted" hidden></p>
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
             <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
+            <button class="button button-small" id="openHealth" aria-haspopup="dialog"><span>端口健康</span><b id="healthCount" hidden></b></button>
             <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
@@ -295,7 +305,7 @@
         </div>
         <div id="subscriptionList">
           <section class="panel">
-            <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div></div>
+            <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div><button type="button" class="button button-small" data-read-qr>识别二维码</button></div>
             <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details>
             <div class="subscription-form">
               <label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label>
@@ -341,20 +351,43 @@
           <div class="panel-foot"><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
         <details class="panel extra"><summary>当前订阅的规则覆写</summary><p>每行一条，按自定义规则、覆写、订阅原始规则的顺序匹配。刷新订阅会保留覆写。</p><textarea id="overrides" rows="5" placeholder="DOMAIN-SUFFIX,example.org,DIRECT&#10;GEOSITE,category-ads-all,REJECT" aria-label="订阅规则覆写"></textarea><button id="saveOverrides" class="button">保存覆写</button><span id="overrideStatus" role="status"></span></details>
-        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2>当前订阅的原始规则</h2><p id="importedCount"></p></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
+        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2 id="importedTitle">当前订阅的原始规则</h2><p id="importedCount"></p><button type="button" class="link-button" id="editCompositeRules" hidden>编辑配置规则</button></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
       </section>
 
       <section class="view" id="view-connections">
         <div class="page-heading"><div class="segments" id="connectionScopes" aria-label="连接入口"><button data-scope-id="system" aria-pressed="true">系统代理 / TUN</button><button data-scope-id="ports" aria-pressed="false">多端口代理</button></div></div>
         <section class="panel monitor-panel">
           <div id="liveStats"></div>
+          <div class="journal-actions">
+            <div id="requestState" role="group" aria-label="连接状态">
+              <button aria-pressed="true" data-state="active">活动</button>
+              <button aria-pressed="false" data-state="ended">已结束</button>
+              <button aria-pressed="false" data-state="failed">失败</button>
+              <button aria-pressed="false" data-state="all">全部</button>
+            </div>
+            <button id="filterHelp" class="link-button" aria-expanded="false" aria-controls="buildFilter">组合筛选</button>
+            <button id="archiveToggle" class="link-button">暂停记录</button>
+            <button id="archiveClear" class="link-button">清空记录</button>
+          </div>
+          <form id="buildFilter" class="monitor-tools" hidden>
+            <select id="filterMode" aria-label="条件类型"><option value="">包含</option><option value="-">排除</option></select>
+            <select id="filterField" aria-label="查找字段">
+              <option value="app">应用</option><option value="process">进程</option><option value="host">域名</option><option value="ip">目标 IP</option>
+              <option value="port">目标端口</option><option value="in">入口端口</option><option value="node">出口节点</option><option value="route">完整线路</option>
+              <option value="rule">命中规则</option><option value="error">失败原因</option>
+            </select>
+            <input type="search" class="search-input" id="filterValue" aria-label="条件内容" placeholder="输入条件值" maxlength="253" autocomplete="off" required>
+            <button class="button button-small">添加条件</button><button class="link-button" type="button" id="clearFilters">重置筛选</button>
+            <small>空格连接多个条件，减号表示排除。示例  app:Mail -host:example.org</small>
+          </form>
           <div class="monitor-tools">
-            <input type="search" class="search-input" id="connectionFilter" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
+            <input type="search" class="search-input" id="connectionFilter" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="搜索应用、域名、IP、端口或规则" aria-label="搜索连接">
             <select id="protocolFilter" aria-label="协议"><option value="">全部协议</option><option>TCP</option><option>UDP</option></select>
             <select id="liveOrder" aria-label="排序"><option value="start">最新连接</option><option value="download">下载最多</option><option value="upload">上传最多</option><option value="duration">时长最长</option></select>
             <button class="button" id="pauseLive">暂停刷新</button><button class="button danger" id="closeAll">断开全部</button>
           </div>
           <div class="monitor-strip"><span id="liveStatus"></span><button class="link-button" id="showFailures" hidden></button></div>
+          <p class="archive-note" id="archiveNotice"></p>
           <div id="connectionRows"></div>
           <button class="link-button" id="moreLive" hidden>显示更多连接</button>
         </section>
@@ -374,8 +407,12 @@
           <div id="historyTotals"></div>
           <div id="dailyBars" aria-label="每日上传与下载"></div>
           <div class="history-head">
-            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button></div>
+            <div id="rankBy" class="segments" aria-label="统计维度"><button data-rank="apps" aria-pressed="true">应用</button><button data-rank="nodes" aria-pressed="false">节点</button><button data-rank="subscriptions" aria-pressed="false">订阅</button><button data-rank="ports" aria-pressed="false">固定端口</button><button data-rank="domains" aria-pressed="false">域名</button></div>
             <span id="rankHint"></span>
+          </div>
+          <div id="domainTools" hidden>
+            <small>仅统计开启后可识别的域名。仅存于内存，关闭或退出即清空。</small>
+            <button class="button button-small" id="toggleDomains">本次运行开启</button>
           </div>
           <div id="historyRows"></div>
         </section>
@@ -414,6 +451,7 @@
                 </div>
               </div>
             </div>
+            <label class="preference-row"><span><b>显示语言</b><small>切换后立即生效。</small></span><select id="displayLanguage"><option value="zh-CN" lang="zh-CN" translate="no">简体中文</option><option value="en" lang="en" translate="no">English</option><option value="system">跟随系统</option></select></label>
             <details class="look-box"><summary>自定义主题</summary>
               <div class="look-grid">
                 <label>强调色<input id="accent" type="color" value="#185bda"></label>
@@ -474,8 +512,29 @@
             <div class="dns-actions"><button type="button" class="button button-small" id="openDns">查看记录</button><button type="button" class="button button-small" id="flushDns">清理 DNS 缓存</button><button type="button" class="button button-small" id="flushFake">清理 Fake-IP</button><small id="dnsActionNote" role="status"></small></div>
             <label class="preference-row dns-field"><span><b>系统代理绕过列表</b><small>保留原系统例外。每行一个域名、*.域名或 IP，下次开启系统代理生效。</small></span><textarea id="bypass" rows="3" placeholder="*.example.org"></textarea></label>
             <div id="bypassPills"></div>
+            <details class="look-box" id="tunOptions"><summary>高级 TUN 设置</summary>
+              <fieldset id="tunFields">
+                <label class="preference-row"><span><b>协议栈</b><small>Mixed 使用系统 TCP 栈和 gVisor UDP 栈。</small></span><select id="tunStack"><option value="mixed">Mixed</option><option value="system">System</option><option value="gvisor">gVisor</option></select></label>
+                <label class="preference-row"><span><b>最大传输单元 (MTU)</b><small>允许 1280 到 9000 字节，默认 1500。</small></span><input type="number" min="1280" max="9000" id="tunMtu" value="1500" required></label>
+                <label class="preference-row"><span><b>出口网卡</b><small>网卡断开时停止该线路，留空自动检测。</small></span><input id="tunInterface" list="tunInterfaces" type="text" maxlength="160" placeholder="自动检测" autocomplete="off" spellcheck="false"></label><datalist id="tunInterfaces"></datalist>
+                <label class="setting-toggle"><span><b>严格路由</b><small>限制未经过隧道的流量，可能影响局域网访问。</small></span><input id="tunStrict" type="checkbox"><i></i></label>
+                <label class="setting-toggle"><span><b>接管 DNS</b><small>将 UDP 和 TCP 的 53 端口查询转交虚拟网卡处理。</small></span><input id="tunDns" type="checkbox" checked><i></i></label>
+                <label class="preference-row dns-field"><span><b>排除网段</b><small>这些网段绕过虚拟网卡。每行一条 IPv4 或 IPv6 CIDR，最多 128 条。</small></span><textarea id="tunExclusions" rows="3" maxlength="8192" spellcheck="false" placeholder="192.168.0.0/16"></textarea></label>
+                <button type="button" class="link-button" id="tunDefaults">恢复 TUN 默认值</button>
+              </fieldset>
+              <small id="tunFieldHint" role="status"></small>
+            </details>
           </section>
         </form>
+        <details class="panel extra" id="pacPanel"><summary>自动代理配置 (PAC) <span id="pacState"></span></summary>
+          <p>关闭系统代理后可编辑。PAC 仅影响遵循系统代理设置的应用，不改变固定端口和 TUN。</p>
+          <form id="pacForm"><fieldset id="pacFields" disabled>
+            <label class="setting-toggle"><span><b>使用 PAC 模式</b></span><input type="checkbox" id="pacEnabled"><i></i></label>
+            <label class="setting-field">自定义脚本<textarea id="pacScript" rows="7" translate="no" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32768" placeholder="留空使用系统代理绕过列表"></textarea></label>
+            <p>自定义脚本会替代绕过列表。请仅使用可信脚本，保留 {{PROXY}} 占位符。系统会将它替换为当前本机代理地址。</p>
+            <div class="button-row"><button type="button" id="pacExample" class="link-button">填入示例</button><button type="button" id="pacDefault" class="link-button">使用默认脚本</button><button id="savePac" type="submit" class="button button-primary">保存 PAC</button></div>
+          </fieldset></form><p id="pacNotice" role="status"></p>
+        </details>
         <details class="panel extra"><summary>加密备份与恢复</summary><p>备份包括订阅、节点、端口、规则、集合和偏好。恢复前请先关闭多端口代理、系统代理和 TUN。地理库会按需重新下载。</p>
           <label class="setting-field">备份口令<input id="passphrase" type="password" autocomplete="off" placeholder="至少 10 个字符，请妥善保管"></label>
           <div class="file-row"><button class="button" data-backup="export">备份到下载目录</button><input type="file" id="backupFile" accept=".psbackup" aria-label="选择备份文件"><button class="button" data-backup="restore">从文件恢复</button></div>
@@ -491,6 +550,30 @@
 
     </main>
   </div>
+  <input type="file" accept="image/png,image/jpeg,image/webp" id="qrFile" hidden>
+  <dialog id="importDraft" aria-labelledby="draftTitle">
+    <h2 id="draftTitle">检查导入来源</h2>
+    <p id="draftLabel" translate="no"></p>
+    <p>确认后只填入表单。请核对来源和下载路线，再手动导入。</p>
+    <p id="draftOverwrite" hidden>继续会替换表单里尚未导入的内容。</p>
+    <div class="button-row"><button class="button" id="draftCancel" autofocus>取消</button><button class="button button-primary" id="draftApply">填入表单</button></div>
+  </dialog>
+  <dialog id="shareQr" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">订阅二维码</h2>
+    <p>二维码包含完整订阅链接及访问凭据，仅向可信设备展示。</p>
+    <canvas id="qrCanvas" aria-label="订阅二维码" hidden></canvas>
+    <p id="shareStatus" role="status" translate="no"></p>
+    <div class="button-row"><button class="button" id="shareClose" autofocus>关闭</button><button class="button button-primary" id="shareShow">显示二维码</button></div>
+  </dialog>
+  <dialog id="dashboardDialog" aria-labelledby="dashboardTitle">
+    <form id="dashboardForm">
+      <h2 id="dashboardTitle">自定义仪表盘</h2>
+      <p>勾选要显示的卡片，拖动或使用箭头按钮调整顺序。</p>
+      <div id="dashboardItems"></div>
+      <p id="dashboardError" role="alert"></p>
+      <div class="button-row"><button type="button" id="dashboardDefault" class="link-button">恢复默认布局</button><button type="button" id="dashboardCancel" class="button">取消</button><button type="submit" class="button button-primary" id="dashboardSave">保存布局</button></div>
+    </form>
+  </dialog>
   <dialog id="updateDialog" aria-labelledby="newVersion"><h2 id="newVersion">安装更新</h2><p id="updateNotice"></p><p>安装时将关闭代理与 TUN，然后重新启动 PortShunt。</p><div class="update-actions"><button class="button" id="postpone">稍后</button><button class="button primary" id="installNow">安装并重启</button></div></dialog>
   <dialog id="editDialog" aria-labelledby="editTitle">
     <form id="editForm">
@@ -512,8 +595,54 @@
       <button class="button danger" id="confirmAction"></button>
     </div>
   </dialog>
+  <dialog id="healthDialog" aria-labelledby="healthTitle">
+    <header class="health-flex">
+      <h2 id="healthTitle">端口健康</h2>
+      <button class="link-button" id="healthReport">复制脱敏报告</button>
+      <button class="button button-small" id="healthClose" autofocus>关闭</button>
+    </header>
+    <div id="healthBody">
+      <div id="healthSummary"></div>
+      <details id="healthChanges" hidden>
+        <summary id="healthChangesTitle"></summary>
+        <div id="healthEvents"></div>
+        <button class="link-button" id="healthAck">标记已读</button>
+      </details>
+      <div class="health-flex health-tools">
+        <select id="healthMode" aria-label="健康视图">
+          <option value="all">全部固定端口</option><option value="current">勾选或筛选的端口</option>
+          <option value="issues">需检查</option><option value="repeat">重复 IP</option>
+          <option value="nodes">节点测速历史</option>
+        </select>
+        <input id="healthQuery" type="search" class="search-input" aria-label="筛选端口或节点" placeholder="端口、应用、节点、IP 或 ASN" maxlength="254" autocomplete="off">
+        <button id="healthScan" class="button button-primary button-small" disabled>检测当前列表</button>
+        <button id="healthCancel" class="button button-small danger" hidden>取消检测</button>
+      </div>
+      <div id="healthStatus" role="status"></div>
+      <div id="healthRows"></div>
+      <button id="healthMore" class="link-button" hidden>显示更多</button>
+    </div>
+    <footer>
+      <div class="health-flex">
+        <label for="healthInterval">全部监听端口的 IP 变化监控</label>
+        <select id="healthInterval">
+          <option value="0">关闭</option><option value="15">每 15 分钟</option>
+          <option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option>
+        </select>
+        <button class="link-button" id="healthPrivacy" aria-expanded="false" aria-controls="healthHelp">检测说明</button>
+        <button class="link-button danger" id="healthClear">清空健康记录</button>
+      </div>
+      <div id="healthHelp" hidden>
+        <p>监控开启后，仅经监听端口访问 icanhazip 或 ident.me。首次成功建立基线，后续按 IPv4 和 IPv6 分别提醒。IP 和变化仅保留在本次运行的内存中，最长 24 小时。</p>
+        <p>手动检测还会访问 IPQuery 和 gstatic。地区与 ASN 只关联同一 IP，重复仅比较同轮检测。节点统计基于近 24 小时默认网址的测速，抖动取相邻成功样本的延迟差绝对值均值。</p>
+        <p>脱敏报告不含地址、节点名、应用名、访问域名或凭据。仅在本机复制，不会自动发送。</p>
+      </div>
+      <p id="healthMessage" role="status"></p>
+    </footer>
+  </dialog>
   <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
     <h2 id="portTitle"></h2><div id="portStats"></div>
+    <button type="button" class="link-button" id="portRoute">前置节点与智能选路</button>
     <label class="setting-field">端口备注<input id="portNote" maxlength="120" placeholder="例如，浏览器环境 03 · 店铺账号"></label>
     <label class="setting-field">标签<input id="portTags" placeholder="用逗号分隔，最多 12 个"></label>
     <label class="setting-field">更换上游节点<input type="search" id="portQuery" placeholder="筛选可用节点或订阅"><select id="portTarget" aria-label="上游节点"></select></label>
@@ -522,6 +651,18 @@
     <p id="portError" role="alert"></p>
     <div class="button-row"><button id="releasePort" class="button danger" type="button">释放端口</button><button type="button" class="button" id="portCancel">取消</button><button class="button button-primary" type="submit" id="portSave">保存</button></div>
   </form></dialog>
+  <dialog id="routingStudio" aria-labelledby="routingTitle">
+    <div class="routing-frame">
+      <header><h2 id="routingTitle"></h2><button class="routing-x" id="routingClose" aria-label="关闭编辑器" type="button">×</button></header>
+      <div id="routingTools"></div>
+      <div id="routingContent"></div>
+      <footer><div role="status" aria-live="polite" id="routingStatus"></div><div class="routing-actions" id="routingActions"></div></footer>
+    </div>
+  </dialog>
+  <dialog id="routingConfirm" aria-labelledby="routingQuestion">
+    <h2 id="routingQuestion"></h2>
+    <div class="button-row"><button class="button" id="routingKeep">取消</button><button class="button danger" id="routingDiscard"></button></div>
+  </dialog>
   <div id="profileEditor"></div>
   <div id="toast" class="toast" role="status"></div>
   <!-- 独立于偏好表单，避免确认快捷键时将未完成的网络设置一并提交。 -->
@@ -540,6 +681,9 @@
     </form>
   </dialog>
   <script src="/app.js" defer></script>
+  <script src="/preferences.js" defer></script>
+  <script src="/qr.js" defer></script>
+  <script src="/import-link.js" defer></script>
   <script src="/shortcuts.js" defer></script>
   <script src="/system.js" defer></script>
   <script src="/resources.js" defer></script>
@@ -547,6 +691,8 @@
   <script src="/diagnostics.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
+  <script src="/advanced-routing.js" defer></script>
+  <script src="/health.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>

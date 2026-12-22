@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -57,8 +58,18 @@ def check(live, release_tag=None):
             return subprocess.check_output(['git', 'show', f'refs/tags/{release_tag}:{path}'], cwd=ROOT.parent)
         return (ROOT.parent / path).read_bytes()
 
-    # 用站点地图列出所有公开页面，避免只测首页而漏掉指南中的相对路径。
-    urls = [e.text for e in ElementTree.parse(ROOT / 'sitemap.xml').iterfind('.//{*}loc')]
+    # 按 url 逐项检查，而不是把 loc、lastmod 分开计数。这能发现同一页重复标日期、另一页漏标的情况。
+    # 日期由编辑按实际内容变更填写。检出仓库和重发静态资源都会改变文件时间，不能用它冒充内容更新。
+    sitemap = ElementTree.parse(ROOT / 'sitemap.xml').getroot()
+    ns = '{http://www.sitemaps.org/schemas/sitemap/0.9}'
+    assert sitemap.tag == ns + 'urlset'
+    urls = []
+    for entry in sitemap.findall(ns + 'url'):
+        loc, = entry.findall(ns + 'loc')
+        changed, = entry.findall(ns + 'lastmod')
+        day = date.fromisoformat(changed.text)
+        assert changed.text == day.isoformat() and day <= date.today(), (loc.text, changed.text)
+        urls.append(loc.text)
     assert all(u.startswith(BASE) and u.endswith('/') for u in urls)
     assert len(set(urls)) == len(urls), '站点地图中存在重复网址'
     assert set(urls) == {BASE + str(p.relative_to(ROOT))[:-10] for p in ROOT.rglob('index.html')}
@@ -91,6 +102,11 @@ def check(live, release_tag=None):
         else:
             crumbs = page.structured_data['BreadcrumbList']['itemListElement']
             assert [(c['position'], c['item']) for c in crumbs] == [(1, BASE), (2, url)], url
+            # 新指南会复用相同的导航布局，防止沿用模板的当前页标记或留下不可用的页内定位。
+            current, = page.tags_for('a', **{'aria-current': 'page'})
+            assert urljoin(url, current['href']) == url, url
+        ids = [a['id'] for _, a in page.tags if 'id' in a]
+        assert len(ids) == len(set(ids)), f'网页上有重复的锚点 {url}'
         for tag, attrs in page.tags:
             for attr in ['src', 'href', 'srcset']:
                 if attr not in attrs:
@@ -146,6 +162,16 @@ def check(live, release_tag=None):
     assert app['sameAs'] == 'https://github.com/JumeiSama/PortShunt'
     assert app['softwareVersion'] == json.loads(source('tauri.conf.json'))['version']
     assert captures['version'] == app['softwareVersion']
+    # 两份介绍面向不同语言的读者，但指向同一个软件。英文网页使用 en，桌面程序仍使用中文。
+    english = pages[BASE + 'en/']
+    intro = english.structured_data['WebPage']
+    assert intro['url'] == BASE + 'en/' and intro['inLanguage'] == 'en' and intro['name'] == english.title
+    assert intro['isPartOf']['@id'] == site['@id'] and intro['mainEntity']['@id'] == app['@id']
+    localized = english.structured_data['SoftwareApplication']
+    for key in ('@id', 'name', 'alternateName', 'url', 'sameAs', 'inLanguage', 'license', 'applicationCategory',
+                'operatingSystem', 'softwareVersion', 'downloadUrl', 'offers', 'image', 'screenshot'):
+        assert localized[key] == app[key], f'中英文软件信息不一致 {key}'
+    assert app['downloadUrl'] == app['sameAs'] + '/releases/tag/v' + captures['version']
     for url in [BASE, BASE+'en/']:
         downloads = [a['href'] for a in pages[url].tags_for('a') if '/releases/download/' in a.get('href','')]
         version = captures['version']
@@ -163,7 +189,7 @@ def check(live, release_tag=None):
         # 仅并发读取同一站点的自有文件，逐个比对内容以发现 CDN 上新旧版本混用。
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(verify_file, sorted(files)))
-    print(f'{len(pages)} pages, {len(files)} resources, live={live}: OK')
+    print(f'{len(pages)} pages, {len(files)} files including HTML, live={live}: OK')
 
 
 if __name__ == '__main__':

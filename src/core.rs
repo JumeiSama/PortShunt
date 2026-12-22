@@ -2,6 +2,8 @@
 mod fixed;
 #[path = "fixed_relay.rs"]
 mod fixed_relay;
+#[path = "smart.rs"]
+mod smart;
 #[path = "core_system.rs"]
 mod system_runtime;
 use crate::{
@@ -27,14 +29,8 @@ use std::{
 };
 pub(crate) use system_runtime::RestartScope;
 
-#[cfg(not(windows))]
-pub const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
-#[cfg(not(windows))]
-const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
-#[cfg(windows)]
-pub const MANIFEST: &str = include_str!("../resources/cores/windows-amd64/manifest.json");
-#[cfg(windows)]
-const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/windows-amd64/mihomo.gz");
+pub const MANIFEST: &str = include_str!(concat!(env!("PORTSHUNT_CORE_DIR"), "/manifest.json"));
+const MIHOMO_GZIP: &[u8] = include_bytes!(concat!(env!("PORTSHUNT_CORE_DIR"), "/mihomo.gz"));
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
@@ -66,6 +62,7 @@ pub struct CoreManager {
     fixed_health: Mutex<fixed::Health>,
     pub(crate) store: Arc<StateStore>,
     system: Mutex<Controller>,
+    pac_server: Mutex<Option<crate::pac::Server>>,
     system_run: Mutex<Option<system_runtime::SystemRun>>,
     // 健康信息只属于当前运行实例。用独立锁，避免前端读取状态时触发网络探测。
     recovery: Mutex<system_runtime::RecoveryStatus>,
@@ -103,12 +100,23 @@ impl CoreManager {
             #[cfg(target_os = "macos")]
             idle_tun: Mutex::default(),
             uplink: Mutex::default(),
+            pac_server: Mutex::default(),
             system: Mutex::new(Controller::new(
                 Platform,
                 store.directory().join("system-proxy.plist"),
             )),
             listeners: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// PAC 与系统代理共享生命周期。检查与写入不可分开，否则恰好启动时可能留下一份旧脚本。
+    pub fn set_pac(&self, settings: crate::pac::Settings) -> Result<(), String> {
+        settings.check()?;
+        let _guard = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        if self.has_system_proxy() {
+            return Err("请先关闭系统代理，再修改 PAC".into());
+        }
+        self.store.update_preferences(|s| s.pac = settings)
     }
 
     pub fn start(self: &Arc<Self>) -> Result<(), String> {
@@ -163,6 +171,7 @@ impl CoreManager {
         let mut state = self.store.data.write().expect("state lock poisoned");
         let mut next = state.clone();
         let result = edit(&mut next)?;
+        crate::advanced::prune(&mut next);
         // 主动移出/删除时清理备注，后续分配同一个号码不能继承上一个账号的标记。
         let assigned: std::collections::HashSet<_> = next
             .nodes
@@ -226,6 +235,9 @@ impl CoreManager {
             .expect("proxy lock poisoned")
             .restore()
             .inspect_err(|error| self.store.log(format!("[系统代理] 恢复失败：{error}")));
+        if result.is_ok() {
+            self.pac_server.lock().unwrap().take();
+        }
         // 若另一款工具已经接管，恢复操作可能没有写入，仍要结束原先的代理会话。
         #[cfg(target_os = "macos")]
         if result.is_ok() {
@@ -527,7 +539,11 @@ fn digest(bytes: &[u8]) -> String {
 fn current_target() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "darwin-arm64",
+        ("macos", "x86_64") => "darwin-amd64",
         ("windows", "x86_64") => "windows-amd64",
+        ("windows", "aarch64") => "windows-arm64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("linux", "x86_64") => "linux-amd64",
         _ => "unsupported",
     }
 }
@@ -595,7 +611,7 @@ mod tests {
 
 #[cfg(all(
     test,
-    any(windows, all(target_os = "macos", target_arch = "aarch64")),
+    any(windows, target_os = "macos", target_os = "linux"),
     not(feature = "signed-helpers")
 ))]
 mod engine_tests {

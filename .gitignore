@@ -4,4 +4,6 @@
 .DS_Store
 *.log
 
-/resources/cores/windows-amd64/
+/resources/cores/windows-*/
+/resources/cores/linux-*/
+/resources/cores/darwin-*/
