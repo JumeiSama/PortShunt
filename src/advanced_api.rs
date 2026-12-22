@@ -433,3 +433,92 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+
+// 需要安装仓库的前端依赖。此测试始终在临时目录与回环随机端口运行。
+// 浏览器用例仅放行读取状态、规则和本模块的 API，不会把测试当作系统代理切换。
+#[cfg(all(
+    test,
+    any(windows, all(target_os = "macos", target_arch = "aarch64")),
+    not(feature = "signed-helpers")
+))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "需要本机 Playwright 浏览器，运行 cargo test routing_live_browser -- --ignored"]
+async fn routing_live_browser() {
+    let root = std::env::temp_dir().join(new_id());
+    let store = StateStore::from_file(root.join("state.json"));
+    let ctx = AppContext {
+        store: store.clone(),
+        cores: CoreManager::new(store.clone()),
+    };
+    let mut s = AppState::default();
+    for id in ["personal", "office", "manual"] {
+        let sub = id != "manual";
+        let mut ids = vec![];
+        for i in 0..if sub { 6 } else { 501 } {
+            let mut n = parse_import(
+                "proxies: [{name: test, type: http, server: 127.0.0.1, port: 9}]",
+                sub.then(|| id.to_owned()),
+            )
+            .unwrap()
+            .remove(0);
+            n.id = format!("{id}-{i}");
+            n.name = if sub {
+                format!("香港 {i}")
+            } else {
+                format!("同名区域 / 节点 {i}")
+            };
+            n.proxy["name"] = json!(n.name);
+            ids.push(n.id.clone());
+            if n.id == "personal-0" || n.id == "office-1" {
+                n.enabled = true;
+                n.local_port = if id == "personal" { 20001 } else { 20002 };
+            }
+            s.nodes.push(n);
+        }
+        if sub {
+            s.subscriptions.push(Subscription {
+                id: id.into(),
+                name: if id == "personal" {
+                    "个人网络"
+                } else {
+                    "办公网络"
+                }
+                .into(),
+                url: String::new(),
+                download_route: Default::default(),
+                node_ids: ids,
+                updated_at: None,
+                profile: Default::default(),
+                quota: Default::default(),
+            });
+        }
+    }
+    s.selection.source = "personal".into();
+    *store.data.write().unwrap() = s;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let router = super::router(ctx, address);
+    let service = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let result = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("node")
+            .arg("scripts/check-routing.cjs")
+            .env("PORTSHUNT_ROUTING_TEST", format!("http://{address}"))
+            .env("PORTSHUNT_ROUTING_KEY", super::ui_key())
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    service.abort();
+    let _ = std::fs::remove_dir_all(root);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(store.snapshot().advanced.profiles.is_empty());
+    assert_eq!(
+        store.snapshot().advanced.ports["personal-0"].candidates,
+        ["office-1"]
+    );
+}

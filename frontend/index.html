@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/monitor.css">
   <link rel="stylesheet" href="/advanced.css">
   <link rel="stylesheet" href="/editor.css">
+  <link rel="stylesheet" href="/advanced-routing.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -229,6 +230,11 @@
               <button class="link-button" data-goto="routing">系统规则 ↗</button>
             </div>
             <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select><strong id="routeValue" hidden></strong></div>
+            <div class="routing-shortcuts">
+              <button class="link-button" id="openComposite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>自定义配置</button>
+              <button class="link-button" id="openChain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg>代理链</button>
+              <span id="routingPath"></span>
+            </div>
             <p id="systemNetwork"></p><small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
           </section>
           <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
@@ -341,7 +347,7 @@
           <div class="panel-foot"><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
         <details class="panel extra"><summary>当前订阅的规则覆写</summary><p>每行一条，按自定义规则、覆写、订阅原始规则的顺序匹配。刷新订阅会保留覆写。</p><textarea id="overrides" rows="5" placeholder="DOMAIN-SUFFIX,example.org,DIRECT&#10;GEOSITE,category-ads-all,REJECT" aria-label="订阅规则覆写"></textarea><button id="saveOverrides" class="button">保存覆写</button><span id="overrideStatus" role="status"></span></details>
-        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2>当前订阅的原始规则</h2><p id="importedCount"></p></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
+        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2 id="importedTitle">当前订阅的原始规则</h2><p id="importedCount"></p><button type="button" class="link-button" id="editCompositeRules" hidden>编辑配置规则</button></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
       </section>
 
       <section class="view" id="view-connections">
@@ -514,6 +520,7 @@
   </dialog>
   <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
     <h2 id="portTitle"></h2><div id="portStats"></div>
+    <button type="button" class="link-button" id="portRoute">前置节点与智能选路</button>
     <label class="setting-field">端口备注<input id="portNote" maxlength="120" placeholder="例如，浏览器环境 03 · 店铺账号"></label>
     <label class="setting-field">标签<input id="portTags" placeholder="用逗号分隔，最多 12 个"></label>
     <label class="setting-field">更换上游节点<input type="search" id="portQuery" placeholder="筛选可用节点或订阅"><select id="portTarget" aria-label="上游节点"></select></label>
@@ -522,6 +529,18 @@
     <p id="portError" role="alert"></p>
     <div class="button-row"><button id="releasePort" class="button danger" type="button">释放端口</button><button type="button" class="button" id="portCancel">取消</button><button class="button button-primary" type="submit" id="portSave">保存</button></div>
   </form></dialog>
+  <dialog id="routingStudio" aria-labelledby="routingTitle">
+    <div class="routing-frame">
+      <header><h2 id="routingTitle"></h2><button class="routing-x" id="routingClose" aria-label="关闭编辑器" type="button">×</button></header>
+      <div id="routingTools"></div>
+      <div id="routingContent"></div>
+      <footer><div role="status" aria-live="polite" id="routingStatus"></div><div class="routing-actions" id="routingActions"></div></footer>
+    </div>
+  </dialog>
+  <dialog id="routingConfirm" aria-labelledby="routingQuestion">
+    <h2 id="routingQuestion"></h2>
+    <div class="button-row"><button class="button" id="routingKeep">取消</button><button class="button danger" id="routingDiscard"></button></div>
+  </dialog>
   <div id="profileEditor"></div>
   <div id="toast" class="toast" role="status"></div>
   <!-- 独立于偏好表单，避免确认快捷键时将未完成的网络设置一并提交。 -->
@@ -547,6 +566,7 @@
   <script src="/diagnostics.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
+  <script src="/advanced-routing.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>
