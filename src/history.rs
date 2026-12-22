@@ -17,6 +17,12 @@ pub struct Totals {
     pub nodes: HashMap<String, u64>,
     pub subscriptions: HashMap<String, u64>,
     pub ports: HashMap<String, u64>,
+    // 只有用户明确开启时才在本次运行内汇总域名。硬性跳过序列化与反序列化，
+    // 即使流量文件恢复自旧版或备份导出逻辑改变，也不会把访问习惯落盘。
+    #[serde(skip)]
+    pub domains: HashMap<String, u64>,
+    #[serde(skip)]
+    pub tracked_bytes: u64,
 }
 pub fn add(map: &mut HashMap<String, u64>, name: &str, n: u64) {
     if n == 0 {
@@ -34,12 +40,14 @@ pub fn add(map: &mut HashMap<String, u64>, name: &str, n: u64) {
 impl Totals {
     pub fn merge(&mut self, other: &Self) {
         self.upload = self.upload.saturating_add(other.upload);
+        self.tracked_bytes = self.tracked_bytes.saturating_add(other.tracked_bytes);
         self.download = self.download.saturating_add(other.download);
         for (target, source) in [
             (&mut self.apps, &other.apps),
             (&mut self.nodes, &other.nodes),
             (&mut self.subscriptions, &other.subscriptions),
             (&mut self.ports, &other.ports),
+            (&mut self.domains, &other.domains),
         ] {
             for (name, n) in source {
                 add(target, name, *n);
@@ -58,6 +66,7 @@ pub struct History {
     dirty: bool,
     last: Instant,
     error: Option<String>,
+    track_domains: bool,
 }
 impl History {
     pub fn open(file: PathBuf) -> Self {
@@ -67,6 +76,7 @@ impl History {
             dirty: false,
             last: Instant::now(),
             error: None,
+            track_domains: false,
         };
         match fs::read(&result.file) {
             Ok(bytes) => match serde_json::from_slice(&bytes) {
@@ -93,9 +103,17 @@ impl History {
             .retain(|d, _| *d >= today - Duration::days(30) && *d <= today);
         self.dirty |= self.data.days.len() != before;
     }
-    pub fn record(&mut self, system: bool, delta: Totals) {
+    pub fn track_domains(&self) -> bool {
+        self.track_domains && !self.data.paused
+    }
+    pub fn record(&mut self, system: bool, mut delta: Totals) {
         if self.data.paused || (delta.upload == 0 && delta.download == 0) {
             return;
+        }
+        // 采样过程中关闭记录时，不能让迟到的增量重建已清空的数据。
+        if !self.track_domains {
+            delta.domains.clear();
+            delta.tracked_bytes = 0;
         }
         let date = Local::now().date_naive();
         if !self.data.days.contains_key(&date) {
@@ -161,6 +179,14 @@ impl History {
         self.prune(today);
         match action {
             "list" => (),
+            "domains-on" => self.track_domains = true,
+            "domains-off" => {
+                self.track_domains = false;
+                for day in self.data.days.values_mut().flatten() {
+                    day.domains.clear();
+                    day.tracked_bytes = 0;
+                }
+            }
             "clear" | "pause" | "resume" => {
                 if action == "resume" && self.error.is_some() && !self.dirty {
                     return Err("请先清空无法读取的历史文件".into());
@@ -199,7 +225,13 @@ impl History {
             }
             days.push(json!({"date":date.to_string(),"upload":up,"download":down}));
         }
-        Ok(json!({"totals":sum,"days":days,"paused":self.data.paused,"error":self.error}))
+        let mut result = json!({"totals":sum,"days":days,"paused":self.data.paused,"error":self.error,"trackDomains":self.track_domains});
+        // 仅受本机界面令牌保护的 POST 查询可以看到这一维度；开启前的流量不进入占比的分母。
+        if self.track_domains {
+            result["totals"]["domains"] = json!(sum.domains);
+            result["totals"]["trackedBytes"] = json!(sum.tracked_bytes);
+        }
+        Ok(result)
     }
 }
 
@@ -239,6 +271,36 @@ mod tests {
             12
         );
         let _ = fs::remove_file(file);
+    }
+    #[test]
+    fn domains_are_opt_in_session_only_and_clear_immediately() {
+        let file = std::env::temp_dir().join(crate::state::new_id() + ".traffic.json");
+        let mut h = History::open(file.clone());
+        let today = Local::now().date_naive();
+        let sample = || Totals {
+            download: 40,
+            tracked_bytes: 40,
+            domains: HashMap::from([("private.example".to_string(), 30)]),
+            ..Default::default()
+        };
+        h.record(false, sample());
+        let initial = h.query("domains-on", "today", "all", today).unwrap();
+        assert_eq!(initial["totals"]["trackedBytes"], 0);
+        assert_eq!(initial["totals"]["domains"], json!({}));
+        h.record(true, sample());
+        let result = h.query("list", "today", "all", today).unwrap();
+        assert_eq!(result["totals"]["trackedBytes"], 40);
+        assert_eq!(result["totals"]["download"], 80);
+        assert_eq!(result["totals"]["domains"]["private.example"], 30);
+        h.flush().unwrap();
+        assert!(!fs::read_to_string(&file).unwrap().contains("private"));
+        assert!(!History::open(file.clone()).track_domains());
+        h.query("domains-off", "today", "all", today).unwrap();
+        assert_eq!(
+            h.query("domains-on", "today", "all", today).unwrap()["totals"]["domains"],
+            json!({})
+        );
+        fs::remove_file(file).unwrap();
     }
     #[test]
     fn monday_week_can_cross_month_and_year() {

@@ -543,6 +543,7 @@ impl Baseline {
         tun: Option<TunReport>,
     ) -> Totals {
         let system = tun.is_some();
+        let track_domains = manager.history.lock().unwrap().track_domains();
         let mut delta = Totals::default();
         let mut exits = HashMap::new();
         let mut usage = manager.usage.lock().unwrap();
@@ -602,6 +603,15 @@ impl Baseline {
                 }
             }
             if amount > 0 {
+                if track_domains {
+                    let domain = m.host.trim_end_matches('.');
+                    // 原始 IP、URL 路径与异常主机名都不纳入域名榜；不做额外 DNS 查询以猜测归属。
+                    if crate::dns::plain_domain(domain)
+                        && domain.parse::<std::net::IpAddr>().is_err()
+                    {
+                        add(&mut delta.domains, &domain.to_ascii_lowercase(), amount);
+                    }
+                }
                 if !owner.app.is_empty() && !owner.inferred {
                     add(&mut delta.apps, &owner.app, amount);
                 }
@@ -619,6 +629,9 @@ impl Baseline {
         });
         delta.upload = current.upload - before.0;
         delta.download = current.download - before.1;
+        if track_domains {
+            delta.tracked_bytes = delta.upload.saturating_add(delta.download);
+        }
         if let Some(report) = tun {
             // TUN 历史使用网卡实测的应用增量，不用目标相同这一推断来记账。
             // 两个采样时钟存在偏差，只分配本轮剩余字节，不把跨日或暂停前的余额带入新记录。

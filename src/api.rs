@@ -297,7 +297,8 @@ async fn edit_node(
     Json(change): Json<NodeEdit>,
 ) -> Result<Json<Value>, ApiError> {
     let manager = context.cores.clone();
-    tokio::task::spawn_blocking(move || {
+    let edited_id = change.id.clone();
+    let changed_route = tokio::task::spawn_blocking(move || {
         manager.edit_nodes(|state| {
             let index = state
                 .nodes
@@ -333,6 +334,7 @@ async fn edit_node(
                 }
             }
             let node = &mut state.nodes[index];
+            let mut changed_route = false;
             if change.name.is_some() || change.server.is_some() || change.remote_port.is_some() {
                 if node.subscription_id.is_some() {
                     return Err("请在订阅源修改节点参数".into());
@@ -353,6 +355,7 @@ async fn edit_node(
                 {
                     return Err("请检查名称、主机名或 IP 和远端端口".into());
                 }
+                changed_route = node.server != server || node.remote_port != port;
                 node.name = name.to_owned();
                 node.server = server.to_owned();
                 node.remote_port = port;
@@ -361,12 +364,15 @@ async fn edit_node(
                 node.proxy["server"] = json!(node.server);
                 node.proxy["port"] = json!(port);
             }
-            Ok(())
+            Ok(changed_route)
         })
     })
     .await
     .map_err(|_| ApiError::internal("节点编辑中断"))?
     .map_err(ApiError::bad_request)?;
+    if changed_route {
+        context.store.quality.lock().unwrap().forget(&edited_id);
+    }
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
 }
