@@ -33,7 +33,9 @@ pub(crate) use system_runtime::RestartScope;
 
 pub const MANIFEST: &str = include_str!(concat!(env!("PORTSHUNT_CORE_DIR"), "/manifest.json"));
 const MIHOMO_GZIP: &[u8] = include_bytes!(concat!(env!("PORTSHUNT_CORE_DIR"), "/mihomo.gz"));
-const START_TIMEOUT: Duration = Duration::from_secs(5);
+// Windows 首次装载新版本的内核可能耗费数秒。只放宽等待上限，每次仍须完成
+// 应用层握手，子进程提前退出立即失败，确认新实例可用后才接管旧实例的流量。
+const START_TIMEOUT: Duration = Duration::from_secs(if cfg!(windows) { 18 } else { 5 });
 
 /// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
 struct ManagedChild {

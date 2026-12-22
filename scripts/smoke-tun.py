@@ -25,7 +25,9 @@ def api(endpoint, **data):
                                      data=None if endpoint in ('state','traffic') else json.dumps(data).encode(),
                                      headers={'Origin': ORIGIN, 'X-PortShunt-UI': '1', 'Content-Type': 'application/json'})
     try:
-        with client.open(request, timeout=60) as response:
+        # Windows 的系统提权最长允许 100 秒。保留后端自己的超时和完整转发断言，
+        # 让助手完成失败回收，避免客户端先断开导致第二个请求同时修改路由。
+        with client.open(request, timeout=145 if endpoint == 'tun' else 60) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
         raise RuntimeError(error.read().decode()) from error
@@ -94,6 +96,18 @@ def verify_owner(read_apps, port=None):
         conn.close()
 
 
+def windows_progress(done):
+    # 只报告隔离 runner 上受测进程的数量和 CPU 时间。命令行含有一次性会话口令，
+    # 不导出进程参数、WebView 内容、网络目标或内核运行日志。
+    while not done.wait(15):
+        try:
+            subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+                            "Get-Process portshunt,mihomo -ErrorAction SilentlyContinue | "
+                            "Select-Object ProcessName,Id,CPU,StartTime | Format-Table"], timeout=12)
+        except subprocess.TimeoutExpired:
+            print('Unable to read process times within 12s', flush=True)
+
+
 def windows():
     api('import', links=json.dumps({'proxies': nodes,
         'proxy-groups': [{'name': 'Demo', 'type': 'select', 'proxies': ['alpha', 'bravo']}],
@@ -105,6 +119,7 @@ def windows():
     api('start')
     try:
         api('system-proxy', action='mode', mode='rule')
+        print('Enabling Windows TUN with two isolated test exits', flush=True)
         api('tun', enable=True)
         state = api('state')
         assert state['tun']['enabled'] and not state['systemProxy'].get('nodeId')
@@ -127,6 +142,7 @@ def windows():
             verify_owner(read_apps, port)
             # 先切独立规则内核，再重启固定端口。检查真实流量仍到达各自测试出口。
             for scope in ('system', 'ports'):
+                print('Restarting', scope, flush=True)
                 assert api('cores/restart', scope=scope)['restarted']
                 current = api('state')
                 assert current['systemProxy']['port'] == port and current['tun']['enabled']
@@ -228,7 +244,12 @@ for label in labels:
     threading.Thread(target=local.serve_forever, daemon=True).start()
     nodes.append({'name': label.decode(), 'type': 'http', 'server': '127.0.0.1', 'port': local.server_port})
 if sys.platform == 'win32':
-    windows()
+    done = threading.Event()
+    threading.Thread(target=windows_progress, args=(done,), daemon=True).start()
+    try:
+        windows()
+    finally:
+        done.set()
 elif sys.platform in ('darwin','linux'):
     unix_session()
 else:

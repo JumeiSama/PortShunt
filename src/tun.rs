@@ -499,7 +499,12 @@ impl Adapter {
     }
     async fn check(&mut self, first: bool) -> Result<(), u8> {
         let start = Instant::now();
+        // 控制接口有可能先于系统完成虚拟网卡注册。尤其连续关闭和重开 utun 时，
+        // 同名设备的第一条路由还会变化。连续三次同时确认内核、网卡与实际路由，
+        // 再让调用方发出第一个请求。这个过程不发公网探测，也不重放用户请求。
+        let mut stable = 0;
         loop {
+            let mut ready = false;
             if !matches!(self.child.try_wait(), Ok(None)) {
                 return Err(4);
             }
@@ -516,10 +521,14 @@ impl Adapter {
                     && tun["auto-route"] == true
                     && let Some(device) = tun["device"].as_str().filter(|s| !s.is_empty())
                 {
-                    self.device = device.to_owned();
-                    if !first || route(PROBE).is_ok_and(|r| r == device) {
+                    if self.device != device {
+                        stable = 0;
+                        self.device = device.to_owned();
+                    }
+                    if !first {
                         return Ok(());
                     }
+                    ready = route(PROBE).is_ok_and(|r| r == device);
                     if start.elapsed() > WAIT {
                         return Err(3);
                     }
@@ -527,10 +536,14 @@ impl Adapter {
                     return Err(2);
                 }
             }
+            stable = if ready { stable + 1 } else { 0 };
+            if stable == 3 {
+                return Ok(());
+            }
             if !first || start.elapsed() > WAIT {
                 return Err(2);
             }
-            thread::sleep(Duration::from_millis(160));
+            tokio::time::sleep(Duration::from_millis(160)).await;
         }
     }
     async fn update(&mut self, port: u16) -> Result<(), u8> {
