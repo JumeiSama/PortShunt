@@ -11,6 +11,7 @@ mod lan;
 mod network_service;
 mod parser;
 mod profile;
+mod quality;
 mod resources;
 mod routing;
 mod shortcuts;
@@ -166,6 +167,9 @@ fn main() {
                 eprintln!("退出时未能恢复系统代理：{e}");
             }
             // 真正退出时提交最后不足 30 秒的增量。隐藏到托盘时采样保持运行。
+            if let Err(e) = store.quality.lock().unwrap().flush() {
+                eprintln!("{e}");
+            }
             if let Err(e) = cores.history.lock().unwrap().flush() {
                 eprintln!("{e}");
             }

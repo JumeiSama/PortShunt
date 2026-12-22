@@ -212,6 +212,7 @@ pub struct StateStore {
     pub data: RwLock<AppState>,
     logs: Mutex<VecDeque<String>>,
     pub dns: Mutex<crate::dns::Journal>,
+    pub quality: Mutex<crate::quality::QualityBook>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
     writes: Mutex<()>,
@@ -237,6 +238,9 @@ impl StateStore {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
             dns: Default::default(),
+            quality: Mutex::new(crate::quality::QualityBook::open(
+                file.with_extension("quality.json"),
+            )),
             file,
             writes: Mutex::new(()),
         })

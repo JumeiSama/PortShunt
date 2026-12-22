@@ -759,6 +759,12 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             let sample = device.read();
             manager.usage.lock().unwrap().device = sample;
         }
+        if manager.store.quality.lock().unwrap().due() {
+            // 只在有新的测速样本时落盘，后台任务隐藏窗口时仍可运行。
+            let store = manager.store.clone();
+            let _ =
+                tokio::task::spawn_blocking(move || store.quality.lock().unwrap().flush()).await;
+        }
         if manager.history.lock().unwrap().due() {
             // 文件同步放到阻塞线程，不占用网络执行器，也不持有用量或配置锁。
             let writer = manager.clone();
