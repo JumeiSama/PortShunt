@@ -2,9 +2,9 @@
 
 [官网下载](https://portshunt.luxsylva.tech/#download) · [GitHub Releases](https://github.com/JumeiSama/PortShunt/releases/latest) · [分流演示](https://portshunt.luxsylva.tech/#demo) · [English setup guide](https://portshunt.luxsylva.tech/en/)
 
-PortShunt（原 PortWeaver）是面向 **Windows x64 和 macOS Apple Silicon** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
+PortShunt（原 PortWeaver）是面向 **Windows、macOS 和 Linux 桌面** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
 
-PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop interface is in Chinese.
+PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-100) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
 
 ## 从 MultiPortProxy 或 PortWeaver 迁移
 
@@ -14,7 +14,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 ## 如何同时使用两个 Clash 节点
 
-1. 在「订阅管理」中导入自己的订阅。应用内置 mihomo 和 Xray，不提供代理节点。
+1. 在「订阅管理」中导入自己的订阅。应用仅内置 mihomo，需要自备节点。
 2. 打开「多端口代理 → 全部节点」，跨订阅选择两个节点，点击「加入端口」。也可以拖动节点旁的开关逐个加入。
 3. 在「已选节点」查看实际分配的端口，开启侧栏「多端口代理」右侧的开关。将下面的示例端口替换成你看到的数字。
 
@@ -31,9 +31,43 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 ## 下载与升级
 
-Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。参看 [Windows 安装、校验与端口排查](https://portshunt.luxsylva.tech/windows/)。
+[PortShunt 1.0.0 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.0) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
 
-使用 PortShunt 0.6.5 及以上版本的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.4。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+| 平台 | Intel / AMD x64 | ARM64 | 安装说明 |
+| --- | --- | --- | --- |
+| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_windows_x64_setup.exe) | [ARM64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
+| macOS | [Intel DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_x86_64_adhoc.dmg) | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
+| Linux | [amd64 DEB](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_linux_amd64.deb) | [arm64 DEB](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
+
+**升级之前**，建议在「应用设置 → 加密备份与恢复」导出 `.psbackup`，记录重要端口与账号的对应关系。0.6.5 及以上版本可以检查应用内更新，更早版本请退出后手动安装。macOS 曾经安装过网络服务的用户，若提示应用签名已变化，请先关闭系统代理和 TUN，再到「应用设置 → macOS 网络服务」点击「修复服务」。
+
+**1.0 已移除内置 Xray**，VLESS XHTTP 由 mihomo v1.19.35 原生处理。启动和恢复备份时会转换可以确认的旧记录。参数不全时保留原端口并阻止转发，请刷新订阅或重新导入原始链接，再检查账号和出口。[XHTTP 迁移说明](https://portshunt.luxsylva.tech/multiportproxy/#xhttp)
+
+## 1.0.0 新功能
+
+| 你想做的事 | 从哪里开始 |
+| --- | --- |
+| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-100)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-100)，从目标创建规则，或按应用、端口和出口批量断开连接 |
+| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-100)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
+| 配置固定端口 | [端口模板](https://portshunt.luxsylva.tech/browser-proxy/#templates)可保存多套组合，套用前核对差异。「端口策略」可为每个端口设置局域网访问、认证、流量上限和预警 |
+| 组合多条订阅 | 在「系统代理 → 自定义配置」手选节点，按来源、地区预设或正则添加动态成员，还可嵌套代理组并独立配置规则。地区预设匹配节点名称，实际位置请检查出口 |
+| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-100)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
+| 跟踪订阅变化 | 在[订阅编辑器](https://portshunt.luxsylva.tech/providers/#edit)为规则、代理组选择增量修改或整段替换，单独覆写 DNS 和 TUN 参数。「管理」可查看脱敏生效配置、版本历史和回滚入口。手动刷新前预览差异和受影响端口 |
+| 调整桌面 | 在仪表盘调整卡片顺序、显隐和宽度，设置中选择简体中文、English 或跟随系统。支持 PAC、TUN 协议栈、MTU、指定网卡、DNS 接管和排除网段 |
+| 导入和分享 | 从二维码图片或 `portshunt://import` 链接填入待确认草稿，确认前不下载订阅。二维码含完整地址和访问凭据，请只向可信设备展示 |
+
+![PortShunt 1.0.0 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-100)
+
+### 端口策略、监控与隐私
+
+- **局域网**默认关闭。可以让指定端口跟随全局设置、仅限本机或只接受白名单中的 IPv4 地址和 CIDR。可对远程客户端要求 HTTP Basic 或 SOCKS5 用户名密码认证。凭据在网络中未经加密，请限于可信局域网。本机回环免认证，启用认证后远端 UDP 关闭。
+- **流量配额**按端口号累计 TCP、UDP 上传和下载，可按本机日期每日、每月重置或手动重置。达到上限时阻止继续转发。保存或移除策略会断开该端口已有连接。异常退出可能保守多计最多 1 MiB。策略随加密备份保存，已用额度留在本机。
+- **出口监控**默认关闭，开启后会通过各个监听端口请求公网回显。首次成功建立基线，分别记录 IPv4 和 IPv6 变化。出口和变化记录仅存于内存，最长 24 小时。测速和网络诊断会向所选测试服务发出请求。
+- **请求分析**仅使用能观测到的阶段，未知耗时会标明。结束和失败记录仅在内存中保留最多 15 分钟。DNS 查询记录默认关闭，开启后保留最近 200 条。域名和时间相近仅表示可能关联。域名流量排行也需主动开启，关闭或退出即清空。
+- **配置历史**按订阅加密保存在本地，每条最多 8 份，共用 64 MiB。回滚后远程订阅暂停自动刷新，手动刷新可恢复。定时刷新会直接校验并应用，手动刷新才显示预览。恢复备份会清除原有订阅历史。
+
+<details>
+<summary>旧版更新记录和使用方法</summary>
 
 ### [0.8.4 · 关窗后台运行与桌面图标统一](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.4)
 
@@ -47,19 +81,19 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - **[基本信息](docs/assets/subscription-info.png)** 隐藏原链接中的路径和密钥。选择下载路线，或在「更换链接」中填入新地址。
 - **[规则](docs/assets/subscription-rules.png)** 可选择类型、匹配内容和策略，搜索、拖动排序、复制、删除和撤销。后置规则位于兜底规则 `MATCH` 之前。
 - **[代理组](docs/assets/subscription-groups.png)** 可选择节点、其他代理组与代理集合，设置测速、故障转移和负载均衡。点「高级」可编辑原文。
-- 保存规则或代理组会覆盖整个区块，刷新订阅时保留。点击「恢复订阅原值」并保存即可取消覆盖。[配置文件](docs/assets/subscription-file.png)中的导出、取消和保存按钮等高对齐。导出仅包含主文件，请妥善保管其中的凭据。
+- 0.8.3 保存规则或代理组会覆盖整个区块，1.0 也支持增量修改。点击「恢复订阅原值」并保存即可取消覆盖。[配置文件](docs/assets/subscription-file.png)中的导出、取消和保存按钮等高对齐。导出仅包含主文件，请妥善保管其中的凭据。
 
 ### [0.8.2 · 固定端口绑定与故障恢复](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.2)
 
 - **同名账号分开匹配**。订阅中的账号 A、B 即使使用同一个服务器、协议、名称和远端端口，也会按完整配置匹配。若刷新后只剩 B，B 继续使用原端口，A 的端口保留备注并拒绝转发。无法唯一确认时，到「多端口代理 → 已选节点」手动重绑或释放。
-- **更新时保留无关连接**。增删和换绑先检查候选端口，撤销旧规则并断开受影响的连接。未改动的普通固定入口无需重启。XHTTP 出站集合变化时，共用 Xray 的连接可能需要重连。
-- **本机故障自动恢复**。固定端口与 Xray 分开检查进程和 SOCKS5 握手。每个内核一分钟最多自动尝试三次，间隔至少六秒。关闭开关后停止重试。上游拨号失败会显示在对应端口，不会触发自动换线。
+- **更新时保留无关连接**。增删和换绑先检查候选端口，撤销旧规则并断开受影响的连接。未改动的普通固定入口无需重启。
+- **本机故障自动恢复**。固定端口检查进程和 SOCKS5 握手。每个内核一分钟最多自动尝试三次，间隔至少六秒。关闭开关后停止重试。上游拨号失败会显示在对应端口，不会触发自动换线。
 - **分享链接**。修复 Trojan 密码转义、VLESS 的 flow 和 XHTTP 的 REALITY 设置。旧记录会尝试从本地原文补回可唯一确认的字段。若提示凭据缺失，请刷新或重新导入。
 - **升级提示**。旧版曾经发生的错绑无法自动追溯。若曾使用同名账号，请按浏览器环境逐个核对原端口和实际出口。客户端也应关闭代理失败后自动直连。
 
 ### [0.8.1 · 新版仪表盘与浅深色界面](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1)
 
-- [浅色仪表盘](docs/assets/dashboard.png?v=glass-084)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-084)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
+- [浅色仪表盘](docs/assets/dashboard.png?v=glass-100)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-100)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
 - 上传与下载共用一条时间轴。把鼠标移到曲线上，或用 Tab 聚焦后按左右方向键，查看同一时刻的上下行速率。Home 和 End 可跳到最早和最新的采样点。
 - 可收起侧栏为列表腾出空间。展开后仍可单独控制系统代理和多端口代理。
 
@@ -79,7 +113,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 在「订阅管理 → 编辑 → 基本信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
 
-[实时连接](docs/assets/connections.png?v=glass-084) · [连接详情](docs/assets/connection-detail.png?v=glass-084) · [历史流量](docs/assets/history.png?v=glass-084)
+[实时连接](docs/assets/connections.png?v=glass-100) · [连接详情](docs/assets/connection-detail.png?v=glass-100) · [历史流量](docs/assets/history.png?v=glass-100)
+
+</details>
 
 ### 托盘与全局快捷键
 
@@ -89,15 +125,15 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-084) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-084)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-100) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-100)
 
 ### 界面主题
 
 点击窗口上方的外观按钮可在浅色与深色之间切换。若设置页还有未保存的修改，切换只会预览，请回到「应用设置」确认并保存。也可以在「界面主题」中选择跟随系统、绿色或纯黑色。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-084)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-100)
 
-[查看主题选择](docs/assets/settings.png?v=glass-084) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-084)
+[查看主题选择](docs/assets/settings.png?v=glass-100) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-100)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
@@ -111,7 +147,7 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 「IP 纯净度」通过所选入口访问 icanhazip.com 和 ident.me，按 IPv4、IPv6 地址独立评估，展示有数据的最低分。鼠标悬停可查看地址与来源。参考 [IPQuality](https://github.com/xykt/IPQuality) 多来源交叉验证的思路，分数是 PortShunt 的估算，越高表示已知风险越少。已关闭的入口不会回退到本机直连。
 - 纯净度是本地经验分，不代表历史信誉概率。证据上限 90 分，Spamhaus DROP 命中扣 55、Blocklist.de 近期记录扣 30；同一 IP 的 Tor、代理/VPN、数据中心标记分别扣 45、35、20，重叠时只计最高项。少于两项来源、或信息不完整且无明确风险时不评分。
 - 「流媒体与 AI 检测」与评分共用所选入口，参考 [IPQuality](https://github.com/xykt/ipquality) 的公开页面检测思路，独立实现 Netflix、Disney+、YouTube Premium、ChatGPT、Claude、Gemini 的免登录检查。读取公开页面标题、元信息及明确的地区限制；遇到同站或已知官方登录跳转时停止，和已识别的公开登录页一样显示「入口可达」，不要求输入账号，也不携带 Cookie 或登录令牌。每项最多请求 4 次，页面最多读取 3 MiB，每项总时限 12 秒。
-- 检测结果区分「入口可达」「片目可见」「订阅页可见」「地区限制」「检测受阻」和「无法确认」等状态。鼠标悬停可查看依据，屏幕阅读器也可读取；地区代码仅来自页面，不作为解锁证明。可达不代表会员权益、实际播放或 AI 对话一定可用，遇到站点验证不报成功。仪表盘自动检查间隔为 IP 5 分钟、服务 30 分钟；可在设置关闭。
+- 检测结果区分「入口可达」「片目可见」「订阅页可见」「地区限制」「检测受阻」和「无法确认」等状态。鼠标悬停可查看依据，屏幕阅读器也可读取；ChatGPT 和 Claude 还会尝试读取同站回显，只有能验证来源时才展示服务实际看到的 IP 和地区。缺少回显时不会填入通用 IP 检测结果。可达不代表会员权益、实际播放或 AI 对话一定可用，遇到站点验证不报成功。仪表盘自动检查间隔为 IP 5 分钟、服务 30 分钟；可在设置关闭。
 - 「Mac 网卡」按本次运行期间 en 系列接口收发的字节计量，包括直连、局域网和协议开销，排除回环与 utun，不与代理计数相加。应用排行仅统计代理流量。系统代理按本机原始连接查询应用，TUN 在网卡转发前识别应用。进程路径不写入用量历史，极短连接、权限受限或无法确认来源的流量仍列为「未识别」。每 500 毫秒采样，速率按最近 5 秒均值显示，图表保留最近 60 个读数。
 - PortShunt 在本机匹配 [DROP 原始网段名单](https://www.spamhaus.org/blocklists/do-not-route-or-peer/)，有本地 IP-ASN 数据库时显示 ASN 与机构。名单按需缓存 24 小时，更新失败后至少间隔一小时重试；超过 72 小时或缺失时显示未知。未命中只表示不在这份名单内，无法证明 IP 没有滥用历史。
 - 已知地址时选择「离线查询」，输入公网 IP 并点击「本地查询」。可复用本机缓存或选择同地址族的 [drop_v4.json](https://www.spamhaus.org/drop/drop_v4.json) / [drop_v6.json](https://www.spamhaus.org/drop/drop_v6.json) 原始文件。手选文件不覆盖自动更新缓存，离线查询不会将输入的地址或名单发送到外部。
@@ -121,8 +157,8 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 | | 多端口代理 | 系统代理 | TUN 虚拟网卡 |
 | --- | --- | --- | --- |
 | 适合的应用 | 能指定 HTTP 或 SOCKS5 地址 | 遵循系统代理设置 | 通过虚拟网卡路由的应用 |
-| 选择范围 | 可以跨订阅挑选多个节点 | 选择一个订阅或手动来源 | 与系统代理共用来源和代理组 |
-| 出口 | 每个端口固定使用一个节点 | 规则、全局或直连 | 与系统代理共用模式和规则 |
+| 选择范围 | 可以跨订阅挑选多个节点 | 订阅、手动节点或跨订阅配置 | 与系统代理共用来源和代理组 |
+| 出口 | 默认固定，允许单独配置候选 | 规则、全局或直连 | 与系统代理共用模式和规则 |
 | 启停 | 侧栏「多端口代理」开关 | 侧栏「系统代理」开关 | 「系统代理」或托盘菜单，macOS 支持一次授权安装网络服务 |
 
 ## 多端口代理
@@ -131,9 +167,9 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可按 TXT、CSV、HTTP 或 SOCKS5 导出。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
 
-![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-084)
+![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-100)
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-084)
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-100)
 
 ## 订阅管理
 
@@ -148,13 +184,13 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 - 同时管理多个订阅，并自由组合其中的节点。
 - 在「订阅管理 → 编辑 → 基本信息」修改名称和链接。单独修改规则或代理组后，刷新订阅会保留这些修改，也可恢复原始内容。
 - 编辑远程订阅的完整文件后，定时刷新会暂停。手动刷新前请确认是否覆盖本地修改。文件可能包含密钥，请勿分享。
-- 在「实时连接」按应用、进程、目标、端口或规则搜索，可筛选 TCP / UDP，按时间、下载、上传或时长排序。鼠标停留或键盘焦点位于列表时暂停刷新。点击一行查看详情，支持复制域名、IP 和摘要。分享摘要前请核对访问目标。图标从本机读取，无法获取时显示首字。
-- 「近期失败」按入口汇总近期日志中最多 20 条可解析的拨号错误。失败的请求可能没有活动连接编号，故单独显示。内核未提供的目标和原因无法补全。
+- 「实时连接」可查看活动、已结束或失败请求。鼠标悬停或键盘焦点位于列表时暂停刷新。打开详情可复制域名、IP 和摘要，分享前请核对访问目标。
+- 批量断开会包含当前筛选隐藏的匹配连接，确认后只处理当时的连接编号。内核日志没有提供的目标、规则或错误原因会保留为未知。
 - 「历史流量」从升级后开始统计。按本机日期查看今日、本周（周一开始）或本月，按应用、节点、订阅和固定端口汇总。节点、订阅按当时的显示名统计，改名后分开显示，同名项目可能合并。端口按编号累计。系统代理和 TUN 共用一份内核总量，不含 Mac 物理网卡的额外流量。
 - 自动记录最近 31 天的每日汇总，每 30 秒和正常退出时保存至本机 state.traffic.json。历史不含目标地址和进程路径，不随配置备份。可以随时暂停、继续和清空。异常退出可能丢失最近一段未写入的数据。短连接或采样时间差造成的未归属流量会显示为「未识别」。
 - 在「运行日志」中查看应用、入口端口和代理组，支持暂停显示、筛选和清除。采样可能遗漏短连接，TUN 推断的应用会标注「推断」。
 - 支持自动测速、定时刷新、菜单栏或托盘驻留。Windows 使用可拖拽的自绘标题栏，可最小化、最大化或还原、全屏和关闭。F11 可切换全屏。
-- 内置 mihomo 与 Xray，无需自行安装或选择内核路径。
+- 仅内置 mihomo，无需自行安装或选择内核路径。
 - 从 0.6.5 起，应用支持自动下载并校验后续更新，经确认后安装并重启。可在「应用设置 → 软件更新」关闭自动更新，或手动检查。
 - 支持白色、深色、纯黑色和绿色主题。跟随系统时，自动切换白色或深色。
 - 连接测试显示失败原因，帮助定位节点、网络或本地端口问题。
@@ -165,17 +201,17 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 2. 在规则模式中，按顺序匹配系统自定义规则、当前订阅的规则覆写、订阅原始规则，没有 MATCH 时使用兜底出口。全局模式可在上方选择全局出口。直连模式跳过所有代理组。未导入的规则或组会提示数量。支持外置 `proxy-providers`、`rule-providers`、`use`、筛选、重命名、HTTP / inline / file 集合、YAML / text / MRS 规则、RULE-SET、GEOIP、GEOSITE、IP-ASN，以及按 SHA-256 校验和缓存回退。
 3. 系统代理的资源更新与固定端口的节点选择互不影响。多端口代理只为「已选节点」分配端口，代理组由系统代理独立管理。
 4. 在「订阅管理 → 资源与检查」可单项或批量更新集合、刷新地理数据库，点击「检查配置」可在不开启系统代理的情况下运行 mihomo 配置检查，在「实时连接」查看命中的规则、线路、请求流量并断开连接。
-5. 打开侧栏下方的「系统代理」开关。仅使用系统网络设置的应用会受影响。macOS 修改当前网络服务，Windows 修改当前用户的 WinINet 代理。切换时先启动新线路，已有系统代理连接可能重新建立。关闭系统代理、退出或系统内核异常时尝试恢复原设置。异常关机后下次启动重试恢复。
+5. 打开侧栏下方的「系统代理」开关。仅使用系统网络设置的应用会受影响。macOS 修改当前网络服务，Windows 修改当前用户的 WinINet 代理，Linux 使用 GNOME 设置。修改 PAC 前请先关闭系统代理，使用自定义脚本时脚本会替代绕过列表。切换时先启动新线路，已有系统代理连接可能重新建立。关闭系统代理、退出或系统内核异常时尝试恢复原设置。异常关机后下次启动重试恢复。
 
 ## TUN 虚拟网卡
 
-在「系统代理」选择订阅和模式，点击「开启 TUN」，按需完成 macOS 管理员授权或 Windows UAC 确认。等到界面显示虚拟网卡和当前物理接口，在「实时连接」核对新请求的命中规则与出口。无需先打开系统代理，也可以同时开启三种入口。
+在「系统代理」选择订阅和模式，点击「开启 TUN」，按需完成 macOS 管理员授权、Windows UAC 或 Linux PolicyKit 确认。等到界面显示虚拟网卡和当前物理接口，在「实时连接」核对新请求的命中规则与出口。无需先打开系统代理，也可以同时开启三种入口。
 
 切换代理组无需再次授权。启停 TUN 时，正在运行的固定端口会短暂重连，保留节点和端口号。程序每 20 秒检查路由。连续确认物理出口变化后会尝试重新绑定。若仍显示「需检查」，请关闭并重新开启 TUN。更改 IPv6 设置前也要先关闭 TUN。
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-084)
+![Windows 示例，系统代理关闭，TUN 和两个固定端口同时运行](docs/assets/system.png?v=glass-100)
 
 ## 外部集合和地理规则
 
@@ -183,38 +219,44 @@ Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-084)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-100)
 
 ## 网络与备份
 
 - 在「应用设置」选择登录启动、系统代理守卫、DNS、IPv6、TCP 并发、统一延迟和域名嗅探。登录启动只打开应用。守卫只在当前网络恢复到启用前的设置时重新应用，不抢占其他软件设置的代理。
-- 在「应用设置 → 加密备份与恢复」用至少 10 个字符的口令生成 `.psbackup` 文件，也可以通过 HTTPS WebDAV 上传和取回。备份使用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，包含订阅、节点、端口、偏好和集合附件。WebDAV 凭据不写入备份。加密文件上限为 64 MiB。
-- 恢复前需停止多端口代理，关闭系统代理和 TUN。应用会用本次口令在数据目录保存 `before-restore-*.psbackup`。地理库优先使用本机缓存，缺少时按需下载。备份不自动开启代理，不同步系统网络恢复记录或登录启动项。
+- 在「应用设置 → 加密备份与恢复」用至少 10 个字符的口令生成 `.psbackup` 文件，也可以通过 HTTPS WebDAV 上传和取回。备份使用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，包含订阅、节点、端口、模板、端口策略、偏好和集合附件。WebDAV 凭据不写入备份。加密文件上限为 64 MiB。
+- 恢复前需停止多端口代理，关闭系统代理和 TUN。应用会用本次口令在数据目录保存 `before-restore-*.psbackup`。地理库优先使用本机缓存，缺少时按需下载。备份不自动开启代理，不同步系统网络恢复记录、流量历史、订阅版本历史、已用配额或登录启动项。自定义 PAC 需检查后重新启用。
 
 ## 本机开发
 
-macOS 需要 Rust stable、Xcode Command Line Tools 和 Tauri 2 CLI。Windows 请先完成下方的内核准备步骤。首次编译时 Cargo 会下载 Rust 依赖。
+准备 Rust stable、Tauri 2 CLI、Node.js 与 Python 3。macOS 需要 Xcode 和命令行工具。Windows 需要 MSVC、Visual Studio C++ 构建工具和 WebView2。Linux 依赖见 [Linux 构建与测试工作流](.github/workflows/linux.yml)。Windows 和 macOS 的原生接口使用 C++14 或 Objective-C++。
 
 ```sh
-cargo install tauri-cli
-cargo check
-cargo test
+# 从锁文件安装依赖，生成离线前端资源及双语词典。
+npm ci
+npm run build:ui
+# 在目标架构原生构建，Windows 可将 python3 换成 python。
+# 脚本按固定摘要验证上游归档和可执行文件的目标架构。
+python3 scripts/prepare-core.py
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 cargo tauri dev
 ```
 
-## 构建 Windows x64 安装包
+需要重新生成官网截图时，请参阅 [媒体与界面验证](scripts/README-media.md)。该流程使用隔离示例数据。
 
-使用 Windows x64、Rust stable MSVC、Visual Studio C++ 构建工具、WebView2、Python 3 和 Node.js。准备脚本下载并校验固定版本的 Windows 内核。构建后安装包内置两个内核。
+## 构建安装包
 
-```powershell
-python scripts/prepare-windows.py
-cargo test --locked
-npx --yes @tauri-apps/cli@2 build --ci --bundles nsis -- --locked
+在目标桌面上完成内核准备后，选择对应命令。Windows 输出在 `target/release/bundle/nsis/`，Linux 输出在 `target/release/bundle/deb/`。macOS 脚本逐层签名，检查主程序和辅助程序架构，输出完整应用、更新归档、DMG 和 SHA-256 文件。
+
+```sh
+# Windows x64 / ARM64
+npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles nsis -- --locked
+# Debian 系 Linux amd64 / arm64
+npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles deb -- --locked
+# Apple Silicon / Intel Mac
+python3 scripts/package-macos.py
 ```
-
-## 构建 macOS 安装包
-
-在 Apple Silicon Mac 上运行 `python3 scripts/package-macos.py`。此脚本校验内核清单，把内核放入 `Contents/Helpers`，逐层签名，生成并验证 DMG 及其 SHA-256 文件。输出位于 `target/release/bundle/dmg/`。
 
 正式分发时，安装带私钥的 Developer ID Application 证书，用 `xcrun notarytool store-credentials PortShunt` 在本机钥匙串保存公证配置，再运行以下命令，将证书名称替换为本机实际名称。
 
@@ -226,15 +268,12 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 ## 版本更新检查
 
-稳定版检查 GitHub Releases。设置中的自动更新可关闭；开启后在启动时及每 6 小时检查，下载并验证版本签名后询问是否安装。选择稍后可在本次运行的设置页继续安装。发行时用 `node scripts/sign-update.mjs <macOS 更新归档> <Windows 安装程序>` 签名，向同一个版本的 Release 上传所提供的包和 dist 下的 latest.json。密钥留在构建机或由 TAURI_SIGNING_PRIVATE_KEY_PATH 指定。
+稳定版检查 GitHub Releases。设置中的自动更新可关闭；开启后在启动时及每 6 小时检查，下载并验证版本签名后询问是否安装。选择稍后可在本次运行的设置页继续安装。发行时用 `node scripts/sign-update.mjs <两个 macOS 更新归档> <两个 Windows 安装程序> <两个 Linux DEB>` 签名，向同一版本的 Release 上传安装包、归档、签名、摘要与 `dist/v版本号/latest.json`。密钥留在构建机或由 TAURI_SIGNING_PRIVATE_KEY_PATH 指定。
 
 `PORTSHUNT_RELEASES_API` 仅覆盖版本查询地址。更新清单和包仍来自配置的正式发行仓库，签名须与应用内公钥和目标版本匹配。
 
 ## 内置内核
 
-macOS 安装版的普通代理直接运行应用包中的辅助程序。两端的临时 TUN 会话均从内置归档提取并校验 mihomo。Windows 安装版及默认本地开发构建在首次启动服务时解压内核并核对 SHA-256。`resources/cores/manifest.json` 记录目标架构、版本与摘要。
+所有平台只分发 [mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/tree/v1.19.35)。macOS 安装版的普通代理直接运行 `Contents/Helpers/mihomo`。临时 TUN 会话、Windows 和 Linux 安装版从内置归档提取内核并核对 SHA-256。目标平台、版本和上游归档摘要见 [scripts/cores.json](scripts/cores.json)。
 
-- mihomo：GPL-3.0，许可证见 `resources/cores/mihomo-LICENSE.txt`
-- Xray-core：MPL-2.0，许可证见 `resources/cores/xray-LICENSE.txt`
-
-代理内核有各自的上游维护者、版本和许可要求。修改或重新分发内核时，请同时核对其对应源代码与许可证义务。
+请查看 [mihomo 的 GPL-3.0 许可](resources/cores/mihomo-LICENSE.txt) 与 [第三方组件说明](THIRD_PARTY_NOTICES.md)。修改或重新分发内核时，请核对对应源码和许可证义务。

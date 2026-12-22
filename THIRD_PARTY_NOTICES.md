@@ -1,19 +1,17 @@
 # Third-party components
 
-PortShunt is an independent Rust application. The proxy engines below are
-separate executable programs included in supported builds. Their source and
-license terms remain with their respective projects.
+PortShunt is an independent Rust application. The bundled proxy engine runs as a separate executable.
 
 | Component | Version | License | Project |
 | --- | --- | --- | --- |
 | mihomo | v1.19.35 | GPL-3.0 | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) |
 
-The corresponding license texts are included in `resources/cores/`. The
-compressed executables are upstream release builds. Packaging verifies the original hashes and re-signs each bundled helper for macOS. Windows builds verify the pinned archive checksums in `scripts/prepare-windows.py` before embedding the executables. The
-source corresponding to each bundled engine version is available at the tagged
-source links above.
+The corresponding [license](resources/cores/mihomo-LICENSE.txt) and tagged upstream source are linked here.
+[scripts/prepare-core.py](scripts/prepare-core.py) checks the pinned SHA-256 digest of each release archive
+and verifies the native executable format and architecture. macOS packaging signs the bundled helper
+before signing the application.
 
-The application uses Rust crates including Axum (MIT), Tauri and tauri-plugin-global-shortcut (Apache-2.0/MIT),
+The application uses Rust crates including Axum (MIT), Tauri and its deep-link, single-instance, updater and global-shortcut plugins (Apache-2.0/MIT),
 Serde (Apache-2.0/MIT), Reqwest (Apache-2.0/MIT), local-ip-address (MIT/Apache-2.0), and related transitive
 components. Their licenses are supplied by the Rust package registry.
 
@@ -37,3 +35,6 @@ React, React DOM and Scheduler (MIT), UI SDK (Apache-2.0), Tailwind CSS (MIT)
 and the controls' license texts are distributed in [glass-licenses.txt](frontend/glass-licenses.txt).
 
 The subscription editor bundles js-yaml (MIT) and lucide-react (ISC and MIT). Their license texts are also included in the desktop bundle.
+
+Subscription QR images are encoded and decoded locally with qrcode, dijkstrajs and jsQR.
+The [QR component licenses](frontend/qr-licenses.txt) are distributed with the app.
