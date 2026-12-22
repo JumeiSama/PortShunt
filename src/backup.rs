@@ -113,6 +113,12 @@ async fn restore(
     state.assign_selected()?;
     let mut rules = crate::routing::compile(&state.settings.rules, "default")?;
     state.settings.network.apply(&mut json!({}))?;
+    crate::advanced::prune(&mut state);
+    state.advanced.revision = new_id();
+    for profile in &state.advanced.profiles {
+        // 旧备份中的离线订阅可能暂时为空，仍须保留拒绝策略，便于恢复后手动修复。
+        rules.extend(profile.catalog(&state, false)?.compiled);
+    }
     for sub in &state.subscriptions {
         crate::profile::Catalog::check_overrides(&state, &sub.id)?;
         rules.extend(sub.profile.rules.iter().cloned());

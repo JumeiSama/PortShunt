@@ -90,6 +90,7 @@ function syncExitSelection(menu) {
   $('offlineCheck').hidden = !offline;
   $('inspectExit').hidden = offline;
   const key = offline ? 'offline' : JSON.stringify([id,revision,select.selectedOptions[0]?.text,node?.server,node?.remotePort,
+    id!=='local' && [appState.advanced?.revision,appState.advanced?.ports?.[id]?.selected],
     id==='system' && [source,menu.mode,menu.groups.map(g=>[g.id,g.selected,liveGroups.groups?.[g.id]]),menu.catchall,
       currentRoute.leaf,appState.settings.rules,appState.tun?.enabled,appState.systemProxy?.port]]);
   if (key !== exitSignature) {

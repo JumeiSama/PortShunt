@@ -35,7 +35,7 @@ function updateOptions(select, choices) {
   if (choices.some(([id])=>id===value)) select.value=value;
   select.dataset.signature=signature;
 }
-const kindNames={select:'手动选择','url-test':'自动测速',fallback:'故障转移','load-balance':'负载均衡'};
+const kindNames={select:'手动选择',smart:'智能选择','url-test':'自动测速',fallback:'故障转移','load-balance':'负载均衡'};
 const modeNames={rule:'规则',global:'全局',direct:'直连'};
 let systemBusy=false, renderedGroups='', previousSource='';
 const expanded=new Set();
@@ -43,7 +43,7 @@ function renderSystemProxy() {
   const {systemProxy:status={},catalog:menu={groups:[],source:'',mode:'rule'}}=appState;
   const active=!!status.nodeId;
   const health=hasSystem() ? appState.coreHealth : null;
-  const issue=status.message || health?.warning;
+  const issue=status.message || health?.warning || menu.issue;
   const upstream=health?.upstream;
   $('upstreamAlert').hidden=!upstream;
   $('upstreamAlertText').textContent=upstream || '';
@@ -51,10 +51,13 @@ function renderSystemProxy() {
   $('lastRecovery').hidden=!health?.lastRecovery;
   $('lastRecovery').textContent=health?.lastRecovery || '';
   const direct=menu.mode==='direct';
-  const sub=appState.subscriptions.find(s=>s.id===menu.source);
+  const custom=appState.advanced?.profiles?.find(s=>s.id===menu.source);
+  const sub=custom || appState.subscriptions.find(s=>s.id===menu.source);
   if(!hasSystem() || direct || liveGroups.source!==menu.source) liveGroups={};
   const select=$('systemSource');
+  // 只向系统入口追加组合配置，节点管理页的来源筛选仍按真实订阅分组。
   const choices=sourceOptions();
+  for(const p of appState.advanced?.profiles || []) choices.push([p.id,(window.psT?.('自定义') || '自定义')+' · '+p.name]);
   updateOptions(select,choices.length?choices:[['','暂无订阅或节点']]);
   select.value=menu.source;
   select.disabled=systemBusy || !choices.length || status.pending;
@@ -72,13 +75,18 @@ function renderSystemProxy() {
   }
   const match = menu.mode==='rule' && menu.catchall;
   const hints={rule:`自定义规则优先 · ${menu.rules || 0} 条订阅规则`,global:'所有请求使用全局出口',direct:'所有请求直接连接'};
+  if(custom)hints.rule=(window.psT?.('全局规则优先') || '全局规则优先')+' · '+(menu.rules||0)+' '+(window.psT?.('条配置规则') || '条配置规则');
   const warning=menu.skipped && menu.mode==='rule'?` 有 ${menu.skipped} 项规则或分组未导入，请核对订阅。`:'';
   $('systemHint').textContent=restarting==='system'?'正在准备新内核并检查本机入口…':systemBusy?'正在应用系统代理设置…':issue || hints[menu.mode]+warning;
   $('systemHint').classList.toggle('warning',Boolean(issue || warning));
   resetMeasurements();
   const labels=new Map([['DIRECT','直连'],['REJECT','拒绝'],['REJECT-DROP','丢弃']]);
   const nodes=new Map(appState.nodes.map(n=>[n.id,n]));
-  for (const n of nodes.values()) labels.set(n.id,n.name);
+  const sourceNames=new Map(appState.subscriptions.map(s=>[s.id,s.name]));
+  for (const n of nodes.values()) {
+    const source=sourceNames.get(n.subscriptionId) || window.psT?.('手动导入') || '手动导入';
+    labels.set(n.id,custom?n.name+' · '+source:n.name);
+  }
   const groups=new Map(menu.groups.map(g=>[g.id,g]));
   for(const group of menu.groups)labels.set(group.id,group.name);
   const describe=id=>labels.get(id)||'未选择';
@@ -113,6 +121,7 @@ function renderSystemProxy() {
     const containing = visible.find(g=>g.members.includes(currentRoute.leaf));
     currentRoute.location = containing ? {group:containing.id, choice:currentRoute.leaf} : {control:explicit?'routeValue':'routeChoice'};
   }
+  window.psRouting?.showPath(currentRoute,direct);
   renderDashboard(menu,sub,status);
   $('locateCurrent').disabled = !currentRoute.steps.length && !currentRoute.location;
   for (const id of ['dashLocate','locateCurrent']) {
@@ -152,8 +161,8 @@ function renderSystemProxy() {
     const id=escapeHtml(group.id);
     if(sorted)members.sort((a,b)=>(measured.get(a)?.delay||Infinity)-(measured.get(b)?.delay||Infinity));
     const items=open?members.map(item=>{
-      const selected=(manual?group.selected:runtime.groups?.[group.id])===item;
-      const type=nodes.get(item)?.protocol.toUpperCase() || (groups.has(item)?'代理组':'内置策略');
+      const selected=(manual||group.kind==='smart'?group.selected:runtime.groups?.[group.id])===item;
+      const type=appState.advanced?.broken?.[item] || nodes.get(item)?.protocol.toUpperCase() || (groups.has(item)?'代理组':'内置策略');
       const sample = measured.get(item), name = escapeHtml(describe(item));
       // 选择和测速是两个同级按钮，自动组只锁定选择，测速不会触发切换。
       return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${name}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>

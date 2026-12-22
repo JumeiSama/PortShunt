@@ -1,4 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod advanced;
 mod api;
 mod app_icon;
 mod backup;
@@ -13,6 +14,7 @@ mod network_service;
 mod pac;
 mod parser;
 mod profile;
+mod quality;
 mod resources;
 mod routing;
 mod shortcuts;
@@ -100,6 +102,7 @@ fn main() {
             // 先初始化本机快捷键状态，再启动处理设置请求的回环服务。
             shortcuts::install(app.handle());
             tauri::async_runtime::spawn(context.cores.clone().watch_system());
+            tauri::async_runtime::spawn(context.cores.clone().watch_smart());
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));
             tauri::async_runtime::spawn(jobs::schedule_tests(context.clone()));
@@ -196,6 +199,9 @@ fn main() {
                 eprintln!("退出时未能恢复系统代理：{e}");
             }
             // 真正退出时提交最后不足 30 秒的增量。隐藏到托盘时采样保持运行。
+            if let Err(e) = store.quality.lock().unwrap().flush() {
+                eprintln!("{e}");
+            }
             if let Err(e) = cores.history.lock().unwrap().flush() {
                 eprintln!("{e}");
             }

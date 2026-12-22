@@ -151,6 +151,9 @@ pub struct AppState {
     pub databases: crate::resources::Databases,
     #[serde(default)]
     pub selection: crate::profile::Selection,
+    // 自定义线路独立于服务商的订阅。旧版本没有该项时保持直达各节点、固定出口的行为。
+    #[serde(default)]
+    pub advanced: crate::advanced::Plans,
 }
 
 /// 仅保存用户选中的卡片键，顺序即显示顺序。由客户端决定卡片内容和布局，
@@ -257,6 +260,7 @@ pub struct StateStore {
     pub data: RwLock<AppState>,
     logs: Mutex<VecDeque<String>>,
     pub dns: Mutex<crate::dns::Journal>,
+    pub quality: Mutex<crate::quality::QualityBook>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
     writes: Mutex<()>,
@@ -282,6 +286,9 @@ impl StateStore {
             data: RwLock::new(initial),
             logs: Mutex::new(VecDeque::new()),
             dns: Default::default(),
+            quality: Mutex::new(crate::quality::QualityBook::open(
+                file.with_extension("quality.json"),
+            )),
             file,
             writes: Mutex::new(()),
         })

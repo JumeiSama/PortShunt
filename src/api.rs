@@ -1,3 +1,5 @@
+#[path = "advanced_api.rs"]
+mod advanced_api;
 #[path = "bindings.rs"]
 mod bindings;
 use crate::{
@@ -63,6 +65,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/diagnostics/delay", post(diagnostics::delay))
         .route("/api/tun", post(tun))
         .route("/api/rules", post(rule_list))
+        .route("/api/advanced", post(advanced_api::handle))
         .route("/api/overrides", post(save_overrides))
         .route(
             "/api/backup",
@@ -203,14 +206,14 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
                 "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
                 "needsImport":node.protocol=="trojan" && node.proxy["password"]=="",
-                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null()
+                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && !crate::advanced::port_blocked(&snapshot,node)
             })
         })
         .collect();
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -1667,6 +1670,23 @@ async fn validate_profile(
 async fn rule_list(State(context): State<AppContext>) -> Json<Value> {
     let state = context.store.snapshot();
     let catalog = crate::profile::Catalog::new(&state);
+    if catalog.source.starts_with("custom:") {
+        let mut rules = catalog.compiled;
+        // 还原面向人的所有组名，避免在规则列表中展示内部代理别名。
+        for rule in &mut rules {
+            let mut fields = rule.split(',').map(str::to_owned).collect::<Vec<_>>();
+            if let Some(target) = fields.get_mut(2)
+                && let Some(group) = catalog
+                    .groups
+                    .iter()
+                    .find(|g| crate::profile::alias(&g.id) == *target)
+            {
+                *target = group.name.clone();
+                *rule = fields.join(",");
+            }
+        }
+        return Json(json!({"source":catalog.source,"custom":true,"rules":rules}));
+    }
     let sub = state.subscriptions.iter().find(|s| s.id == catalog.source);
     Json(
         json!({"source":catalog.source,"overrides":sub.map(|s|&s.profile.overrides),"rules":sub.map(|s|&s.profile.rules)}),

@@ -1,8 +1,8 @@
 //! 固定入口共享一个 mihomo。按绑定版本分配入站标签，变更时先撤掉旧规则，
 //! 旧的半开握手即使稍后才发送目标，也只能命中 MATCH,REJECT。
 use super::*;
-use crate::state::ProxyNode;
 use crate::traffic::Endpoint;
+use crate::{advanced, state::ProxyNode};
 use std::{
     collections::{HashSet, VecDeque},
     net::{TcpListener, UdpSocket},
@@ -24,8 +24,25 @@ fn routes(s: &AppState) -> HashMap<u16, &ProxyNode> {
         .map(|n| (n.local_port, n))
         .collect()
 }
-fn same(a: &ProxyNode, b: &ProxyNode) -> bool {
-    a.id == b.id && a.proxy == b.proxy
+// 前置节点通常没有分配本地端口。只比较端口所属节点会遗漏中转凭据变化、
+// 候选切换和依赖丢失，导致老连接继续使用更新前的凭据。
+fn same_path(a: Result<Vec<&ProxyNode>, &str>, b: Result<Vec<&ProxyNode>, &str>) -> bool {
+    match (a, b) {
+        (Ok(a), Ok(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|(x, y)| x.id == y.id && x.proxy == y.proxy)
+        }
+        (Err(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
+fn same(a: &AppState, x: &ProxyNode, b: &AppState, y: &ProxyNode) -> bool {
+    x.id == y.id
+        && x.proxy == y.proxy
+        && same_path(advanced::port_path(a, x), advanced::port_path(b, y))
 }
 fn changes(a: &AppState, b: &AppState) -> HashSet<u16> {
     let before = routes(a);
@@ -34,7 +51,7 @@ fn changes(a: &AppState, b: &AppState) -> HashSet<u16> {
         .keys()
         .chain(after.keys())
         .copied()
-        .filter(|p| !matches!((before.get(p),after.get(p)),(Some(x),Some(y)) if same(x,y)))
+        .filter(|p| !matches!((before.get(p),after.get(p)),(Some(x),Some(y)) if same(a,x,b,y)))
         .chain(
             a.blocked()
                 .into_iter()
@@ -48,7 +65,43 @@ fn changes(a: &AppState, b: &AppState) -> HashSet<u16> {
         .collect()
 }
 pub(super) fn changed(a: &AppState, b: &AppState) -> bool {
-    !changes(a, b).is_empty()
+    if !changes(a, b).is_empty() {
+        return true;
+    }
+    // 不在使用的候选也必须同步给测速接口。只替换内核中的备用副本，
+    // 仍在工作的前台转发器和入口标签继续复用。
+    if a.advanced.ports != b.advanced.ports {
+        return true;
+    }
+    if !a.advanced.ports.values().any(|r| !r.candidates.is_empty()) {
+        return false;
+    }
+    let before = a
+        .nodes
+        .iter()
+        .map(|n| (&n.id, n))
+        .collect::<HashMap<_, _>>();
+    let after = b
+        .nodes
+        .iter()
+        .map(|n| (&n.id, n))
+        .collect::<HashMap<_, _>>();
+    a.advanced
+        .ports
+        .iter()
+        .filter(|(_, r)| !r.candidates.is_empty())
+        .any(|(id, r)| {
+            std::iter::once(id).chain(&r.candidates).any(|key| {
+                let via = if key == id { r.via.as_deref() } else { None };
+                match (before.get(key), after.get(key)) {
+                    (Some(x), Some(y)) => {
+                        !same_path(advanced::path(a, x, via), advanced::path(b, y, via))
+                    }
+                    (None, None) => false,
+                    _ => true,
+                }
+            })
+        })
 }
 fn reserve(bind: &str, p: u16) -> Result<Reserved, String> {
     let err = |_| format!("本地端口 {p} 已占用，请先释放端口");
@@ -93,7 +146,7 @@ pub(super) fn plan(
         }
     }
 
-    let mut proxies = Vec::<Value>::new();
+    let mut proxies = advanced::Proxies::default();
     let mut listeners = Vec::<Value>::new();
     let ports = enabled_nodes
         .iter()
@@ -125,26 +178,28 @@ pub(super) fn plan(
     }
 
     for node in enabled_nodes {
-        let mut proxy = node.proxy.clone();
-        if !proxy.is_object() {
-            return Err(format!("节点「{}」的代理配置无效", node.name));
-        }
-        // 使用已验证唯一的本地端口作内部标识，订阅中的重名、逗号及保留字不会影响规则。
-        let name = format!("ps-{}", node.local_port);
-        // 固定入口只能交给具体远端代理。拒绝伪装成节点的直连适配器和跨节点拨号。
-        let kind = proxy["type"]
-            .as_str()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        if matches!(kind.as_str(), "direct" | "pass" | "compatible" | "dns")
-            || proxy.get("dialer-proxy").is_some()
+        // 内部规则只看端口号。主节点、候选和跨来源中转使用独立别名，
+        // 因此相同名称的订阅不会冲突，备用出口也没有额外的本机监听端口。
+        proxies.add(
+            format!("ps-{}", node.local_port),
+            advanced::port_path(state, node),
+        );
+        if let Some(route) = state
+            .advanced
+            .ports
+            .get(&node.id)
+            .filter(|r| !r.candidates.is_empty())
         {
-            return Err(format!("端口 {} 需要独立的远端代理节点", node.local_port));
+            proxies.add(
+                advanced::scout(node),
+                advanced::path(state, node, route.via.as_deref()),
+            );
+            for id in &route.candidates {
+                if let Some(n) = state.nodes.iter().find(|n| &n.id == id) {
+                    proxies.add(crate::profile::alias(id), advanced::path(state, n, None));
+                }
+            }
         }
-        proxy["name"] = json!(name);
-
-        proxies.push(proxy);
         listeners.push(json!({"name":next.tags[&node.local_port],"type":"mixed","listen":bind,"port":next.backend[&node.local_port]}));
     }
 
@@ -159,7 +214,7 @@ pub(super) fn plan(
         routes.push(format!("IN-NAME,{},REJECT", next.tags[&port]));
     }
     routes.push("MATCH,REJECT".into());
-    let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
+    let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies.values,"listeners":listeners,"rules":routes});
     crate::tun::bind_outbound(&mut mihomo, uplink);
     socket.configure(&mut mihomo);
     next.config = mihomo;
