@@ -1,4 +1,7 @@
 //! 订阅只提供节点、组和路由数据。应用自己决定监听地址和控制接口，不能直接执行整份远程配置。
+#[path = "composite.rs"]
+mod composite;
+
 use crate::state::{AppState, ProxyNode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -194,11 +197,17 @@ pub struct Menu {
     pub members: Vec<String>,
     pub selected: String,
 }
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Catalog {
     pub source: String,
     pub mode: Mode,
     pub groups: Vec<Menu>,
+    // 自定义配置与普通订阅共享一个入口。只把允许作为出口的节点传给测速和托盘；
+    // 仅用作拨号中转的节点即使在同一内核内，也不自动出现在默认出口列表。
+    #[serde(skip)]
+    exits: HashSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
     pub skipped: usize,
     pub rules: usize,
     // UI 要定位规则真正的兜底目标，不能把全局选择器当成每条订阅的 MATCH。
@@ -229,8 +238,27 @@ fn source(n: &ProxyNode) -> &str {
     n.subscription_id.as_deref().unwrap_or("manual")
 }
 impl Catalog {
+    pub fn contains(&self, id: &str) -> bool {
+        self.exits.contains(id)
+    }
     pub fn new(state: &AppState) -> Self {
         let sel = &state.selection;
+        if sel.source.starts_with("custom:") {
+            // 旧备份缺少引用时也不可退回第一条订阅，否则会把原本限制在特定来源的流量送错出口。
+            return state
+                .advanced
+                .profiles
+                .iter()
+                .find(|p| p.id == sel.source)
+                .ok_or_else(|| "自定义配置已不存在，请重新选择来源".to_owned())
+                .and_then(|p| p.catalog(state, false))
+                .unwrap_or_else(|error| Self {
+                    source: sel.source.clone(),
+                    mode: sel.mode.clone(),
+                    issue: Some(error),
+                    ..Default::default()
+                });
+        }
         let current = state
             .nodes
             .iter()
@@ -348,6 +376,8 @@ impl Catalog {
             .find_map(|rule| rule.strip_prefix("MATCH,"))
             .and_then(|target| names.values().find(|id| alias(id) == target).cloned());
         Self {
+            exits: nodes.iter().map(|n| n.id.clone()).collect(),
+            issue: None,
             catchall,
             invalid_override,
             source: current.into(),
@@ -392,9 +422,12 @@ impl Catalog {
         let mut proxies = vec![];
         let mut rules = vec![];
         if self.mode != Mode::Direct {
+            if let Some(issue) = &self.issue {
+                return Err(issue.clone());
+            }
             let root = self.groups.first().ok_or("请先导入订阅或节点")?;
             let mut deferred = HashSet::new();
-            for n in state.nodes.iter().filter(|n| source(n) == self.source) {
+            for n in state.nodes.iter().filter(|n| self.contains(&n.id)) {
                 if n.xray_outbound.is_some() && !bridges.contains_key(&n.id) {
                     deferred.insert(&n.id);
                     continue;
@@ -414,7 +447,10 @@ impl Catalog {
                 let mut members = g.members.clone();
                 members.retain(|id| !deferred.contains(id));
                 // select 以首项作为初始选择。每次启动禁用内核缓存，保证界面保存的选择优先。
-                if g.kind == "select" {
+                if matches!(g.kind.as_str(), "select" | "smart") {
+                    // 智能组使用本机 24 小时记录决策，内核只负责立即执行选择，
+                    // 不再叠加另一套 url-test 选择逻辑或发送第二轮定时请求。
+                    opts["type"] = json!("select");
                     members.sort_by_key(|id| id != &g.selected)
                 } else {
                     if opts.get("url").is_none() {
