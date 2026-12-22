@@ -250,7 +250,7 @@ impl CoreManager {
         }
         result
     }
-    fn stop_tun_locked(self: &Arc<Self>, resume: bool) -> Result<(), String> {
+    pub(super) fn stop_tun_locked(self: &Arc<Self>, resume: bool) -> Result<(), String> {
         let Some(mut session) = self.tun.lock().unwrap().take() else {
             return Ok(());
         };

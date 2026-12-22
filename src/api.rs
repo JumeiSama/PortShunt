@@ -1,5 +1,7 @@
 #[path = "bindings.rs"]
 mod bindings;
+#[path = "config_api.rs"]
+pub(crate) mod config_api;
 use crate::{
     core::CoreManager,
     parser::parse_import,
@@ -97,10 +99,10 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/subscriptions/add", post(add_subscription))
         .route("/api/subscriptions/rename", post(rename_subscription))
         .route("/api/subscriptions/document", post(document))
+        .route("/api/subscriptions/review", post(config_api::review))
         .route(
             "/api/subscriptions/refresh",
-            post(refresh_subscription)
-                .layer(axum::extract::DefaultBodyLimit::max(20 * 1024 * 1024)),
+            post(config_api::request).layer(axum::extract::DefaultBodyLimit::max(20 * 1024 * 1024)),
         )
         .route("/api/subscriptions/delete", post(delete_subscription))
         .fallback(get(static_file))
@@ -174,7 +176,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
         .iter()
         .map(|sub| {
             json!({
-                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),"localFile":sub.profile.local_file,
+                "id":sub.id, "name":sub.name, "updatedAt":sub.updated_at,"quota":sub.quota,"groupCount":sub.profile.groups.len(),"localFile":sub.profile.local_file,"rollbackHold":sub.profile.rollback_hold,
                 "downloadRoute":sub.download_route,"missingGeo":resources::missing_geo(&sub.profile, &snapshot.databases),
                 "assets":sub.profile.assets.iter().map(resources::Asset::view).collect::<Vec<_>>(),"local":sub.url.is_empty(),"host":url::Url::parse(&sub.url).ok().and_then(|u|u.host_str().map(str::to_owned))
             })
@@ -702,6 +704,8 @@ async fn check_update() -> Result<Json<Value>, ApiError> {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct SubscriptionRequest {
+    preview: bool,
+    rollback: Option<config_api::Rollback>,
     download_route: Option<DownloadRoute>,
     edit: Option<SectionEdit>,
     discard_file: bool,
@@ -844,6 +848,12 @@ async fn document(
         .find(|s| s.id == req.id)
         .ok_or_else(|| ApiError::bad_request("订阅已删除"))?;
     let key = req.section.as_str();
+    if key == "history" {
+        return Ok(Json(json!({
+            "revision":revision(sub),"versions":sub.profile.history,"hold":sub.profile.rollback_hold,
+            "limit":crate::profile_history::LIMIT, "maxBytes":crate::profile_history::BYTES,
+        })));
+    }
     if key == "network" {
         return Ok(Json(json!({
             "revision":revision(sub), "custom":!sub.profile.network_patch.is_empty(),
@@ -985,13 +995,46 @@ async fn refresh_subscription(
         .filter(|id| !id.is_empty())
         .ok_or_else(|| ApiError::bad_request("订阅 ID 缺失"))?;
     let _refresh = context.cores.refreshing.lock().await;
-    let old = context
-        .store
-        .snapshot()
+    use crate::profile_history::Reason;
+    let mut snapshot = context.store.snapshot();
+    let old = snapshot
         .subscriptions
-        .into_iter()
+        .iter()
         .find(|sub| sub.id == id)
+        .cloned()
         .ok_or_else(|| ApiError::bad_request("找不到该订阅"))?;
+    if payload.scheduled && old.profile.rollback_hold {
+        return Err(ApiError::bad_request(
+            "回滚后的自动更新已暂停，请先手动刷新",
+        ));
+    }
+    if let Some(request) = payload.rollback {
+        if !payload.preview
+            || payload.edit.is_some()
+            || payload.resources_only
+            || payload.scheduled
+            || payload.url.is_some()
+            || payload.download_route.is_some()
+            || payload.name.is_some()
+        {
+            return Err(ApiError::bad_request("请先预览要回滚的配置版本"));
+        }
+        return config_api::Candidate::new(&snapshot, &old, Reason::Rollback)?
+            .rollback(&context, old, request)
+            .await?
+            .submit(context.clone(), true, true)
+            .await;
+    }
+    let reason = match payload.edit.as_ref().map(|edit| edit.section.as_str()) {
+        Some("file") => Reason::File,
+        Some("rules") => Reason::Rules,
+        Some("proxy-groups") => Reason::Groups,
+        Some("network") => Reason::Network,
+        _ if payload.scheduled => Reason::Scheduled,
+        _ if payload.resources_only => Reason::Resources,
+        _ => Reason::Refresh,
+    };
+    let mut candidate = config_api::Candidate::new(&snapshot, &old, reason)?;
     let target = payload
         .target
         .as_ref()
@@ -1026,7 +1069,6 @@ async fn refresh_subscription(
     {
         return Err(ApiError::bad_request("请输入 1 至 80 个字符的订阅名称"));
     }
-    let mut snapshot = context.store.snapshot();
     let original = if payload.edit.is_some() {
         ports::local_document(&snapshot, &old)?
     } else {
@@ -1105,147 +1147,57 @@ async fn refresh_subscription(
         force: !payload.scheduled && payload.edit.is_none(),
         target,
     };
-    let (mut fresh, mut profile, db) = if payload.edit.is_some() {
+    let (fresh, mut profile, db) = if payload.edit.is_some() {
         import.edit(&body).await
     } else {
         import.load(&body).await
     }
     .map_err(ApiError::bad_request)?;
-    let missing = resources::missing_geo(&profile, &db);
     profile.local_file =
         !old.url.is_empty() && (editing_file || (partial && old.profile.local_file));
-    if payload.edit.is_some() {
-        if payload
-            .edit
-            .as_ref()
-            .is_some_and(|e| e.section == "proxy-groups")
-        {
-            crate::profile::check_removed_groups(&old.profile, &profile, &fresh)
-                .map_err(ApiError::bad_request)?;
-        }
-        // 编辑非活动订阅也做内核自检。先在副本上解析，错误不会替换现有节点和文件。
-        let candidate_id = id.clone();
-        let manager = context.cores.clone();
-        snapshot
-            .nodes
-            .retain(|n| n.subscription_id.as_deref() != Some(&id));
-        snapshot.nodes.extend(fresh.iter().cloned());
-        snapshot.databases = db.clone();
-        snapshot
-            .subscriptions
-            .iter_mut()
-            .find(|s| s.id == id)
-            .unwrap()
-            .profile = profile.clone();
-        tokio::task::spawn_blocking(move || {
-            crate::profile::validate_edit(&snapshot, &candidate_id)?;
-            // 地理库缺失时仍可离线保存，通过引用校验后由启动流程拦截不完整规则。
-            if resources::missing_geo(
-                &snapshot
-                    .subscriptions
-                    .iter()
-                    .find(|s| s.id == candidate_id)
-                    .unwrap()
-                    .profile,
-                &snapshot.databases,
-            )
-            .is_empty()
-            {
-                manager.validate_snapshot(snapshot, candidate_id)
-            } else {
-                Ok(0)
-            }
-        })
-        .await
-        .map_err(|_| ApiError::internal("订阅校验中断"))?
-        .map_err(ApiError::bad_request)?;
+    // 回滚后允许继续编辑覆写。只有用户明确刷新主文件或远程集合才解除后台暂停。
+    profile.rollback_hold = old.profile.rollback_hold && payload.edit.is_some();
+    if payload
+        .edit
+        .as_ref()
+        .is_some_and(|e| e.section == "proxy-groups")
+    {
+        crate::profile::check_removed_groups(&old.profile, &profile, &fresh)
+            .map_err(ApiError::bad_request)?;
     }
-    let stale = profile
+    candidate.stale = profile
         .assets
         .iter()
         .filter(|a| {
             a.stale && target.is_none_or(|key| key == (a.category.as_str(), a.name.as_str()))
         })
         .count();
-    let (count, protected) = context
-        .cores
-        .edit_nodes(|state| {
-            // 等待网络响应时用户可能已经删除订阅，不能把它的节点重新写入。
-            if !state.subscriptions.iter().any(|sub| sub.id == id) {
-                return Err("该订阅已删除".into());
-            }
-            let previous: Vec<ProxyNode> = state
-                .nodes
-                .iter()
-                .filter(|node| node.subscription_id.as_deref() == Some(&id))
-                .cloned()
-                .collect();
-            let previous = bindings::reconcile(previous, &mut fresh);
-            let mut protected = 0;
-            for lost in previous
-                .into_iter()
-                .filter(|n| n.enabled && n.local_port != 0)
-            {
-                protected += 1;
-                state.ports.entry(lost.local_port).or_default().missing =
-                    Some(format!("{} · {}", old.name, lost.name));
-            }
-            let count = fresh.len();
-            state
-                .nodes
-                .retain(|node| node.subscription_id.as_deref() != Some(&id));
-            let node_ids = fresh.iter().map(|node| node.id.clone()).collect();
-            state.databases = db;
-            state.nodes.extend(fresh);
-            if let Some(subscription) = state.subscriptions.iter_mut().find(|sub| sub.id == id) {
-                if let Some(url) = replacement {
-                    subscription.url = url.into();
-                    subscription.download_route = route;
-                }
-                if let Some(name) = payload.name.as_deref() {
-                    subscription.name = name.trim().into();
-                }
-                subscription.node_ids = node_ids;
-                subscription.profile = profile;
-                subscription.quota = quota;
-                if !partial || (old.url.is_empty() && payload.edit.is_some()) {
-                    subscription.updated_at = Some(chrono_now());
-                }
-            }
-            crate::profile::Catalog::check_overrides(state, &id)?;
-            if payload.edit.is_some()
-                || !old.profile.sections.is_empty()
-                || !old.profile.incremental.is_empty()
-                || state.settings.rules.iter().any(
-                    |r| matches!(&r.action,crate::routing::Action::Group{source,..} if source==&id),
-                )
-            {
-                crate::profile::validate_edit(state, &id)?;
-            }
-            Ok((count, protected))
-        })
-        .map_err(ApiError::bad_request)?;
-    context.store.save().map_err(ApiError::internal)?;
-    if protected > 0 {
-        context.store.log(format!(
-            "[订阅] 更新后已保护 {protected} 个端口，请在多端口代理页重新绑定"
-        ));
-    }
-    Ok(Json(
-        json!({"updated":count,"protected":protected,"stale":stale,"missingGeo":missing}),
-    ))
+    candidate.fresh = fresh;
+    candidate.profile = profile;
+    candidate.quota = quota;
+    candidate.db = db;
+    candidate.replacement = replacement.map(|url| (url.to_owned(), route));
+    candidate.name = payload.name;
+    candidate.update_time = !partial || (old.url.is_empty() && payload.edit.is_some());
+    // 预览和定时刷新也验证更新后的非活动订阅，避免自动把坏配置写入本地。
+    let validate = payload.preview || payload.edit.is_some() || payload.scheduled;
+    candidate
+        .submit(context.clone(), payload.preview, validate)
+        .await
 }
 
 async fn delete_subscription(
     State(context): State<AppContext>,
     Json(payload): Json<SubscriptionRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    let _refresh = context.cores.refreshing.lock().await;
+    let _history = context.store.history_writes.lock().unwrap();
     let id = payload
         .id
         .ok_or_else(|| ApiError::bad_request("订阅 ID 缺失"))?;
     context
         .cores
-        .edit_nodes(|state| {
+        .edit_nodes_saved(|state| {
             // 轮询和确认弹窗之间来源可能已经变化，不能把无效 ID 报告为删除成功。
             if !state.subscriptions.iter().any(|sub| sub.id == id) {
                 return Err("找不到该订阅，请刷新列表".into());
@@ -1260,7 +1212,10 @@ async fn delete_subscription(
             Ok(())
         })
         .map_err(ApiError::bad_request)?;
-    context.store.save().map_err(ApiError::internal)?;
+    context.store.reviews.lock().unwrap().discard(&id);
+    if let Err(error) = crate::profile_history::clear(context.store.directory(), &id) {
+        context.store.log(format!("[订阅] {error}"));
+    }
     Ok(Json(json!({"deleted":true})))
 }
 
@@ -1508,7 +1463,8 @@ pub async fn schedule_refresh(context: AppContext) {
         let now = chrono::Utc::now();
         for sub in &subscriptions {
             let key = format!("assets-{}", sub.id);
-            if sub.profile.assets.iter().any(resources::Asset::due)
+            if !sub.profile.rollback_hold
+                && sub.profile.assets.iter().any(resources::Asset::due)
                 && !attempts
                     .get(&key)
                     .is_some_and(|at| (now - *at).num_seconds() < 60)
@@ -1567,7 +1523,7 @@ pub async fn schedule_refresh(context: AppContext) {
         });
         for sub in subscriptions
             .into_iter()
-            .filter(|s| !s.url.is_empty() && !s.profile.local_file)
+            .filter(|s| !s.url.is_empty() && !s.profile.local_file && !s.profile.rollback_hold)
         {
             if context.store.data.read().unwrap().settings.refresh_minutes != interval {
                 break;
@@ -1679,10 +1635,18 @@ async fn save_overrides(
             return Err(ApiError::bad_request("引用的规则集合不存在"));
         }
     }
-    sub.profile.overrides = rules.clone();
-    crate::profile::Catalog::check_overrides(&snapshot, &req.source)
-        .map_err(ApiError::bad_request)?;
-    let db = resources::geo(
+    let old = sub.clone();
+    let mut candidate =
+        config_api::Candidate::new(&snapshot, &old, crate::profile_history::Reason::Overrides)?;
+    candidate.profile = old.profile;
+    candidate.profile.overrides = rules.clone();
+    candidate.fresh = snapshot
+        .nodes
+        .iter()
+        .filter(|n| n.subscription_id.as_ref() == Some(&req.source))
+        .cloned()
+        .collect();
+    candidate.db = resources::geo(
         context.store.directory(),
         &snapshot.databases,
         &rules,
@@ -1690,21 +1654,7 @@ async fn save_overrides(
     )
     .await
     .map_err(ApiError::bad_request)?;
-    context
-        .cores
-        .edit_nodes(|s| {
-            let sub = s
-                .subscriptions
-                .iter_mut()
-                .find(|s| s.id == req.source)
-                .ok_or("订阅已删除")?;
-            sub.profile.overrides = rules;
-            crate::profile::Catalog::check_overrides(s, &req.source)?;
-            s.databases = db;
-            Ok(())
-        })
-        .map_err(ApiError::bad_request)?;
-    context.store.save().map_err(ApiError::internal)?;
+    let _ = candidate.submit(context.clone(), false, true).await?;
     Ok(Json(json!({"saved":true})))
 }
 #[derive(Deserialize)]

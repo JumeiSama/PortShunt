@@ -50,6 +50,10 @@ impl Quota {
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Profile {
+    // 只有不含敏感内容的索引进入状态文件。快照按订阅单独加密限量保存，
+    // 不随设备备份迁移，避免导入后覆盖另一台机器同名的历史。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<crate::profile_history::Version>,
     #[serde(default)]
     pub overrides: Vec<String>,
     #[serde(default)]
@@ -74,6 +78,9 @@ pub struct Profile {
     pub section_edges: BTreeMap<String, [usize; 2]>,
     #[serde(default)]
     pub local_file: bool,
+    /// 回滚可能同时恢复旧的远程集合。手动刷新前不让后台任务立即把它换回去。
+    #[serde(default)]
+    pub rollback_hold: bool,
     pub groups: Vec<Group>,
     pub rules: Vec<String>,
     #[serde(default)]

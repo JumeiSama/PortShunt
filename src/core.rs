@@ -140,7 +140,26 @@ impl CoreManager {
         self: &Arc<Self>,
         edit: impl FnOnce(&mut AppState) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.edit_nodes_inner(edit, false)
+    }
+
+    /// 订阅变更必须同时提交运行状态、磁盘配置和历史索引。保存失败时让调用方
+    /// 清理尚未引用的新历史记录，不能留下只在当前界面生效的半次刷新。
+    pub(crate) fn edit_nodes_saved<T>(
+        self: &Arc<Self>,
+        edit: impl FnOnce(&mut AppState) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.edit_nodes_inner(edit, true)
+    }
+    fn edit_nodes_inner<T>(
+        self: &Arc<Self>,
+        edit: impl FnOnce(&mut AppState) -> Result<T, String>,
+        persist: bool,
+    ) -> Result<T, String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        // 与 restore_offline、改名和保存设置一致，先锁写入序列再锁状态，
+        // 持有 data 时不能再次调用 store.save()，否则两个线程会相互等待。
+        let _writes = persist.then(|| self.store.writes.lock().expect("save lock poisoned"));
         let mut state = self.store.data.write().expect("state lock poisoned");
         let mut next = state.clone();
         let result = edit(&mut next)?;
@@ -157,10 +176,29 @@ impl CoreManager {
         // 因此自动恢复不会与重绑交叉。系统入口失败时使用原快照撤销固定入口变化。
         let rebind = state.running && fixed::changed(&state, &next);
         let any = !next.blocked().is_empty() || next.nodes.iter().any(|n| n.enabled);
+        if rebind && !any {
+            next.running = false;
+        }
+        let prepared = persist
+            .then(|| self.store.prepare_snapshot(&next))
+            .transpose()?;
         if rebind && any {
             self.reload_fixed(&next)?;
         }
-        if let Err(error) = self.sync_system(&state, &next) {
+        let mut applied = false;
+        let result_sync = self.sync_system(&state, &next).and_then(|()| {
+            applied = true;
+            prepared.map_or(Ok(()), |file| file.commit())
+        });
+        if let Err(mut error) = result_sync {
+            // 极少数情况下写入和 sync_all 已成功，最后的同目录替换仍可能失败。
+            // 此时两套入口都已切换，必须完整撤销并向用户说明任何回滚故障。
+            if applied && let Err(undo) = self.sync_system(&next, &state) {
+                let _ = self.stop_tun_locked(false);
+                let _ = self.restore_proxy();
+                self.system_run.lock().unwrap().take();
+                error = format!("{error}。系统入口回滚失败，已停止转发：{undo}");
+            }
             if rebind
                 && any
                 && let Err(undo) = self.reload_fixed(&state)
