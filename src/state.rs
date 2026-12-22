@@ -147,6 +147,9 @@ pub struct AppState {
     pub databases: crate::resources::Databases,
     #[serde(default)]
     pub selection: crate::profile::Selection,
+    // 自定义线路独立于服务商的订阅。旧版本没有该项时保持直达各节点、固定出口的行为。
+    #[serde(default)]
+    pub advanced: crate::advanced::Plans,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize, Debug)]
