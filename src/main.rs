@@ -1,4 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod advanced;
 mod api;
 mod app_icon;
 mod backup;
