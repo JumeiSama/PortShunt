@@ -41,7 +41,7 @@ jobs:
               Start-Sleep -Seconds 1
               if ($app.HasExited) { throw "Installed app exited $($app.ExitCode)" }
               try { $state = Invoke-RestMethod 'http://127.0.0.1:23456/api/state' -TimeoutSec 2 } catch { continue }
-              if ($state.version -eq $expected -and $state.cores.target -eq 'windows-amd64' -and $state.cores.cores.Count -eq 2) { $ok = $true; break }
+              if ($state.version -eq $expected -and $state.cores.target -eq 'windows-amd64' -and $state.cores.cores.Count -eq 1) { $ok = $true; break }
             }
             if (!$ok) { throw 'Installed app failed startup check' }
             python scripts/smoke-tun.py

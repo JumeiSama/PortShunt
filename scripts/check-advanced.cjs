@@ -92,7 +92,7 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     assert.ok(!await page.isVisible('#upstreamAlert'));
     await click('[data-view=nodes]');
     // 状态提示不能把上游拨号失败当作本机服务退出。恢复后仍能查阅上次失败时间。
-    state.portsHealth={checkedSeconds:2,fresh:false,warning:'Xray 正在退避',events:{20001:{ok:false,time:'10:00:30',failure:'10:00:30',age:2}}};
+    state.portsHealth={checkedSeconds:2,fresh:false,warning:'mihomo 正在退避',events:{20001:{ok:false,time:'10:00:30',failure:'10:00:30',age:2}}};
     await page.evaluate(()=>refresh());
     assert.match(await page.innerText('#portsAlertText'),/正在退避/);
     assert.match(await page.innerText('#portHealthSummary'),/等待读数|等待流量读数/);

@@ -77,11 +77,10 @@ fn parse_clash(text: &str, subscription_id: Option<String>) -> Result<Vec<ProxyN
         let Some(object) = proxy.as_object() else {
             continue;
         };
-        // 旧版只保留了 Xray 的出站参数。重建时使用受限分享链接重新解析，
-        // 不允许将任意 Xray 配置从订阅原样注入本地内核。
+        // 0.8.x 从本地节点重建的文档可能包含分享链接。只解析链接，不接收外部运行时配置。
         if let Some(link) = object.get("portshunt-xhttp").and_then(Value::as_str) {
             let node = parse_link(link, subscription_id.clone())?;
-            if node.xray_outbound.is_none() {
+            if node.proxy["network"] != "xhttp" || node.proxy["type"] != "vless" {
                 return Err("重建的 XHTTP 节点无效".into());
             }
             nodes.push(node);
@@ -114,14 +113,20 @@ fn parse_clash(text: &str, subscription_id: Option<String>) -> Result<Vec<ProxyN
         nodes.push(ProxyNode {
             id: new_id(),
             name,
-            protocol,
+            protocol: if protocol == "vless"
+                && object.get("network").and_then(Value::as_str) == Some("xhttp")
+            {
+                "vless-xhttp".into()
+            } else {
+                protocol
+            },
             server,
             remote_port,
             local_port: 0,
             enabled: false,
             subscription_id: subscription_id.clone(),
             proxy,
-            xray_outbound: None,
+            legacy_outbound: None,
             favorite: false,
             delay_ms: None,
         });
@@ -167,7 +172,6 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
     proxy.insert("server".into(), json!(host));
     proxy.insert("port".into(), json!(port));
     let mut protocol = scheme.clone();
-    let mut xray_outbound = None;
     match scheme.as_str() {
         "vless" => {
             proxy.insert("type".into(), json!("vless"));
@@ -180,18 +184,16 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
             set_tls(&mut proxy, &query);
             if network == "xhttp" || network == "splithttp" {
                 protocol = "vless-xhttp".into();
-                xray_outbound = Some(build_xray_outbound(
-                    &host,
-                    port,
-                    parsed.username(),
-                    &query,
-                    &remark,
-                ));
-                let internal = port.saturating_add(1);
-                proxy.insert("type".into(), json!("socks5"));
-                proxy.insert("server".into(), json!("127.0.0.1"));
-                proxy.insert("port".into(), json!(internal));
-                proxy.insert("username".into(), json!(null));
+                // mihomo 直接处理 XHTTP。保留完整 UUID、TLS/REALITY、ALPN 和 flow，
+                // 路径由 URL 解析器解码一次，确保再次刷新时能按实际出站身份匹配。
+                let mut opts = Map::new();
+                for key in ["path", "host", "mode"] {
+                    if let Some(v) = query.get(key).filter(|s| !s.is_empty()) {
+                        opts.insert(key.into(), json!(v));
+                    }
+                }
+                proxy.insert("network".into(), json!("xhttp"));
+                proxy.insert("xhttp-opts".into(), Value::Object(opts));
             }
         }
         "trojan" => {
@@ -250,7 +252,7 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
         enabled: false,
         subscription_id,
         proxy: Value::Object(proxy),
-        xray_outbound,
+        legacy_outbound: None,
         favorite: false,
         delay_ms: None,
     })
@@ -369,7 +371,7 @@ fn parse_vmess(link: &str, subscription_id: Option<String>) -> Result<ProxyNode,
         enabled: false,
         subscription_id,
         proxy,
-        xray_outbound: None,
+        legacy_outbound: None,
         favorite: false,
         delay_ms: None,
     })
@@ -413,7 +415,7 @@ fn parse_shadowsocks(link: &str, subscription_id: Option<String>) -> Result<Prox
         enabled: false,
         subscription_id,
         proxy,
-        xray_outbound: None,
+        legacy_outbound: None,
         favorite: false,
         delay_ms: None,
     })
@@ -442,52 +444,82 @@ fn percent_decode(input: &str) -> String {
         .unwrap_or_else(|| input.to_string())
 }
 
-fn build_xray_outbound(
-    host: &str,
-    port: u16,
-    user: &str,
-    query: &std::collections::HashMap<String, String>,
-    name: &str,
-) -> Value {
-    let tls = query.get("security").map(String::as_str).unwrap_or("");
-    let network = query.get("type").map(String::as_str).unwrap_or("tcp");
-    let mut stream =
-        json!({"network":network,"security":if matches!(tls,"tls"|"reality") {tls} else {"none"}});
-    if stream["security"] == "tls" {
-        stream["tlsSettings"] = json!({"serverName":query.get("sni"),"fingerprint":query.get("fp"),"alpn":query.get("alpn").map(|s|s.split(',').collect::<Vec<_>>())});
+/// 旧版用本机 SOCKS 占位，真实账号在独立出站中。仅迁移原解析器产生的白名单字段，
+/// 保留节点 ID、固定端口与用户备注。损坏的数据必须明确失效，不能连接旧的回环地址。
+fn migrate_xhttp(node: &ProxyNode, out: &Value) -> Option<Value> {
+    let stream = &out["streamSettings"];
+    if out["protocol"] != "vless" || !matches!(stream["network"].as_str()?, "xhttp" | "splithttp") {
+        return None;
     }
-    if tls == "reality" {
-        stream["realitySettings"] = json!({"serverName":query.get("sni"),"publicKey":query.get("pbk"),"shortId":query.get("sid"),"fingerprint":query.get("fp")});
+    let user = out.pointer("/settings/vnext/0/users/0")?;
+    let uuid = user["id"].as_str().filter(|v| !v.is_empty())?;
+    let mut p = json!({"name":node.name, "type":"vless", "server":node.server, "port":node.remote_port,
+        "network":"xhttp","xhttp-opts":{}, "uuid":uuid,"udp":true});
+    if let Some(flow) = user["flow"].as_str().filter(|v| !v.is_empty()) {
+        p["flow"] = json!(flow);
     }
-    if network == "xhttp" || network == "splithttp" {
-        stream["xhttpSettings"] =
-            json!({"path":query.get("path"),"host":query.get("host"),"mode":query.get("mode")});
+    for key in ["path", "host", "mode"] {
+        if let Some(v) = stream["xhttpSettings"][key]
+            .as_str()
+            .filter(|v| !v.is_empty())
+        {
+            p["xhttp-opts"][key] = json!(v);
+        }
     }
-    let mut account = json!({"id":user,"encryption":"none"});
-    if let Some(flow) = query.get("flow").filter(|v| !v.is_empty()) {
-        account["flow"] = json!(flow);
+    // 很早的备份把 REALITY 标成 tls，但仍保留了实际公钥与短 ID。
+    let reality = &stream["realitySettings"];
+    let tls = if reality.is_object() {
+        p["reality-opts"] =
+            json!({"public-key":reality["publicKey"].as_str()?, "short-id":reality["shortId"]});
+        reality
+    } else if stream["security"] == "reality" {
+        return None;
+    } else {
+        &stream["tlsSettings"]
+    };
+    if reality.is_object() || stream["security"] == "tls" {
+        p["tls"] = json!(true);
     }
-    json!({"tag":format!("out-{name}"),"protocol":"vless","settings":{"vnext":[{"address":host,"port":port,"users":[account]}]},"streamSettings":stream})
+    for (old, new) in [
+        ("serverName", "servername"),
+        ("fingerprint", "client-fingerprint"),
+        ("alpn", "alpn"),
+    ] {
+        // 旧版的原生部分还保存了跳过证书校验及用户显式指定的 ALPN。
+        if !tls[old].is_null() {
+            p[new] = tls[old].clone();
+        } else if !node.proxy[new].is_null() {
+            p[new] = node.proxy[new].clone();
+        }
+    }
+    if node.proxy["skip-cert-verify"] == true {
+        p["skip-cert-verify"] = json!(true);
+    }
+    Some(p)
 }
 
 /// 只修复旧解析器留下的可识别格式。原文遗失时，绝不从别的订阅或其他同名账号猜密码。
 pub(crate) fn upgrade_nodes(state: &mut crate::state::AppState) {
     for node in &mut state.nodes {
-        if let Some(out) = &mut node.xray_outbound {
-            if let Some(stream) = out.get_mut("streamSettings")
-                && stream["security"] == "tls"
-                && stream["realitySettings"].is_object()
-            {
-                stream["security"] = json!("reality");
-                stream.as_object_mut().unwrap().remove("tlsSettings");
+        if let Some(out) = node.legacy_outbound.take() {
+            if let Some(native) = migrate_xhttp(node, &out) {
+                node.proxy = native;
+                node.protocol = "vless-xhttp".into();
+            } else {
+                node.proxy = json!({"name":node.name,"type":"invalid-xhttp"});
             }
-            if let Some(account) = out
-                .pointer_mut("/settings/vnext/0/users/0")
-                .and_then(Value::as_object_mut)
-                && account.get("flow").is_some_and(Value::is_null)
-            {
-                account.remove("flow");
+        }
+        if node.protocol == "vless-xhttp"
+            && (node.proxy["network"] != "xhttp" || node.proxy["type"] != "vless")
+        {
+            // 旧节点凭据缺失时，原端口继续被占用并拒绝转发，允许用户重新绑定。
+            if node.enabled && node.local_port >= 1024 {
+                state.ports.entry(node.local_port).or_default().missing =
+                    Some(format!("{} · XHTTP 参数缺失，请重新导入", node.name));
             }
+            node.enabled = false;
+            node.local_port = 0;
+            node.proxy = json!({"type":"invalid-xhttp","name":node.name});
         }
         if node.protocol == "vless"
             && node.proxy["flow"].is_null()
@@ -629,12 +661,10 @@ proxies:
                 None,
             )
             .unwrap()
-            .xray_outbound
-            .unwrap();
-            let stream = &x["streamSettings"];
-            assert_eq!(stream["security"], mode);
-            assert_eq!(stream["tlsSettings"].is_object(), mode == "tls");
-            assert_eq!(stream["realitySettings"].is_object(), mode == "reality");
+            .proxy;
+            assert_eq!(x["network"], "xhttp");
+            assert_eq!(x["tls"] == true, mode != "none");
+            assert_eq!(x["reality-opts"].is_object(), mode == "reality");
         }
     }
 }

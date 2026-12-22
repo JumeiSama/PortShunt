@@ -85,11 +85,7 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
             return Err("服务已停止，测速已取消".into());
         }
         if let Some(target) = state.nodes.iter_mut().find(|n| {
-            n.id == node.id
-                && n.enabled
-                && n.local_port == node.local_port
-                && n.proxy == node.proxy
-                && n.xray_outbound == node.xray_outbound
+            n.id == node.id && n.enabled && n.local_port == node.local_port && n.proxy == node.proxy
         }) {
             target.delay_ms = Some(delay);
             results.push(json!({"id":node.id,"name":node.name,"success":error.is_none(),"delayMs":delay,"error":error}));

@@ -320,9 +320,9 @@ fn handle(mut stream: UnixStream) -> std::io::Result<()> {
             stream.write_all(&[1])?;
             let mut ipv6 = [0];
             stream.read_exact(&mut ipv6)?;
-            if ipv6[0] <= 1 {
+            if let Ok(options) = crate::tun::TunOptions::receive(&mut stream, ipv6[0]) {
                 stream.set_read_timeout(None)?;
-                let _ = crate::tun::serve(stream, ipv6[0] == 1);
+                let _ = crate::tun::serve(stream, ipv6[0] & 1 == 1, options);
             }
         }
         _ => {}

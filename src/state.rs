@@ -88,9 +88,9 @@ pub struct ProxyNode {
     pub subscription_id: Option<String>,
     /// 保存 mihomo 原生节点配置，避免订阅里不常见的传输字段在保存时丢失。
     pub proxy: Value,
-    /// Xray 专用出站只在节点使用 XHTTP 时存在。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub xray_outbound: Option<Value>,
+    /// 只在读取旧状态或加密备份时保留迁移输入。升级后只持久化原生节点，杜绝旧回环占位被再次启用。
+    #[serde(default, rename = "xrayOutbound", skip_serializing)]
+    pub(crate) legacy_outbound: Option<Value>,
     #[serde(default)]
     pub delay_ms: Option<i64>,
 }
@@ -449,7 +449,7 @@ mod tests {
             enabled: true,
             subscription_id: Some("second".into()),
             proxy: Value::Null,
-            xray_outbound: None,
+            legacy_outbound: None,
             favorite: false,
             delay_ms: Some(23),
         });

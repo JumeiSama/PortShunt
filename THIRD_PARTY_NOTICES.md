@@ -6,8 +6,7 @@ license terms remain with their respective projects.
 
 | Component | Version | License | Project |
 | --- | --- | --- | --- |
-| mihomo | v1.19.34 | GPL-3.0 | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.34) |
-| Xray-core | v26.11.9 | MPL-2.0 | [XTLS/Xray-core](https://github.com/XTLS/Xray-core/tree/v26.11.9) |
+| mihomo | v1.19.35 | GPL-3.0 | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) |
 
 The corresponding license texts are included in `resources/cores/`. The
 compressed executables are upstream release builds. Packaging verifies the original hashes and re-signs each bundled helper for macOS. Windows builds verify the pinned archive checksums in `scripts/prepare-windows.py` before embedding the executables. The

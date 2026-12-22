@@ -182,7 +182,7 @@ function delayLabel(node) { return node.delayMs == null ? "未测试" : node.del
 // 本地握手只能确认内核接收请求。拨号结果由实际连接产生，空闲时不推断远端可用。
 function fixedStatus(node) {
   const h=appState.portsHealth, event=h?.events?.[node.localPort];
-  const fault=h?.local || (node.bridge && h?.bridge);
+  const fault=h?.local;
   const status=node.needsImport?'需重新导入':fault?'等待恢复':!node.listening?'未监听':
     event && !event.ok && event.age<60?'拨号失败':event?.ok && event.age<60?'拨号成功':'监听中';
   const detail=[node.needsImport?'旧记录缺少 Trojan 密码，请刷新订阅或重新导入':fault,
@@ -594,7 +594,7 @@ function syncPortsSwitch() {
   $("portHealthSummary").hidden=!on || !h;
   $("portHealthSummary").textContent=on && h ? [
     h.local || (h.checkedSeconds==null?'等待本地握手':'本地抽检 '+h.checkedSeconds+' 秒前'),
-    h.bridge, h.fresh?'流量读数正常':'等待流量读数', h.lastRecovery
+    h.fresh?'流量读数正常':'等待流量读数', h.lastRecovery
   ].filter(Boolean).join(' · '):'';
   $("serviceBadge").textContent = portsBusy ? '切换中…' : warning ? '需检查' : on ? `已开启 · ${count} 个` : '已关闭';
 }
@@ -623,7 +623,6 @@ function renderState() {
   const cores = appState.cores?.cores || [];
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
   $("mihomoVersion").textContent = coreVersion("mihomo");
-  $("xrayVersion").textContent = coreVersion("xray");
   $("currentVersion").textContent = appState.version || "—";
   renderNodes();
   renderSubscriptions();

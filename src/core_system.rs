@@ -111,7 +111,6 @@ pub(crate) struct SystemEngine {
     meter: crate::traffic::Meter,
     dir: std::path::PathBuf,
     children: Vec<ManagedChild>,
-    bridges: Vec<u16>,
 }
 impl Drop for SystemEngine {
     fn drop(&mut self) {
@@ -169,6 +168,12 @@ impl CoreManager {
     }
     // 网卡进程始终把 TCP 和 UDP 送到同一套普通权限规则引擎。切换线路先准备新内核，
     // 等网卡确认目标更新再替换旧内核，因此订阅数据不需要交给管理员进程。
+    fn tun_network(state: &AppState) -> Result<crate::resources::Network, String> {
+        let net = state.settings.network.clone();
+        net.tun.validate()?;
+        Ok(net)
+    }
+
     pub fn set_tun(self: &Arc<Self>, enable: Option<bool>) -> Result<bool, String> {
         let _guard = self.lifecycle.lock().unwrap();
         let was_on = self.tun_active();
@@ -182,7 +187,8 @@ impl CoreManager {
             _ => (),
         }
         let state = self.store.snapshot();
-        let uplink = crate::tun::uplink()?;
+        let net = Self::tun_network(&state)?;
+        let uplink = net.tun.choose_uplink(crate::tun::uplink()?)?;
         *self.uplink.lock().unwrap() = Some(uplink.clone());
         let mut rebound = false;
         let result = (|| {
@@ -206,16 +212,17 @@ impl CoreManager {
                 .and_then(|mut s| s.still_running().then_some(s));
             #[cfg(not(target_os = "macos"))]
             let cached: Option<crate::tun::Session> = None;
-            let session =
-                if let Some(mut old) = cached.filter(|s| s.ipv6 == state.settings.network.ipv6) {
-                    old.uplink = uplink.clone();
-                    old.warning = None;
-                    // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
-                    old.switch(engine.port)?;
-                    old
-                } else {
-                    crate::tun::Session::open(engine.port, uplink, state.settings.network.ipv6)?
-                };
+            let session = if let Some(mut old) =
+                cached.filter(|s| s.ipv6 == net.ipv6 && s.options == net.tun)
+            {
+                old.uplink = uplink.clone();
+                old.warning = None;
+                // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
+                old.switch(engine.port)?;
+                old
+            } else {
+                crate::tun::Session::open(engine.port, uplink, net.ipv6, net.tun)?
+            };
             let mut active = self.system_run.lock().unwrap();
             if let Some(run) = active.as_mut() {
                 run.relay.destination.store(engine.port, Ordering::Release);
@@ -358,7 +365,6 @@ impl CoreManager {
         Ok(endpoint)
     }
     // 在临时工作目录中使用与运行时一致的规则配置进行内核自检。-t 不开启监听或系统代理。
-    // XHTTP 节点用本机占位地址表示，校验范围限于 mihomo 不包括远端可访问性。
     pub fn validate_profile(&self, source: String) -> Result<usize, String> {
         self.validate_snapshot(self.store.snapshot(), source)
     }
@@ -374,13 +380,7 @@ impl CoreManager {
             return Err("请先选择有效的订阅".into());
         }
         Catalog::check_overrides(&state, &source)?;
-        let bridges = state
-            .nodes
-            .iter()
-            .filter(|n| n.xray_outbound.is_some())
-            .map(|n| (n.id.clone(), 1))
-            .collect();
-        let mut cfg = catalog.config(&state, 0, &bridges)?;
+        let mut cfg = catalog.config(&state, 0)?;
         cfg.as_object_mut().unwrap().remove("asset-revisions");
         let root = self.store.directory();
         let dir = root.join("runtime").join(crate::state::new_id());
@@ -456,53 +456,11 @@ impl CoreManager {
         let mut engine = SystemEngine {
             port,
             dir,
-            bridges: vec![],
             children: vec![],
             channel: crate::traffic::Channel::new()?,
             meter: Default::default(),
         };
-        let mut bridges = HashMap::new();
-        // 同一个 Xray 进程负责当前来源中的 XHTTP 成员。按入站标签映射出站，
-        // 这样嵌套组、自动切换和测速都能访问它们，桥接端口仅在回环地址临时存在。
-        let mut held = vec![];
-        let mut inputs = vec![];
-        let mut outputs = vec![];
-        let mut rules = vec![];
-        for node in state.nodes.iter().filter(|n| {
-            catalog.mode != Mode::Direct
-                && n.subscription_id.as_deref().unwrap_or("manual") == catalog.source
-        }) {
-            let Some(mut out) = node.xray_outbound.clone() else {
-                continue;
-            };
-            let bridge = spare()?;
-            let internal = bridge.local_addr().map_err(|e| e.to_string())?.port();
-            held.push(bridge);
-            let tag = format!("system-{internal}");
-            inputs.push(json!({"tag":tag,"listen":"127.0.0.1","port":internal,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
-            out["tag"] = json!(tag);
-            crate::tun::bind_xray(&mut out, uplink);
-            outputs.push(out);
-            rules.push(json!({"type":"field","inboundTag":[tag],"outboundTag":tag}));
-            engine.bridges.push(internal);
-            bridges.insert(node.id.clone(), internal);
-        }
-        if !bridges.is_empty() {
-            let cfg = engine.dir.join("xray.json");
-            fs::write(
-                &cfg,
-                json!({"inbounds":inputs,"outbounds":outputs,"routing":{"rules":rules}})
-                    .to_string(),
-            )
-            .map_err(|e| e.to_string())?;
-            drop(held);
-            engine.children.push(self.spawn(
-                "系统 Xray",
-                &extract_core("xray")?,
-                ["run", "-c", cfg.to_str().ok_or("路径无效")?],
-            )?);
-        }
-        let mut config = catalog.config(state, port, &bridges)?;
+        let mut config = catalog.config(state, port)?;
         if catalog.mode == Mode::Rule {
             config.as_object_mut().unwrap().remove("asset-revisions");
             crate::resources::configure(
@@ -541,7 +499,7 @@ impl CoreManager {
             {
                 return Err("系统代理启动失败，请检查代理组和运行日志".into());
             }
-            if recovery::handshake(port) && bridges.values().all(|port| handshake(*port)) {
+            if recovery::handshake(port) {
                 return Ok(engine);
             }
             if start.elapsed() > START_TIMEOUT {
@@ -558,8 +516,9 @@ impl CoreManager {
         let mut running = self.system_run.lock().unwrap();
         if let Some(run) = running.as_mut() {
             if let Some(session) = self.tun.lock().unwrap().as_mut() {
-                if session.ipv6 != state.settings.network.ipv6 {
-                    return Err("修改 IPv6 设置前请先关闭 TUN".into());
+                let net = Self::tun_network(state)?;
+                if session.ipv6 != net.ipv6 || session.options != net.tun {
+                    return Err("修改 IPv6 或虚拟网卡设置前请先关闭 TUN".into());
                 }
                 if let Err(error) = session.switch(next.port) {
                     let _ = session.switch(run.engine.port);
@@ -677,6 +636,13 @@ impl CoreManager {
         if !self.has_system_proxy() && !self.tun_active() {
             return Ok(());
         }
+        // 仅修改网卡参数不会改变规则内核的指纹，仍须明确禁止在线套用，避免界面与实际网卡不一致。
+        if let Some(session) = self.tun.lock().unwrap().as_ref() {
+            let effective = Self::tun_network(next)?;
+            if effective.tun != session.options || effective.ipv6 != session.ipv6 {
+                return Err("此配置会更改虚拟网卡，请先关闭 TUN 再操作".into());
+            }
+        }
         let before = Catalog::new(old);
         let after = Catalog::new(next);
         // 删除活动来源时拒绝切到另一个订阅。用户可先关闭系统代理或明确切换来源。
@@ -689,16 +655,9 @@ impl CoreManager {
             );
         }
         let fingerprint = |state: &AppState, menu: &Catalog| -> Result<Value, String> {
-            let xray = state
-                .nodes
-                .iter()
-                .filter(|n| n.subscription_id.as_deref().unwrap_or("manual") == menu.source)
-                .map(|n| &n.xray_outbound)
-                .collect::<Vec<_>>();
             Ok(json!([
-                menu.config(state, 0, &HashMap::new())?,
-                menu.groups.first().map(|g| &g.selected),
-                xray
+                menu.config(state, 0)?,
+                menu.groups.first().map(|g| &g.selected)
             ]))
         };
         if fingerprint(old, &before)? != fingerprint(next, &after)? {
@@ -736,7 +695,6 @@ async fn relay_owner_on_real_macos_mixed_port() {
         port: mixed,
         dir: path,
         children: vec![child],
-        bridges: vec![],
         channel,
         meter: Default::default(),
     };

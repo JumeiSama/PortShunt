@@ -13,13 +13,9 @@ pub(super) type Reserved = (TcpListener, UdpSocket);
 #[derive(Default)]
 pub(super) struct Runtime {
     pub(super) config: Value,
-    pub(super) xray: Option<String>,
-    bridges: HashMap<u16, u16>,
     tags: HashMap<u16, String>,
-    held: Vec<Reserved>,
     backend: HashMap<u16, u16>,
     backend_held: Vec<Reserved>,
-    token: String,
 }
 fn routes(s: &AppState) -> HashMap<u16, &ProxyNode> {
     s.nodes
@@ -29,7 +25,7 @@ fn routes(s: &AppState) -> HashMap<u16, &ProxyNode> {
         .collect()
 }
 fn same(a: &ProxyNode, b: &ProxyNode) -> bool {
-    a.id == b.id && a.proxy == b.proxy && a.xray_outbound == b.xray_outbound
+    a.id == b.id && a.proxy == b.proxy
 }
 fn changes(a: &AppState, b: &AppState) -> HashSet<u16> {
     let before = routes(a);
@@ -60,7 +56,7 @@ fn reserve(bind: &str, p: u16) -> Result<Reserved, String> {
     let udp = UdpSocket::bind((bind, tcp.local_addr().map_err(err)?.port())).map_err(err)?;
     Ok((tcp, udp))
 }
-fn bridge(occupied: &HashSet<u16>) -> Result<(u16, Reserved), String> {
+fn internal_listener(occupied: &HashSet<u16>) -> Result<(u16, Reserved), String> {
     // 系统分配临时端口并同时预留 TCP、UDP，避免多个候选或外部程序抢到同一号码。
     for _ in 0..64 {
         if let Ok(pair) = reserve("127.0.0.1", 0) {
@@ -70,7 +66,7 @@ fn bridge(occupied: &HashSet<u16>) -> Result<(u16, Reserved), String> {
             }
         }
     }
-    Err("没有可用的 Xray 回环端口".into())
+    Err("没有可用的回环端口".into())
 }
 
 pub(super) fn plan(
@@ -78,7 +74,6 @@ pub(super) fn plan(
     socket: &Endpoint,
     uplink: Option<&str>,
     previous: Option<(&AppState, &Runtime)>,
-    replace_xray: bool,
 ) -> Result<Runtime, String> {
     let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
     if enabled_nodes.is_empty() && state.blocked().is_empty() {
@@ -100,31 +95,15 @@ pub(super) fn plan(
 
     let mut proxies = Vec::<Value>::new();
     let mut listeners = Vec::<Value>::new();
-    let mut inbounds = Vec::<Value>::new();
-    let mut outbounds = Vec::<Value>::new();
-    let mut rules = Vec::<Value>::new();
     let ports = enabled_nodes
         .iter()
         .map(|n| n.local_port)
         .collect::<Vec<_>>();
-    let mut has_xray = false;
     let bind = "127.0.0.1";
     let modified = previous
         .map(|(old, _)| changes(old, state))
         .unwrap_or_default();
-    let reuse =
-        previous.filter(|(old, _)| {
-            !replace_xray
-                && !old.nodes.iter().chain(state.nodes.iter()).any(|n| {
-                    n.enabled && n.xray_outbound.is_some() && modified.contains(&n.local_port)
-                })
-        });
-    let mut next = Runtime {
-        token: reuse
-            .map(|(_, r)| r.token.clone())
-            .unwrap_or_else(crate::state::new_id),
-        ..Default::default()
-    };
+    let mut next = Runtime::default();
     for p in &occupied_ports {
         let tag = previous
             .and_then(|(_, r)| r.tags.get(p))
@@ -138,7 +117,7 @@ pub(super) fn plan(
         {
             *internal
         } else {
-            let (internal, pair) = bridge(&occupied_ports)?;
+            let (internal, pair) = internal_listener(&occupied_ports)?;
             next.backend_held.push(pair);
             internal
         };
@@ -165,32 +144,6 @@ pub(super) fn plan(
         }
         proxy["name"] = json!(name);
 
-        if let Some(outbound) = node.xray_outbound.as_ref() {
-            has_xray = true;
-            let internal_port =
-                if let Some(p) = reuse.and_then(|(_, r)| r.bridges.get(&node.local_port)) {
-                    *p
-                } else {
-                    let (p, sockets) = bridge(&occupied_ports)?;
-                    next.held.push(sockets);
-                    p
-                };
-            occupied_ports.insert(internal_port);
-            next.bridges.insert(node.local_port, internal_port);
-            let inbound_tag = format!("in-{internal_port}");
-            let outbound_tag = format!("out-{internal_port}");
-            // 桥接只使用本次实例的认证。不能继承远端 TLS、凭据或跨节点拨号设置。
-            proxy = json!({"type":"socks5","name":name,"server":"127.0.0.1","port":internal_port,"udp":true,"username":"ps","password":next.token});
-            inbounds.push(json!({"tag":inbound_tag,"listen":"127.0.0.1","port":internal_port,"protocol":"socks","settings":{"auth":"password","accounts":[{"user":"ps","pass":next.token}],"udp":true}}));
-            let mut outbound = outbound.clone();
-            outbound["tag"] = json!(outbound_tag);
-            crate::tun::bind_xray(&mut outbound, uplink);
-            outbounds.push(outbound);
-            rules.push(
-                json!({"type":"field","inboundTag":[inbound_tag],"outboundTag":outbound_tag}),
-            );
-        }
-
         proxies.push(proxy);
         listeners.push(json!({"name":next.tags[&node.local_port],"type":"mixed","listen":bind,"port":next.backend[&node.local_port]}));
     }
@@ -210,15 +163,6 @@ pub(super) fn plan(
     crate::tun::bind_outbound(&mut mihomo, uplink);
     socket.configure(&mut mihomo);
     next.config = mihomo;
-    let xray = if has_xray {
-        Some(
-            serde_json::to_string_pretty(&json!({"log":{"loglevel":"warning"},"inbounds":inbounds,"outbounds":outbounds,"routing":{"rules":rules}}))
-                .map_err(|e| format!("生成 Xray 配置失败：{e}"))?,
-        )
-    } else {
-        None
-    };
-    next.xray = xray;
     Ok(next)
 }
 
@@ -240,29 +184,6 @@ fn ready(child: &ManagedChild, mut check: impl FnMut() -> bool) -> Result<(), St
         }
         thread::sleep(Duration::from_millis(60));
     }
-}
-
-// 在真实 Xray 入站完成用户名密码协商，不发送 CONNECT，不访问用户节点。
-fn bridge_ready(p: u16, token: &str) -> bool {
-    use std::io::Write;
-    let probe = || -> std::io::Result<bool> {
-        let wait = Duration::from_millis(650);
-        let mut s = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], p).into(), wait)?;
-        s.set_read_timeout(Some(wait))?;
-        s.set_write_timeout(Some(wait))?;
-        let mut answer = [0; 2];
-        s.write_all(&[5, 1, 2])?;
-        s.read_exact(&mut answer)?;
-        if answer != [5, 2] {
-            return Ok(false);
-        }
-        let mut auth = vec![1, 2, b'p', b's', token.len() as u8];
-        auth.extend_from_slice(token.as_bytes());
-        s.write_all(&auth)?;
-        s.read_exact(&mut answer)?;
-        Ok(answer == [1, 0])
-    };
-    probe().unwrap_or(false)
 }
 
 impl Runtime {
@@ -356,20 +277,16 @@ impl CoreManager {
         let dir = self.store.directory().join("runtime");
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = dir.join(format!("{}.json", crate::state::new_id()));
-        let path = extract_core(if name == "Xray" { "xray" } else { "mihomo" })?;
+        let path = extract_core("mihomo")?;
         write_private(&file, config)?;
         let outcome = (|| {
             let f = file.to_str().ok_or("配置路径无效")?;
             drop(held);
-            let child = if name == "Xray" {
-                self.spawn(name, &path, ["run", "-c", f])?
-            } else {
-                self.spawn(
-                    name,
-                    &path,
-                    ["-d", dir.to_str().ok_or("运行目录无效")?, "-f", f],
-                )?
-            };
+            let child = self.spawn(
+                name,
+                &path,
+                ["-d", dir.to_str().ok_or("运行目录无效")?, "-f", f],
+            )?;
             if let Err(e) = ready(&child, check) {
                 terminate(&child);
                 return Err(e);
@@ -378,16 +295,6 @@ impl CoreManager {
         })();
         let _ = fs::remove_file(file);
         outcome
-    }
-
-    fn boot_xray(&self, plan: &mut Runtime) -> Result<Option<ManagedChild>, String> {
-        let Some(cfg) = &plan.xray else {
-            return Ok(None);
-        };
-        self.boot("Xray", cfg, std::mem::take(&mut plan.held), || {
-            plan.bridges.values().all(|p| bridge_ready(*p, &plan.token))
-        })
-        .map(Some)
     }
 
     fn install_fixed(&self, state: &AppState, plan: Runtime) {
@@ -409,7 +316,6 @@ impl CoreManager {
             &channel.0,
             self.uplink.lock().unwrap().as_deref(),
             None,
-            false,
         )?;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.stop_processes();
@@ -417,20 +323,8 @@ impl CoreManager {
             .front
             .prepare(next.reserve_new(None, state.settings.allow_lan)?)?;
         let held = std::mem::take(&mut next.backend_held);
-        let mut children = Vec::new();
-        if let Some(x) = self.boot_xray(&mut next)? {
-            children.push(x);
-        }
-        match self.boot("mihomo", &next.config.to_string(), held, || next.check()) {
-            Ok(child) => children.push(child),
-            Err(error) => {
-                for child in &children {
-                    terminate(child);
-                }
-                return Err(error);
-            }
-        }
-        *self.children.lock().unwrap() = children;
+        let child = self.boot("mihomo", &next.config.to_string(), held, || next.check())?;
+        *self.children.lock().unwrap() = vec![child];
         self.traffic.lock().unwrap().channel = Some(channel);
         self.front.install(opened, &next.backend);
         if !next.tags.keys().all(|p| system_runtime::handshake(*p)) {
@@ -445,7 +339,7 @@ impl CoreManager {
         Ok(())
     }
 
-    pub(super) fn reload_fixed(&self, state: &AppState, replace_xray: bool) -> Result<(), String> {
+    pub(super) fn reload_fixed(&self, state: &AppState) -> Result<(), String> {
         let ep = self
             .traffic
             .lock()
@@ -467,25 +361,14 @@ impl CoreManager {
             &ep,
             self.uplink.lock().unwrap().as_deref(),
             Some((old, &current)),
-            replace_xray,
         )?;
         let modified = changes(old, &applied);
         let opened = self
             .front
             .prepare(next.reserve_new(Some(&current), applied.settings.allow_lan)?)?;
-        let swap = next.token != current.token;
-        let candidate = if swap {
-            self.boot_xray(&mut next)?
-        } else {
-            None
-        };
         // 入口由应用持有，内核只监听回环临时端口。每个变更的绑定都使用全新的
         // 后端端口和标签，因此一次更新即可，不存在同端口先绑后关的冲突窗口。
-        let _gate = self.front.pause().inspect_err(|_| {
-            if let Some(c) = &candidate {
-                terminate(c);
-            }
-        })?;
+        let _gate = self.front.pause()?;
         next.backend_held.clear();
         let result = control(&ep, &dir, &next.config).and_then(|_| {
             if next.check() {
@@ -495,9 +378,6 @@ impl CoreManager {
             }
         });
         if let Err(e) = result {
-            if let Some(child) = candidate {
-                terminate(&child);
-            }
             if control(&ep, &dir, &current.config).is_err() || !current.check() {
                 self.front.isolate(|_| true);
                 self.stop_child("mihomo");
@@ -505,12 +385,6 @@ impl CoreManager {
                 return Err(format!("{e}，已隔离异常内核，等待自动恢复"));
             }
             return Err(e);
-        }
-        if swap {
-            self.stop_child("Xray");
-            if let Some(child) = candidate {
-                self.children.lock().unwrap().insert(0, child);
-            }
         }
         self.publish_fixed(opened, &next);
         *self.listeners.lock().unwrap() = applied
@@ -546,7 +420,7 @@ impl CoreManager {
 #[derive(Default)]
 pub(super) struct Health {
     checked: Option<Instant>,
-    warning: [Option<String>; 2],
+    warning: Option<String>,
     recent: Option<String>,
 }
 
@@ -585,36 +459,22 @@ impl CoreManager {
             .map(|c| c.upstream.lock().unwrap().ports())
             .unwrap_or_default();
         let h = self.fixed_health.lock().unwrap();
-        json!({"warning":h.warning.iter().flatten().next(),"bridge":h.warning[1],"local":h.warning[0],
+        json!({"warning":h.warning,"local":h.warning,
             "lastRecovery":h.recent,"checkedSeconds":h.checked.map(|t|t.elapsed().as_secs()),"fresh":fresh,"events":events})
     }
 
-    fn mark_fixed(&self, i: usize, msg: Option<String>) {
+    fn mark_fixed(&self, msg: Option<String>) {
         let mut h = self.fixed_health.lock().unwrap();
-        if h.warning[i] != msg {
+        if h.warning != msg {
             if let Some(s) = &msg {
                 self.store.log(format!("[固定端口] {s}"));
             }
-            h.warning[i] = msg;
+            h.warning = msg;
         }
     }
 
-    // Xray 在退避期间即使普通入口重载也要保持隔离，不能把已释放的桥接端口当作出口。
     fn publish_fixed(&self, opened: HashMap<u16, super::fixed_relay::Entry>, runtime: &Runtime) {
-        let mut target = runtime.backend.clone();
-        if !runtime.bridges.is_empty()
-            && !self
-                .children
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|c| c.name == "Xray" && alive(c))
-        {
-            for p in runtime.bridges.keys() {
-                target.insert(*p, 0);
-            }
-        }
-        self.front.install(opened, &target);
+        self.front.install(opened, &runtime.backend);
     }
 
     fn restore_mihomo(&self) -> Result<(), String> {
@@ -642,7 +502,8 @@ impl CoreManager {
 
     fn monitor(manager: Arc<Self>, generation: u64) {
         thread::spawn(move || {
-            let mut budgets = [Budget::default(), Budget::default()];
+            let mut budget = Budget::default();
+            let name = "mihomo";
             let mut cursor = 0usize;
             loop {
                 thread::sleep(Duration::from_secs(1));
@@ -656,122 +517,76 @@ impl CoreManager {
                 if manager.generation.load(Ordering::SeqCst) != generation {
                     return;
                 }
-                for (index, name) in ["mihomo", "Xray"].into_iter().enumerate() {
-                    let budget = &mut budgets[index];
-                    let runtime = manager.fixed.lock().unwrap();
-                    if index == 1 && runtime.bridges.is_empty() {
-                        manager.mark_fixed(index, None);
-                        *budget = Budget::default();
-                        continue;
-                    }
-                    let exited = !manager
-                        .children
-                        .lock()
-                        .unwrap()
+                let runtime = manager.fixed.lock().unwrap();
+                let exited = !manager
+                    .children
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c.name == name && alive(c));
+                // 每秒轮换一组入口，连续失败复查原组，远端超时不参与本机健康判断。
+                let mut ports = runtime.tags.keys().copied().collect::<Vec<_>>();
+                ports.sort_unstable();
+                let ok = !exited
+                    && ports
                         .iter()
-                        .any(|c| c.name == name && alive(c));
-                    // 每秒轮换一组入口，连续失败复查原组，远端超时不参与本机健康判断。
-                    let mut ports = if index == 0 {
-                        runtime.tags.keys().copied().collect::<Vec<_>>()
-                    } else {
-                        runtime.bridges.values().copied().collect()
-                    };
-                    ports.sort_unstable();
-                    let ok = !exited
-                        && ports
-                            .iter()
-                            .cycle()
-                            .skip(cursor % ports.len().max(1))
-                            .take(ports.len().min(8))
-                            .all(|p| {
-                                if index == 0 {
-                                    // 隔离 Xray 时它的外层监听主动拒绝。直接探测内部 mixed
-                                    // 端口，以免将该拒绝误判为普通固定入口也已失效。
-                                    let target = if runtime.bridges.contains_key(p) {
-                                        runtime.backend[p]
-                                    } else {
-                                        *p
-                                    };
-                                    system_runtime::handshake(target)
-                                } else {
-                                    bridge_ready(*p, &runtime.token)
-                                }
-                            });
-                    drop(runtime);
-                    if ok {
-                        manager.mark_fixed(index, None);
+                        .cycle()
+                        .skip(cursor % ports.len().max(1))
+                        .take(ports.len().min(8))
+                        .all(|p| system_runtime::handshake(*p));
+                drop(runtime);
+                if ok {
+                    manager.mark_fixed(None);
+                    budget.failures = 0;
+                    budget.reason = None;
+                    manager.fixed_health.lock().unwrap().checked = Some(Instant::now());
+                    cursor = cursor.wrapping_add(8);
+                    continue;
+                }
+                budget.failures = budget.failures.saturating_add(1);
+                if !exited && budget.failures < 2 {
+                    manager.mark_fixed(Some(format!("{name} 本地握手超时，正在复检")));
+                    continue;
+                }
+                let reason = *budget.reason.get_or_insert(if exited {
+                    "进程退出"
+                } else {
+                    "握手连续失败"
+                });
+                // 旧内核死亡时必须先阻断所有入口，防止复用回环端口的进程收到残留请求。
+                manager.front.isolate(|_| true);
+                manager.listeners.lock().unwrap().clear();
+                manager.stop_child(name);
+                if !budget.permit(Instant::now()) {
+                    manager.mark_fixed(Some(format!("{name} 正在退避，稍后自动重试或手动重启")));
+                    continue;
+                }
+                manager.mark_fixed(Some(format!("{name} {reason}，正在恢复")));
+                let state = manager.applied.lock().unwrap().clone();
+                let result = manager.restore_mihomo();
+                match result {
+                    Ok(()) => {
+                        if let Some(s) = state {
+                            *manager.listeners.lock().unwrap() = s
+                                .nodes
+                                .iter()
+                                .filter(|n| n.enabled)
+                                .map(|n| (n.id.clone(), n.local_port))
+                                .collect();
+                        }
                         budget.failures = 0;
                         budget.reason = None;
-                        if index == 0 {
-                            manager.fixed_health.lock().unwrap().checked = Some(Instant::now());
-                        }
-                        continue;
-                    }
-                    budget.failures = budget.failures.saturating_add(1);
-                    if !exited && budget.failures < 2 {
-                        manager.mark_fixed(index, Some(format!("{name} 本地握手超时，正在复检")));
-                        continue;
-                    }
-                    let reason = *budget.reason.get_or_insert(if exited {
-                        "进程退出"
-                    } else {
-                        "握手连续失败"
-                    });
-                    {
-                        let fixed = manager.fixed.lock().unwrap();
-                        let affected = |p| index == 0 || fixed.bridges.contains_key(&p);
-                        manager.front.isolate(affected);
-                        manager
-                            .listeners
-                            .lock()
-                            .unwrap()
-                            .retain(|_, p| !affected(*p));
-                    }
-                    manager.stop_child(name);
-                    if !budget.permit(Instant::now()) {
-                        manager.mark_fixed(
-                            index,
-                            Some(format!("{name} 正在退避，稍后自动重试或手动重启")),
+                        let msg = format!(
+                            "{} · {name} {reason}后已恢复",
+                            chrono::Local::now().format("%H:%M:%S")
                         );
-                        continue;
+                        manager.mark_fixed(None);
+                        manager.store.log(format!("[固定端口] {msg}"));
+                        let mut h = manager.fixed_health.lock().unwrap();
+                        h.recent = Some(msg);
+                        h.checked = Some(Instant::now());
                     }
-                    manager.mark_fixed(index, Some(format!("{name} {reason}，正在恢复")));
-                    let state = manager.applied.lock().unwrap().clone();
-                    let result = if index == 0 {
-                        manager.restore_mihomo()
-                    } else if let Some(s) = &state {
-                        manager.reload_fixed(s, true)
-                    } else {
-                        return;
-                    };
-                    match result {
-                        Ok(()) => {
-                            if let Some(s) = state {
-                                *manager.listeners.lock().unwrap() = s
-                                    .nodes
-                                    .iter()
-                                    .filter(|n| n.enabled)
-                                    .map(|n| (n.id.clone(), n.local_port))
-                                    .collect();
-                            }
-                            budget.failures = 0;
-                            budget.reason = None;
-                            let msg = format!(
-                                "{} · {name} {reason}后已恢复",
-                                chrono::Local::now().format("%H:%M:%S")
-                            );
-                            manager.mark_fixed(index, None);
-                            manager.store.log(format!("[固定端口] {msg}"));
-                            let mut h = manager.fixed_health.lock().unwrap();
-                            h.recent = Some(msg);
-                            h.checked = Some(Instant::now());
-                        }
-                        Err(e) => manager
-                            .mark_fixed(index, Some(format!("{name} 恢复失败，等待重试 · {e}"))),
-                    }
-                }
-                if budgets.iter().all(|b| b.failures == 0) {
-                    cursor = cursor.wrapping_add(8);
+                    Err(e) => manager.mark_fixed(Some(format!("{name} 恢复失败，等待重试 · {e}"))),
                 }
             }
         });
@@ -784,7 +599,6 @@ mod tests {
     #[test]
     fn recovery_is_rate_limited_per_engine() {
         let mut fixed = Budget::default();
-        let mut xray = Budget::default();
         let t = Instant::now();
         for (s, ok) in [
             (0, true),
@@ -796,7 +610,6 @@ mod tests {
         ] {
             assert_eq!(fixed.permit(t + Duration::from_secs(s)), ok);
         }
-        assert!(xray.permit(t));
     }
 
     #[test]
@@ -811,10 +624,10 @@ mod tests {
             ..Default::default()
         };
         let channel = crate::traffic::Channel::new().unwrap();
-        let before = plan(&s, &channel.0, None, None, false).unwrap();
+        let before = plan(&s, &channel.0, None, None).unwrap();
         let mut after = s.clone();
         after.nodes[0].proxy["username"] = json!("B");
-        let next = plan(&after, &channel.0, None, Some((&s, &before)), false).unwrap();
+        let next = plan(&after, &channel.0, None, Some((&s, &before))).unwrap();
         assert_ne!(before.tags[&20001], next.tags[&20001]);
         assert_eq!(before.tags[&20002], next.tags[&20002]);
         assert!(!next.config.to_string().contains(&before.tags[&20001]));
