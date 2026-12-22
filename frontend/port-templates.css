@@ -1,0 +1,75 @@
+/* 让当前与目标绑定在每一行内对齐。备注、长名称及路径可以换行，
+   仅列表独立滚动，超大订阅和较小窗口仍能看到冲突提示和确认按钮。 */
+#portTemplates,#templateConfirm {
+  margin:auto; padding:0; border:1px solid var(--line); border-radius:20px;
+  color:var(--ink); background:var(--surface); box-shadow:0 25px 88px #050b2038;
+  font-size:14px; width:min(900px,95vw);
+}
+#portTemplates::backdrop,#templateConfirm::backdrop {
+  background:#050e234f; -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
+}
+#portTemplates [hidden] {display:none!important}
+#portTemplates :focus-visible,#templateConfirm :focus-visible {outline:2px solid var(--primary);outline-offset:1px}
+#portTemplates #templateScroll:focus-visible {outline-offset:-2px}
+#templateFrame {--pt-pad:clamp(14px,2vw,22px);max-height:min(92vh,780px);display:flex;flex-direction:column;overflow:auto}
+#templateFrame > * {flex:none;min-width:0;padding-inline:var(--pt-pad)}
+#templateFrame :is(header,footer,.pt-tools,.pt-summary),#templateSaveForm,.pt-tools label,#templateFrame label {
+  display:flex;gap:10px;align-items:center;
+}
+#templateFrame header {padding-block:16px 12px;justify-content:space-between}
+#portTemplates h2,#templateConfirm h2 {font-size:17px;font-weight:650;margin:0;line-height:1.4}
+#templateClose {border:none;border-radius:50%;background:var(--surface-soft);color:var(--muted);width:30px;height:30px;font-size:21px;line-height:1}
+#templateClose:hover {background:var(--primary-soft);color:var(--primary)}
+#templateFrame label {font-weight:550;font-size:13px;gap:7px}
+#templateCurrent {color:var(--primary);font-variant-numeric:tabular-nums}
+#templateName,#templateChoice {
+  min-width:0;flex:1;height:35px;border:1px solid var(--line);border-radius:9px;background:var(--surface);
+  color:var(--ink);padding-inline:10px;font-size:13px;text-overflow:ellipsis;
+}
+#templateFrame p,#templateConfirm p {margin:7px 0 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#templateFrame .pt-divider {height:1px;background:var(--line);margin-block:13px}
+#templateFrame .pt-tools {flex-wrap:wrap}
+#templateFrame .pt-tools .link-button {padding-inline:4px}
+#templateRemove {color:var(--red)}
+#templateFrame .pt-summary {justify-content:space-between;margin-block:10px;font-size:12px;color:var(--muted)}
+#templateFrame .pt-summary:has(#templateSummary:empty){display:none}
+#templateSummary {display:flex;gap:6px 12px;flex-wrap:wrap}
+#templateSummary b {font-variant-numeric:tabular-nums}
+#templateFrame #templateFilter {white-space:nowrap;font-size:12px}
+#templateFrame input[type=checkbox] {flex:none;margin:0;width:15px;height:15px;accent-color:var(--primary)}
+#templateFrame #templateScroll {flex:1 1 auto;max-height:min(46vh,410px);min-height:92px;overflow:auto;padding:0;overscroll-behavior:contain}
+#templateRows {font-size:12px}
+.pt-empty {padding:42px var(--pt-pad);text-align:center;color:var(--muted)}
+.pt-row {display:grid;grid-template-columns:100px repeat(2,minmax(0,1fr));align-items:start;gap:9px 16px;padding:12px var(--pt-pad);border-top:1px solid var(--line)}
+.pt-row > div {min-width:0;overflow-wrap:anywhere}
+.pt-row b {font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.pt-row em {margin-top:4px;display:block;font-style:normal;font-size:11.5px;color:var(--muted)}
+.pt-row small,.pt-notes,.pt-none {font-size:11.5px;color:var(--muted)}
+.pt-notes,.pt-row details,.pt-row details > div {margin-top:4px}
+.pt-row summary {cursor:pointer;color:var(--primary)}
+.pt-row[data-change="add"] em {color:var(--green)}
+.pt-row[data-change="route"] em {color:var(--primary)}
+.pt-row:is([data-change="error"],[data-change="remove"]) em,#templateFrame .pt-fail {color:var(--red)}
+.pt-error {grid-column:2/-1}
+.pt-row[data-change="error"] {background:color-mix(in srgb,var(--red) 5%,transparent)}
+.pt-columns {position:sticky;top:0;z-index:1;padding-block:8px;background:var(--surface-soft);color:var(--muted);font-weight:600}
+#templateMore {display:block;margin:7px auto}
+#templateImpact {border-top:1px solid var(--line);padding-block:10px}
+#templateImpact p:first-child {margin:0}
+#templateReserved:empty {display:none}
+#templateConsentRow {margin-top:8px;cursor:pointer}
+#templateFrame footer {justify-content:flex-end;border-top:1px solid var(--line);padding-block:12px}
+#templateFrame .button {flex:none;padding-inline:15px;font-size:13px;height:35px}
+#templateStatus {min-width:0;flex:1;color:var(--muted);font-size:12px;max-height:4.5em;overflow:auto;overflow-wrap:anywhere}
+#templateConfirm {width:min(370px,90vw);padding:22px}
+#templateConfirm .button-row {margin-top:21px;justify-content:flex-end}
+#templateDeleteName {display:block;margin-top:12px;overflow-wrap:anywhere}
+@media(max-height:680px),(max-width:820px) {
+  #templateFrame header {padding-block:11px 8px}
+  #templateFrame .pt-divider {margin-block:9px}
+  #templateFrame .pt-summary {margin-block:7px}
+  #templateImpact,#templateFrame footer {padding-block:8px}
+  #templateFrame :is(header,footer,.pt-tools,.pt-summary),#templateSaveForm {gap:7px}
+  #templateFrame .button {font-size:12px;padding-inline:12px}
+  .pt-row {grid-template-columns:85px repeat(2,minmax(0,1fr));column-gap:10px}
+}
