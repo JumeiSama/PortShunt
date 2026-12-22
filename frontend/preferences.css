@@ -1,5 +1,9 @@
 /* 网络偏好和仪表盘编辑共用已有颜色变量，避免透明度和亮色主题下提示失去对比度。 */
 #pacFields,#tunFields{border:0;min-inline-size:0;margin:0;padding:0}
+#pacForm .setting-field{grid-template-columns:minmax(0,1fr)}
+/* 玻璃开关使用比轨道宽 56px 的画布。只裁掉多余的透明绘制区，保留焦点框和光晕，
+   防止窄窗口的设置表单横向滚动，也不改变滑块可操作范围。 */
+#view-settings :is(#pacFields,#tunFields) .flip.preference{overflow:clip;padding-inline:8px}
 #pacFields:disabled,#tunFields:disabled{opacity:.7}
 #pacState{font-size:12px;color:var(--muted);margin-inline-start:6px;font-weight:400}
 #tunInterface,#pacScript{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;max-width:100%}
