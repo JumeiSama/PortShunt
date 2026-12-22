@@ -9,6 +9,9 @@ const settings = [];
 function toggle(source, label, kind) {
   const field = source.querySelector('input');
   const note = source.querySelector('small');
+  // WebGL 可能晚于首轮翻译完成挂载。每次同步都从原始控件读取当前显示文案，
+  // 避免首次加载英文后切回中文，沿用初始化时捕获的英文标题。
+  const heading = field && source.querySelector('b');
   const rail = kind === 'rail';
   const read = () => field ? field.checked : source.getAttribute(source.id === 'switchTun' ? 'aria-pressed' : 'aria-checked') === 'true';
   // :disabled 也覆盖上层 fieldset 的禁用状态，避免 PAC / TUN 锁定时增强开关仍可点。
@@ -23,7 +26,7 @@ function toggle(source, label, kind) {
       requested = undefined;
     }
     // 侧栏名称是独立的页面入口，不能再用关联 label 代理点击。只为轨道提供读屏名称。
-    return <Switch key={revision} label={rail ? '' : (window.psT?.(label) || label)} ariaLabel={source.getAttribute('aria-label') || undefined}
+    return <Switch key={revision} label={rail ? '' : (heading?.textContent || window.psT?.(label) || label)} ariaLabel={source.getAttribute('aria-label') || undefined}
       labelSide="left" description={note?.textContent}
       size={field ? 'md' : 'sm'} color="#087f65"
       theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) ? 'dark' : 'light'}
@@ -52,6 +55,7 @@ function mountSwitches() {
   ];
   // checked 是 DOM 属性而非 HTML 特性，偏好从后端写回时由渲染函数显式通知。
   document.addEventListener('portshunt:settings', () => settings.forEach(sync => sync()));
+  document.addEventListener('portshunt:language', () => switches.forEach(sync => sync()));
   new MutationObserver(() => switches.forEach(sync => sync())).observe(document.documentElement,
     {attributes:true, attributeFilter:['data-theme']});
 }

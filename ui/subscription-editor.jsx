@@ -246,7 +246,7 @@ function Select({ label, items, value, onChange }) {
     <div className="select">
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {items.map(([v, l]) => (
-          <option key={v} value={v}>
+          <option key={v} value={v} translate={label === '代理策略' && v === l ? 'no' : undefined}>
             {l}
           </option>
         ))}
@@ -372,7 +372,7 @@ function InfoPage({ data, set, local, save }) {
                   </button>
                 ))}
               </div>
-              <small>{routes[data.route][2]}单独修改路线会在下次刷新时生效。</small>
+              <small>{routes[data.route][2]} 单独修改路线会在下次刷新时生效。</small>
             </div>
           </div>
         </>
@@ -470,10 +470,10 @@ function CodeEditor({ value, change, label, readOnly = false }) {
       </div>
       <div className="codeStatus">
         <span>
-          {lines.length} 行{plain ? ' · 大文件纯文本' : ''}
+          {lines.length + ' 行' + (plain ? ' · 大文件纯文本' : '')}
         </span>
         <span>
-          行 {where[0]}，列 {where[1]}
+          {'行 ' + where[0] + '，列 ' + where[1]}
         </span>
         <span>UTF-8</span>
       </div>
@@ -606,7 +606,7 @@ function MemberPicker({ data, env, apply, close }) {
       <ErrorText text={err} />
       <div className="miniActions">
         <small>
-          已选 {proxies.length} 个成员，{use.length} 个集合
+          {'已选 ' + proxies.length + ' 个成员，' + use.length + ' 个集合'}
         </small>
         <Glass onClick={close}>取消</Glass>
         <Glass
@@ -1109,10 +1109,8 @@ function Workspace({ section, rows, env, change, selected, select, openCode, onR
     <div className={'split ' + (rule ? 'ruleWork' : 'groupWork')}>
       <section className="inspector">
         <div className="bar">
-          <h2>
-            {!row || active === fresh ? '新建' : '编辑'}
-            {subject}
-          </h2>
+          {/* 将动词和宾语作为整句翻译，避免 React 拆成两段后在英文里粘连。 */}
+          <h2>{(!row || active === fresh ? '新建' : '编辑') + subject}</h2>
           {row && active === fresh ? (
             <button className="textAct" onClick={stopAdding}>
               {icon(X)}取消新建
@@ -1133,7 +1131,7 @@ function Workspace({ section, rows, env, change, selected, select, openCode, onR
             )
           ) : (
             <button className="subtle" onClick={() => add()}>
-              添加{subject}
+              {'添加' + subject}
             </button>
           )}
         </div>
@@ -1141,16 +1139,14 @@ function Workspace({ section, rows, env, change, selected, select, openCode, onR
           <div className="placement">
             <button title="放在订阅条目之前" onClick={() => position('head')}>
               {icon(ArrowUpToLine)}
-              {fresh === active ? '添加前置' : '移至前置'}
-              {fresh === active ? subject : ''}
+              {fresh === active ? '添加前置' + subject : '移至前置'}
             </button>
             <button
               title={rule ? '放在订阅规则之后、兜底之前' : '放在订阅代理组之后'}
               onClick={() => position('tail')}
             >
               {icon(ArrowDownToLine)}
-              {fresh === active ? '添加后置' : '移至后置'}
-              {fresh === active ? subject : ''}
+              {fresh === active ? '添加后置' + subject : '移至后置'}
             </button>
           </div>
         )}
@@ -1220,7 +1216,7 @@ function Workspace({ section, rows, env, change, selected, select, openCode, onR
                       <span className="kindIcon">{icon(glyph[r.type] || Layers3, { size: 18 })}</span>
                     )}
                     <span className="mainCell">
-                      <b title={key}>{key || (rule ? '待填写内容' : '未命名代理组')}</b>
+                      <b translate={key && r.type !== 'MATCH' ? 'no' : undefined} title={key}>{key || (rule ? '待填写内容' : '未命名代理组')}</b>
                       <small className={rule ? 'mono' : ''}>{isLast ? 'MATCH · 兜底' : type}</small>
                     </span>
                     {rule && <span className="connector">{icon(CornerDownRight)}</span>}

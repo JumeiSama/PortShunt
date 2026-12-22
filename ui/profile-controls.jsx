@@ -193,8 +193,8 @@ export function EffectiveView({ doc, navigate, CodeEditor, Select }) {
           <dl>
             {entries.map(([id, name]) => (
               <React.Fragment key={id}>
-                <dt>{name}</dt>
-                <dd>{id}</dd>
+                <dt translate="no">{name}</dt>
+                <dd translate="no">{id}</dd>
               </React.Fragment>
             ))}
           </dl>
@@ -291,7 +291,7 @@ export function ReviewContent({ diff }) {
           {diff.ports.map((row) => (
             <div key={row.port}>
               <b>{row.port}</b>
-              <span>{row.name}</span>
+              <span translate="no">{row.name}</span>
               <span className={row.status === 'blocked' ? 'danger' : ''}>
                 {t(row.status === 'blocked' ? '待重绑' : '保留绑定')}
               </span>
@@ -324,7 +324,7 @@ export function ReviewContent({ diff }) {
               </summary>
               <div className="changeNames">
                 {names.map((name, i) => (
-                  <span key={i}>{name}</span>
+                  <span key={i} translate="no">{name}</span>
                 ))}
               </div>
               {count > names.length && <small>{t('仅展示前 200 个名称')}</small>}
