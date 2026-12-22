@@ -262,3 +262,6 @@ async fn window_action(
     }))
     .into_response()
 }
+
+#[cfg(test)]
+mod personal_tests;
