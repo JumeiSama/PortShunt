@@ -2,6 +2,8 @@
 mod fixed;
 #[path = "fixed_relay.rs"]
 mod fixed_relay;
+#[path = "smart.rs"]
+mod smart;
 #[path = "core_system.rs"]
 mod system_runtime;
 use crate::{

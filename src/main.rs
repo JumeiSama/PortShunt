@@ -84,6 +84,7 @@ fn main() {
             // 先初始化本机快捷键状态，再启动处理设置请求的回环服务。
             shortcuts::install(app.handle());
             tauri::async_runtime::spawn(context.cores.clone().watch_system());
+            tauri::async_runtime::spawn(context.cores.clone().watch_smart());
             tauri::async_runtime::spawn(traffic::sample(context.cores.clone()));
             tauri::async_runtime::spawn(api::schedule_refresh(context.clone()));
             tauri::async_runtime::spawn(jobs::schedule_tests(context.clone()));

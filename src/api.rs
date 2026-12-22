@@ -1,3 +1,5 @@
+#[path = "advanced_api.rs"]
+mod advanced_api;
 #[path = "bindings.rs"]
 mod bindings;
 use crate::{
@@ -61,6 +63,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/diagnostics/delay", post(diagnostics::delay))
         .route("/api/tun", post(tun))
         .route("/api/rules", post(rule_list))
+        .route("/api/advanced", post(advanced_api::handle))
         .route("/api/overrides", post(save_overrides))
         .route(
             "/api/backup",
@@ -1593,6 +1596,23 @@ async fn validate_profile(
 async fn rule_list(State(context): State<AppContext>) -> Json<Value> {
     let state = context.store.snapshot();
     let catalog = crate::profile::Catalog::new(&state);
+    if catalog.source.starts_with("custom:") {
+        let mut rules = catalog.compiled;
+        // 还原面向人的所有组名，避免在规则列表中展示内部代理别名。
+        for rule in &mut rules {
+            let mut fields = rule.split(',').map(str::to_owned).collect::<Vec<_>>();
+            if let Some(target) = fields.get_mut(2)
+                && let Some(group) = catalog
+                    .groups
+                    .iter()
+                    .find(|g| crate::profile::alias(&g.id) == *target)
+            {
+                *target = group.name.clone();
+                *rule = fields.join(",");
+            }
+        }
+        return Json(json!({"source":catalog.source,"custom":true,"rules":rules}));
+    }
     let sub = state.subscriptions.iter().find(|s| s.id == catalog.source);
     Json(
         json!({"source":catalog.source,"overrides":sub.map(|s|&s.profile.overrides),"rules":sub.map(|s|&s.profile.rules)}),
