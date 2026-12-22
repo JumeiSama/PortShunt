@@ -334,6 +334,90 @@ mod debian {
     }
 
     #[test]
+    #[ignore = "仅在 GitHub 托管的一次性 Linux 虚拟机上运行真实软件包重装"]
+    fn hosted_signed_debian_reinstall() {
+        use tauri_plugin_updater::UpdaterExt;
+        // 正常测试、开发机及自托管执行器均不应进入安装流程。只有 CI 明确指定本测试，
+        // 且已经在一次性虚拟机上安装同一版本软件包，才允许重复执行系统安装步骤。
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(
+            std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+            Ok("github-hosted")
+        );
+        let root = std::path::PathBuf::from(std::env::var_os("PORTSHUNT_DEB_TEST_DIR").unwrap());
+        let version = env!("CARGO_PKG_VERSION");
+        let installed = Command::new("/usr/bin/dpkg-query")
+            .args(["-W", "-f=${Status} ${Version}", "port-shunt"])
+            .output()
+            .unwrap();
+        assert!(installed.status.success());
+        assert_eq!(
+            String::from_utf8(installed.stdout).unwrap(),
+            format!("install ok installed {version}")
+        );
+
+        // 使用一次性测试公钥和真实 Tauri 更新器；仅模拟旧客户端版本。清单解析、平台选择、
+        // 版本比较、签名、封存、软件包元数据和最终安装命令都通过正式代码，绝不请求生产密钥。
+        let mut context = tauri::generate_context!();
+        context.package_info_mut().version = "0.8.4".parse().unwrap();
+        let public = std::fs::read_to_string(root.join("fixture.pub")).unwrap();
+        let app = tauri::Builder::default()
+            .any_thread()
+            .plugin(
+                tauri_plugin_updater::Builder::new()
+                    .pubkey(public.trim())
+                    .build(),
+            )
+            .build(context)
+            .unwrap();
+        let updater = app.updater_builder().build().unwrap();
+        let target = tauri_plugin_updater::target().unwrap();
+        let arch = match target.as_str() {
+            "linux-aarch64" => "arm64",
+            "linux-x86_64" => "amd64",
+            _ => panic!("unsupported hosted target"),
+        };
+        let name = format!("PortShunt_{version}_linux_{arch}.deb");
+        let signature = std::fs::read_to_string(root.join(format!("{name}.sig"))).unwrap();
+        let manifest = serde_json::json!({
+            "version": version,
+            "platforms": { (target.clone()): {
+                "url": format!("https://github.com/JumeiSama/PortShunt/releases/download/v{version}/{name}"),
+                "signature": signature.trim()
+            }}
+        });
+        let package = updater.restore_update(manifest.clone()).unwrap().unwrap();
+        assert_eq!(package.version, version);
+        assert!(super::official_asset(
+            &target,
+            version,
+            &package.download_url
+        ));
+        let mut bytes = std::fs::read(root.join(name)).unwrap();
+        package.verify(&bytes).unwrap();
+        let mut incorrect = manifest;
+        incorrect["version"] = serde_json::json!("9999.0.0");
+        assert!(
+            updater
+                .restore_update(incorrect)
+                .unwrap()
+                .unwrap()
+                .verify(&bytes)
+                .is_err()
+        );
+        bytes[0] ^= 1;
+        assert!(package.verify(&bytes).is_err());
+        bytes[0] ^= 1;
+        let item = Ready {
+            package,
+            bytes,
+            ticket: crate::state::new_id(),
+        };
+        Package::prepare(&item).unwrap().install().unwrap();
+        std::fs::write(root.join("installed"), version).unwrap();
+    }
+
+    #[test]
     fn sealed_install_input_is_immutable_and_passes_through_standard_input() {
         // 只构建无脚本、无程序的临时包，使用正式元数据查询路径，不执行安装或提权。
         if !Path::new("/usr/bin/dpkg-deb").is_file() {

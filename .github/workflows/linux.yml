@@ -52,6 +52,39 @@ jobs:
           (cd dist && sha256sum "$name" > "$name.sha256")
           sudo apt-get install -y "./dist/$name"
           dbus-run-session -- xvfb-run -a python3 scripts/smoke-linux.py "${{ matrix.arch }}" "$version"
+      - name: Reinstall the signed DEB through the production pkexec path
+        if: runner.environment == 'github-hosted'
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          version=$(python3 -c 'import json; print(json.load(open("tauri.conf.json"))["version"])')
+          name="PortShunt_${version}_linux_${{ matrix.arch }}.deb"
+          # 只给临时副本签名。密钥和测试签名都不进入产物目录，也不访问正式发布凭据。
+          work=$(mktemp -d "$RUNNER_TEMP/portshunt-update.XXXXXXXX")
+          trap 'if test -d "$work/home"; then sudo -n rm -rf -- "$work/home"; fi; rm -rf -- "$work"' EXIT
+          cp "dist/$name" "$work/$name"
+          npx --yes @tauri-apps/cli@2.13.1 signer generate --ci --write-keys "$work/fixture" >/dev/null
+          npx --yes @tauri-apps/cli@2.13.1 signer sign --private-key-path "$work/fixture" --password '' --app-version "$version" "$work/$name" >/dev/null
+          rm -- "$work/fixture"
+          grep -aq '__TAURI_BUNDLE_TYPE_VAR_DEB' /usr/bin/portshunt
+          cp /usr/bin/portshunt "$work/before"
+          before=$(stat --format=%i /usr/bin/portshunt)
+          test_path=$(cargo test --locked --no-run --message-format=json | jq -r 'select(.profile.test == true and .executable != null and .target.name == "portshunt") | .executable')
+          test -x "$test_path"
+          # 托管 runner 没有人工授权会话。用其已有的 sudo 权限运行唯一一个安装测试，
+          # 保留 pkexec 本身和完整的 dpkg 命令，不增设系统授权规则。安装后再次启动桌面。
+          mkdir -m 700 "$work/home"
+          sudo -n env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$work/home" \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" PORTSHUNT_DEB_TEST_DIR="$work" \
+            dbus-run-session -- xvfb-run -a "$test_path" --ignored --exact update::debian::hosted_signed_debian_reinstall --nocapture
+          test "$(cat "$work/installed")" = "$version"
+          test "$(stat --format=%i /usr/bin/portshunt)" != "$before"
+          cmp "$work/before" /usr/bin/portshunt
+          test "$(dpkg-query -W -f='${Status} ${Version} ${Architecture}' port-shunt)" = "install ok installed $version ${{ matrix.arch }}"
+          dbus-run-session -- xvfb-run -a python3 scripts/smoke-linux.py "${{ matrix.arch }}" "$version"
       - uses: actions/upload-artifact@v4
         with:
           name: PortShunt-Linux-${{ matrix.arch }}
