@@ -24,10 +24,9 @@
     "category": "Utility",
     "targets": ["app", "dmg"],
     "shortDescription": "每个代理节点独立端口",
-    "longDescription": "独立 Rust 桌面应用，内置 mihomo 与 Xray 内核。",
+    "longDescription": "独立 Rust 桌面应用，内置 mihomo 内核。",
     "resources": [
-      "resources/cores/mihomo-LICENSE.txt",
-      "resources/cores/xray-LICENSE.txt"
+      "resources/cores/mihomo-LICENSE.txt"
     ],
     "icon": ["icons/icon.png", "icons/icon.icns"]
   }

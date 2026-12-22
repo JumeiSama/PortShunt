@@ -16,7 +16,7 @@ use std::{
 const LOCAL: &str = "127.0.0.1";
 const WAIT: Duration = Duration::from_secs(12);
 
-/// 将三类出站都绑到接管前的物理接口。回环仍在本机交付，不能由订阅覆盖接口。
+/// 将出站都绑到接管前的物理接口。回环仍在本机交付，不能由订阅覆盖接口。
 pub fn bind_outbound(cfg: &mut Value, interface: Option<&str>) {
     if let Some(name) = interface {
         cfg["interface-name"] = json!(name);
@@ -29,12 +29,6 @@ pub fn bind_outbound(cfg: &mut Value, interface: Option<&str>) {
         }
     }
 }
-pub fn bind_xray(out: &mut Value, interface: Option<&str>) {
-    if let Some(name) = interface {
-        out["streamSettings"]["sockopt"]["interface"] = json!(name);
-    }
-}
-
 #[cfg(windows)]
 fn powershell() -> Command {
     use std::os::windows::process::CommandExt;

@@ -382,28 +382,14 @@ impl Catalog {
         }
         Ok(())
     }
-    pub fn config(
-        &self,
-        state: &AppState,
-        port: u16,
-        bridges: &HashMap<String, u16>,
-    ) -> Result<Value, String> {
+    pub fn config(&self, state: &AppState, port: u16) -> Result<Value, String> {
         let mut groups = vec![];
         let mut proxies = vec![];
         let mut rules = vec![];
         if self.mode != Mode::Direct {
             let root = self.groups.first().ok_or("请先导入订阅或节点")?;
-            let mut deferred = HashSet::new();
             for n in state.nodes.iter().filter(|n| source(n) == self.source) {
-                if n.xray_outbound.is_some() && !bridges.contains_key(&n.id) {
-                    deferred.insert(&n.id);
-                    continue;
-                }
-                let mut proxy = if let Some(bridge) = bridges.get(&n.id) {
-                    json!({"type":"socks5","server":"127.0.0.1","port":bridge})
-                } else {
-                    n.proxy.clone()
-                };
+                let mut proxy = n.proxy.clone();
                 proxy["name"] = json!(alias(&n.id));
                 proxies.push(proxy);
             }
@@ -412,7 +398,6 @@ impl Catalog {
                 opts["name"] = json!(alias(&g.id));
                 opts["type"] = json!(g.kind);
                 let mut members = g.members.clone();
-                members.retain(|id| !deferred.contains(id));
                 // select 以首项作为初始选择。每次启动禁用内核缓存，保证界面保存的选择优先。
                 if g.kind == "select" {
                     members.sort_by_key(|id| id != &g.selected)
@@ -441,11 +426,7 @@ impl Catalog {
                     let targets = state
                         .nodes
                         .iter()
-                        .filter(|n| {
-                            source(n) == self.source
-                                && names.contains(&n.name)
-                                && !deferred.contains(&n.id)
-                        })
+                        .filter(|n| source(n) == self.source && names.contains(&n.name))
                         .map(|n| alias(&n.id))
                         .collect::<Vec<_>>();
                     if targets.is_empty() {

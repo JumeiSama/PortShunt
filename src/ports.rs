@@ -10,57 +10,8 @@ pub(super) fn local_document(state: &AppState, sub: &Subscription) -> Result<Str
         .nodes
         .iter()
         .filter(|n| n.subscription_id.as_ref() == Some(&sub.id))
-        .map(recover_node)
+        .map(|node| node.proxy.clone())
         .collect::<Vec<_>>();
-    fn recover_node(n: &ProxyNode) -> Value {
-        let Some(x) = &n.xray_outbound else {
-            return n.proxy.clone();
-        };
-        let user = &x["settings"]["vnext"][0]["users"][0];
-        let stream = &x["streamSettings"];
-        let reality = &stream["realitySettings"];
-        let tls = if reality.is_object() {
-            reality
-        } else {
-            &stream["tlsSettings"]
-        };
-        let opts = &stream["xhttpSettings"];
-        let mut query = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in [
-            ("type", &stream["network"]),
-            ("flow", &user["flow"]),
-            ("sni", &tls["serverName"]),
-            ("fp", &tls["fingerprint"]),
-            ("pbk", &reality["publicKey"]),
-            ("sid", &reality["shortId"]),
-            ("host", &opts["host"]),
-            ("path", &opts["path"]),
-            ("mode", &opts["mode"]),
-        ] {
-            if let Some(v) = v.as_str() {
-                query.append_pair(k, v);
-            }
-        }
-        if let Some(alpn) = tls["alpn"].as_array() {
-            query.append_pair(
-                "alpn",
-                &alpn
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
-        }
-        query.append_pair(
-            "security",
-            if reality.is_object() {
-                "reality"
-            } else {
-                stream["security"].as_str().unwrap_or("none")
-            },
-        );
-        json!({"portshunt-xhttp":format!("vless://{}@{}:{}?{}#{}",user["id"].as_str().unwrap_or_default(),n.server,n.remote_port,query.finish(),n.name)})
-    }
     let groups = sub
         .profile
         .groups
@@ -286,19 +237,26 @@ mod tests {
         let sub: Subscription =
             serde_json::from_value(json!({"id":"sub","url":"","name":"test","nodeIds":[]}))
                 .unwrap();
-        let original = state.nodes[0].xray_outbound.clone();
-        let stream = &mut state.nodes[0].xray_outbound.as_mut().unwrap()["streamSettings"];
-        stream["security"] = json!("tls");
-        stream["tlsSettings"] = stream["realitySettings"].clone();
+        let original = state.nodes[0].proxy.clone();
+        let mut record = json!(&state.nodes[0]);
+        record["proxy"] = json!({"type":"socks5","server":"127.0.0.1","port":444});
+        record["xrayOutbound"] = json!({"protocol":"vless","settings":{"vnext":[{"users":[{"id":original["uuid"],"flow":null}]}]},
+            "streamSettings":{"network":"xhttp","security":"tls","realitySettings":{"serverName":"example.org","fingerprint":"chrome","publicKey":"sample","shortId":"12"}}});
+        state.nodes[0] = serde_json::from_value(record).unwrap();
+        state.nodes[0].enabled = true;
+        state.nodes[0].local_port = 21003;
         state.nodes[1].proxy["password"] = json!("");
         state.subscriptions.push(sub.clone());
         state.subscriptions[0].profile.template = text.clone();
         crate::parser::upgrade_nodes(&mut state);
         assert_eq!(state.nodes[1].proxy["password"], "a+b");
-        assert_eq!(state.nodes[0].xray_outbound, original);
+        assert_eq!(state.nodes[0].proxy, original);
+        assert_eq!(state.nodes[0].local_port, 21003);
+        assert!(state.nodes[0].enabled);
+        assert!(json!(state.nodes[0]).get("xrayOutbound").is_none());
         let doc = local_document(&state, &sub).unwrap();
         let rebuilt = parse_import(&doc, Some("sub".into())).unwrap();
-        assert_eq!(rebuilt[0].xray_outbound, original);
+        assert_eq!(rebuilt[0].proxy, original);
         // 两条同名、同主机的原始链接都可能是旧账号，必须保留待确认状态。
         state.nodes[1].proxy["password"] = json!("");
         state.subscriptions[0].profile.template =

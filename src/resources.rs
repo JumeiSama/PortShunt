@@ -1069,7 +1069,7 @@ mod tests {
             profile,
             quota: Default::default(),
         });
-        let config = |s: &AppState| Catalog::new(s).config(s, 0, &Default::default());
+        let config = |s: &AppState| Catalog::new(s).config(s, 0);
         assert!(config(&state).unwrap_err().contains("GEOIP"));
         state.selection.mode = crate::profile::Mode::Global;
         assert!(config(&state).is_ok());
@@ -1174,7 +1174,7 @@ rules:
         let catalog = Catalog::new(&state);
         assert_eq!(catalog.rules, 3);
         // 健康检查只测所属集合的成员，不给用户的代理组菜单掺入辅助组。
-        let cfg = catalog.config(&state, 0, &Default::default()).unwrap();
+        let cfg = catalog.config(&state, 0).unwrap();
         let probe = cfg["proxy-groups"]
             .as_array()
             .unwrap()
