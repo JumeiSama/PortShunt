@@ -14,6 +14,8 @@ mod network_service;
 mod pac;
 mod parser;
 mod profile;
+mod profile_history;
+mod profile_patch;
 mod quality;
 mod resources;
 mod routing;

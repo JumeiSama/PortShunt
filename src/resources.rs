@@ -681,30 +681,25 @@ impl Import<'_> {
         yaml.apply_merge().map_err(|_| "YAML 合并字段无效")?;
         let mut doc = serde_json::to_value(&yaml).unwrap_or_default();
         // 内联配置和纯分享链接共用此入口。覆盖只允许两个区块，不能修改监听地址和控制端口。
-        let sections = self
+        let source = self
             .state
             .subscriptions
             .iter()
             .find(|s| s.id == self.id)
-            .map(|s| s.profile.sections.clone())
-            .unwrap_or_default();
-        if !sections.is_empty() {
-            if !doc.is_object() {
-                doc = json!({});
-            }
+            .map(|s| &s.profile);
+        // 必须在展开动态成员和 provider 之前合并。这样服务商新加的节点和筛选条件
+        // 仍可生效，用户也可以在不同区块分别使用整段与增量覆写。
+        if let Some(previous) = source {
             for key in ["rules", "proxy-groups"] {
-                if let Some(data) = sections.get(key) {
-                    doc[key] = data.clone();
+                if previous.customized(key) {
+                    if !doc.is_object() {
+                        doc = json!({});
+                    }
+                    doc[key] = crate::profile_patch::section(previous, key, &doc[key])?;
                 }
             }
         }
-        let old = self
-            .state
-            .subscriptions
-            .iter()
-            .find(|s| s.id == self.id)
-            .map(|s| s.profile.assets.as_slice())
-            .unwrap_or_default();
+        let old = source.map(|p| p.assets.as_slice()).unwrap_or_default();
         let loader = Loader {
             editing,
             root: self.root,
@@ -820,11 +815,13 @@ impl Import<'_> {
         profile.assets = assets;
         // 仅存储在本机配置中。常规状态接口不返回原文，打开编辑器才按需读取。
         profile.template = text;
-        profile.sections = sections;
         // 用户覆写随订阅 ID 保存，每次刷新都先验证它引用的规则集仍然存在。
-        if let Some(sub) = self.state.subscriptions.iter().find(|s| s.id == self.id) {
-            profile.overrides = sub.profile.overrides.clone();
-            profile.section_edges = sub.profile.section_edges.clone();
+        if let Some(old) = source {
+            profile.sections = old.sections.clone();
+            profile.incremental = old.incremental.clone();
+            profile.network_patch = old.network_patch.clone();
+            profile.overrides = old.overrides.clone();
+            profile.section_edges = old.section_edges.clone();
         }
         let mut rules = profile.rules.clone();
         rules.extend(profile.overrides.iter().cloned());

@@ -53,6 +53,10 @@ impl Quota {
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Profile {
+    // 只有不含敏感内容的索引进入状态文件。快照按订阅单独加密限量保存，
+    // 不随设备备份迁移，避免导入后覆盖另一台机器同名的历史。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<crate::profile_history::Version>,
     #[serde(default)]
     pub overrides: Vec<String>,
     #[serde(default)]
@@ -62,12 +66,24 @@ pub struct Profile {
     // 将手动修改的两个区块与服务商原文分开保存，刷新节点时仍可沿用本地修改。
     #[serde(default)]
     pub sections: serde_json::Map<String, Value>,
+    // 已发布的整段覆盖继续使用原字段。每个区块的两种模式互斥，
+    // 服务器原文始终保留，可随时重新计算增量或恢复整个区块。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub incremental: BTreeMap<String, crate::profile_patch::Delta>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::profile_patch::NetworkPatch::is_empty"
+    )]
+    pub network_patch: crate::profile_patch::NetworkPatch,
     // 前置、后置条数只描述编辑器分区。内核仍按 sections 中实际顺序执行，
     // 避免把显示元数据作为代理配置导出，也兼容尚未记录分区的旧版。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub section_edges: BTreeMap<String, [usize; 2]>,
     #[serde(default)]
     pub local_file: bool,
+    /// 回滚可能同时恢复旧的远程集合。手动刷新前不让后台任务立即把它换回去。
+    #[serde(default)]
+    pub rollback_hold: bool,
     pub groups: Vec<Group>,
     pub rules: Vec<String>,
     #[serde(default)]
@@ -82,6 +98,10 @@ pub struct Group {
     pub options: Value,
 }
 impl Profile {
+    pub fn customized(&self, key: &str) -> bool {
+        self.sections.contains_key(key) || self.incremental.contains_key(key)
+    }
+
     pub fn parse(text: &str, nodes: &[ProxyNode]) -> Self {
         let mut result = Self::default();
         let content = crate::parser::decode_subscription(text.trim());
@@ -493,7 +513,8 @@ impl Catalog {
             rules.push("MATCH,DIRECT".into());
         }
         let mut cfg = json!({"mixed-port":port,"allow-lan":false,"mode":"rule","profile":{"store-selected":false},"log-level":"warning","proxies":proxies.values,"proxy-groups":groups,"rules":rules});
-        state.settings.network.apply(&mut cfg)?;
+        // 只给该订阅的系统代理/TUN 规则引擎合并本地覆写。固定端口不继承其他来源设置。
+        crate::profile_patch::effective_network(state, &self.source)?.apply(&mut cfg)?;
         if self.mode == Mode::Rule {
             crate::resources::configure(state, &self.source, &mut cfg, None)?;
         }
@@ -624,7 +645,8 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
     for key in ["DIRECT", "REJECT", "REJECT-DROP"] {
         names.insert(key.into(), key.into());
     }
-    if sub.profile.sections.contains_key("proxy-groups") {
+    crate::profile_patch::effective_network(state, source_id)?.apply(&mut json!({}))?;
+    if sub.profile.customized("proxy-groups") {
         let mut pending = HashMap::new();
         for g in &sub.profile.groups {
             if !menu.groups.iter().any(|m| m.id == group_id(&g.name)) {
@@ -650,7 +672,7 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
             }
         }
     }
-    if sub.profile.sections.contains_key("rules") {
+    if sub.profile.customized("rules") {
         for (i, r) in sub.profile.rules.iter().enumerate() {
             if compile_rule(r, &names).is_none() {
                 return Err(format!("第 {} 条规则的语法或目标无效", i + 1));

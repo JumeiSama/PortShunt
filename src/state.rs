@@ -263,9 +263,29 @@ pub struct StateStore {
     pub requests: Mutex<crate::traffic::requests::Journal>,
     pub quality: Mutex<crate::quality::QualityBook>,
     pub port_health: Mutex<crate::api::port_health::Health>,
+    // 等待确认的正文只保留在当前实例的内存里，不通过状态轮询或备份序列化。
+    pub(crate) reviews: Mutex<crate::api::config_api::Reviews>,
+    pub(crate) history_writes: Mutex<()>,
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
-    writes: Mutex<()>,
+    pub(crate) writes: Mutex<()>,
+}
+
+/// 文件同步与最终替换分开。配置验证或内核重载失败时，临时文件随对象释放，
+/// 旧的 state.json 可在下次启动时直接使用，也不会留下含订阅凭据的半份明文。
+pub(crate) struct PreparedState {
+    temporary: PathBuf,
+    target: PathBuf,
+}
+impl PreparedState {
+    pub(crate) fn commit(self) -> Result<(), String> {
+        fs::rename(&self.temporary, &self.target).map_err(|e| format!("替换配置文件失败：{e}"))
+    }
+}
+impl Drop for PreparedState {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
 }
 
 impl StateStore {
@@ -293,6 +313,8 @@ impl StateStore {
             quality: Mutex::new(crate::quality::QualityBook::open(
                 file.with_extension("quality.json"),
             )),
+            reviews: Default::default(),
+            history_writes: Default::default(),
             file,
             writes: Mutex::new(()),
         })
@@ -389,15 +411,30 @@ impl StateStore {
     }
 
     fn write_snapshot(&self, snapshot: &AppState) -> Result<(), String> {
+        self.prepare_snapshot(snapshot)?.commit()
+    }
+
+    // 调用方已持有 writes。先同步临时文件，磁盘不足时不用尝试切换正在转发的内核。
+    pub(crate) fn prepare_snapshot(&self, snapshot: &AppState) -> Result<PreparedState, String> {
         let parent = self.file.parent().ok_or("无法确定应用数据目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败：{e}"))?;
         let bytes =
             serde_json::to_vec_pretty(snapshot).map_err(|e| format!("序列化配置失败：{e}"))?;
-        let temporary = self
-            .file
-            .with_extension(format!("{}.tmp", std::process::id()));
-        let mut output =
-            fs::File::create(&temporary).map_err(|e| format!("写入临时配置失败：{e}"))?;
+        let temporary = self.file.with_extension(format!("{}.tmp", new_id()));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut output = options
+            .open(&temporary)
+            .map_err(|e| format!("写入临时配置失败：{e}"))?;
+        let prepared = PreparedState {
+            temporary,
+            target: self.file.clone(),
+        };
         output
             .write_all(&bytes)
             .map_err(|e| format!("保存配置失败：{e}"))?;
@@ -405,7 +442,7 @@ impl StateStore {
             .sync_all()
             .map_err(|e| format!("同步配置失败：{e}"))?;
         // 同目录原子替换能避免应用在写入中途退出后留下半份 JSON。
-        fs::rename(&temporary, &self.file).map_err(|e| format!("替换配置文件失败：{e}"))
+        Ok(prepared)
     }
 
     pub fn log(&self, message: impl Into<String>) {
