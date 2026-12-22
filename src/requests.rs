@@ -370,21 +370,29 @@ impl Journal {
             }
         }
     }
-    pub fn on_log(&mut self, message: &str) {
-        let (scope, raw) = if let Some(rest) = message.strip_prefix("[系统 mihomo] ") {
-            (&mut self.scopes[1], rest)
+    // 普通日志只接收已知的原因、协议和固定入口编号。内核原文含有请求域名、内网 IP、
+    // 上游地址，偶尔还有认证失败详情。未知格式也必须脱敏，不能在暂停状态下退回原文。
+    pub fn on_log(&mut self, message: &str) -> Option<String> {
+        let (scope, label, raw) = if let Some(rest) = message.strip_prefix("[系统 mihomo] ") {
+            (&mut self.scopes[1], "系统 mihomo", rest)
         } else if let Some(rest) = message.strip_prefix("[mihomo] ") {
-            (&mut self.scopes[0], rest)
+            (&mut self.scopes[0], "mihomo", rest)
         } else {
-            return;
+            return None;
         };
-        if scope.paused {
-            return;
-        }
-        if let Some(failure) = parse_failure(raw) {
+        let Some(failure) = parse_failure(raw) else {
+            return Some(format!("[{label}] warning 拨号失败"));
+        };
+        let port = failure.port.map(|p| format!(" :{p}")).unwrap_or_default();
+        let summary = format!(
+            "[{label}] warning [{}]{port} {}",
+            failure.network, failure.cause
+        );
+        if !scope.paused {
             scope.failed.push_front(failure);
             scope.failed.truncate(FAIL_LIMIT);
         }
+        Some(summary)
     }
 }
 
@@ -457,7 +465,7 @@ fn parse_failure(message: &str) -> Option<Failure> {
     } else if reason.contains("eof") {
         "对端提前关闭连接"
     } else {
-        "拨号失败，详见运行日志"
+        "拨号失败"
     };
     let port = tail
         .split_whitespace()
@@ -484,7 +492,7 @@ mod tests {
         let mut j = Journal::default();
         let event = "[系统 mihomo] warning \"[TCP] dial DIRECT (match Match/) 127.0.0.1:3000 --> test.example:443 error: private:80 connect: connection refused\"";
         for _ in 0..FAIL_LIMIT + 1 {
-            j.on_log(event)
+            j.on_log(event);
         }
         let mut result = json!({});
         j.append(false, &mut result);
@@ -501,7 +509,16 @@ mod tests {
             parse_failure("[TCP] dial bad 1:2 --> https://user:token@test:1 error: foo").is_none()
         );
         j.control(true, "archive-pause");
-        j.on_log(event);
+        let summary = j.on_log(event).unwrap();
+        assert!(
+            summary.contains("连接被拒绝")
+                && !summary.contains("private")
+                && !summary.contains("test.example")
+        );
+        let rejected = j
+            .on_log("[系统 mihomo] [TCP] dial bad 1:2 --> https://user:token@test:1 error: foo")
+            .unwrap();
+        assert_eq!(rejected, "[系统 mihomo] warning 拨号失败");
         j.append(true, &mut result);
         assert_eq!(result["failures"], json!([]));
         assert_eq!(result["archivePaused"], true);

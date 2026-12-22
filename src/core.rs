@@ -374,9 +374,16 @@ fn forward_output<R>(
                     if text.is_empty() {
                         continue;
                     }
-                    // 调试输出可能包含域名。只解析 DNS 事件，丢弃其余调试行，避免进入普通日志。
-                    if label == "系统 mihomo" && text.contains("level=debug ") {
-                        if let Some((_, event)) = text.split_once("msg=\"[DNS] ") {
+                    // DNS 开启 debug 会连带输出每个成功请求、控制通道地址和原始 DNS 结果。
+                    // 三类内核都丢弃调试行。仅正式系统内核把合法的 DNS 事件送到独立内存表。
+                    // 保持读取权限直到插入结束，关闭设置并清空后，旧内核迟到的行就不能回填。
+                    // 换线时主线程可能在写锁内等待子进程退出，读取管道绝不能反过来等写锁。
+                    if text.contains("level=debug ") || text.contains("[DNS]") {
+                        if label == "系统 mihomo"
+                            && let Some((_, event)) = text.split_once("msg=\"[DNS] ")
+                            && let Ok(state) = store.data.try_read()
+                            && state.settings.network.dns_log
+                        {
                             store
                                 .dns
                                 .lock()
@@ -399,8 +406,11 @@ fn forward_output<R>(
                     {
                         upstream.lock().unwrap().observe(&text, Instant::now());
                     }
-                    // 固定入口开启 info 只用于提取拨号结果。原始成功日志可能含有域名。
-                    if label == "mihomo" && text.starts_with("info ") {
+                    // 固定端口的成功行已在上面只提取了结果。测速不属于用户访问；
+                    // 不把临时内核的拨号失败误存为正式入口的失败记录。
+                    if text.starts_with("info ")
+                        || (label == "测速 mihomo" && text.contains("] dial "))
+                    {
                         continue;
                     }
                     store.log(format!("[{label}] {text}"));

@@ -387,6 +387,8 @@ pub(crate) async fn schedule(context: AppContext) {
     let mut last = None;
     loop {
         tokio::time::sleep(Duration::from_secs(5)).await;
+        // 窗口隐藏且监控已关闭时也要淘汰过期地址，不能只在下次查看看板时清理。
+        context.store.port_health.lock().unwrap().prune(now());
         let minutes = context.store.quality.lock().unwrap().watch_minutes();
         if minutes == 0 || !context.store.data.read().unwrap().running {
             last = None;
