@@ -110,6 +110,7 @@ fn apply(state: &mut AppState, c: Change) -> Result<(), String> {
             .position(|n| n.id == target)
             .ok_or("目标节点已不存在")?;
         if Some(i) != current {
+            state.nodes[i].check_credentials()?;
             if state.nodes[i].enabled {
                 return Err("此节点已有独立端口，请选择未分配的节点".into());
             }

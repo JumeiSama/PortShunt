@@ -187,7 +187,7 @@ function fixedStatus(node) {
   const fault=h?.local;
   const status=node.needsImport?'需重新导入':fault?'等待恢复':!node.listening?'未监听':
     event && !event.ok && event.age<60?'拨号失败':event?.ok && event.age<60?'拨号成功':'监听中';
-  const detail=[node.needsImport?'旧记录缺少 Trojan 密码，请刷新订阅或重新导入':fault,
+  const detail=[node.needsImport?'旧记录缺少代理参数，请刷新订阅或重新导入':fault,
     event && (event.time+' · '+(event.ok?'最近拨号成功':'最近拨号失败')),
     event?.ok && event.failure && ('上次失败 '+event.failure)].filter(Boolean).join(' · ');
   return {status,detail:detail||status};
@@ -611,7 +611,7 @@ function syncPortsSwitch() {
     return n.enabled && event && !event.ok && event.age<60;
   }).length;
   const alert=warning || (on && failed && failed+' 个固定端口最近拨号失败，请检查对应上游') ||
-    (missing && missing+' 个旧 Trojan 节点缺少密码，请刷新订阅或重新导入');
+    (missing && missing+' 个旧节点缺少代理参数，请刷新订阅或重新导入');
   $("portsAlert").hidden=!alert;
   $("portsAlertText").textContent=alert || '';
   $("portHealthSummary").hidden=!on || !h;

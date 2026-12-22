@@ -95,6 +95,19 @@ pub struct ProxyNode {
     pub delay_ms: Option<i64>,
 }
 
+impl ProxyNode {
+    /// 升级时无法可靠还原的账号仍要保留名称和旧端口，方便用户重新导入。
+    /// 但不能让它作为正常代理进入内核，或在重绑后把请求送到早期的本地占位地址。
+    pub(crate) fn check_credentials(&self) -> Result<(), &'static str> {
+        if self.proxy["type"] == "invalid-xhttp"
+            || (self.protocol == "trojan" && self.proxy["password"] == "")
+        {
+            return Err("旧记录缺少代理参数，请刷新订阅或重新导入");
+        }
+        Ok(())
+    }
+}
+
 /// 只控制订阅主链接。新建订阅默认直连，旧文件缺字段时保留当时跟随系统的行为。
 /// 不存代理服务器和端口，网络切换、系统代理重启后重新读取实际配置。
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]

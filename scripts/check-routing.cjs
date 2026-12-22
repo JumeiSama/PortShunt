@@ -25,7 +25,10 @@ const fixture = require('./site-fixture.cjs');
   state.advanced=plans;
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   page.setDefaultTimeout(8000);
-  if (live) await page.addInitScript(key=>{window.__PORTSHUNT_UI__=key;},process.env.PORTSHUNT_ROUTING_KEY);
+  if (live) await page.addInitScript(([ui,editor])=>{
+    window.__PORTSHUNT_UI__=ui;
+    window.__PORTSHUNT_EDITOR__=editor;
+  },[process.env.PORTSHUNT_ROUTING_KEY,process.env.PORTSHUNT_ROUTING_EDITOR]);
   const write = body => {
     if (body.action==='save') {
       const p=body.profile;
@@ -65,7 +68,7 @@ const fixture = require('./site-fixture.cjs');
         write(body);
         return send({saved:true});
       }
-      if(live && ['/api/state','/api/rules'].includes(key))return route.continue();
+      if(live && ['/api/state','/api/rules','/api/subscriptions/document'].includes(key))return route.continue();
       if(key==='/api/state')return send(state);
       if(key==='/api/rules' && plans.profiles.length) return send({source:state.catalog.source,custom:true,rules:['DOMAIN-SUFFIX,example.org,低抖动']});
       return send(fixture.response(key, body));
@@ -141,6 +144,19 @@ const fixture = require('./site-fixture.cjs');
     await checkWidths('chain');
     await action('save').click();
     await field('routingStudio').waitFor({state:'hidden'});
+    if(live && process.env.PORTSHUNT_ROUTING_EDITOR){
+      // 使用实际的回环 API 串起跨订阅自定义组、独立中转和只读配置预览。
+      // 页面必须展示刚刚保存的规则及前置引用，同时隐藏样例节点的真实地址。
+      await field('previewEffective').click();
+      await field('effectiveYaml').waitFor();
+      const yaml=await field('effectiveYaml').inputValue();
+      assert.match(yaml,/DOMAIN-SUFFIX,example\.org,/);
+      assert.match(yaml,/dialer-proxy: sys-/);
+      assert.doesNotMatch(yaml,/server:\s*127\.0\.0\.1/);
+      assert.equal(await page.locator('#renameSave').count(),0);
+      await page.getByRole('button',{name:'关闭预览',exact:true}).click();
+      await field('renameDialog').waitFor({state:'detached'});
+    }
     await field('openChain').click();
     await field('rs-owner').selectOption('office-0');
     await field('rs-via').selectOption('personal-0');
