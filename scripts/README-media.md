@@ -35,6 +35,14 @@ npm run media:capture
 
 修改 `ui/` 或锁定依赖后，在项目根目录运行 `npm ci`、`npm run build:ui` 和 `npm run media:capture`。提交客户端离线 JS、CSS 和许可证。共享代码在 `ui/controls.jsx`，上游组件版本见 THIRD_PARTY_NOTICES.md。
 
+侧栏、设置与弹窗的回归测试会模拟占用布局空间的滚动条，在中英文和不同窗口尺寸下检查折叠、键盘导航、焦点恢复、减少动态效果和 WebGL2 回退。
+
+```sh
+node scripts/check-navigation.cjs
+npx playwright install webkit
+PORTSHUNT_WEBKIT=1 node scripts/check-navigation.cjs
+```
+
 ## 测试范围
 
 `scripts/check-site-ui.cjs` 随截图脚本运行。它自动遍历首页和各个指南，覆盖明暗配色、320 / 375 / 390 / 768 / 1024 / 1440px 宽度、844×390 横屏、200% 根字号、菜单和下载入口。中英文各页的所有预览按钮都要逐一检查图片、尺寸和原图链接，还测试手动覆盖、切换系统外观、偏好跨页恢复、快速连续操作与关闭脚本的回退页面。
