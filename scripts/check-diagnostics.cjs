@@ -9,6 +9,20 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     const errors=[],state=fixture.response('/api/state',{},'windows'),calls=[],now=Date.now();
     state.settings.network={...state.settings.network,dnsLog:true};
     let domains=false,archivePaused=false;
+    const v4={ip:'192.0.2.3',asn:64500,country:'SG'},v6={ip:'2001:db8:abcd:1234:5678:abc0:0001:0123',country:null,asn:null};
+    state.exitChanges={latest:1,count:1};
+    state.portInfo[20999]={missing:'旧订阅 · 失效节点',note:'私密标签'};
+    const health={minutes:0,notice:state.exitChanges,changes:[{id:1,port:20001,before:'192.0.2.1',after:v4.ip,at:now}],
+      progress:{active:false,round:1,total:2,done:2,skipped:0},
+      apps:{ports:{20001:{'本地应用':4,'':1}}},scores:{
+        'personal-0':{samples:3,lastMs:51,lastAt:now,meanMs:45,jitterMs:12,successRate:1,streak:0},
+        'office-1':{samples:2,lastMs:null,lastAt:now,meanMs:83,jitterMs:null,successRate:.5,streak:1}
+      },
+      ports:{
+        20001:{id:'personal-0',exitId:'personal-0',listening:true,reading:{at:now,round:1,addresses:[v4,v6]}},
+        20002:{id:'office-1',exitId:'office-1',listening:true,reading:{at:now,round:1,addresses:[v4]}}
+      }
+    };
     page.on('pageerror',e=>{errors.push(e.message);console.error(e)});
     page.on('dialog',d=>d.accept());
     page.setDefaultTimeout(7000);
@@ -20,6 +34,13 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
       if(key==='/window')return send({});
       if(key==='/api/state')return send(state);
       if(key.startsWith('/api/')&&b)calls.push({key,...b});
+      if(key==='/api/ports/health'){
+        if(b.action==='scan')health.progress={active:true,round:2,total:b.ids.length,done:0,skipped:0};
+        if(b.action==='cancel')Object.assign(health.progress,{active:false,canceled:true});
+        if(b.action==='ack')health.notice.count=0;
+        if(b.action==='watch')health.minutes=b.minutes;
+        return send(health);
+      }
       if(key==='/api/history'){
         if(b.action==='domains-on')domains=true;
         if(b.action==='domains-off')domains=false;
@@ -114,7 +135,54 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     assert.equal(await page.locator('#ruleRows input').first().inputValue(),'docs.example.org');
     assert.equal(await page.locator('#ruleRows input').last().inputValue(),'prior.example');
     assert.equal(calls.filter(c=>c.key==='/api/settings/rules').length,0);
+    await click('[data-view=nodes]');
+    await visible('#healthCount');
+    await click('#openHealth');
+    await visible('[data-health-port="20001"]');
+    assert.match(await text('#healthRows'),/本地应用 ×4/);
+    assert.match(await text('#healthRows'),/SG · AS64500 · 重复 ×2/);
+    assert.match(await text('#healthRows'),/抖动 12 ms/);
+    assert.match(await text('#healthRows'),/待重新绑定/);
+    for(const width of [920,1100,1440]){
+      await page.setViewportSize({width,height:width===920?640:860});
+      assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#healthDialog,#healthBody,#healthRows,.health-row,.health-flex,#portTools')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.className)),[]);
+      if(process.env.PORTSHUNT_DIAGNOSTIC_SCREENSHOTS)await page.screenshot({path:'/tmp/ps-diag-health-'+width+'.png'});
+    }
+    await click('#healthAck');
+    await page.locator('#healthAck').waitFor({state:'hidden'});
+    await click('#healthReport');
+    await page.getByText('脱敏报告已复制，仅包含状态与计数。').waitFor();
+    const report=await page.evaluate(()=>window.copied);
+    assert.doesNotMatch(report,/本地应用|香港|私密标签|office|20001|192\.0\.2|2001:db8|example|AS64500/);
+    assert.match(report,/最近一次测速失败 ×1/);
+    await click('[data-health-mode=repeat]');
+    assert.equal(await page.locator('.health-row').count(),2);
+    await click('[data-health-mode=nodes]');
+    assert.equal(await page.locator('.health-row').count(),2);
+    assert.ok(await page.isHidden('#healthScan'));
+    await click('[data-health-mode=all]');
+    await page.locator('#healthInterval').selectOption('15');
+    await page.getByText('已开启 IP 变化监控',{exact:true}).waitFor();
+    await page.locator('#healthInterval').selectOption('0');
+    await page.getByText('已关闭 IP 变化监控',{exact:true}).waitFor();
+    await page.locator('#healthQuery').fill('本地应用');
+    await click('#healthScan');
+    await visible('#healthCancel');
+    assert.deepEqual(calls.filter(c=>c.action==='scan').at(-1).ids,['personal-0']);
+    await click('#healthCancel');
+    await visible('#healthScan');
+    assert.equal(calls.filter(c=>c.action==='cancel').at(-1).round,2);
+    await click('[data-jump-port="20001"]');
+    await visible('[data-detail=connection-0]');
+    assert.equal(await page.locator('#connectionFilter').inputValue(),'in:20001');
+    assert.match(await text('#connectionRows'),/固定端口 :20001/);
+    if(process.env.PORTSHUNT_DIAGNOSTIC_SCREENSHOTS){
+      await page.setViewportSize({width:920,height:640});
+      await page.screenshot({path:'/tmp/ps-diag-requests.png'});
+      await click('[data-detail=connection-0]');
+      await page.screenshot({path:'/tmp/ps-diag-detail.png'});
+    }
     assert.deepEqual(errors,[]);
-    console.log('OK · 连接时间线、DNS 候选匹配、组合筛选、精确批量断开、规则草稿与域名隐私');
+    console.log('OK · 连接时间线、DNS 候选匹配、组合筛选、精确批量断开、规则草稿、域名隐私、健康检测和报告脱敏');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

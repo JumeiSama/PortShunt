@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/monitor.css">
   <link rel="stylesheet" href="/advanced.css">
+  <link rel="stylesheet" href="/health.css">
   <link rel="stylesheet" href="/editor.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
@@ -278,6 +279,7 @@
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
             <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
+            <button class="button button-small" id="openHealth" aria-haspopup="dialog"><span>端口健康</span><b id="healthCount" hidden></b></button>
             <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
@@ -539,6 +541,51 @@
       <button class="button danger" id="confirmAction"></button>
     </div>
   </dialog>
+  <dialog id="healthDialog" aria-labelledby="healthTitle">
+    <header class="health-flex">
+      <h2 id="healthTitle">端口健康</h2>
+      <button class="link-button" id="healthReport">复制脱敏报告</button>
+      <button class="button button-small" id="healthClose" autofocus>关闭</button>
+    </header>
+    <div id="healthBody">
+      <div id="healthSummary"></div>
+      <details id="healthChanges" hidden>
+        <summary id="healthChangesTitle"></summary>
+        <div id="healthEvents"></div>
+        <button class="link-button" id="healthAck">标记已读</button>
+      </details>
+      <div class="health-flex health-tools">
+        <select id="healthMode" aria-label="健康视图">
+          <option value="all">全部固定端口</option><option value="current">勾选或筛选的端口</option>
+          <option value="issues">需检查</option><option value="repeat">重复 IP</option>
+          <option value="nodes">节点测速历史</option>
+        </select>
+        <input id="healthQuery" type="search" class="search-input" aria-label="筛选端口或节点" placeholder="端口、应用、节点、IP 或 ASN" maxlength="254" autocomplete="off">
+        <button id="healthScan" class="button button-primary button-small" disabled>检测当前列表</button>
+        <button id="healthCancel" class="button button-small danger" hidden>取消检测</button>
+      </div>
+      <div id="healthStatus" role="status"></div>
+      <div id="healthRows"></div>
+      <button id="healthMore" class="link-button" hidden>显示更多</button>
+    </div>
+    <footer>
+      <div class="health-flex">
+        <label for="healthInterval">全部监听端口的 IP 变化监控</label>
+        <select id="healthInterval">
+          <option value="0">关闭</option><option value="15">每 15 分钟</option>
+          <option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option>
+        </select>
+        <button class="link-button" id="healthPrivacy" aria-expanded="false" aria-controls="healthHelp">检测说明</button>
+        <button class="link-button danger" id="healthClear">清空健康记录</button>
+      </div>
+      <div id="healthHelp" hidden>
+        <p>监控开启后，仅经监听端口访问 icanhazip 或 ident.me。首次成功建立基线，后续按 IPv4 和 IPv6 分别提醒。IP 和变化仅保留在本次运行的内存中，最长 24 小时。</p>
+        <p>手动检测还会访问 IPQuery 和 gstatic。地区与 ASN 只关联同一 IP，重复仅比较同轮检测。节点统计基于近 24 小时默认网址的测速，抖动取相邻成功样本的延迟差绝对值均值。</p>
+        <p>脱敏报告不含地址、节点名、应用名、访问域名或凭据。仅在本机复制，不会自动发送。</p>
+      </div>
+      <p id="healthMessage" role="status"></p>
+    </footer>
+  </dialog>
   <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
     <h2 id="portTitle"></h2><div id="portStats"></div>
     <label class="setting-field">端口备注<input id="portNote" maxlength="120" placeholder="例如，浏览器环境 03 · 店铺账号"></label>
@@ -574,6 +621,7 @@
   <script src="/diagnostics.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
+  <script src="/health.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>

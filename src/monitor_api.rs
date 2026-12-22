@@ -269,4 +269,173 @@ mod tests {
             vec![id]
         );
     }
+
+    // 上游仅绑定回环，接受 CONNECT 后直接回送同一隧道的字节。即使给出文档域名，
+    // 也不做外部 DNS、TLS 或上游连接。两个客户端共享端口，检查按 UUID 操作的隔离性。
+    #[cfg(all(
+        any(windows, all(target_os = "macos", target_arch = "aarch64")),
+        not(feature = "signed-helpers")
+    ))]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn real_core_records_two_connections_and_closes_only_the_confirmed_uuid() {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::{TcpListener, TcpStream},
+        };
+        async fn headers(socket: &mut TcpStream) -> String {
+            let mut data = Vec::new();
+            while !data.ends_with(b"\r\n\r\n") {
+                assert!(data.len() < 8192);
+                data.push(socket.read_u8().await.unwrap());
+            }
+            String::from_utf8(data).unwrap()
+        }
+        async fn listed(ctx: &AppContext) -> Value {
+            monitor(
+                State(ctx.clone()),
+                Json(MonitorRequest {
+                    action: "list".into(),
+                    scope: "ports".into(),
+                    id: None,
+                    ids: None,
+                }),
+            )
+            .await
+            .unwrap()
+            .0
+        }
+        let root = std::env::temp_dir().join(crate::state::new_id());
+        let store = StateStore::from_file(root.join("state.json"));
+        let manager = CoreManager::new(store.clone());
+        let context = AppContext {
+            store: store.clone(),
+            cores: manager.clone(),
+        };
+        struct Cleanup(Arc<CoreManager>, std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = self.0.stop();
+                let _ = std::fs::remove_dir_all(&self.1);
+            }
+        }
+        let _cleanup = Cleanup(manager.clone(), root);
+        let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let upstream = proxy.local_addr().unwrap().port();
+        let local = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let yaml = format!(
+            "proxies:\n  - {{name: 'loop', type: http, server: 127.0.0.1, port: {upstream}}}"
+        );
+        let mut node = crate::parser::parse_import(&yaml, None).unwrap().remove(0);
+        node.enabled = true;
+        node.local_port = local;
+        let node_id = node.id.clone();
+        store.data.write().unwrap().nodes.push(node);
+        let today = chrono::Local::now().date_naive();
+        manager
+            .history
+            .lock()
+            .unwrap()
+            .query("domains-on", "today", "ports", today)
+            .unwrap();
+        manager.start().unwrap();
+        let sampler = tokio::spawn(crate::traffic::sample(manager.clone()));
+        let echo = tokio::spawn(async move {
+            while let Ok((mut peer, _)) = proxy.accept().await {
+                tokio::spawn(async move {
+                    assert!(headers(&mut peer).await.starts_with("CONNECT "));
+                    peer.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        .await
+                        .unwrap();
+                    let (mut read, mut write) = peer.split();
+                    let _ = tokio::io::copy(&mut read, &mut write).await;
+                });
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(14), async {
+            let mut clients = Vec::new();
+            for host in ["one.invalid", "two.invalid"] {
+                let mut client = TcpStream::connect(("127.0.0.1", local)).await.unwrap();
+                let command = format!("CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n");
+                client.write_all(command.as_bytes()).await.unwrap();
+                assert!(headers(&mut client).await.contains("200"));
+                client.write_all(b"test").await.unwrap();
+                let mut data = [0u8; 4];
+                client.read_exact(&mut data).await.unwrap();
+                assert_eq!(&data, b"test");
+                clients.push(client);
+            }
+            let active = loop {
+                let data = listed(&context).await;
+                if data["connections"].as_array().is_some_and(|rows| {
+                    rows.len() == 2 && rows.iter().all(|v| v["lastSeen"].is_number())
+                }) {
+                    break data;
+                }
+                tokio::time::sleep(Duration::from_millis(90)).await;
+            };
+            let rows = active["connections"].as_array().unwrap();
+            assert!(
+                rows.iter()
+                    .all(|row| row["inbound"] == local && row["exitId"] == node_id),
+                "{active}"
+            );
+            let target = rows.iter().find(|v| v["host"] == "one.invalid").unwrap();
+            let id = target["id"].as_str().unwrap().to_owned();
+            // 首个总流量快照可能已含上述握手。显式制造新的增量，验证仅追踪开关打开后的流量。
+            clients[1].write_all(&[1; 1024]).await.unwrap();
+            clients[1].read_exact(&mut [0u8; 1024]).await.unwrap();
+            let response = monitor(
+                State(context.clone()),
+                Json(MonitorRequest {
+                    action: "close-selected".into(),
+                    scope: "ports".into(),
+                    id: None,
+                    ids: Some(vec![id.clone()]),
+                }),
+            )
+            .await
+            .unwrap()
+            .0;
+            assert_eq!(response["closed"], json!([id]));
+            loop {
+                let data = listed(&context).await;
+                if let Some(row) = data["ended"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == id)
+                {
+                    assert_eq!(row["host"], "one.invalid");
+                    assert!(row["endedBy"].as_i64().unwrap() >= row["lastSeen"].as_i64().unwrap());
+                    assert_eq!(data["connections"].as_array().unwrap().len(), 1);
+                    assert_eq!(data["connections"][0]["host"], "two.invalid");
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(90)).await;
+            }
+            let mut history = manager.history.lock().unwrap();
+            let data = history.query("list", "today", "ports", today).unwrap();
+            assert!(
+                data["totals"]["domains"]["two.invalid"]
+                    .as_u64()
+                    .is_some_and(|n| n >= 1024),
+                "{data}"
+            );
+            history.flush().unwrap();
+            assert!(
+                !std::fs::read_to_string(store.history_path())
+                    .unwrap()
+                    .contains(".invalid")
+            );
+        })
+        .await
+        .expect("回环连接或采样等待超时");
+        sampler.abort();
+        echo.abort();
+    }
 }

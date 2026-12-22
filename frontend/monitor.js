@@ -159,7 +159,8 @@ async function archiveAction(action){
 $('archiveToggle').onclick=()=>archiveAction(liveData?.archivePaused?'archive-resume':'archive-pause');
 $('archiveClear').onclick=()=>archiveAction('archive-clear');
 function frozen(){
-  return paused||hovering||detailDialog.open||liveRows.contains(document.activeElement);
+  // 从健康看板直接跳转时，指针可能正好落到空列表。没有可点击行时应先拿到首个快照。
+  return paused||(hovering&&!!liveRows.querySelector('.live-row'))||detailDialog.open||liveRows.contains(document.activeElement);
 }
 async function pollConnections(){
   if(frozen()||liveBusy||!onPage('connections'))return;
