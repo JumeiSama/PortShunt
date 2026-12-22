@@ -387,7 +387,7 @@
           <form id="dnsTest" class="dns-actions"><input class="search-input" id="dnsHost" aria-label="查询域名" placeholder="example.org" maxlength="253" required><button class="button button-small">查询 A 记录</button><button class="button button-small" id="clearDns" type="button">清空记录</button></form>
           <p id="dnsMessage" role="status"></p><div id="dnsRows"></div>
         </details>
-        <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="xray">Xray</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><span id="logCount"></span></div>
+        <div class="file-row log-controls"><input id="logFilter" class="search-input" type="search" placeholder="搜索日志内容…" aria-label="搜索日志"><select id="logType" aria-label="日志类型"><option value="">全部来源</option><option value="mihomo">mihomo</option><option value="系统代理">系统代理</option><option value="测速">测速</option><option value="error">错误和警告</option></select><span id="logCount"></span></div>
         <section class="panel log-panel"><pre id="logOutput">等待日志…</pre></section>
       </section>
 
@@ -485,7 +485,7 @@
         <section class="panel update-panel"><div class="panel-heading compact"><div><h2>软件更新</h2><p>当前版本 <b id="currentVersion">—</b></p></div><button id="checkUpdate" class="button">检查更新</button></div>
           <label class="setting-toggle"><span><b>自动检查并下载</b><small>安装前询问</small></span><input type="checkbox" id="autoUpdate" disabled><i></i></label>
           <div id="updateResult" role="status" class="update-result"></div></section>
-        <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo 与 Xray，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span><span>Xray <b id="xrayVersion">已内置</b></span></div></section>
+        <section class="panel about-panel"><div><h2>内置代理内核</h2><p>应用已包含 mihomo，无需单独下载或指定路径。</p></div><div class="core-pills"><span>mihomo <b id="mihomoVersion">已内置</b></span></div></section>
       </section>
 
 
