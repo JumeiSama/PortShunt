@@ -1196,16 +1196,22 @@ rules:
             .timeout(Duration::from_secs(5))
             .build()
             .unwrap();
+        let response = client
+            .get(format!("http://{addr}/ok"))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(
-            client
-                .get(format!("http://{addr}/ok"))
-                .send()
-                .await
-                .unwrap()
-                .text()
-                .await
-                .unwrap(),
-            "direct route"
+            response.status(),
+            200,
+            "本机规则请求失败，{:?}",
+            store.logs()
+        );
+        assert_eq!(
+            response.text().await.unwrap(),
+            "direct route",
+            "规则执行异常，{:?}",
+            store.logs()
         );
         drop(run);
         task.abort();

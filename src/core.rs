@@ -477,8 +477,10 @@ fn extract_core(name: &str) -> Result<String, String> {
             name.to_string()
         };
         let path: PathBuf = directory.join(executable);
-        if let Ok(bytes) = fs::read(&path)
-            && digest(&bytes) == expected_hash
+        // 所有入口都复验磁盘内容，不以修改时间代替校验。按块读取并复用
+        // ring 的平台加速，避免多个入口在同一把锁里反复分配整份内核。
+        if let Ok(file) = fs::File::open(&path)
+            && digest_file(file).is_ok_and(|value| value == expected_hash)
         {
             return Ok(path.to_string_lossy().into_owned());
         }
@@ -529,8 +531,26 @@ pub(crate) fn tun_binary() -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+#[cfg(not(all(target_os = "macos", feature = "signed-helpers")))]
+fn digest_file(mut file: fs::File) -> std::io::Result<String> {
+    let mut buffer = [0u8; 64 * 1024];
+    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(digest_hex(hash.finish()));
+        }
+        hash.update(&buffer[..n]);
+    }
+}
+
 fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
+    digest_hex(ring::digest::digest(&ring::digest::SHA256, bytes))
+}
+
+fn digest_hex(value: ring::digest::Digest) -> String {
+    value
+        .as_ref()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()

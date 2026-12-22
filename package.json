@@ -2,7 +2,7 @@
   "name": "portshunt-media",
   "private": true,
   "scripts": {
-    "media:icons": "node scripts/generate-branding.cjs",
+    "media:icons": "node scripts/generate-branding.cjs && python3 scripts/package-macos.py --compile-icons",
     "media:capture": "node scripts/capture-site.cjs",
     "build:ui": "node scripts/build-ui.cjs"
   },
