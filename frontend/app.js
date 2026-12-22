@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(path==="/subscriptions/document"?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document", "/subscriptions/refresh", "/subscriptions/review"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -515,7 +515,10 @@ $("subscriptionCards").addEventListener("click", async event => {
   syncSubscriptionTasks();
   const finish = subscriptionProgress(status, deleting ? "正在删除订阅" : sub.local ? "正在更新本地配置" : `正在下载并更新订阅 · ${subscriptionRouteLabel(sub)}`);
   try {
-    const result = await api("/subscriptions/" + action, {method:"POST", body:deleting ? {id} : {id, discardFile:!!sub.localFile}});
+    const result = deleting
+      ? await api("/subscriptions/delete", {method:"POST", body:{id}})
+      : await reviewSubscription({id, discardFile:!!sub.localFile});
+    if (result.cancelled) return finish("已取消更新");
     const message = deleting ? "订阅及其节点已删除" : result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : result.stale
       ? `${result.stale} 个集合更新失败，已使用缓存` : `已更新 ${result.updated} 个节点`;
     finish(message, !!result.stale || !!result.protected);
@@ -543,7 +546,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -557,12 +560,30 @@ function renderSubscriptions() {
   $("subscriptionCountNav").textContent = appState.subscriptions.length;
 }
 
+// 通过短效令牌确认后端保留的同一份候选，确认时不再提交网址、原文或凭据。
+// 该入口也供主文件、集合与回滚调用，避免某个刷新按钮绕过端口影响检查。
+async function reviewSubscription(body) {
+  if (!window.reviewProfile) throw Error("编辑器尚未就绪，请重新打开窗口");
+  const preview = await api("/subscriptions/refresh", {method: "POST", body:{...body, preview:true}});
+  if (!preview.token) {
+    // 兼容仍返回已完成结果的旧服务。此时绝不能重发刷新请求。
+    if (typeof preview.updated === "number" || preview.saved === true) return preview;
+    throw Error("未取得订阅预览，请重试");
+  }
+  const apply = await window.reviewProfile(preview);
+  return api("/subscriptions/review", {
+    method: "POST", body:{id:body.id, token:preview.token, action:apply ? "apply" : "cancel"}
+  });
+}
+
 // React 编辑器只接收本次选中的订阅，读写仍走带窗口令牌的同一 API。
 // 关闭后再轮询，避免提交期间卡片重建使当前草稿切换到其他订阅。
 function editSubscription(sub) {
   if (!window.openProfileEditor) return notify("编辑器尚未就绪，请重新打开窗口");
   window.openProfileEditor(sub, {
-    post: (action, body, signal) => api("/subscriptions/" + action, {method:"POST", body, signal}),
+    post: (action, body, signal) => action === "refresh" && (!body.edit || body.edit.section === "file")
+      ? reviewSubscription(body)
+      : api("/subscriptions/" + action, {method:"POST", body, signal}),
     progress: subscriptionProgress,
     saved: async result => {
       await refresh();
