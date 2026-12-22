@@ -162,6 +162,8 @@ function media(language) {
     // 短域名能让端口表格完整露出示例服务器，不涉及任何实际服务地址。
     node.server = node.server.replace('.personal.', '.a.').replace('.office.', '.b.');
     node.favorite = i % 6 < 3;
+    if (node.enabled) node.firstDelayMs = node.delayMs * 3 + 17;
+    else node.delayMs = null;
   }
   const personal = label('个人网络', 'Personal'), office = label('办公网络', 'Office');
   const labels = {
@@ -252,6 +254,7 @@ function media(language) {
       data.display = {language,dashboard:[]};
       data.nodes = sample;
       data.advanced = advanced;
+      data.portsHealth = {checkedSeconds:2,fresh:true,events:{}};
       data.exitChanges = health.notice;
       data.settings.network.dnsLog = true;
       data.portInfo = {20001:{note:profileA,tags:[label('个人','Home')]},20002:{note:profileB,tags:[label('办公','Work')]}};

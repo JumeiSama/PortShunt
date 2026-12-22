@@ -3,7 +3,14 @@
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "windows": {
-      "nsis": {"installMode":"currentUser", "languages":["SimpChinese", "English"], "displayLanguageSelector":true, "installerIcon":"icons/icon.ico"}
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "installerHooks": "scripts/windows-icons.nsh"
+      }
     }
   }
 }

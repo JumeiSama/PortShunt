@@ -1,0 +1,94 @@
+'use strict';
+// 只用离线示例数据复现 Windows 的状态行、收藏与延迟列。所有请求在浏览器内拦截，
+// 不触碰本机订阅、系统代理或当前正在使用的端口。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium, webkit } = require('playwright');
+const fixture = require('./site-fixture.cjs');
+const origin = 'http://127.0.0.1:23456';
+const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
+(async () => {
+  const browser = await engine.launch(engine === chromium && !fs.existsSync(chromium.executablePath())
+    ? {executablePath:process.env.PORTSHUNT_BROWSER || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'} : {});
+  const dir = path.join(__dirname,'../target/qa');
+  fs.mkdirSync(dir,{recursive:true});
+  try {
+    for (const language of ['zh-CN','en']) {
+      const page = await browser.newPage({viewport:{width:1280,height:840},colorScheme:'dark',reducedMotion:'reduce'});
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const state = structuredClone(fixture.response('/api/state',{},'windows'));
+      state.display = {language,dashboard:[]};
+      state.portsHealth = {checkedSeconds:0,fresh:true,events:{}};
+      state.cores.target = 'windows-amd64';
+      const first = state.nodes[0], second = state.nodes[7];
+      Object.assign(first,{name:'HK 香港 01 | 1x HK',favorite:false,delayMs:92,firstDelayMs:5844});
+      Object.assign(second,{delayMs:3014,firstDelayMs:null});
+      await page.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url()), key = url.pathname;
+        if (url.origin !== origin) return route.abort();
+        const reply = json => route.fulfill({json});
+        if (key === '/window') return reply({});
+        if (key === '/api/state') return reply(state);
+        if (key === '/api/nodes/favorite') {
+          const {id,favorite} = request.postDataJSON();
+          state.nodes.find(node => node.id === id).favorite = favorite;
+          return reply({saved:true});
+        }
+        if (key.startsWith('/api/')) return reply(fixture.response(key,request.postDataJSON(),'windows'));
+        return route.fulfill({path:path.join(__dirname,'../frontend',key==='/'?'index.html':path.basename(key))});
+      });
+      await page.goto(origin);
+      await page.click('[data-view=nodes]');
+      const star = page.locator('[data-star="personal-0"]');
+      await star.waitFor();
+      assert.equal(await star.locator('svg path').count(),1);
+      assert.equal(await star.locator('svg').evaluate(el=>getComputedStyle(el).fill),'none');
+      assert.match(await page.innerText('[data-node=personal-0] .port-delay'),language==='en'?/First 5844 ms/:/首连 5844 ms/);
+      assert.match(await page.innerText('[data-node=office-1] .delay-bad'),language==='en'?/First only/:/仅首连/);
+      for (const [width,font] of [[920,14],[1024,18],[1051,12],[1191,14],[1280,14],[1440,18]]) {
+        await page.setViewportSize({width,height:840});
+        const violations = await page.evaluate(async size => {
+          document.documentElement.style.setProperty('--ui-size',size+'px');
+          await document.fonts.ready;
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const issues = [];
+          const rect = selector => document.querySelector(selector).getBoundingClientRect();
+          const start = selector => rect(selector).left + parseFloat(getComputedStyle(document.querySelector(selector)).paddingLeft);
+          const row = '[data-node=personal-0] ';
+          const align = (name,values) => {
+            if (Math.max(...values)-Math.min(...values)>1) issues.push([name,...values]);
+          };
+          // 比较文字起点和首行中心，避免仅凭截图判断中英文字体、DPI 和按钮默认边距。
+          align('panel',[rect('#searchNodes').left,start('#portHealthSummary'),rect('#portSummary').left,rect('#nodesCount').left]);
+          align('node',[start('#portsTable th:nth-child(3)'),...['.node-name','.node-meta','.manage-port'].map(key=>rect(row+key).left)]);
+          align('address',[start('#portsTable th:nth-child(7)'),rect(row+'.copy-address').left]);
+          align('delay',[start('#portsTable th:last-child'),start(row+'.port-delay')]);
+          align('star',['.star','.node-name'].map(key=>{const b=rect(row+key);return b.top+b.height/2;}));
+          for (const el of document.querySelectorAll('.port-delay small,#portHealthSummary,#favoritesOnly')) {
+            if (el.scrollWidth>el.clientWidth+1) issues.push([el.className,el.scrollWidth,el.clientWidth]);
+          }
+          if (document.documentElement.scrollWidth > innerWidth+1) issues.push('window overflow');
+          return issues;
+        },font);
+        if (width===1280 || violations.length) await page.screenshot({path:path.join(dir,`ports-${engine.name()}-${language}-${width}.png`)});
+        assert.deepEqual(violations,[],`${language} ${width} / ${font}px ${JSON.stringify(violations)}`);
+      }
+      await page.click('#favoritesOnly');
+      assert.equal(await star.count(),0);
+      await page.click('#favoritesOnly');
+      await star.click();
+      await page.waitForSelector('[data-star=personal-0][aria-pressed=true]');
+      assert.notEqual(await star.locator('svg').evaluate(el=>getComputedStyle(el).fill),'none');
+      await page.click('#favoritesOnly');
+      assert.equal(await page.locator('#nodeRows .star').count(),2);
+      await page.evaluate(()=>setScope('all'));
+      assert.equal(await page.locator('#favoritesOnly svg').count(),1);
+      assert.equal(await page.getAttribute('#favoritesOnly','aria-pressed'),'false');
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+    console.log(engine.name(),'中英文、6 种窗口、3 种字号、SVG 收藏和两种延迟读数通过');
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

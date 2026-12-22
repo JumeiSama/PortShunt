@@ -1,10 +1,38 @@
-// C++14。只接收后端从本地进程表取得的路径，不允许前端指定文件。
+// C++14。主窗口只读取自己的资源。进程列表只接收后端从本地进程表取得的路径。
 // 使用 32 位 DIB 在内存中绘制，避免创建窗口或把图标写到临时目录。
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
 #include <string>
 #include <cstring>
+
+namespace {
+// 主窗口的两个图标由 Win32 借用到下次替换或窗口销毁。只释放自己从资源
+// 加载的句柄，WM_SETICON 返回的旧句柄可能仍由窗口框架持有。
+struct WindowIcon {
+    HICON owned = nullptr;
+    ~WindowIcon() { if (owned) DestroyIcon(owned); }
+
+    void update(HWND window, WORD resource, WPARAM kind, int pixels) {
+        // 从 EXE 内与桌面快捷方式相同的 ICO 组按 DPI 选择图层，保留原始透明通道。
+        // 不用 LR_SHARED，避免另一种尺寸命中同一资源 ID 的共享缓存。
+        auto icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),
+            MAKEINTRESOURCEW(resource), IMAGE_ICON, pixels, pixels, LR_DEFAULTCOLOR));
+        if (!icon) return; // 资源读取失败时保留框架现有图标，窗口仍然可用。
+        SendMessageW(window, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon));
+        if (owned) DestroyIcon(owned);
+        owned = icon;
+    }
+};
+}
+
+// 只从主线程为唯一的主窗口调用。窗口小图和任务栏大图是两个独立的槽位，
+// 显式传入两种尺寸可避免 Windows 从小图放大或回退到窗口类的默认图。
+extern "C" void portshunt_window_icons(HWND window, WORD resource, int smallPixels, int largePixels) {
+    static WindowIcon title, taskbar;
+    title.update(window, resource, ICON_SMALL, smallPixels);
+    taskbar.update(window, resource, ICON_BIG, largePixels);
+}
 
 // 用户界面语言与数字、日期的地区格式可以不同，按显示语言匹配所有中文子语言。
 extern "C" bool portshunt_prefers_chinese() {

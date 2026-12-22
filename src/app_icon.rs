@@ -1,4 +1,28 @@
 //! 按应用缓存小尺寸 PNG，查询仅来自采样器。图标按响应去重，路径不进入页面或磁盘。
+#[cfg(windows)]
+pub fn sync_window(window: &tauri::WebviewWindow) {
+    unsafe extern "C" {
+        fn portshunt_window_icons(
+            window: *mut std::ffi::c_void,
+            resource: u16,
+            small: i32,
+            large: i32,
+        );
+    }
+    let Ok(hwnd) = window.hwnd() else { return };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    // 资源号跟随编译本安装包的 Tauri。同步调用期间 HWND 属于仍存活的主窗口，
+    // C++ 桥接层不保存窗口指针，切换缩放比例时只替换自己拥有的两张位图。
+    unsafe {
+        portshunt_window_icons(
+            hwnd.0,
+            tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID,
+            (16.0 * scale).round() as i32,
+            (32.0 * scale).round() as i32,
+        );
+    }
+}
+
 #[cfg(any(target_os = "macos", windows))]
 use base64::Engine;
 use std::collections::HashMap;

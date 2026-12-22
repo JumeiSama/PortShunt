@@ -188,11 +188,26 @@ function fixedStatus(node) {
     event?.ok && event.failure && ('上次失败 '+event.failure)].filter(Boolean).join(' · ');
   return {status,detail:detail||status};
 }
+// 工具栏与表格都使用同一份内联图形。只读取静态 SVG，避免字形、字宽随
+// Windows 字体回退而变化，也避免每次渲染节点时重复查询和序列化路径。
+const favoriteIcon = $("favoritesOnly").querySelector("svg").outerHTML;
+const portDelayHint = $("testButton").title;
+function portDelay(node) {
+  const ms = node.delayMs;
+  const value = escapeHtml(delayLabel(node));
+  if (ms == null || ms < 0) return `<td class="${ms < 0 ? "delay-bad" : "muted"}">${value}</td>`;
+  // 成功收到 204 只表示可达。慢速的成功值也要有提示，不能把数秒的延迟染成绿色。
+  const tone = ms >= 1000 ? "delay-bad" : ms >= 300 ? "delay-slow" : "delay-good";
+  const paired = node.firstDelayMs != null;
+  const note = paired ? `首连 ${escapeHtml(node.firstDelayMs)} ms` : "仅首连";
+  const title = paired ? portDelayHint : "仅获得首次请求的有效结果，包含建连和握手时间。";
+  return `<td class="port-delay ${tone}" title="${escapeHtml(title)}">${value}<small>${note}</small></td>`;
+}
+
 function nodeRow(node, selectable) {
   const id = escapeHtml(node.id);
   const host = $("addressHost").value;
   const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node, host))}" title="复制代理地址">${escapeHtml(addressFor(node, host))} ⧉</button>` : "<span class=muted>未分配</span>";
-  const delayClass = node.delayMs == null ? "" : node.delayMs < 0 ? "delay-bad" : "delay-good";
   const fixed=selectable && scope==="selected";
   const health=fixedStatus(node);
   const info=appState.portInfo?.[node.localPort];
@@ -200,11 +215,11 @@ function nodeRow(node, selectable) {
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
-    <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta"${node.subscriptionId?' translate="no"':''}>${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info)+(window.psRouting?.row(node)||''):''}</td>
+    <td><div class="node-identity">${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${favoriteIcon}</button>` : ""}<div class="node-lines"><div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta"${node.subscriptionId?' translate="no"':''}>${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info)+(window.psRouting?.row(node)||''):''}</div></div></td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed || node.needsImport?'<small class="port-live" title="'+escapeHtml(health.detail)+'">'+health.status+'</small>':''}</td>
     ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'">'+escapeHtml(node.server)+':'+node.remotePort+'</td>'}
     ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
-    <td>${address}${fixed?'<div data-ip="'+Number(node.localPort)+'" class="exit-ip"></div>':''}</td><td class="${delayClass}">${escapeHtml(delayLabel(node))}</td>
+    <td>${address}${fixed?'<div data-ip="'+Number(node.localPort)+'" class="exit-ip"></div>':''}</td>${portDelay(node)}
   </tr>`;
 }
 
@@ -216,7 +231,6 @@ function setScope(next) {
   $("nodeSource").value="";
   $("searchNodes").value="";
   $("favoritesOnly").setAttribute("aria-pressed","false");
-  $("favoritesOnly").textContent="☆ 仅收藏";
   renderNodes();
 }
 $("nodeTabs").onclick=event=>{if(event.target.dataset.scope)setScope(event.target.dataset.scope)};

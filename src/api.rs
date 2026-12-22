@@ -215,7 +215,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
             json!({
                 "id":node.id,"name":node.name,"protocol":node.protocol,"server":node.server,
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
-                "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
+                "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,"firstDelayMs":node.first_delay_ms,
                 "needsImport":node.check_credentials().is_err(),
                 "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && !crate::advanced::port_blocked(&snapshot,node)
             })
@@ -403,6 +403,7 @@ async fn edit_node(
                         state.ports.insert(port, meta);
                     }
                     state.nodes[index].local_port = port;
+                    state.nodes[index].clear_delay();
                 }
             }
             let node = &mut state.nodes[index];
@@ -431,7 +432,7 @@ async fn edit_node(
                 node.name = name.to_owned();
                 node.server = server.to_owned();
                 node.remote_port = port;
-                node.delay_ms = None;
+                node.clear_delay();
                 node.proxy["name"] = json!(node.name);
                 node.proxy["server"] = json!(node.server);
                 node.proxy["port"] = json!(port);

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, codex/portshunt-stable, codex/portshunt-v1-1.0]
-    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/prepare-core.py', 'scripts/cores.json', 'build.rs', 'scripts/smoke-windows.ps1', 'scripts/smoke-tun.py', '.github/workflows/windows.yml']
+    paths: ['src/**', 'frontend/**', 'Cargo.*', 'tauri*.json', 'icons/**', 'scripts/*windows.py', 'scripts/prepare-core.py', 'scripts/cores.json', 'build.rs', 'scripts/smoke-windows.ps1', 'scripts/windows-icons.nsh', 'scripts/smoke-tun.py', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -56,7 +56,7 @@ jobs:
             if (!$ok) { throw 'Installed app failed startup check' }
             python scripts/smoke-tun.py
             if ($LASTEXITCODE) { throw 'TUN smoke failed' }
-            ./scripts/smoke-windows.ps1
+            ./scripts/smoke-windows.ps1 -ApplicationId $app.Id
             if (!$app.WaitForExit(5000)) { throw 'Closing with background mode disabled should exit' }
           } finally { if (!$app.HasExited) { Stop-Process -Id $app.Id } }
           $name = 'PortShunt_' + (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version + '_windows_${{ matrix.arch }}_setup.exe'

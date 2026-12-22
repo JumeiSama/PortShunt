@@ -93,9 +93,18 @@ pub struct ProxyNode {
     pub(crate) legacy_outbound: Option<Value>,
     #[serde(default)]
     pub delay_ms: Option<i64>,
+    /// 仅在主读数取自复用请求时存在。旧数据缺少该字段，仍准确表示原来的首连计时。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_delay_ms: Option<u64>,
 }
 
 impl ProxyNode {
+    /// 两个值必须来自同一轮和同一出口。换绑、改端口或账号轮换时同时失效。
+    pub fn clear_delay(&mut self) {
+        self.delay_ms = None;
+        self.first_delay_ms = None;
+    }
+
     /// 升级时无法可靠还原的账号仍要保留名称和旧端口，方便用户重新导入。
     /// 但不能让它作为正常代理进入内核，或在重绑后把请求送到早期的本地占位地址。
     pub(crate) fn check_credentials(&self) -> Result<(), &'static str> {
@@ -253,7 +262,7 @@ impl AppState {
         for node in &mut self.nodes {
             if !node.enabled {
                 node.local_port = 0;
-                node.delay_ms = None;
+                node.clear_delay();
                 continue;
             }
             if node.local_port != 0 {
@@ -591,6 +600,7 @@ mod tests {
             legacy_outbound: None,
             favorite: false,
             delay_ms: Some(23),
+            first_delay_ms: None,
         });
         let mut expected = state.clone();
         drop(state);

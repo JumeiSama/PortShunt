@@ -198,7 +198,7 @@ fn clear_bindings(node: &mut ProxyNode) {
     node.id.clear();
     node.enabled = false;
     node.local_port = 0;
-    node.delay_ms = None;
+    node.clear_delay();
     node.favorite = false;
 }
 

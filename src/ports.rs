@@ -118,12 +118,12 @@ fn apply(state: &mut AppState, c: Change) -> Result<(), String> {
                 let n = &mut state.nodes[old];
                 n.enabled = false;
                 n.local_port = 0;
-                n.delay_ms = None;
+                n.clear_delay();
             }
             let n = &mut state.nodes[i];
             n.enabled = true;
             n.local_port = c.port;
-            n.delay_ms = None;
+            n.clear_delay();
             meta.missing = None;
         }
     }

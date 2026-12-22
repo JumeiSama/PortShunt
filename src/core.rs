@@ -615,6 +615,7 @@ mod tests {
             legacy_outbound: None,
             favorite: false,
             delay_ms: None,
+            first_delay_ms: None,
         }
     }
 

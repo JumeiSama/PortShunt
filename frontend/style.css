@@ -52,7 +52,13 @@ button:disabled,select:disabled{cursor:default;transform:none;color:var(--muted)
 
 .brand-mark{background:transparent;box-shadow:none}.brand{padding-bottom:36px}.nav-item{height:46px}
 
-.star{float:left;padding:0 8px 0 0;background:none;border:0;color:var(--muted);font-size:21px;line-height:1.6}
+/* 星标只随按下状态变化。SVG 不拦截事件，点击描边、中心或按钮边缘都可操作。 */
+.star{display:grid;place-items:center;width:24px;height:24px;padding:0;background:none;border:0;border-radius:6px;color:var(--muted)}
+.star:hover{color:var(--amber);background:var(--surface-soft)}
+#favoritesOnly{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.favorite-icon{display:block;width:18px;height:18px;flex:none;pointer-events:none}
+#favoritesOnly .favorite-icon{width:16px;height:16px}
+[aria-pressed="true"]>.favorite-icon{fill:currentColor}
 .star[aria-pressed="true"]{color:var(--amber)}#favoritesOnly[aria-pressed="true"]{background:var(--primary-soft);color:var(--primary)}
 .toolbar,.toolbar-actions{flex-wrap:wrap}.toolbar-actions{align-items:center}
 .pending{background:var(--primary-soft);border-radius:10px;color:var(--primary);margin-bottom:20px;padding:12px 20px}.pending button{margin-left:12px}

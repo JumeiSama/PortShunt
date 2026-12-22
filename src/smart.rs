@@ -312,7 +312,7 @@ impl Change {
         )?;
         state.advanced.ports.get_mut(&self.id).unwrap().selected =
             (!primary).then(|| self.next.clone());
-        state.nodes[owner].delay_ms = None;
+        state.nodes[owner].clear_delay();
         Ok(())
     }
 }

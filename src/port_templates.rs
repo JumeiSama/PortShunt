@@ -433,7 +433,7 @@ impl Preview {
         for n in &mut state.nodes {
             let (port, rebound) = selected.get(&n.id).copied().unwrap_or_default();
             if n.local_port != port || rebound {
-                n.delay_ms = None;
+                n.clear_delay();
             }
             n.local_port = port;
             n.enabled = port != 0;

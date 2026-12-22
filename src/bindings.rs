@@ -90,11 +90,12 @@ pub(super) fn reconcile(previous: Vec<ProxyNode>, fresh: &mut [ProxyNode]) -> Ve
                 new.id = old.id.clone();
                 new.enabled = old.enabled;
                 new.local_port = old.local_port;
-                new.delay_ms = if matches!(pass, Match::Rotation) {
-                    None
+                if matches!(pass, Match::Rotation) {
+                    new.clear_delay();
                 } else {
-                    old.delay_ms
-                };
+                    new.delay_ms = old.delay_ms;
+                    new.first_delay_ms = old.first_delay_ms;
+                }
             }
         }
     }
@@ -114,6 +115,7 @@ mod tests {
         n.local_port = port;
         n.favorite = n.enabled;
         n.delay_ms = n.enabled.then_some(40);
+        n.first_delay_ms = n.enabled.then_some(140);
         n
     }
     // 0.8.4 从原生 YAML 保存的 XHTTP 仍标作 vless。旧版启动还可能移除空 flow。
@@ -177,6 +179,7 @@ mod tests {
         let lost = reconcile(next.to_vec(), &mut one);
         assert_eq!(lost[0].id, a.id);
         assert_eq!(one[0].id, b.id);
+        assert_eq!(one[0].first_delay_ms, Some(140));
         assert!(one[0].favorite);
     }
     #[test]
@@ -202,6 +205,7 @@ mod tests {
         new[0].proxy["password"] = json!("changed");
         assert!(reconcile(vec![account("A", 21001)], &mut new).is_empty());
         assert_eq!((new[0].local_port, new[0].delay_ms), (21001, None));
+        assert_eq!(new[0].first_delay_ms, None);
         let mut second = [account("A", 0), account("B", 0)];
         second[1].proxy["password"] = json!("changed");
         assert_eq!(

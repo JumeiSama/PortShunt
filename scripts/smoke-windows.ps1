@@ -1,5 +1,48 @@
-# 在临时 Windows runner 上操作已安装的程序。回环请求显式绕过系统代理，避免测试被自身接管。
+param([Parameter(Mandatory)][int]$ApplicationId)
 $ErrorActionPreference = 'Stop'
+
+# 在真正的安装目录中核对快捷方式，并直接向运行中的窗口读取两个图标。
+# 比较同尺寸 Win32 解码后的像素，避免只验证 EXE 资源却遗漏任务栏回退或颜色偏差。
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PortShuntWindow {
+    [DllImport("user32.dll", EntryPoint="SendMessageW")]
+    public static extern IntPtr GetIcon(IntPtr window, uint message, UIntPtr slot, IntPtr data);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern IntPtr LoadImage(IntPtr instance, string file, uint type, int cx, int cy, uint flags);
+    [DllImport("user32.dll")]
+    public static extern bool DestroyIcon(IntPtr icon);
+}
+'@
+$process = Get-Process -Id $ApplicationId
+$shortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'PortShunt.lnk'
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+if ($link.TargetPath -ne $process.Path) {throw 'Desktop shortcut does not target the installed application'}
+if ($link.IconLocation -and ($link.IconLocation -replace '\s*,\s*0$','') -notin @('', $process.Path)) {throw 'Desktop shortcut uses a different icon'}
+$ico = (Resolve-Path 'icons/icon.ico').Path
+foreach ($slot in @(0,1)) {
+    $handle = [PortShuntWindow]::GetIcon($process.MainWindowHandle, 0x7F, [UIntPtr]$slot, [IntPtr]::Zero)
+    if (!$handle.ToInt64()) {throw "Missing WM_GETICON slot $slot"}
+    $actual = [Drawing.Icon]::FromHandle($handle).ToBitmap()
+    $expectedIcon = [PortShuntWindow]::LoadImage([IntPtr]::Zero, $ico, 1, $actual.Width, $actual.Height, 0x10)
+    try {
+        $expected = [Drawing.Icon]::FromHandle($expectedIcon).ToBitmap()
+        for ($y = 0; $y -lt $actual.Height; $y++) {
+            for ($x = 0; $x -lt $actual.Width; $x++) {
+                if ($actual.GetPixel($x,$y).ToArgb() -ne $expected.GetPixel($x,$y).ToArgb()) {throw "Window icon mismatch at $x,$y"}
+            }
+        }
+        Write-Host "Matched desktop ICO to WM_GETICON slot $slot at $($actual.Width)px"
+    } finally {
+        $actual.Dispose()
+        if ($expected) { $expected.Dispose() }
+        # 窗口句柄由应用拥有。测试只销毁从本机 ICO 文件加载的副本。
+        [void][PortShuntWindow]::DestroyIcon($expectedIcon)
+    }
+}
+# 在临时 Windows runner 上操作已安装的程序。回环请求显式绕过系统代理，避免测试被自身接管。
 $origin = 'http://127.0.0.1:23456'
 $headers = @{ Origin=$origin; 'X-PortShunt-UI'='1' }
 function Invoke-PortShuntPost([string]$Path, [object]$Payload = @{}) {

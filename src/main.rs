@@ -144,13 +144,15 @@ fn main() {
                 "if (window === window.top && location.origin === '{url}') Object.defineProperties(window,{{__PORTSHUNT_UI__:{{value:'{}'}},__PORTSHUNT_EDITOR__:{{value:'{}'}},__PORTSHUNT_LOCALE__:{{value:'{}'}}}});",
                 api::ui_key(), api::document_key(), tray::system_language()
             ));
-            window
+            let _main_window = window
                 .title("PortShunt")
                 .decorations(!cfg!(windows))
                 .inner_size(1280.0, 840.0)
                 .min_inner_size(920.0, 640.0)
                 .resizable(true)
                 .build()?;
+            #[cfg(windows)]
+            app_icon::sync_window(&_main_window);
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -172,6 +174,17 @@ fn main() {
         #[cfg(target_os = "macos")]
         if matches!(event, tauri::RunEvent::Reopen { .. }) {
             tray::show(handle);
+        }
+        #[cfg(windows)]
+        if let tauri::RunEvent::WindowEvent {
+            event: tauri::WindowEvent::ScaleFactorChanged { .. },
+            ref label,
+            ..
+        } = event
+            && label == "main"
+            && let Some(window) = handle.get_webview_window(label)
+        {
+            app_icon::sync_window(&window);
         }
         if let tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::CloseRequested { ref api, .. },

@@ -2,7 +2,7 @@
 
 「交汇」沿用 F 方案的交叉双线和两个圆形出口，搭配新版蓝色渐变底板。薄荷色线路在白色线路上方通过，单色模板加宽交叉处的间隙。macOS 分层图标使用蓝色底板，由系统绘制光影。
 
-图形定义在 `scripts/generate-branding.cjs`。官网和应用保留通用矢量资源 `mark.svg`。桌面应用使用 Icon Composer 的 macOS 默认外观导出图，保留高光、圆角和阴影，Windows 安装器、任务栏和托盘共用该外观。
+图形定义在 `scripts/generate-branding.cjs`。官网和应用保留通用矢量资源 `mark.svg`。桌面应用使用 Icon Composer 的 macOS 默认外观导出图，保留高光、圆角和阴影，Windows 安装器、任务栏和托盘共用该外观。窗口和任务栏从主程序内嵌的 ICO 读取两种尺寸，跨屏缩放时重新选择。安装时只通知资源管理器刷新本应用的图标，保留用户的固定项。
 
 在装有 Xcode 和 Icon Composer 的 Mac 上执行 `npm ci` 和 `npm run media:icons`，可以重新生成以下文件。
 

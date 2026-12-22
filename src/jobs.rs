@@ -9,37 +9,97 @@ use tokio::task::JoinSet;
 
 pub(crate) const DEFAULT_TARGET: &str = "https://www.gstatic.com/generate_204";
 
-pub(crate) async fn latency(local_port: u16) -> Result<u64, String> {
-    let started = Instant::now();
-    {
-        // 实际目标是 HTTPS。只注册 HTTP 代理时 reqwest 会绕过节点，返回本机网络的延迟。
-        let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{local_port}"))
-            .map_err(|e| e.to_string())?;
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .proxy(proxy)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(8))
-            .build()
-            .map_err(|e| e.to_string())?
-            .get(DEFAULT_TARGET)
+const PROBE_BUDGET: Duration = Duration::from_secs(8);
+
+/// 一轮只写入一个质量样本。只有两次都成功且确认复用了连接时，才保留额外的首连值。
+/// 单次成功沿用旧版的 delayMs，旧配置也就不会被错当成复用结果。
+#[derive(Debug)]
+pub(crate) struct Latency {
+    pub ms: u64,
+    first_ms: Option<u64>,
+}
+
+pub(crate) async fn latency(local_port: u16) -> Result<Latency, String> {
+    measure(local_port, DEFAULT_TARGET, PROBE_BUDGET).await
+}
+
+async fn measure(local_port: u16, url: &str, budget: Duration) -> Result<Latency, String> {
+    // 每个端口有自己的连接池。HTTPS 也必须过指定入口，这样会实际经过端口策略、
+    // 前置链和候选出口，不能用本机直连或另一个端口已建立的连接代替。
+    let proxy =
+        reqwest::Proxy::all(format!("http://127.0.0.1:{local_port}")).map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .proxy(proxy)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    // 从发起请求到收到 204 响应头计时，不包含任务排队或创建客户端的时间。
+    // 两次请求共用原有的 8 秒预算，慢节点不会把整批测试的超时上限翻倍。
+    let start = Instant::now();
+    let request = || async {
+        let remaining = budget.saturating_sub(start.elapsed());
+        let timeout = || "连接超时（8 秒）".to_string();
+        if remaining.is_zero() {
+            return Err(timeout());
+        }
+        let sent = Instant::now();
+        let response = client
+            .get(url)
+            .timeout(remaining)
             .send()
             .await
             .map_err(|e| {
                 if e.is_timeout() {
-                    "连接超时（8 秒）".into()
+                    timeout()
                 } else if e.is_connect() {
                     "无法通过当前端口建立 HTTPS 连接".into()
                 } else {
                     e.without_url().to_string()
                 }
             })?;
-        if response.status().as_u16() != 204 {
+        let ms = sent.elapsed().as_millis() as u64;
+        if response.status() != reqwest::StatusCode::NO_CONTENT {
             return Err(format!("期望 HTTP 204，实际收到 {}", response.status()));
         }
-        Ok(started.elapsed().as_millis() as u64)
+        // 同一个 Client 仍可能在对方关闭连接后重新拨号。核对 TCP 两端地址（含
+        // 临时源端口），只把同一条隧道上的第二个响应标为复用，不能简单取较小值。
+        let socket = response
+            .extensions()
+            .get::<hyper_util::client::legacy::connect::HttpInfo>()
+            .map(|info| (info.local_addr(), info.remote_addr()));
+        let closing = response
+            .headers()
+            .get(reqwest::header::CONNECTION)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| {
+                value
+                    .split(',')
+                    .any(|v| v.trim().eq_ignore_ascii_case("close"))
+            });
+        Ok((ms, socket, closing))
+    };
+
+    let (first, connection, closing) = request().await?;
+    if !closing
+        && connection.is_some()
+        && let Ok((second, reused, _)) = request().await
+        && connection == reused
+    {
+        return Ok(Latency {
+            ms: second,
+            first_ms: Some(first),
+        });
     }
+    // 首次请求已经验证过出口。后续超时、非 204 或重连时明确标作仅首连。
+    Ok(Latency {
+        ms: first,
+        first_ms: None,
+    })
 }
+
 // 记录检测时的实际监听版本，用于排除同一号码在排队期间被重绑、切回或耗尽配额的情况。
 // 仅索引已启用且属于选择范围的节点，避免给每个检测任务额外复制完整的代理凭据。
 pub(crate) struct Target {
@@ -136,9 +196,9 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
         };
         let (measurement, result) = done.map_err(|e| e.to_string())?;
         let node = &snapshot.nodes[measurement.index];
-        let (delay, error) = match result {
-            Ok(ms) => (ms as i64, None),
-            Err(err) => (-1, Some(err)),
+        let (delay, first, error) = match result {
+            Ok(sample) => (sample.ms as i64, sample.first_ms, None),
+            Err(err) => (-1, None, Some(err)),
         };
         let mut state = context.store.data.write().unwrap();
         if !state.running || context.cores.generation.load(Ordering::SeqCst) != generation {
@@ -161,7 +221,8 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
                 .unwrap()
                 .record(&exit.id, u64::try_from(delay).ok());
             state.nodes[index].delay_ms = Some(delay);
-            results.push(json!({"id":node.id,"name":node.name,"success":error.is_none(),"delayMs":delay,"error":error}));
+            state.nodes[index].first_delay_ms = first;
+            results.push(json!({"id":node.id,"name":node.name,"success":error.is_none(),"delayMs":delay,"firstDelayMs":first,"error":error}));
         }
     }
     if results.is_empty() {
@@ -197,5 +258,71 @@ pub async fn schedule_tests(context: AppContext) {
             context.store.log(format!("[自动测速] {e}"));
         }
         previous = Some((key, Instant::now()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    // 保留域名不能直连。让回环 HTTP 代理直接模拟 204，检查请求目标和 TCP 复用，
+    // 无需依赖外网、用户的任何订阅或特定的测试机器响应速度。
+    async fn simulate(rounds: &[(u64, u16)], budget: Duration) -> Result<Latency, String> {
+        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = server.local_addr().unwrap().port();
+        let fixture = async {
+            let (stream, _) = server.accept().await.unwrap();
+            let mut reader = BufReader::new(stream);
+            for &(delay, status) in rounds {
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                assert_eq!(line.trim(), "GET http://test.invalid/probe HTTP/1.1");
+                loop {
+                    line.clear();
+                    assert!(reader.read_line(&mut line).await.unwrap() > 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+                let response = format!("HTTP/1.1 {status} Test\r\nContent-Length: 0\r\n\r\n");
+                let _ = reader.get_mut().write_all(response.as_bytes()).await;
+            }
+        };
+        let (sample, ()) = tokio::time::timeout(Duration::from_secs(6), async {
+            tokio::join!(measure(port, "http://test.invalid/probe", budget), fixture)
+        })
+        .await
+        .unwrap();
+        sample
+    }
+
+    #[tokio::test]
+    async fn ports_reuse_a_single_connection_without_choosing_the_minimum() {
+        let fast = simulate(&[(420, 204), (35, 204)], PROBE_BUDGET)
+            .await
+            .unwrap();
+        println!("first={:?} ms, reused={} ms", fast.first_ms, fast.ms);
+        assert!(fast.first_ms.unwrap() >= 400 && fast.ms >= 30 && fast.ms < fast.first_ms.unwrap());
+        let slow = simulate(&[(5, 204), (250, 204)], PROBE_BUDGET)
+            .await
+            .unwrap();
+        assert!(slow.ms >= 240 && slow.ms > slow.first_ms.unwrap());
+    }
+
+    #[tokio::test]
+    async fn ports_reject_false_success_and_label_incomplete_samples() {
+        let err = simulate(&[(0, 302)], PROBE_BUDGET).await.unwrap_err();
+        assert!(err.contains("302"));
+        let invalid = simulate(&[(15, 204), (0, 200)], PROBE_BUDGET)
+            .await
+            .unwrap();
+        assert!(invalid.ms >= 10 && invalid.first_ms.is_none());
+        let late = simulate(&[(260, 204), (300, 204)], Duration::from_millis(450))
+            .await
+            .unwrap();
+        assert!(late.ms >= 250 && late.first_ms.is_none());
     }
 }

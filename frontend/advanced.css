@@ -3,8 +3,26 @@
 .sidebar .rail > [data-goto]{margin-left:-5px;padding:6px 6px;line-height:1.4;border-radius:10px}
 .sidebar .rail > [data-goto]:hover span{text-decoration:none}
 .sidebar .rail > [data-goto]:hover{background:var(--primary-soft)}
+/* 同一面板的筛选、抽检、汇总和页脚共用缩进。去掉段落默认外边距，
+   窄窗口长提示也在面板内换行，避免恢复信息把整栏撑开。 */
+#view-nodes .panel{--port-inset:18px}
+#view-nodes :is(.port-head,.toolbar,#portHealthSummary,#portTools,#lostPorts>div,.panel-foot,#importDetails summary,.import-area){padding-inline:var(--port-inset)}
+#portHealthSummary{color:var(--muted);margin:0;padding-block:9px;line-height:1.5;overflow-wrap:anywhere}
+#view-nodes .toolbar{align-items:center;border-top:0}
+#portsTable .copy-address{margin:0;text-align:left;vertical-align:middle}
+#portsTable .exit-ip:empty{display:none}
+#portsTable .port-input{font-family:inherit;font-variant-numeric:tabular-nums}
+#portsTable .port-delay{white-space:nowrap}
+#portsTable .port-delay small{display:block;color:var(--muted);font-size:clamp(11px,.9em,13px);margin-top:2px}
+#portsTable .delay-slow{color:var(--amber)}
+/* 名称、来源与管理按钮共享文本列。星标有独立点击区域，不参与文字排版。 */
+#portsTable .node-identity{display:flex;align-items:flex-start;gap:5px;padding-block:7px}
+#portsTable .star{flex:none;margin-left:-3px}
+#portsTable .node-lines{min-width:0}
+#portsTable .node-name{line-height:24px;min-width:0}
+#portsTable th:nth-child(3){padding-left:35px}
 /* 表头决定宽度。折叠后即使只剩一个跨列单元格，列宽也不会重算。 */
-#portsTable{table-layout:fixed;min-width:884px}
+#portsTable{table-layout:fixed;min-width:904px}
 #portsTable :is(td,th){padding-inline:9px}
 #portsTable th:nth-child(1){width:43px}
 #portsTable th:nth-child(2){width:60px}
@@ -12,13 +30,11 @@
 #portsTable th:nth-child(5){width:153px}
 #portsTable th:nth-child(6){width:96px}
 #portsTable th:nth-child(7){width:175px}
-#portsTable th:nth-child(8){width:86px}
+#portsTable th:nth-child(8){width:calc(7.6em + 18px)}
 #portsTable :is(.node-name,.node-meta,.protocol-tag,.copy-address,.exit-ip,.manage-port){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #portsTable .node-group-toggle{gap:10px}
 #portsTable .node-group-toggle strong{white-space:nowrap}
 #portsTable .node-meta{margin-top:1px}
-#portsTable .node-name{min-width:0}
-#portsTable .star{margin-left:0}
 #portsTable .port-live,.exit-ip,.port-tools small,#portForm small,.meter-cell{display:block;font-size:12px;color:var(--muted);margin-top:4px}
 #portsTable .exit-ip.delay-bad{color:var(--danger,#c85639);font-weight:650}
 #portsTable .meter-cell{display:table-cell;font-size:12px}
@@ -41,18 +57,18 @@
 #portStats>small{grid-column:1/-1;overflow-wrap:anywhere}
 #portStats b{font-variant-numeric:tabular-nums}
 #view-nodes .grouped-table{scrollbar-gutter:stable}
-@media(max-width:1190px){#portsTable{min-width:770px}}
+@media(max-width:1190px){#portsTable{min-width:790px}}
 @media(max-width:1050px){
   #view-nodes #portsTable tr>:nth-child(5){display:table-cell}
   #view-nodes .grouped-table #portsTable tr>:nth-child(5){display:none}
-  #portsTable{min-width:658px}
+  #portsTable{min-width:698px}
   .grouped-table #portsTable{min-width:610px}
   #portsTable th:nth-child(1){width:36px}
   #portsTable th:nth-child(2){width:57px}
   #portsTable th:nth-child(4){width:78px}
   #portsTable th:nth-child(5){width:130px}
   #portsTable th:nth-child(7){width:155px}
-  #portsTable th:nth-child(8){width:74px}
+  #view-nodes .panel{--port-inset:14px}
 }
 [hidden]{display:none!important}
 .env-row,#portCommands,.dns-actions,#bypassPills{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}

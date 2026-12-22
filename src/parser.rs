@@ -129,6 +129,7 @@ fn parse_clash(text: &str, subscription_id: Option<String>) -> Result<Vec<ProxyN
             legacy_outbound: None,
             favorite: false,
             delay_ms: None,
+            first_delay_ms: None,
         });
     }
     if nodes.is_empty() {
@@ -255,6 +256,7 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
         legacy_outbound: None,
         favorite: false,
         delay_ms: None,
+        first_delay_ms: None,
     })
 }
 
@@ -374,6 +376,7 @@ fn parse_vmess(link: &str, subscription_id: Option<String>) -> Result<ProxyNode,
         legacy_outbound: None,
         favorite: false,
         delay_ms: None,
+        first_delay_ms: None,
     })
 }
 
@@ -418,6 +421,7 @@ fn parse_shadowsocks(link: &str, subscription_id: Option<String>) -> Result<Prox
         legacy_outbound: None,
         favorite: false,
         delay_ms: None,
+        first_delay_ms: None,
     })
 }
 
