@@ -47,44 +47,45 @@
 
       <nav class="nav-window" aria-label="主菜单">
         <div class="nav-list" role="tablist" aria-label="主菜单" data-glass-host>
-          <!-- 使用同尺寸的线性图标，避免系统字体回退让图标错位或显示成方框。 -->
+          <!-- 玻璃镜片会去掉 class，把每个 SVG 当独立图片绘制。描边和透明填充随图标保存，
+               让动画和静止时都能用 currentColor 跟随标签颜色，避免默认黑色填满图形。 -->
           <span class="nav-group" aria-hidden="true">网络</span>
           <button class="nav-item active" data-view="dashboard" aria-current="page">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
             仪表盘
           </button>
           <button class="nav-item" data-view="nodes">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
             多端口代理<span id="nodeCountNav" class="nav-count" title="已选节点">0</span>
           </button>
           <button class="nav-item" data-view="system">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
             系统代理
           </button>
           <button class="nav-item" data-view="routing">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg>
             系统规则<span class="nav-count" id="ruleCount" title="自定义规则" hidden></span>
           </button>
           <button class="nav-item" data-view="subscriptions">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="18.5" r="1.5"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4a15.5 15.5 0 0 1 15.5 15.5"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="18.5" r="1.5"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4a15.5 15.5 0 0 1 15.5 15.5"/></svg>
             订阅管理<span id="subscriptionCountNav" class="nav-count" title="订阅数量">0</span>
           </button>
           <span class="nav-group" aria-hidden="true">监控</span>
           <button class="nav-item" data-view="connections">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3.5-8L15 20l3-8h4"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3.5-8L15 20l3-8h4"/></svg>
             实时连接
           </button>
           <button class="nav-item" data-view="history">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V4m5 12V8"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V4m5 12V8"/></svg>
             历史流量
           </button>
           <button class="nav-item" data-view="logs">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>
             运行日志
           </button>
           <span class="nav-group" aria-hidden="true">偏好</span>
           <button class="nav-item" data-view="settings">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 18h10m5 0h3M3 12h9m5 0h4"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="14.5" cy="12" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></svg>
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h3m5 0h10M3 18h10m5 0h3M3 12h9m5 0h4"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="14.5" cy="12" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></svg>
             应用设置
           </button>
         </div>

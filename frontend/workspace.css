@@ -36,6 +36,9 @@
 .sidebar .nav-item.active { background:none; color:var(--selection-label); box-shadow:none; }
 .nav-item [data-glass-highlight] { position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; }
 .nav-list[data-glass-moving] [data-glass-highlight] { opacity:0; }
+/* 镜片按颜色缓存 SVG。移动时让镜片统一处理前景变色，避免每帧的新颜色
+   触发图片解码，导致文字已经出现而图标仍在等待绘制。 */
+.nav-list[data-glass-moving] .nav-item { transition-property:background-color; }
 .sidebar .nav-item:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 @media(max-width:820px) {
   .nav-window { overflow:auto hidden; }

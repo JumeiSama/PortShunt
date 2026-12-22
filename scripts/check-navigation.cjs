@@ -8,6 +8,35 @@ const { chromium, webkit } = require('playwright');
 const fixture = require('./site-fixture.cjs');
 const origin = 'http://127.0.0.1:23456';
 
+async function checkNavIcons(page) {
+  // GlassLens 会移除 SVG 的 class 再单独绘制。隔离页面样式后检查每个图元，
+  // 可以稳定捕获只在动画几帧中出现的黑色填充，不依赖截图时机和 GPU 速度。
+  const broken = await page.locator('.nav-list .nav-item').evaluateAll(buttons => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const surface = host.attachShadow({mode:'closed'});
+    const failures = [];
+    for (const button of buttons) {
+      const icon = button.querySelector('svg.nav-symbol');
+      const color = getComputedStyle(button).color;
+      const copy = icon.cloneNode(true);
+      copy.removeAttribute('class');
+      copy.style.color = color;
+      surface.replaceChildren(copy);
+      for (const svg of [icon, copy]) {
+        for (const shape of svg.children) {
+          const style = getComputedStyle(shape);
+          if (style.fill !== 'none' || style.stroke !== color) {
+            failures.push([button.dataset.view, shape.localName, style.fill, style.stroke, color]);
+          }
+        }
+      }
+    }
+    host.remove();
+    return failures;
+  });
+  assert.deepEqual(broken, []);
+}
+
 async function check(browser, platform, language, native) {
   const example = fixture.media(language);
   const page = await browser.newPage({
@@ -32,6 +61,7 @@ async function check(browser, platform, language, native) {
   await page.goto(origin);
   await page.locator(native ? '#serviceButton:enabled' : '.rail .flip button').first().waitFor();
   await page.locator('.nav-list canvas').waitFor({state:'attached'});
+  await checkNavIcons(page);
   const choose = view => page.locator('[data-view=' + view + ']').click();
   const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   async function fits(width,height) {
@@ -55,6 +85,7 @@ async function check(browser, platform, language, native) {
   await page.reload();
   await page.locator('html.rail-collapsed #serviceButton:enabled').waitFor({state:'attached'});
   await fits(1280,840);
+  await checkNavIcons(page);
   await page.click('#toggleRail');
   await fits(1280,840);
 
