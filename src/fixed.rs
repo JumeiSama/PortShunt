@@ -103,13 +103,13 @@ pub(super) fn changed(a: &AppState, b: &AppState) -> bool {
             })
         })
 }
-fn reserve(bind: &str, p: u16) -> Result<Reserved, String> {
+pub(super) fn reserve(bind: &str, p: u16) -> Result<Reserved, String> {
     let err = |_| format!("本地端口 {p} 已占用，请先释放端口");
     let tcp = TcpListener::bind((bind, p)).map_err(err)?;
     let udp = UdpSocket::bind((bind, tcp.local_addr().map_err(err)?.port())).map_err(err)?;
     Ok((tcp, udp))
 }
-fn internal_listener(occupied: &HashSet<u16>) -> Result<(u16, Reserved), String> {
+pub(super) fn internal_listener(occupied: &HashSet<u16>) -> Result<(u16, Reserved), String> {
     // 系统分配临时端口并同时预留 TCP、UDP，避免多个候选或外部程序抢到同一号码。
     for _ in 0..64 {
         if let Ok(pair) = reserve("127.0.0.1", 0) {

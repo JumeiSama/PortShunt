@@ -155,9 +155,31 @@ impl Drop for SystemEngine {
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
-fn spare() -> Result<TcpListener, String> {
-    TcpListener::bind("127.0.0.1:0").map_err(|e| format!("无法为系统代理分配回环地址：{e}"))
+fn spare(state: &AppState) -> Result<(u16, fixed::Reserved), String> {
+    // 系统代理、TUN 换线及独立测速内核都使用 mihomo 的 mixed-port，需要
+    // 同号 TCP 和 UDP。复用固定入口的分配器，若只有 UDP 被占用就另选号码，
+    // 避免等到启动握手超时。未启动的固定入口和待重绑端口也为用户保留。
+    let occupied = state
+        .nodes
+        .iter()
+        .filter(|node| node.enabled)
+        .map(|node| node.local_port)
+        .chain(state.blocked())
+        .collect();
+    fixed::internal_listener(&occupied)
 }
+
+#[cfg(test)]
+#[test]
+fn system_engine_reserves_tcp_and_udp_until_handoff() {
+    let (port, (tcp, udp)) = spare(&AppState::default()).unwrap();
+    let addr = (std::net::Ipv4Addr::LOCALHOST, port);
+    assert_eq!(tcp.local_addr().unwrap(), addr.into());
+    assert_eq!(udp.local_addr().unwrap(), addr.into());
+    assert!(TcpListener::bind(addr).is_err());
+    assert!(std::net::UdpSocket::bind(addr).is_err());
+}
+
 impl CoreManager {
     #[cfg(target_os = "macos")]
     pub fn manage_service(
@@ -514,8 +536,7 @@ impl CoreManager {
         label: &str,
     ) -> Result<SystemEngine, String> {
         let catalog = Catalog::new(state);
-        let reserved = spare()?;
-        let port = reserved.local_addr().map_err(|e| e.to_string())?.port();
+        let (port, reserved) = spare(state)?;
         let dir = self
             .store
             .directory()
@@ -551,6 +572,8 @@ impl CoreManager {
         )
         .map_err(|e| e.to_string())?;
         let path = extract_core("mihomo")?;
+        // 保持两种套接字到配置写完、内核就绪待启动，尽量缩短释放到子进程
+        // 接手的间隔。仍须通过下方握手才允许新实例接管流量。
         drop(reserved);
         engine.children.push(self.spawn(
             label,

@@ -39,6 +39,13 @@ const MIHOMO_GZIP: &[u8] = include_bytes!(concat!(env!("PORTSHUNT_CORE_DIR"), "/
 // 每次仍须完成应用层握手，子进程提前退出立即失败，确认就绪才接管旧实例的流量。
 const START_TIMEOUT: Duration = Duration::from_secs(if cfg!(windows) { 18 } else { 12 });
 
+/// 自动分配和模板预览使用与真实固定入口相同的探测方式。仅 TCP 空闲时，
+/// 另一程序仍可能占用同号 UDP。探测只判断此刻能否使用，正式启用时仍会再预留。
+pub(crate) fn mixed_port_available(lan: bool, port: u16) -> bool {
+    let bind = if lan { "0.0.0.0" } else { "127.0.0.1" };
+    fixed::reserve(bind, port).is_ok()
+}
+
 /// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
 struct ManagedChild {
     name: String,
@@ -617,6 +624,28 @@ mod tests {
             delay_ms: None,
             first_delay_ms: None,
         }
+    }
+
+    #[test]
+    fn automatic_assignment_skips_udp_only_conflicts_without_moving_saved_ports() {
+        // 只释放 TCP，模拟 Windows 上一个被 DNS 等 UDP 流量占用的号码。
+        // 不依赖碰巧分到特定的临时端口，也不访问公网。
+        let (port, (tcp, udp)) = reserve_test_port();
+        drop(tcp);
+        assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
+        let mut state = AppState {
+            nodes: vec![test_node(20_001), test_node(0)],
+            ..Default::default()
+        };
+        state.settings.base_port = port;
+        assert_eq!(state.assign_selected().unwrap(), 1);
+        assert_eq!(state.nodes[0].local_port, 20_001);
+        assert!(state.nodes[1].local_port > port);
+        // 冲突解除后可用于新分配，但不自动迁移已选端口。
+        drop(udp);
+        assert!(mixed_port_available(false, port));
+        assert_eq!(state.assign_selected().unwrap(), 0);
+        assert!(state.nodes[1].local_port > port);
     }
 
     #[test]

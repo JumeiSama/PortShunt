@@ -258,6 +258,7 @@ impl AppState {
                 .filter_map(|(p, v)| v.missing.as_ref().map(|_| *p)),
         );
         let mut range = self.settings.base_port.max(1024)..=60000;
+        let lan = self.settings.allow_lan;
         let mut count = 0;
         for node in &mut self.nodes {
             if !node.enabled {
@@ -273,7 +274,7 @@ impl AppState {
                 .find(|p| {
                     !used.contains(p)
                         && !(23456..=23465).contains(p)
-                        && std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok()
+                        && crate::core::mixed_port_available(lan, *p)
                 })
                 .ok_or("没有可用端口，请降低起始端口")?;
             node.local_port = port;

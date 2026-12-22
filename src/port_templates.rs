@@ -7,10 +7,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    net::{TcpListener, UdpSocket},
-};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Template {
@@ -277,15 +274,6 @@ struct Difference {
     issue: Option<&'static str>,
 }
 
-fn available(bind: &str, port: u16) -> bool {
-    // 固定入口同时接收 TCP 和 UDP。仅检查 TCP 会让浏览器看似可用，
-    // 直到应用时才发现该号码已被另一程序占用。
-    let Ok(_tcp) = TcpListener::bind((bind, port)) else {
-        return false;
-    };
-    UdpSocket::bind((bind, port)).is_ok()
-}
-
 pub(crate) fn preview(state: &AppState, id: &str, lan: bool) -> Result<Preview, String> {
     let template = state
         .port_templates
@@ -324,7 +312,6 @@ pub(crate) fn preview(state: &AppState, id: &str, lan: bool) -> Result<Preview, 
         labels: BTreeMap::new(),
     };
     let ports: BTreeSet<_> = current.keys().chain(future.keys()).copied().collect();
-    let bind = if lan { "0.0.0.0" } else { "127.0.0.1" };
     let sources: HashMap<_, _> = state
         .subscriptions
         .iter()
@@ -340,7 +327,8 @@ pub(crate) fn preview(state: &AppState, id: &str, lan: bool) -> Result<Preview, 
             if let Err(error) = entry.check(state, &nodes, template) {
                 return Some(error);
             }
-            if !(state.running && before.is_some()) && !available(bind, port) {
+            if !(state.running && before.is_some()) && !crate::core::mixed_port_available(lan, port)
+            {
                 return Some("端口已被其他程序占用");
             }
             None

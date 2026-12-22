@@ -1,6 +1,11 @@
 use super::*;
 use crate::{core::CoreManager, state::StateStore};
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    net::{TcpListener, UdpSocket},
+    path::PathBuf,
+    sync::Arc,
+};
 
 struct Fixture {
     root: PathBuf,
