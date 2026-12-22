@@ -273,7 +273,7 @@
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
-          <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button id="importButton" class="button button-primary">导入节点</button></div></div>
+          <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button type="button" class="button button-small" data-read-qr>识别二维码</button><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
           <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false">☆ 仅收藏</button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <p id="portHealthSummary" class="muted" hidden></p>
@@ -297,7 +297,7 @@
         </div>
         <div id="subscriptionList">
           <section class="panel">
-            <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div></div>
+            <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div><button type="button" class="button button-small" data-read-qr>识别二维码</button></div>
             <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details>
             <div class="subscription-form">
               <label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label>
@@ -515,6 +515,21 @@
 
     </main>
   </div>
+  <input type="file" accept="image/png,image/jpeg,image/webp" id="qrFile" hidden>
+  <dialog id="importDraft" aria-labelledby="draftTitle">
+    <h2 id="draftTitle">检查导入来源</h2>
+    <p id="draftLabel" translate="no"></p>
+    <p>确认后只填入表单。请核对来源和下载路线，再手动导入。</p>
+    <p id="draftOverwrite" hidden>继续会替换表单里尚未导入的内容。</p>
+    <div class="button-row"><button class="button" id="draftCancel" autofocus>取消</button><button class="button button-primary" id="draftApply">填入表单</button></div>
+  </dialog>
+  <dialog id="shareQr" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">订阅二维码</h2>
+    <p>二维码包含完整订阅链接及访问凭据，仅向可信设备展示。</p>
+    <canvas id="qrCanvas" aria-label="订阅二维码" hidden></canvas>
+    <p id="shareStatus" role="status" translate="no"></p>
+    <div class="button-row"><button class="button" id="shareClose" autofocus>关闭</button><button class="button button-primary" id="shareShow">显示二维码</button></div>
+  </dialog>
   <dialog id="dashboardDialog" aria-labelledby="dashboardTitle">
     <form id="dashboardForm">
       <h2 id="dashboardTitle">自定义仪表盘</h2>
@@ -574,6 +589,8 @@
   </dialog>
   <script src="/app.js" defer></script>
   <script src="/preferences.js" defer></script>
+  <script src="/qr.js" defer></script>
+  <script src="/import-link.js" defer></script>
   <script src="/shortcuts.js" defer></script>
   <script src="/system.js" defer></script>
   <script src="/resources.js" defer></script>

@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document","/settings/pac"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document","/settings/pac","/import/preview","/subscriptions/share"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -543,7 +543,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card"><div class="subscription-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></div><div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -608,6 +608,7 @@ function renderState() {
   systemCommands();
   syncClosePreference();
   syncPersonalization();
+  if (appState.hasImport) void window.psOfferImport?.();
   if (!settingsDirty) {
     loadAdvanced();
     fillTunOptions(appState.settings.network?.tun);

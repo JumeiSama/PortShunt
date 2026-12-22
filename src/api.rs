@@ -48,6 +48,8 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
             }),
         )
         .route("/api/import", post(import_nodes))
+        .route("/api/import/preview", post(import_preview))
+        .route("/api/subscriptions/share",post(share_subscription))
         .route("/api/geo", post(update_geo))
         .route("/api/validate", post(validate_profile))
         .route("/api/monitor", post(monitor))
@@ -208,7 +210,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -219,6 +221,38 @@ async fn get_logs(State(context): State<AppContext>) -> Json<Value> {
 #[derive(Deserialize)]
 struct ImportRequest {
     links: String,
+}
+
+// 只有原生主窗口能读取二维码与协议里携带的订阅令牌。此入口不访问网络、不落盘，
+// 预览后仍需在普通的导入表单里由用户确认，保留下载路线与本地文件的原有边界。
+async fn import_preview(
+    headers: axum::http::HeaderMap,
+    Json(text): Json<Option<String>>,
+) -> Result<Json<Value>, ApiError> {
+    if headers
+        .get("x-portshunt-editor")
+        .is_none_or(|h| h != document_key())
+    {
+        return Err(ApiError::bad_request("请从应用窗口查看导入内容"));
+    }
+    match text {
+        None => Ok(Json(json!(crate::import_link::take()))),
+        Some(input) => crate::import_link::preview(input.trim())
+            .map(|v| Json(json!(v)))
+            .map_err(ApiError::bad_request),
+    }
+}
+
+// 只在主窗口明确请求生成某条订阅的二维码时返回 URL。不经过公开的状态接口。
+async fn share_subscription(
+    State(ctx):State<AppContext>,headers:axum::http::HeaderMap, Json(id):Json<String>,
+) -> Result<Json<String>,ApiError> {
+    if headers.get("x-portshunt-editor").is_none_or(|h|h!=document_key()){
+        return Err(ApiError::bad_request("请从应用窗口分享订阅"));
+    }
+    let state=ctx.store.data.read().unwrap();
+    let source=state.subscriptions.iter().find(|s|s.id==id && !s.url.is_empty()).ok_or_else(||ApiError::bad_request("此订阅没有远程链接"))?;
+    Ok(Json(source.url.clone()))
 }
 
 async fn import_nodes(
