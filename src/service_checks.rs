@@ -421,6 +421,45 @@ async fn probe_at(
     ))
 }
 
+// 只有同一 HTTPS 主机在专属端点返回的地址，才能作为该服务回显。
+// 分流和出口池会让通用 IP 查询与服务实际看到的 IP 不同；没有证据时保留未知。
+// 客户端禁用了重定向，响应还必须包含唯一且匹配的主机名与合法公网 IP，拒绝 HTML 挑战页。
+fn service_echo(body: &str, host: &str) -> Option<Value> {
+    let mut ip = None;
+    let mut region = None;
+    let mut found_host = false;
+    for line in body.lines().filter(|s| !s.is_empty()) {
+        let (key, value) = line.split_once('=')?;
+        match key {
+            "h" if !found_host && host.eq_ignore_ascii_case(value) => found_host = true,
+            "ip" if ip.is_none() => ip = Some(super::public_ip(value)?),
+            "loc"
+                if region.is_none()
+                    && value.len() == 2
+                    && value.bytes().all(|b| b.is_ascii_uppercase()) =>
+            {
+                region = Some(value)
+            }
+            "h" | "ip" | "loc" => return None,
+            _ => {}
+        }
+    }
+    let ip = ip?;
+    found_host.then(|| json!({"ip":ip,"region":region}))
+}
+
+async fn echo(client: &reqwest::Client, service: Service) -> Option<Value> {
+    if !matches!(service, Service::ChatGpt | Service::Claude) {
+        return None;
+    }
+    let endpoint = reqwest::Url::parse(service.url())
+        .ok()?
+        .join("/cdn-cgi/trace")
+        .ok()?;
+    let body = super::fetch(client, endpoint.as_str(), 4096).await?;
+    service_echo(&body, endpoint.host_str()?)
+}
+
 pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
     let services = [
         Service::Netflix,
@@ -431,12 +470,14 @@ pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
         Service::Gemini,
     ];
     futures_util::future::join_all(services.map(|service| async move {
-        let result = match tokio::time::timeout(
-            std::time::Duration::from_secs(12),
-            probe_at(client, service, reqwest::Url::parse(service.url()).unwrap()),
-        )
-        .await
-        {
+        let (probe, observed) = tokio::join!(
+            tokio::time::timeout(
+                std::time::Duration::from_secs(12),
+                probe_at(client, service, reqwest::Url::parse(service.url()).unwrap()),
+            ),
+            echo(client, service)
+        );
+        let result = match probe {
             Ok(Ok(result)) => result,
             Ok(Err(e)) if !e.is_timeout() => Assessment::new(
                 "连接失败",
@@ -451,6 +492,9 @@ pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
         };
         let mut row = json!(result);
         row["name"] = json!(service.name());
+        if let Some(echo) = observed {
+            row["observed"] = echo;
+        }
         row
     }))
     .await
@@ -459,6 +503,25 @@ pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_exact_host_unique_public_service_echo_is_evidence() {
+        let raw = "fl=one\nh=chatgpt.com\nip=1.1.1.1\nloc=AU\n";
+        assert_eq!(
+            service_echo(raw, "chatgpt.com"),
+            Some(json!({"ip":"1.1.1.1","region":"AU"}))
+        );
+        assert!(service_echo(raw, "claude.ai").is_none());
+        for bad in [
+            raw.to_string() + "ip=8.8.8.8\n",
+            raw.to_string() + "h=other.example\n",
+            raw.replace("1.1.1.1", "127.0.0.1"),
+            raw.replace("h=chatgpt.com\n", ""),
+            raw.replace("loc=AU", "<html>"),
+        ] {
+            assert!(service_echo(&bad, "chatgpt.com").is_none());
+        }
+        assert!(service_echo("h=claude.ai\nip=2606:4700:4700::1111", "claude.ai").is_some());
+    }
     fn assess(service: Service, code: u16, text: &str) -> Assessment {
         classify(
             service,

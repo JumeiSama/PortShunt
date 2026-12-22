@@ -132,15 +132,19 @@ async function inspectServices() {
   try {
     const {services}=await api('/diagnostics/services',{method:'POST',body:selectedEntry(),signal:run.signal});
     if (run!==serviceRequest) return;
-    $('serviceResults').innerHTML=services.map(({name,status,state,detail,region})=>{
+    $('serviceResults').innerHTML=services.map(({name,status,state,detail,region,observed})=>{
       // 使用后端的证据等级，不再由中文文案推断成功；白名单防止未知值进入样式。
       const tone=['reachable','limited'].includes(state)?state:'uncertain';
       const country=/^[A-Z]{2}$/.test(region||'')?region:'';
       const label=status+(country?` · ${country}`:'');
-      const evidence=(detail||'暂无检测依据。')+(country?` 页面地区参考：${country}。`:'');
+      // 页面地区、服务自身回显和通用 IP 查询各有独立证据，绝不把其中一个当作另外两个。
+      const actual=observed?.ip?' '+monitorText('服务回显')+' '+[observed.ip,observed.region].filter(Boolean).join(' · '):'';
+      const evidence=actual+' '+(detail||'暂无检测依据。')+(country?` 页面地区参考：${country}。`:'');
       return `<div class="service-line ${tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(`${name}：${label}。${evidence}`)}"><b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
     }).join('');
     $('serviceNote').textContent=`${checkedAt()} · 免登录检测 · 可达不代表地区或会员权益解锁`;
+    const echoes=services.filter(s=>s.observed?.ip).map(s=>s.name+' '+s.observed.ip);
+    if(echoes.length)$('serviceNote').textContent+=' · '+monitorText('服务回显')+' '+echoes.join(' · ');
     nextServices=Date.now()+1800000;
   } catch(e) {
     if (run!==serviceRequest) return;
