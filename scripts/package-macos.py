@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import plistlib
 import subprocess
 import tarfile
@@ -21,6 +22,24 @@ VERSION = CONFIG['version']
 
 def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
+
+
+def compile_icons(output):
+    # Icon Composer 的光影烘焙依赖图形设备。在有 Metal 的开发机生成一次，
+    # CI 各架构复用完全相同的资源，保留旧系统 icns 与新系统的各外观图层。
+    output.mkdir(parents=True, exist_ok=True)
+    run('xcrun', 'actool', '--compile', output, '--platform', 'macosx',
+        '--minimum-deployment-target', '11.0', '--app-icon', NAME,
+        '--output-partial-info-plist', output / 'Icon.plist', ROOT / 'icons/PortShunt.icon')
+
+
+def icon_manifest(prepared):
+    # 同时校验源文件和编译产物。改动任何一层或换了图标都必须重新生成，避免陈旧资源混入包。
+    icons = ROOT / 'icons/PortShunt.icon'
+    source = {p.relative_to(icons).as_posix(): p for p in sorted(icons.rglob('*'))
+              if p.is_file() and not p.name.startswith('.')}
+    built = {name: prepared / name for name in ('Assets.car', 'PortShunt.icns', 'Icon.plist')}
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in {**source, **built}.items()}
 
 
 def package_update(app, archive):
@@ -47,7 +66,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--identity', help='Developer ID Application 证书名称或 SHA-1')
     parser.add_argument('--profile', help='notarytool 在钥匙串中保存的配置名')
+    parser.add_argument('--compile-icons', action='store_true', help='仅重新生成分层图标和校验清单')
     args = parser.parse_args()
+    prepared = ROOT / 'icons/macos'
+    sums = prepared / 'sha256.json'
+    if args.compile_icons:
+        compile_icons(prepared)
+        sums.write_text(json.dumps(icon_manifest(prepared), indent=2) + '\n')
+        return
     if bool(args.identity) != bool(args.profile):
         parser.error('正式打包需同时指定 --identity 和 --profile')
     arch = platform.machine()
@@ -68,15 +94,16 @@ def main():
                     '--ci', '--', '--locked'], check=True, cwd=ROOT, env=env)
     app = BUNDLE / 'macos' / f'{NAME}.app'
     # 将分层图标与旧系统回退图标一起写入资源目录。签名必须在资源和 Info.plist 最终确定后完成。
-    with tempfile.TemporaryDirectory() as scratch:
-        partial = Path(scratch) / 'Icon.plist'
-        run('xcrun', 'actool', '--compile', app / 'Contents/Resources', '--platform', 'macosx',
-            '--minimum-deployment-target', '11.0', '--app-icon', NAME,
-            '--output-partial-info-plist', partial, ROOT / 'icons/PortShunt.icon')
-        info = app / 'Contents/Info.plist'
-        merged = plistlib.loads(info.read_bytes())
-        merged.update(plistlib.loads(partial.read_bytes()))
-        info.write_bytes(plistlib.dumps(merged))
+    if icon_manifest(prepared) != json.loads(sums.read_text()):
+        raise ValueError("请在装有 Xcode 的 Mac 上运行 python3 scripts/package-macos.py --compile-icons")
+    for name in ('Assets.car', 'PortShunt.icns'):
+        shutil.copyfile(prepared / name, app / 'Contents/Resources' / name)
+    info = app / 'Contents/Info.plist'
+    merged = plistlib.loads(info.read_bytes())
+    merged.update(plistlib.loads((prepared / 'Icon.plist').read_bytes()))
+    if not any('portshunt' in x.get('CFBundleURLSchemes', []) for x in merged.get('CFBundleURLTypes', [])):
+        raise ValueError("安装包未注册 portshunt:// 导入协议")
+    info.write_bytes(plistlib.dumps(merged))
     helpers = app / 'Contents/Helpers'
     helpers.mkdir(exist_ok=True)
     cores = ROOT / 'resources/cores'
