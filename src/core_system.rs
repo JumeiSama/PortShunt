@@ -168,6 +168,12 @@ impl CoreManager {
     }
     // 网卡进程始终把 TCP 和 UDP 送到同一套普通权限规则引擎。切换线路先准备新内核，
     // 等网卡确认目标更新再替换旧内核，因此订阅数据不需要交给管理员进程。
+    fn tun_network(state: &AppState) -> Result<crate::resources::Network, String> {
+        let net = state.settings.network.clone();
+        net.tun.validate()?;
+        Ok(net)
+    }
+
     pub fn set_tun(self: &Arc<Self>, enable: Option<bool>) -> Result<bool, String> {
         let _guard = self.lifecycle.lock().unwrap();
         let was_on = self.tun_active();
@@ -181,7 +187,8 @@ impl CoreManager {
             _ => (),
         }
         let state = self.store.snapshot();
-        let uplink = crate::tun::uplink()?;
+        let net = Self::tun_network(&state)?;
+        let uplink = net.tun.choose_uplink(crate::tun::uplink()?)?;
         *self.uplink.lock().unwrap() = Some(uplink.clone());
         let mut rebound = false;
         let result = (|| {
@@ -205,16 +212,17 @@ impl CoreManager {
                 .and_then(|mut s| s.still_running().then_some(s));
             #[cfg(not(target_os = "macos"))]
             let cached: Option<crate::tun::Session> = None;
-            let session =
-                if let Some(mut old) = cached.filter(|s| s.ipv6 == state.settings.network.ipv6) {
-                    old.uplink = uplink.clone();
-                    old.warning = None;
-                    // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
-                    old.switch(engine.port)?;
-                    old
-                } else {
-                    crate::tun::Session::open(engine.port, uplink, state.settings.network.ipv6)?
-                };
+            let session = if let Some(mut old) =
+                cached.filter(|s| s.ipv6 == net.ipv6 && s.options == net.tun)
+            {
+                old.uplink = uplink.clone();
+                old.warning = None;
+                // 已授权的网卡仍可能因网络冲突启动失败，重走授权并不能解决此类错误。
+                old.switch(engine.port)?;
+                old
+            } else {
+                crate::tun::Session::open(engine.port, uplink, net.ipv6, net.tun)?
+            };
             let mut active = self.system_run.lock().unwrap();
             if let Some(run) = active.as_mut() {
                 run.relay.destination.store(engine.port, Ordering::Release);
@@ -508,8 +516,9 @@ impl CoreManager {
         let mut running = self.system_run.lock().unwrap();
         if let Some(run) = running.as_mut() {
             if let Some(session) = self.tun.lock().unwrap().as_mut() {
-                if session.ipv6 != state.settings.network.ipv6 {
-                    return Err("修改 IPv6 设置前请先关闭 TUN".into());
+                let net = Self::tun_network(state)?;
+                if session.ipv6 != net.ipv6 || session.options != net.tun {
+                    return Err("修改 IPv6 或虚拟网卡设置前请先关闭 TUN".into());
                 }
                 if let Err(error) = session.switch(next.port) {
                     let _ = session.switch(run.engine.port);
@@ -626,6 +635,13 @@ impl CoreManager {
     pub(super) fn sync_system(&self, old: &AppState, next: &AppState) -> Result<(), String> {
         if !self.has_system_proxy() && !self.tun_active() {
             return Ok(());
+        }
+        // 仅修改网卡参数不会改变规则内核的指纹，仍须明确禁止在线套用，避免界面与实际网卡不一致。
+        if let Some(session) = self.tun.lock().unwrap().as_ref() {
+            let effective = Self::tun_network(next)?;
+            if effective.tun != session.options || effective.ipv6 != session.ipv6 {
+                return Err("此配置会更改虚拟网卡，请先关闭 TUN 再操作".into());
+            }
         }
         let before = Catalog::new(old);
         let after = Catalog::new(next);
