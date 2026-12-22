@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -48,7 +49,14 @@ class Page(HTMLParser):
         return [a for name, a in self.tags if name == tag and all(a.get(k) == v for k, v in filters.items())]
 
 
-def check(live):
+def check(live, release_tag=None):
+    # 客户端主分支有时已开始构建下一版。仅在明确传入已发布标签时读该版源码；
+    # 默认仍以工作区为准，保证同版 UI 改动和过期截图会触发检查失败。
+    def source(path):
+        if release_tag:
+            return subprocess.check_output(['git', 'show', f'refs/tags/{release_tag}:{path}'], cwd=ROOT.parent)
+        return (ROOT.parent / path).read_bytes()
+
     # 用站点地图列出所有公开页面，避免只测首页而漏掉指南中的相对路径。
     urls = [e.text for e in ElementTree.parse(ROOT / 'sitemap.xml').iterfind('.//{*}loc')]
     assert all(u.startswith(BASE) and u.endswith('/') for u in urls)
@@ -110,8 +118,10 @@ def check(live):
     assert reachable == set(urls), f'从首页无法访问 {set(urls) - reachable}'
     # 预览切换时才请求的图片和 CSS 背景不在初始 HTML 中。也检查这些资源，防止部署混入旧图。
     captures = json.loads((ROOT / 'assets/screenshots.json').read_text())
+    if release_tag:
+        assert release_tag == 'v' + captures['version'], release_tag
     for path, digest in captures['frontend'].items():
-        assert hashlib.sha256((ROOT.parent / path).read_bytes()).hexdigest() == digest, path
+        assert hashlib.sha256(source(path)).hexdigest() == digest, path
     for name, digest in captures['images'].items():
         assert hashlib.sha256((ROOT / 'assets' / name).read_bytes()).hexdigest() == digest, name
         files.add('assets/' + name)
@@ -134,7 +144,7 @@ def check(live):
     app = pages[BASE].structured_data['SoftwareApplication']
     assert site['url'] == app['url'] == BASE and site['name'] == app['name'] == 'PortShunt'
     assert app['sameAs'] == 'https://github.com/JumeiSama/PortShunt'
-    assert app['softwareVersion'] == json.loads((ROOT.parent / 'tauri.conf.json').read_text())['version']
+    assert app['softwareVersion'] == json.loads(source('tauri.conf.json'))['version']
     assert captures['version'] == app['softwareVersion']
     for url in [BASE, BASE+'en/']:
         downloads = [a['href'] for a in pages[url].tags_for('a') if '/releases/download/' in a.get('href','')]
@@ -159,4 +169,6 @@ def check(live):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true')
-    check(parser.parse_args().live)
+    parser.add_argument('--release-tag', help='指定与官网一致的正式发行标签，例如 v0.8.3')
+    args = parser.parse_args()
+    check(args.live, args.release_tag)

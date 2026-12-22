@@ -251,7 +251,7 @@ async function main() {
     const checks = await require('./check-site-ui.cjs')({page, origin, artifacts, inspect});
     fs.writeFileSync(path.join(artifacts,'appearance.json'),JSON.stringify(appearances,null,2));
     const hash = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
-    const sourceFiles = fs.readdirSync(path.join(root, 'frontend')).filter(f => /\.(html|css|js|svg)$/.test(f));
+    const sourceFiles = fs.readdirSync(path.join(root, 'frontend')).filter(f => /\.(html|css|js|svg|png)$/.test(f));
     fs.writeFileSync(path.join(assets, 'screenshots.json'), JSON.stringify({ version: fixture.version, data: 'isolated-example-fixture', captured, frontend: Object.fromEntries(sourceFiles.map(f => [`frontend/${f}`, hash(`frontend/${f}`)])), images: Object.fromEntries([...captured.map(f => f.file), 'cover.png'].map(f => [f, hash(`docs/assets/${f}`)])) }, null, 2) + '\n');
     fs.writeFileSync(path.join(artifacts, 'checks.json'), JSON.stringify({ captured, gallery: checks, errors, api: [...new Set(requests)] }, null, 2) + '\n');
     if (errors.length) throw Error(errors.join('\n'));
