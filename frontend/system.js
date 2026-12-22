@@ -65,7 +65,7 @@ function renderSystemProxy() {
   toggle.setAttribute('aria-checked',String(active));
   toggle.classList.toggle('warning',!!(status.pending || issue));
   $('systemState').textContent=systemBusy?'切换中…':status.pending?'待恢复':issue?'需检查':active?'已开启':'已关闭';
-  $('systemNetwork').textContent=active?[status.network,`127.0.0.1:${status.port}`].filter(Boolean).join('  ·  '):appState.tun?.enabled?'仅 TUN 已接管流量':'系统代理已关闭';
+  $('systemNetwork').textContent=active?[status.pac?'PAC':'',status.network,`127.0.0.1:${status.port}`].filter(Boolean).join('  ·  '):appState.tun?.enabled?'仅 TUN 已接管流量':'系统代理已关闭';
   for(const button of $('modes').children) {
     button.setAttribute('aria-pressed',String(button.dataset.mode===menu.mode));
     button.disabled=systemBusy;

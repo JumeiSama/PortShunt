@@ -66,6 +66,7 @@ pub struct CoreManager {
     fixed_health: Mutex<fixed::Health>,
     pub(crate) store: Arc<StateStore>,
     system: Mutex<Controller>,
+    pac_server: Mutex<Option<crate::pac::Server>>,
     system_run: Mutex<Option<system_runtime::SystemRun>>,
     // 健康信息只属于当前运行实例。用独立锁，避免前端读取状态时触发网络探测。
     recovery: Mutex<system_runtime::RecoveryStatus>,
@@ -103,12 +104,23 @@ impl CoreManager {
             #[cfg(target_os = "macos")]
             idle_tun: Mutex::default(),
             uplink: Mutex::default(),
+            pac_server: Mutex::default(),
             system: Mutex::new(Controller::new(
                 Platform,
                 store.directory().join("system-proxy.plist"),
             )),
             listeners: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// PAC 与系统代理共享生命周期。检查与写入不可分开，否则恰好启动时可能留下一份旧脚本。
+    pub fn set_pac(&self, settings: crate::pac::Settings) -> Result<(), String> {
+        settings.check()?;
+        let _guard = self.lifecycle.lock().expect("lifecycle lock poisoned");
+        if self.has_system_proxy() {
+            return Err("请先关闭系统代理，再修改 PAC".into());
+        }
+        self.store.update_preferences(|s| s.pac = settings)
     }
 
     pub fn start(self: &Arc<Self>) -> Result<(), String> {
@@ -188,6 +200,9 @@ impl CoreManager {
             .expect("proxy lock poisoned")
             .restore()
             .inspect_err(|error| self.store.log(format!("[系统代理] 恢复失败：{error}")));
+        if result.is_ok() {
+            self.pac_server.lock().unwrap().take();
+        }
         // 若另一款工具已经接管，恢复操作可能没有写入，仍要结束原先的代理会话。
         #[cfg(target_os = "macos")]
         if result.is_ok() {

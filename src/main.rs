@@ -9,6 +9,7 @@ mod jobs;
 mod lan;
 #[cfg(target_os = "macos")]
 mod network_service;
+mod pac;
 mod parser;
 mod profile;
 mod resources;

@@ -1,5 +1,5 @@
 //! WinINet 的当前用户 LAN 配置。用同一次调用提交服务器、绕过列表和标志位，
-//! 不更改 VPN 配置、PAC 地址或机器策略。启用时只暂停自动配置，恢复原标志后自动复用原 PAC。
+//! PAC 模式连同原始 URL 备份和恢复；只处理当前用户的 LAN 设置，不更改 VPN 和机器策略。
 use super::{Backend, Dictionary, Network};
 use std::{ffi::c_void, mem::size_of, ptr::null_mut};
 
@@ -72,14 +72,14 @@ impl Backend for Windows {
         })
     }
     fn read(&self, _: &str) -> Result<(String, Dictionary), String> {
-        let mut entries = [1, 2, 3].map(|key| OptionEntry {
+        let mut entries = [1, 2, 3, 4].map(|key| OptionEntry {
             key,
             value: Data { text: null_mut() },
         });
         let mut query = list(&mut entries);
         let mut size = query.size;
         let mut data = Dictionary::new();
-        // SAFETY: WinINet 同步填充三项，第一项为 DWORD，后两项是由系统分配的宽字符串，
+        // SAFETY: WinINet 同步填充四项，第一项为 DWORD，后三项是由系统分配的宽字符串，
         // 必须在转为自有数据后分别释放，不能将这些指针写入恢复记录。
         unsafe {
             checked(InternetQueryOptionW(
@@ -89,7 +89,10 @@ impl Backend for Windows {
                 &mut size,
             ))?;
             data.insert("WinFlags".into(), i64::from(entries[0].value.number).into());
-            for (key, entry) in ["WinServer", "WinBypass"].iter().zip(&entries[1..]) {
+            for (key, entry) in ["WinServer", "WinBypass", "WinPac"]
+                .iter()
+                .zip(&entries[1..])
+            {
                 let ptr = entry.value.text;
                 let mut len = 0;
                 if !ptr.is_null() {
@@ -116,6 +119,12 @@ impl Backend for Windows {
         }
         let mut server = wide(next["WinServer"].as_string().ok_or("代理地址无效")?);
         let mut bypass = wide(next["WinBypass"].as_string().ok_or("代理例外列表无效")?);
+        // 兼容升级前不含 WinPac 的恢复记录。旧版未写 PAC，使用当前系统值。
+        let mut pac = wide(
+            next.get("WinPac")
+                .and_then(|v| v.as_string())
+                .unwrap_or_default(),
+        );
         let mut entries = [
             OptionEntry {
                 key: 1,
@@ -135,6 +144,12 @@ impl Backend for Windows {
                 key: 3,
                 value: Data {
                     text: bypass.as_mut_ptr(),
+                },
+            },
+            OptionEntry {
+                key: 4,
+                value: Data {
+                    text: pac.as_mut_ptr(),
                 },
             },
         ];

@@ -508,6 +508,27 @@ impl CoreManager {
             thread::sleep(Duration::from_millis(50));
         }
     }
+    fn activate_proxy(&self, state: &AppState, port: u16) -> Result<(), String> {
+        if self.has_system_proxy() {
+            return Ok(());
+        }
+        let extra = state.settings.network.bypass_list()?;
+        // 在系统指向新地址之前完成监听。申请权限失败时按作用域释放候选服务。
+        let server = state
+            .pac
+            .enabled
+            .then(|| crate::pac::Server::start(&state.pac, port, &extra))
+            .transpose()?;
+        self.system.lock().unwrap().enable_mode(
+            "system".into(),
+            port,
+            None,
+            extra,
+            server.as_ref().map(|p| p.endpoint.clone()),
+        )?;
+        *self.pac_server.lock().unwrap() = server;
+        Ok(())
+    }
     fn replace_system(&self, state: &AppState) -> Result<(), String> {
         let next = self.prepare_system(state)?;
         self.install_system(state, next)
@@ -529,12 +550,7 @@ impl CoreManager {
             run.engine = next;
         } else {
             let relay = Relay::open(next.port)?;
-            self.system.lock().unwrap().enable_for_network(
-                "system".into(),
-                relay.port,
-                None,
-                state.settings.network.bypass_list()?,
-            )?;
+            self.activate_proxy(state, relay.port)?;
             *running = Some(SystemRun {
                 relay,
                 engine: next,
@@ -552,12 +568,7 @@ impl CoreManager {
                 if self.tun_active() {
                     let active = self.system_run.lock().unwrap();
                     let run = active.as_ref().ok_or("虚拟网卡入口不可用")?;
-                    self.system.lock().unwrap().enable_for_network(
-                        "system".into(),
-                        run.relay.port,
-                        None,
-                        state.settings.network.bypass_list()?,
-                    )?;
+                    self.activate_proxy(&state, run.relay.port)?;
                 } else {
                     self.replace_system(&state)?;
                 }
@@ -642,6 +653,9 @@ impl CoreManager {
             if effective.tun != session.options || effective.ipv6 != session.ipv6 {
                 return Err("此配置会更改虚拟网卡，请先关闭 TUN 再操作".into());
             }
+        }
+        if old.pac != next.pac && self.has_system_proxy() {
+            return Err("请先关闭系统代理再修改 PAC".into());
         }
         let before = Catalog::new(old);
         let after = Catalog::new(next);

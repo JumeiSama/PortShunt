@@ -1,0 +1,219 @@
+"use strict";
+
+// 表单提交完整的 TUN 设置。运行期间只锁定这一组，其余设置仍可使用，
+// 校验失败保留原始输入；轮询在有草稿时由外部统一跳过 fillTunOptions。
+function fillTunOptions(value = {}) {
+  $("tunStack").value = value.stack || "mixed";
+  $("tunMtu").value = value.mtu ?? 1500;
+  $("tunInterface").value = value.interface || "";
+  $("tunStrict").checked = !!value.strictRoute;
+  $("tunDns").checked = value.dnsHijack ?? true;
+  $("tunExclusions").value = value.excludeAddress || "";
+}
+function readTunOptions() {
+  return {stack:$("tunStack").value, mtu:Number($("tunMtu").value),
+    interface:$("tunInterface").value.trim(), strictRoute:$("tunStrict").checked,
+    dnsHijack:$("tunDns").checked, excludeAddress:$("tunExclusions").value.trim()};
+}
+$("tunDefaults").onclick = () => {
+  fillTunOptions();
+  $("tunStack").dispatchEvent(new Event("change", {bubbles:true}));
+};
+$("tunOptions").ontoggle = async () => {
+  if (!$("tunOptions").open) return;
+  try {
+    const interfaces = await api("/interfaces");
+    $("tunInterfaces").replaceChildren(...interfaces.map(name => new Option(name,name)));
+  } catch (error) { $("tunFieldHint").textContent = error.message; }
+};
+
+// PAC 脚本仅在主动展开时按需读取。没有新草稿才允许重载，防止切换页面时
+// 将自定义脚本替换成旧值，或在授权校验失败后保存一个空值。
+let pacBusy = false, pacLoaded = false, pacDraft = false;
+function lockPac() {
+  const active = !!(appState.systemProxy?.nodeId || appState.systemProxy?.pending);
+  $("pacFields").disabled = !pacLoaded || pacBusy || active;
+  $("pacState").textContent = appState.pacEnabled ? "已启用" : "已关闭";
+  $("pacExample").disabled = !!$("pacScript").value.trim();
+  document.dispatchEvent(new Event("portshunt:settings"));
+}
+async function requestPac(body) {
+  if (pacBusy) return;
+  pacBusy = true;
+  lockPac();
+  $("pacNotice").textContent = "";
+  try {
+    const state = await api("/settings/pac", {method:"POST",body,signal:AbortSignal.timeout(12000)});
+    $("pacEnabled").checked = state.enabled;
+    $("pacScript").value = state.script;
+    appState.pacEnabled = state.enabled;
+    pacLoaded = true;
+    pacDraft = false;
+    if (body) $("pacNotice").textContent = "已保存，下次开启系统代理时生效。";
+  } catch (e) { $("pacNotice").textContent = e.message; }
+  finally { pacBusy = false; lockPac(); }
+}
+$("pacPanel").ontoggle = () => {
+  if ($("pacPanel").open && !pacDraft) void requestPac(null);
+};
+$("pacForm").oninput = () => {
+  pacDraft = true;
+  lockPac();
+  $("pacNotice").textContent = "有未保存的修改";
+};
+$("pacDefault").onclick = () => {
+  $("pacScript").value = "";
+  $("pacForm").oninput();
+};
+$("pacExample").onclick = () => {
+  $("pacScript").value = [
+    "function FindProxyForURL(url, host) {",
+    '  if (isPlainHostName(host) || host === "127.0.0.1" ||',
+    '      host === "::1" || shExpMatch(host, "*.example.org")) return "DIRECT";',
+    '  return "{{PROXY}}";',
+    "}"
+  ].join("\n");
+  $("pacForm").oninput();
+  $("pacScript").focus();
+};
+$("pacForm").onsubmit = event => {
+  event.preventDefault();
+  if (!$("pacFields").disabled) void requestPac({enabled:$("pacEnabled").checked,script:$("pacScript").value});
+};
+
+const dashboardCards = {
+  routes:[".route-console","系统出口与固定端口"],
+  monitor:[".monitor-pair","流量曲线与实时状态"],
+  quality:[".quality","IP 纯净度"],
+  services:[".service-tile","流媒体与 AI 检测"],
+  usage:[".usage-tile","总用量"],
+  subscription:[".subscription-tile","当前订阅"]
+};
+const defaultCards = Object.keys(dashboardCards);
+let savedLayout = "", displayBusy = false;
+function screenSettings() {
+  const value = appState.display || {};
+  return {language:value.language || "zh-CN",dashboard:value.dashboard?.length ? value.dashboard : defaultCards};
+}
+function drawLayout(visible) {
+  const deck = document.querySelector("#view-dashboard .deck");
+  const key = visible.join("/");
+  if (savedLayout === key) return;
+  savedLayout = key;
+  // 移动完整节点，保留画布、事件监听器和状态。禁用的卡片不参与布局。
+  // 只在布局确实变化时移动，避免周期刷新打断焦点或打开中的菜单。
+  for (const id of [...new Set([...visible,...defaultCards])]) {
+    if (!Object.hasOwn(dashboardCards,id)) continue;
+    const node = deck.querySelector(dashboardCards[id][0]);
+    node.hidden = !visible.includes(id);
+    deck.append(node);
+  }
+  // 检测入口原本位于 IP 卡片中。用户只保留服务检测时，将同一个控件
+  // 移到服务标题栏，这样两种布局都能更换检测出口，不会误操作本机网络。
+  const onlyService = !visible.includes("quality") && visible.includes("services");
+  const slot = onlyService ? $("refreshServices") : $("inspectExit");
+  slot.before($("exitScope"));
+  $("serviceScope").hidden = onlyService;
+  if (typeof exitSignature !== "undefined") exitSignature = undefined;
+}
+function syncPersonalization() {
+  const value = screenSettings();
+  if (!displayBusy) {
+    $("displayLanguage").value = value.language;
+    window.psSetLanguage?.(value.language);
+    drawLayout(value.dashboard);
+  }
+  $("tunFields").disabled = !!appState.tun?.enabled;
+  lockPac();
+  $("tunFieldHint").textContent = $("tunFields").disabled ? "请先关闭 TUN 再修改参数。" : "";
+}
+async function persistDisplay(change) {
+  if (displayBusy) throw new Error("正在保存，请稍后再试");
+  displayBusy = true;
+  $("displayLanguage").disabled = $("dashboardSave").disabled = true;
+  try {
+    const result = await api("/settings/display",{method:"POST",body:{...screenSettings(),...change}});
+    appState.display = result;
+    // 丢弃提交前发出的状态请求，避免陈旧响应短暂恢复上一版布局。
+    refreshSequence++;
+  } finally {
+    displayBusy = false;
+    $("displayLanguage").disabled = $("dashboardSave").disabled = false;
+    syncPersonalization();
+  }
+}
+$("displayLanguage").onchange = async event => {
+  try { await persistDisplay({language:event.target.value}); }
+  catch (e) { notify(e.message); }
+};
+
+const layoutList = $("dashboardItems");
+function updateArrows() {
+  for (const row of layoutList.children) {
+    row.querySelector("[data-shift='-1']").disabled = !row.previousElementSibling;
+    row.querySelector("[data-shift='1']").disabled = !row.nextElementSibling;
+  }
+}
+function layoutEditor(visible) {
+  $("dashboardError").textContent = "";
+  layoutList.replaceChildren();
+  let moving;
+  for (const id of new Set([...visible,...defaultCards])) {
+    if (!Object.hasOwn(dashboardCards,id)) continue;
+    const name = dashboardCards[id][1];
+    const row = document.createElement("div");
+    row.draggable = true;
+    row.dataset.item = id;
+    row.innerHTML = '<label><input type="checkbox"><span></span></label>';
+    row.querySelector("input").checked = visible.includes(id);
+    row.querySelector("span").textContent = name;
+    for (const delta of [-1,1]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-small";
+      button.dataset.shift = delta;
+      button.textContent = delta < 0 ? "↑" : "↓";
+      button.title = delta < 0 ? "上移" : "下移";
+      button.setAttribute("aria-label", (window.psT?.(button.title) || button.title) + " " + (window.psT?.(name) || name));
+      button.onclick = () => {
+        if (delta < 0) row.previousElementSibling?.before(row);
+        else row.nextElementSibling?.after(row);
+        updateArrows();
+        (button.disabled ? row.querySelector("input") : button).focus();
+      };
+      row.append(button);
+    }
+    row.ondragstart = event => {
+      moving = row;
+      event.dataTransfer.setData("text/plain",id);
+      event.dataTransfer.effectAllowed = "move";
+    };
+    row.ondragover = event => { if (moving) event.preventDefault(); };
+    row.ondrop = event => {
+      if (!moving || row===moving) return;
+      event.preventDefault();
+      if (moving.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) row.after(moving);
+      else row.before(moving);
+      updateArrows();
+    };
+    row.ondragend = () => { moving = null; };
+    layoutList.append(row);
+  }
+  updateArrows();
+}
+$("editDashboard").onclick = () => {
+  layoutEditor(screenSettings().dashboard);
+  $("dashboardDialog").showModal();
+};
+$("dashboardDefault").onclick = () => layoutEditor(defaultCards);
+$("dashboardCancel").onclick = () => $("dashboardDialog").close();
+$("dashboardForm").onsubmit = async event => {
+  event.preventDefault();
+  const dashboard = [...layoutList.children].filter(row => row.querySelector("input").checked).map(row => row.dataset.item);
+  if (!dashboard.length) { $("dashboardError").textContent = "请至少保留一张卡片"; return; }
+  try {
+    await persistDisplay({dashboard});
+    $("dashboardDialog").close();
+    if (appState.catalog) syncExitSelection(appState.catalog);
+  } catch (e) { $("dashboardError").textContent = e.message; }
+};

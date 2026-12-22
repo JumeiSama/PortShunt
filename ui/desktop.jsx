@@ -11,7 +11,8 @@ function toggle(source, label, kind) {
   const note = source.querySelector('small');
   const rail = kind === 'rail';
   const read = () => field ? field.checked : source.getAttribute(source.id === 'switchTun' ? 'aria-pressed' : 'aria-checked') === 'true';
-  const disabled = () => (field || source).disabled;
+  // :disabled 也覆盖上层 fieldset 的禁用状态，避免 PAC / TUN 锁定时增强开关仍可点。
+  const disabled = () => (field || source).matches(':disabled');
   let requested, revision = 0;
   const sync = enhance(source, rail ? 'flip' : 'flip ' + kind, () => {
     const checked = read();
@@ -22,7 +23,7 @@ function toggle(source, label, kind) {
       requested = undefined;
     }
     // 侧栏名称是独立的页面入口，不能再用关联 label 代理点击。只为轨道提供读屏名称。
-    return <Switch key={revision} label={rail ? '' : label} ariaLabel={source.getAttribute('aria-label') || undefined}
+    return <Switch key={revision} label={rail ? '' : (window.psT?.(label) || label)} ariaLabel={source.getAttribute('aria-label') || undefined}
       labelSide="left" description={note?.textContent}
       size={field ? 'md' : 'sm'} color="#087f65"
       theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) ? 'dark' : 'light'}

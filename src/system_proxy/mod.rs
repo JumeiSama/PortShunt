@@ -44,6 +44,7 @@ pub trait Backend {
         next: &Dictionary,
         _port: Option<u16>,
         _extra: &[String],
+        _pac: Option<&crate::pac::Endpoint>,
     ) -> Result<(), String> {
         self.replace(id, expected, next)
     }
@@ -59,6 +60,8 @@ struct Backup {
     previous_port: Option<u16>,
     #[serde(default)]
     extra: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pac: Option<crate::pac::Endpoint>,
 }
 
 // 同一协议的开关、地址、端口和用户名一起比较，不能把另一个工具的新地址配到旧端口上。
@@ -74,11 +77,42 @@ const GROUPS: &[&[&str]] = &[
     &["ProxyAutoDiscoveryEnable"],
 ];
 fn fields(data: &Dictionary) -> &'static [&'static [&'static str]] {
-    if data.contains_key("WinFlags") {
+    if data.contains_key("WinPac") {
+        // WinINet 的自动脚本地址与模式必须一起比较，不能单独把其他程序的 URL 覆写。
+        &[&["WinFlags", "WinServer", "WinPac"], &["WinBypass"]]
+    } else if data.contains_key("WinFlags") {
         &[&["WinFlags", "WinServer"], &["WinBypass"]]
     } else {
         GROUPS
     }
+}
+fn compose(
+    original: &Dictionary,
+    port: u16,
+    extra: &[String],
+    pac: Option<&crate::pac::Endpoint>,
+) -> Dictionary {
+    let Some(ep) = pac else {
+        return managed(original, port, extra);
+    };
+    let mut next = original.clone();
+    if original.contains_key("WinFlags") {
+        next.insert("WinFlags".into(), 5.into());
+        next.insert("WinPac".into(), ep.url().into());
+    } else {
+        for key in [
+            "HTTPEnable",
+            "HTTPSEnable",
+            "SOCKSEnable",
+            "ProxyAutoDiscoveryEnable",
+        ] {
+            next.insert(key.into(), 0.into());
+        }
+        next.remove("ProxyAutoConfigJavaScript");
+        next.insert("ProxyAutoConfigEnable".into(), 1.into());
+        next.insert("ProxyAutoConfigURLString".into(), ep.url().into());
+    }
+    next
 }
 fn managed(original: &Dictionary, port: u16, extra: &[String]) -> Dictionary {
     let mut next = original.clone();
@@ -138,10 +172,15 @@ fn managed(original: &Dictionary, port: u16, extra: &[String]) -> Dictionary {
     next
 }
 fn restore_values(backup: &Backup, current: &Dictionary) -> Dictionary {
-    let expected = managed(&backup.original, backup.port, &backup.extra);
+    let expected = compose(
+        &backup.original,
+        backup.port,
+        &backup.extra,
+        backup.pac.as_ref(),
+    );
     let previous = backup
         .previous_port
-        .map(|port| managed(&backup.original, port, &backup.extra));
+        .map(|port| compose(&backup.original, port, &backup.extra, backup.pac.as_ref()));
     let mut next = current.clone();
     for group in fields(&backup.original) {
         let matches =
@@ -176,6 +215,7 @@ fn restore_values(backup: &Backup, current: &Dictionary) -> Dictionary {
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    pub pac: bool,
     pub node_id: Option<String>,
     pub port: Option<u16>,
     pub network: Option<String>,
@@ -210,6 +250,7 @@ impl<B: Backend> Controller<B> {
             };
             Status {
                 node_id: Some(id.clone()),
+                pac: backup.pac.is_some(),
                 port: Some(backup.port),
                 network: Some(backup.network.name.clone()),
                 message,
@@ -242,7 +283,12 @@ impl<B: Backend> Controller<B> {
             return Ok(false);
         }
         let (_, current) = self.backend.read(&backup.network.id)?;
-        let expected = managed(&backup.original, backup.port, &backup.extra);
+        let expected = compose(
+            &backup.original,
+            backup.port,
+            &backup.extra,
+            backup.pac.as_ref(),
+        );
         let mut next = current.clone();
         for group in fields(&backup.original) {
             let same = |target: &Dictionary| group.iter().all(|k| current.get(k) == target.get(k));
@@ -252,7 +298,7 @@ impl<B: Backend> Controller<B> {
             // 只接受完整回退到备份或关闭了我方回环代理。外部服务器、PAC、用户和端口
             // 任一项不匹配就放弃整次修复，防止把两套网络配置拼在一起。
             let disabled = match group[0] {
-                "HTTPEnable" | "HTTPSEnable" | "SOCKSEnable" => current
+                "HTTPEnable" | "HTTPSEnable" | "SOCKSEnable" | "ProxyAutoConfigEnable" => current
                     .get(group[0])
                     .is_none_or(|v| v.as_signed_integer() == Some(0)),
                 "WinFlags" => current.get("WinFlags").and_then(Value::as_signed_integer) == Some(1),
@@ -284,13 +330,19 @@ impl<B: Backend> Controller<B> {
             &next,
             Some(backup.port),
             &backup.extra,
+            backup.pac.as_ref(),
         )?;
         self.verify(backup)?;
         Ok(true)
     }
     fn verify(&self, backup: &Backup) -> Result<(), String> {
         let (_, current) = self.backend.read(&backup.network.id)?;
-        let expected = managed(&backup.original, backup.port, &backup.extra);
+        let expected = compose(
+            &backup.original,
+            backup.port,
+            &backup.extra,
+            backup.pac.as_ref(),
+        );
         if fields(&backup.original)
             .iter()
             .flat_map(|g| g.iter())
@@ -323,6 +375,7 @@ impl<B: Backend> Controller<B> {
     pub fn enable(&mut self, id: String, port: u16) -> Result<(), String> {
         self.enable_for_network(id, port, None, vec![])
     }
+    #[cfg(test)]
     pub(crate) fn enable_for_network(
         &mut self,
         id: String,
@@ -330,7 +383,20 @@ impl<B: Backend> Controller<B> {
         expected: Option<[u8; 32]>,
         extra: Vec<String>,
     ) -> Result<(), String> {
+        self.enable_mode(id, port, expected, extra, None)
+    }
+    pub(crate) fn enable_mode(
+        &mut self,
+        id: String,
+        port: u16,
+        expected: Option<[u8; 32]>,
+        extra: Vec<String>,
+        pac: Option<crate::pac::Endpoint>,
+    ) -> Result<(), String> {
         use sha2::{Digest, Sha256};
+        if let Some(ref p) = pac {
+            p.validate()?;
+        }
         let network = self.backend.primary()?;
         if let Some(expected) = expected
             && Sha256::digest(network.id.as_bytes())[..] != expected
@@ -343,6 +409,9 @@ impl<B: Backend> Controller<B> {
                 return Err("网络已切换，请先关闭原网络的系统代理".into());
             }
             self.verify(old)?;
+            if old.pac != pac {
+                return Err("请先关闭系统代理，再切换 PAC 模式".into());
+            }
             if old.port == port {
                 return Ok(());
             }
@@ -359,12 +428,14 @@ impl<B: Backend> Controller<B> {
             port,
             previous_port,
             extra,
+            pac,
         };
         // 用一次系统提交同时切换三种协议，中间不会短暂关闭代理或恢复旧的 PAC。
-        let mut next = managed(&current, port, &backup.extra);
+        let mut next = compose(&current, port, &backup.extra, backup.pac.as_ref());
         if previous_port.is_some()
             && current.get("ExceptionsList")
-                != managed(&backup.original, port, &backup.extra).get("ExceptionsList")
+                != compose(&backup.original, port, &backup.extra, backup.pac.as_ref())
+                    .get("ExceptionsList")
         {
             next.remove("ExceptionsList");
             if let Some(list) = current.get("ExceptionsList") {
@@ -380,6 +451,7 @@ impl<B: Backend> Controller<B> {
                 &next,
                 Some(port),
                 &backup.extra,
+                backup.pac.as_ref(),
             )
             .and_then(|()| self.verify(&backup));
         if let Err(error) = result {
@@ -414,7 +486,7 @@ impl<B: Backend> Controller<B> {
         let next = restore_values(backup, &current);
         if next != current {
             self.backend
-                .apply(&backup.network.id, &current, &next, None, &[])?;
+                .apply(&backup.network.id, &current, &next, None, &[], None)?;
             if self.backend.read(&backup.network.id)?.1 != next {
                 return Err("系统代理恢复结果与备份不一致，请重试".into());
             }
@@ -491,6 +563,47 @@ mod tests {
         (Controller::new(backend.clone(), path), backend, initial)
     }
     #[test]
+    fn pac_restores_both_platforms_and_respects_external_replacement() {
+        let ep = crate::pac::Endpoint {
+            port: 43002,
+            token: crate::state::new_id(),
+        };
+        let (mut c, fake, original) = fixture();
+        c.enable_mode("pac".into(), 43001, None, vec![], Some(ep.clone()))
+            .unwrap();
+        assert!(c.status().pac);
+        assert_eq!(
+            fake.config.borrow()["ProxyAutoConfigURLString"].as_string(),
+            Some(ep.url().as_str())
+        );
+        c.restore().unwrap();
+        assert_eq!(*fake.config.borrow(), original);
+        let entries: [(String, Value); 4] = [
+            ("WinFlags".into(), 3.into()),
+            ("WinPac".into(), "old.pac".into()),
+            ("WinServer".into(), "old".into()),
+            ("WinBypass".into(), "".into()),
+        ];
+        let win = Dictionary::from_iter(entries);
+        let mut applied = compose(&win, 12345, &[], Some(&ep));
+        assert_eq!(applied["WinFlags"].as_signed_integer(), Some(5));
+        let backup = Backup {
+            network: Network {
+                id: "pc".into(),
+                name: "pc".into(),
+            },
+            port: 12345,
+            original: win.clone(),
+            previous_port: None,
+            extra: vec![],
+            pac: Some(ep),
+        };
+        assert_eq!(restore_values(&backup, &applied), win);
+        applied.insert("WinPac".into(), "new.pac".into());
+        assert_eq!(restore_values(&backup, &applied), applied);
+    }
+
+    #[test]
     fn custom_bypass_keeps_original_on_both_platforms() {
         let extra = vec!["*.example.org".into(), "192.0.2.9".into()];
         for windows in [false, true] {
@@ -522,6 +635,7 @@ mod tests {
                 port: 20001,
                 previous_port: None,
                 extra: extra.clone(),
+                pac: None,
             };
             assert_eq!(restore_values(&backup, &applied), original);
         }
@@ -704,6 +818,7 @@ mod tests {
                 server,
                 &mut proxy,
                 vec!["*.example.org".into()],
+                None,
             );
             worker.join().unwrap();
             assert_eq!(*fake.config.borrow(), original);

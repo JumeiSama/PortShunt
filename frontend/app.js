@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(path==="/subscriptions/document"?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/subscriptions/document","/settings/pac"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -607,8 +607,10 @@ function renderState() {
   syncTun();
   systemCommands();
   syncClosePreference();
+  syncPersonalization();
   if (!settingsDirty) {
     loadAdvanced();
+    fillTunOptions(appState.settings.network?.tun);
     $("dns").value=appState.settings.network?.dns||"";
     networkFields.forEach(k=>$(k).checked=appState.settings.network?.[k] ?? (k==="wakeRestart"));
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
@@ -743,7 +745,7 @@ function showSaveState(pending) {
   $("settingsNotice").textContent = pending ? "" : settingsDirty ? "有未保存的修改" : "设置已保存";
 }
 function markPreferencesDirty(event) {
-  if (event.target.closest(".optics") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
+  if (event.target.closest(".optics") || event.target === $("displayLanguage") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;
@@ -806,6 +808,7 @@ settingsForm.addEventListener("submit", async (event) => {
   const settings = {
     appearance:readLook(),
     network: {
+      tun: readTunOptions(),
       dnsPolicy:$("dnsPolicy").value.trim(),fakeFilter:$("fakeFilter").value.trim(),bypass:$("bypass").value.trim(),
       dns: $("dns").value.trim(),
       ...Object.fromEntries(networkFields.map(key => [key, $(key).checked])),

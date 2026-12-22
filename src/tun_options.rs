@@ -91,6 +91,17 @@ impl TunOptions {
             json!([])
         };
     }
+    pub fn interfaces() -> Result<Vec<String>, String> {
+        let mut items = local_ip_address::list_afinet_netifas()
+            .map_err(|_| "无法读取物理网卡")?
+            .into_iter()
+            .filter(|(name, ip)| !tunnel(name) && !ip.is_loopback() && !ip.is_unspecified())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        items.sort();
+        items.dedup();
+        Ok(items)
+    }
     pub fn choose_uplink(&self, default: String) -> Result<String, String> {
         if self.interface.is_empty() {
             return Ok(default);

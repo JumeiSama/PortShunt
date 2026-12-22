@@ -103,6 +103,12 @@ async fn restore(
     let root = context.store.directory();
     state.running = false;
     state.upgrade_close_preference(cfg!(windows));
+    // 恢复备份不代表信任其中可执行的自动代理脚本。保留内容供审阅，需明确重新启用。
+    state.display.validate()?;
+    state.pac.check()?;
+    if !state.pac.script.trim().is_empty() {
+        state.pac.enabled = false;
+    }
     crate::parser::upgrade_nodes(&mut state);
     state.assign_selected()?;
     let mut rules = crate::routing::compile(&state.settings.rules, "default")?;

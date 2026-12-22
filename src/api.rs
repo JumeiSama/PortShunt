@@ -85,6 +85,18 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/system-proxy", post(set_system_proxy))
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
+        .route("/api/settings/pac", post(pac_settings))
+        .route("/api/settings/display", post(display_settings))
+        .route(
+            "/api/interfaces",
+            get(|| async {
+                tokio::task::spawn_blocking(crate::tun::TunOptions::interfaces)
+                    .await
+                    .map_err(|_| ApiError::internal("读取网卡中断"))?
+                    .map(Json)
+                    .map_err(ApiError::internal)
+            }),
+        )
         .route("/api/settings/hide-on-close", post(save_hide_on_close))
         .route("/api/settings/theme", post(save_theme))
         .route("/api/settings/rules", post(save_rules))
@@ -196,7 +208,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -536,6 +548,34 @@ async fn save_hide_on_close(
     Ok(Json(enabled))
 }
 
+// 脚本可能带内部域名，单独走已授权的编辑器入口。通用状态接口不返回它，
+// 定时刷新和偏好保存也不会覆盖未提交的草稿。
+async fn pac_settings(
+    State(ctx): State<AppContext>,
+    headers: axum::http::HeaderMap,
+    Json(request): Json<Option<crate::pac::Settings>>,
+) -> Result<Json<Value>, ApiError> {
+    if headers
+        .get("x-portshunt-editor")
+        .is_none_or(|v| v != document_key())
+    {
+        return Err(ApiError::bad_request("请从应用窗口管理 PAC"));
+    }
+    if let Some(settings) = request {
+        ctx.cores.set_pac(settings).map_err(ApiError::bad_request)?;
+    }
+    Ok(Json(json!(ctx.store.data.read().unwrap().pac)))
+}
+async fn display_settings(
+    State(ctx): State<AppContext>,
+    Json(settings): Json<crate::state::DisplaySettings>,
+) -> Result<Json<crate::state::DisplaySettings>, ApiError> {
+    settings.validate().map_err(ApiError::bad_request)?;
+    ctx.store
+        .update_preferences(|s| s.display = settings.clone())
+        .map_err(ApiError::internal)?;
+    Ok(Json(settings))
+}
 async fn save_settings(
     State(context): State<AppContext>,
     Json(payload): Json<AppSettings>,
