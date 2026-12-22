@@ -4,6 +4,8 @@ mod advanced_api;
 mod bindings;
 #[path = "config_api.rs"]
 pub(crate) mod config_api;
+#[path = "template_api.rs"]
+mod template_api;
 use crate::{
     core::CoreManager,
     parser::parse_import,
@@ -81,6 +83,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/nodes/enabled", post(set_nodes_enabled))
         .route("/api/ports/change", post(ports::change))
         .route("/api/ports/export", post(ports::export))
+        .route("/api/port-templates", post(template_api::handle))
         .route("/api/ports/ip", post(exit_quality::port_ip))
         .route("/api/ports/health", post(port_health::handle))
         .route("/api/nodes/edit", post(edit_node))

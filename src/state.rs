@@ -154,6 +154,9 @@ pub struct AppState {
     // 自定义线路独立于服务商的订阅。旧版本没有该项时保持直达各节点、固定出口的行为。
     #[serde(default)]
     pub advanced: crate::advanced::Plans,
+    // 模板只引用本机节点，旧状态和旧备份缺少此字段时从空列表开始。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub port_templates: Vec<crate::port_templates::Template>,
 }
 
 /// 仅保存用户选中的卡片键，顺序即显示顺序。由客户端决定卡片内容和布局，
@@ -408,6 +411,11 @@ impl StateStore {
         self.write_snapshot(&next)?;
         *current = next;
         Ok(())
+    }
+
+    // 模板与普通保存共用同一把锁。调用方须先取写入锁，再取 data，避免反向等待。
+    pub(crate) fn lock_writes(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.writes.lock().expect("save lock poisoned")
     }
 
     fn write_snapshot(&self, snapshot: &AppState) -> Result<(), String> {

@@ -13,6 +13,7 @@ mod lan;
 mod network_service;
 mod pac;
 mod parser;
+mod port_templates;
 mod profile;
 mod profile_history;
 mod profile_patch;
