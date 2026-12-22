@@ -24,7 +24,7 @@ function toggle(source, label, kind) {
     return <Switch key={revision} label={rail ? '' : label} ariaLabel={source.getAttribute('aria-label') || undefined}
       labelSide="left" description={note?.textContent}
       size={field ? 'md' : 'sm'} color="#087f65"
-      theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) || rail ? 'dark' : 'light'}
+      theme={['black', 'pure-black'].includes(document.documentElement.dataset.theme) ? 'dark' : 'light'}
       checked={checked} disabled={disabled()} onChange={next => {
         if (read() === next || disabled()) return;
         requested = next;

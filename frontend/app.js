@@ -36,6 +36,9 @@ function applyTheme(mode) {
   document.documentElement.dataset.theme = effective;
   localStorage.setItem("portshunt-theme", mode);
   $("themeMode").value = mode;
+  const action = ["black","pure-black"].includes(effective) ? "切换到浅色" : "切换到深色";
+  $("toggleTheme").title = action;
+  $("toggleTheme").setAttribute("aria-label",action);
   document.querySelectorAll("[data-pick-theme]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.pickTheme === mode));
   });
@@ -57,7 +60,6 @@ for (const heading of document.querySelectorAll('.page-heading')) {
 function navigate(view) {
   const page = $(`view-${view}`);
   if (!page) return;
-  const previous = document.querySelector(".nav-item.active");
   document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element === page));
   document.querySelectorAll(".nav-item").forEach((item) => {
     const selected = item.dataset.view === view;
@@ -66,11 +68,7 @@ function navigate(view) {
     else item.removeAttribute("aria-current");
   });
   const nav = document.querySelector('.nav-item.active');
-  // 只移动导航旁的短线。点击区域和文字留在原位，连续切页也不影响命中。
-  if (previous && nav !== previous) {
-    nav.style.setProperty('--from-row', (previous.offsetTop - nav.offsetTop) + 'px');
-  }
-  $("viewName").textContent = [...nav.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()).textContent.trim();
+  $("viewName").textContent = nav.title;
   for(const heading of pageActions.values()) heading.hidden = heading !== pageActions.get(page.id);
   if(view==='dashboard') refreshTraffic();
   if(appState.catalog) syncExitSelection(appState.catalog);
@@ -638,7 +636,7 @@ function renderState() {
     $("settingsForm").classList.remove("dirty");
     document.dispatchEvent(new Event("portshunt:settings"));
     // 后端配置是最终来源，本地缓存只负责首次绘制时避免主题闪烁。
-    applyTheme(appState.settings.theme || "system");
+    if (!$("toggleTheme").disabled) applyTheme(appState.settings.theme || "system");
   }
   const cores = appState.cores?.cores || [];
   const coreVersion = (name) => cores.find((core) => core.name === name)?.version || "已内置";
@@ -778,6 +776,46 @@ document.querySelectorAll("[data-pick-theme]").forEach((button) => button.addEve
   $("themeMode").value = button.dataset.pickTheme;
   $("themeMode").dispatchEvent(new Event("change", { bubbles: true }));
 }));
+
+// 侧栏折叠只改变窗口布局，保留导航按钮、所有业务状态以及页面上的编辑内容。
+for (const item of document.querySelectorAll(".nav-item")) {
+  // 文本和计数分开读取。折叠时仍保留完整的读屏名称和鼠标提示。
+  item.title = [...item.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()).textContent.trim();
+}
+function setRailCollapsed(collapsed) {
+  document.documentElement.classList.toggle("rail-collapsed",collapsed);
+  $("toggleRail").setAttribute("aria-expanded", String(!collapsed));
+  $("toggleRail").title = collapsed ? "展开侧栏" : "收起侧栏";
+  $("toggleRail").setAttribute("aria-label",$("toggleRail").title);
+}
+setRailCollapsed(localStorage.getItem("portshunt-rail")==="collapsed");
+$("toggleRail").onclick = () => {
+  const collapsed = $("toggleRail").getAttribute("aria-expanded")==="true";
+  setRailCollapsed(collapsed);
+  localStorage.setItem("portshunt-rail",collapsed?"collapsed":"open");
+};
+$("toggleTheme").onclick = async () => {
+  const previous = document.documentElement.dataset.themeMode;
+  const next = ["black","pure-black"].includes(document.documentElement.dataset.theme)?"white":"black";
+  // 有草稿时跟随原来的手动保存流程，避免全量表单和快捷切换并发写入。
+  if (settingsDirty || savingPreferences) {
+    document.querySelector('[data-pick-theme="'+next+'"]').click();
+    notify("外观已预览，请在应用设置中保存修改");
+    return;
+  }
+  $("toggleTheme").disabled = true;
+  applyTheme(next);
+  try {
+    await api("/settings/theme",{method:"POST",body:next,signal:AbortSignal.timeout(10000)});
+    appState.settings.theme = next;
+  } catch (error) {
+    if (!settingsDirty) applyTheme(previous);
+    notify(error.message);
+  } finally {
+    $("toggleTheme").disabled = false;
+    void refresh();
+  }
+};
 
 settingsForm.addEventListener("submit", async (event) => {
   event.preventDefault();

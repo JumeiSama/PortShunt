@@ -68,11 +68,12 @@ async function main() {
       if ($('trafficScope').value !== 'system' || !$('usageRanking').textContent.includes('Safari'))
         throw Error('仪表盘默认范围或系统代理应用排行异常');
       historyPoints = [];
+      const now = performance.now();
       for (let i = 0; i < 60; i++) {
         const sample = structuredClone(data);
         sample.system.down = 4200000 + Math.sin(i / 3) * 1100000 + Math.cos(i / 7) * 600000;
         sample.system.up = 165000 + Math.sin(i / 5) * 50000;
-        showTraffic(sample);
+        showTraffic(sample, now - (59-i)*1000);
       }
     }, fixture.traffic());
     const appearances = {};

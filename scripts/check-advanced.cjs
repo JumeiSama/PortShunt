@@ -21,6 +21,11 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
       const send=json=>r.fulfill({json});
       if(key==='/window')return send({});
       if(key==='/api/state')return send(state);
+      if(key==='/api/settings/theme'){
+        calls.push([key,b]);
+        state.settings.theme=b;
+        return send({saved:true});
+      }
       if(key==='/api/cores/restart'){
         calls.push([key,b]);
         if(failRestart)return r.fulfill({status:400,json:{error:'模拟内核启动失败'}});
@@ -38,6 +43,32 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     });
     await page.goto('http://127.0.0.1:23456');
     const click=s=>page.locator(s).first().click();
+    // 两次快捷切换均只提交单个主题值，禁止借用全量保存接口改变网络偏好。
+    for (const theme of ['white','black']) {
+      await click('#toggleTheme');
+      await page.waitForSelector('#toggleTheme:enabled');
+      assert.deepEqual(calls.at(-1),['/api/settings/theme',theme]);
+      assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+    }
+    await click('#toggleRail');
+    assert.equal(await page.locator('.nav-item:visible').count(),9);
+    assert.equal(await page.locator('.rail [role=switch]:visible').count(),2);
+    await click('#toggleRail');
+    // 同一时刻的两组值和端点均来自本次样本。将指针移出图表，以便单独验证键盘。
+    await page.mouse.move(0,0);
+    const values=await page.evaluate(()=>{
+      const now=performance.now();
+      historyPoints=[];
+      for(const time of [now-1000,now]){
+        showTraffic({system:{available:true,up:1024,down:time===now?4096:2048}},time);
+      }
+      for(const key of ['Home','ArrowRight']) {
+        $('trendChart').dispatchEvent(new KeyboardEvent('keydown',{key}));
+        if(key==='Home')window.firstSample=$('trendValue').textContent;
+      }
+      return [window.firstSample,$('trendValue').textContent,$('downEnd').style.bottom,$('upEnd').style.bottom];
+    });
+    assert.deepEqual(values,['1 秒前 · 下载 2.0 KB/s · 上传 1.0 KB/s','现在 · 下载 4.0 KB/s · 上传 1.0 KB/s','100%','25%']);
     await click('#dashRestart');
     await page.waitForSelector('#dashRestart:enabled');
     assert.deepEqual(calls.at(-1),['/api/cores/restart',{scope:'system'}]);

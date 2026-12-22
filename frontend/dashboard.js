@@ -287,7 +287,74 @@ function syncTraffic() {
   historyPoints=[];
   chartKey = key; showTraffic({});
 }
-function showTraffic(data) {
+// 两条线共享时间和纵轴。使用单调时钟，系统校时不会让曲线倒退。
+// 键盘选择绑定采样对象，轮询时读数不会每秒跳到另一条记录。
+const chart = $('trendChart');
+let selectedSample = null;
+function inspectTrend(sample) {
+  selectedSample = sample;
+  const current = sample || historyPoints.at(-1);
+  $('trendCursor').hidden = !sample;
+  const lastIndex = Math.max(0,historyPoints.length-1);
+  chart.setAttribute('aria-valuemax', lastIndex);
+  chart.setAttribute('aria-valuenow', sample ? historyPoints.indexOf(sample) : lastIndex);
+  if (!current) {
+    chart.setAttribute('aria-valuetext','等待读数');
+    return;
+  }
+  const age = (historyPoints.at(-1).time-current.time)/1000;
+  const label = (age ? Math.round(age)+' 秒前' : '现在')+' · 下载 '+bytes(current.down)+'/s · 上传 '+bytes(current.up)+'/s';
+  chart.setAttribute('aria-valuetext',label);
+  if (!sample) return;
+  $('trendCursor').style.left = (1-age/60)*100+'%';
+  $('trendValue').textContent = label;
+  const cursorX = $('trendCursor').offsetLeft;
+  const available = chart.clientWidth - cursorX - $('trendValue').offsetWidth;
+  $('trendValue').style.transform = 'translateX('+Math.min(0, Math.max(-cursorX, available))+'px)';
+}
+chart.addEventListener('pointermove', event => {
+  if (!historyPoints.length) return;
+  const rect = chart.getBoundingClientRect();
+  const time = historyPoints.at(-1).time - 60000*(1-(event.clientX-rect.left)/rect.width);
+  if (time < historyPoints[0].time - 650) return inspectTrend(null);
+  inspectTrend(historyPoints.reduce((a,b)=>Math.abs(a.time-time)<Math.abs(b.time-time)?a:b));
+});
+for (const type of ['pointerleave','blur']) chart.addEventListener(type,()=>inspectTrend(null));
+chart.addEventListener('keydown',event => {
+  if (!historyPoints.length) return;
+  const last=historyPoints.length-1, index=selectedSample ? historyPoints.indexOf(selectedSample) : last;
+  const target={ArrowLeft:index-1, ArrowRight:index+1, Home:0, End:last}[event.key];
+  if (target===undefined && event.key!=='Escape') return;
+  event.preventDefault();
+  inspectTrend(target===undefined?null:historyPoints[Math.max(0,Math.min(last,target))]);
+});
+function drawTrend() {
+  const latest=historyPoints.at(-1);
+  const peak=Math.max(4,...historyPoints.map(p=>Math.max(p.up,p.down)));
+  const unit=Math.min(4,Math.floor(Math.log2(peak)/10));
+  // 刻度取整到 1、2、2.5、5 的十进制倍数，低流量也能看清变化。
+  const interval=peak/1024**unit/4, base=10**Math.floor(Math.log10(interval));
+  const step=[1,2,2.5,5,10].find(v=>v*base>=interval)*base;
+  const ceiling=step*4*1024**unit;
+  $('trendScale').innerHTML=latest ? [4,3,2,1,0].map(n=>'<span>'+Number((step*n).toPrecision(3))+'</span>').join('') : '';
+  $('trendScale').dataset.unit=['B','KB','MB','GB','TB'][unit]+'/s';
+  $('trendEmpty').hidden=!!latest;
+  for (const key of ['down','up']) {
+    const points=historyPoints.map(p=>[600-(latest.time-p.time)/100,160*(1-p[key]/ceiling)]);
+    let path=latest?'M'+points[0]:'';
+    // 每段控制点限制在相邻读数之间，经过真实采样点且不会画出虚假的峰值。
+    for (let i=1;i<points.length;i++) {
+      const [x,y]=points[i], [px,py]=points[i-1], third=(x-px)/3;
+      path+=' C'+(px+third)+' '+py+' '+(x-third)+' '+y+' '+x+' '+y;
+    }
+    $(key+'Line').setAttribute('d',path);
+    $(key+'Area').setAttribute('d',latest?path+' V160 H'+points[0][0]+' Z':'');
+    $(key+'End').hidden=!latest;
+    if (latest) $(key+'End').style.bottom=latest[key]/ceiling*100+'%';
+  }
+  inspectTrend(historyPoints.includes(selectedSample)?selectedSample:null);
+}
+function showTraffic(data, sampleTime=performance.now()) {
   if (data.usage) usageData=data.usage;
   const select=$('trafficScope');
   // 首次读到网卡才提供此选项。之后即使读数中断，也不要偷偷换成另一组数据。
@@ -302,12 +369,22 @@ function showTraffic(data) {
   const samples = onDevice ? [data.usage?.device].filter(d=>d?.available) : engines;
   const valid = samples.length>0;
   const sum = field => samples.reduce((total,d)=>total+(d[field]||0),0);
-  if (!valid || performance.now()-lastPaint>3500) historyPoints=[];
-  lastPaint = performance.now();
-  if (valid) { historyPoints.push({up:sum('up'),down:sum('down')}); if(historyPoints.length>60)historyPoints.shift(); }
+  if (!valid || sampleTime-lastPaint>3500 || sampleTime<lastPaint) historyPoints=[];
+  lastPaint = sampleTime;
+  if (valid) {
+    historyPoints.push({time:sampleTime, up:sum('up'), down:sum('down')});
+    while (historyPoints.length>60 || sampleTime-historyPoints[0].time>60000) historyPoints.shift();
+  }
   for(const key of ['up','down']) {
     const peak = Math.max(0,...historyPoints.map(point=>point[key]));
-    $(`${key}loadRate`).textContent = valid?`${bytes(sum(key))}/s`:'—';
+    const rate=$(key+'loadRate');
+    rate.textContent='—';
+    if (valid) {
+      const [value,unit]=bytes(sum(key)).split(' ');
+      const suffix=document.createElement('small');
+      suffix.textContent=' '+unit+'/s';
+      rate.replaceChildren(value,suffix);
+    }
     // 累计口径与排行一致，节点切换后新内核从零开始，历史用量仍属于这次运行。
     const groups=['ports','system'].filter(k=>scope==='all'||scope===k).map(k=>usageData[k]);
     const accumulated=groups.reduce((n,g)=>n+(g?.[key+'load']||0),0);
@@ -315,17 +392,8 @@ function showTraffic(data) {
     $(`${key}loadTotal`).textContent = Number.isFinite(counter)?`累计 ${bytes(counter)}`:'累计 —';
     $(`${key}loadRate`).title='最近 5 秒平均速率';
     $(`${key}Peak`).textContent = valid?`峰值 ${bytes(peak)}/s`:'';
-    const points = historyPoints.map((p,i)=>[300*(60-historyPoints.length+i)/59,57-50*p[key]/Math.max(1,peak)]);
-    // 用相邻两次采样的中点连接二次曲线，让走势连续；数值和峰值始终使用原始采样。
-    let path = points.length ? `M${points[0]}` : '';
-    for(let i=1;i<points.length-1;i++) {
-      const here=points[i], next=points[i+1];
-      path+=` Q${here} ${(here[0]+next[0])/2},${(here[1]+next[1])/2}`;
-    }
-    if (points.length>1) path+=` L${points.at(-1)}`;
-    $(`${key}Line`).setAttribute('d',path);
-    $(`${key}Area`).setAttribute('d',path ? `${path} L300 62 H${points[0][0]} Z`:'');
   }
+  drawTrend();
   // 物理网卡不提供代理连接与内存数。实时状态只反映正在运行的代理内核。
   const memory=engines.reduce((n,d)=>n+d.memory,0);
   $('activeCount').textContent = engines.length?engines.reduce((n,d)=>n+d.connections,0):'—';

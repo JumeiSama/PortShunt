@@ -158,7 +158,7 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
   outline-offset: 3px; padding: 0;
 }
 .white-swatch { background: #fff; }
-.black-swatch { background: #172e52; }
+.black-swatch { background: #24282e; }
 .theme-swatches .pure-black-swatch { background: #000; border-color: #777; }
 .green-swatch { background: #278768; }
 .theme-swatches [aria-pressed=true] { outline: 2px solid var(--primary); }

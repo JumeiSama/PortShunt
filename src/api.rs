@@ -83,6 +83,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/system-proxy", post(set_system_proxy))
         .route("/api/test", post(test_connections))
         .route("/api/settings", post(save_settings))
+        .route("/api/settings/theme", post(save_theme))
         .route("/api/settings/rules", post(save_rules))
         .route("/api/update", get(check_update))
         .route("/api/update/preference", post(update::preference))
@@ -504,6 +505,25 @@ async fn test_connections(State(context): State<AppContext>) -> Result<Json<Valu
         .await
         .map_err(ApiError::bad_request)?;
     Ok(Json(json!({"results":results})))
+}
+
+// 标题栏快捷切换仅写主题字段。读取最新状态后局部更新，避免提交用户尚未保存的网络设置。
+async fn save_theme(
+    State(context): State<AppContext>,
+    Json(theme): Json<String>,
+) -> Result<Json<Value>, ApiError> {
+    if !matches!(theme.as_str(), "white" | "black") {
+        return Err(ApiError::bad_request("界面主题无效"));
+    }
+    context
+        .cores
+        .edit_nodes(|state| {
+            state.settings.theme = theme;
+            Ok(())
+        })
+        .map_err(ApiError::bad_request)?;
+    context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"saved":true})))
 }
 
 async fn save_settings(
@@ -1955,6 +1975,35 @@ mod tests {
                 .settings
                 .network
                 .geo_auto
+        );
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[tokio::test]
+    async fn toolbar_sets_only_the_theme() {
+        let file = std::env::temp_dir().join(format!("{}.json", new_id()));
+        let store = StateStore::from_file(file.clone());
+        let context = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store,
+        };
+        let mut expected = context.store.snapshot().settings;
+        expected.base_port = 24321;
+        let _ = save_settings(State(context.clone()), Json(expected.clone()))
+            .await
+            .unwrap();
+        for theme in ["black", "white"] {
+            let _ = save_theme(State(context.clone()), Json(theme.into()))
+                .await
+                .unwrap();
+            expected.theme = theme.into();
+            let saved = StateStore::from_file(file.clone()).snapshot();
+            assert_eq!(json!(saved.settings), json!(expected));
+        }
+        assert!(
+            save_theme(State(context), Json("invalid".into()))
+                .await
+                .is_err()
         );
         std::fs::remove_file(file).unwrap();
     }

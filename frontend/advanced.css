@@ -2,7 +2,7 @@
 .sidebar .rail {padding:4px 0; gap:5px}
 .sidebar .rail > [data-goto]{margin-left:-5px;padding:6px 6px;line-height:1.4;border-radius:10px}
 .sidebar .rail > [data-goto]:hover span{text-decoration:none}
-.sidebar .rail > [data-goto]:hover{background:#ffffff19}
+.sidebar .rail > [data-goto]:hover{background:var(--primary-soft)}
 /* 表头决定宽度。折叠后即使只剩一个跨列单元格，列宽也不会重算。 */
 #portsTable{table-layout:fixed;min-width:884px}
 #portsTable :is(td,th){padding-inline:9px}
@@ -24,7 +24,7 @@
 #portsTable .meter-cell{display:table-cell;font-size:12px}
 .meter-cell b{color:var(--ink)}
 .meter-line{height:4px;width:100%;border-radius:4px;background:var(--line);margin-top:7px;overflow:hidden}
-.meter-line i{display:block;height:100%;background:linear-gradient(90deg,var(--fill),#22b9a7)}
+.meter-line i{display:block;height:100%;background:var(--primary)}
 .manage-port{display:block;color:var(--primary);background:var(--primary-soft);padding:3px 7px;border:none;border-radius:7px;font-size:12px;text-align:left;margin:3px 0}
 .manage-port:hover{box-shadow:inset 0 0 0 1px var(--primary)}
 .port-tools,#lostPorts>div,#portCommands,.env-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -77,14 +77,16 @@
 body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view .node-name,.sidebar .nav-item,.view .live-row,.view button.button,.view input.search-input,.view .panel p{font-size:var(--ui-size,14px)}
 .view .node-meta,.view .port-live,.view table,.view .panel small{font-size:calc(var(--ui-size,14px) - 1px)}
 :root:not([data-theme=pure-black]) .sidebar{
-  background:linear-gradient(155deg,color-mix(in srgb,var(--fill) var(--glass-opacity,65%),transparent) -160%,transparent 45%),color-mix(in srgb,var(--rail) 94%,transparent);
+  /* 调节玻璃强度时透出底层画布。使用独立 alpha 通道而非整体 opacity，文字保持实色。 */
+  background:rgba(var(--rail-rgb,237,239,243),var(--panel-alpha,.86));
   -webkit-backdrop-filter:blur(var(--rail-blur,18px));backdrop-filter:blur(var(--rail-blur,18px))
 }
-:root:not([data-theme=pure-black]) :is(.topbar,dialog,.panel.settings-panel,.panel.system-panel){
+:root:not([data-theme=pure-black]) :is(dialog,.panel.settings-panel,.panel.system-panel){
   background:rgba(var(--panel-rgb,255,255,255),var(--panel-alpha,.86));
   -webkit-backdrop-filter:blur(var(--frost,16px));backdrop-filter:blur(var(--frost,16px))
 }
-:root[data-theme=black]{--panel-rgb:23,35,55}
+:root[data-theme=black]{--panel-rgb:28,31,35;--rail-rgb:17,19,22}
+:root[data-theme=green]{--rail-rgb:233,243,237}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
   :root{--panel-alpha:1!important;--rail-blur:0px!important;--frost:0px!important;--glass-opacity:0%!important}
 }
