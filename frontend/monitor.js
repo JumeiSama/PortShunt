@@ -195,14 +195,20 @@ liveRows.onmouseenter=()=>{hovering=true;liveNote()};
 liveRows.onmouseleave=()=>{hovering=false;liveNote();pollConnections()};
 async function disconnect(id){
   const scope=liveScope;
+  // 请求返回时用户可能已经切换入口又切回来。仅移除发起操作时看到的连接，
+  // 避免旧的“全部断开”响应抹掉新快照，或关闭用户刚打开的另一条连接的详情。
+  const selected=new Set(id?[id]:(liveData?.connections||[]).map(row=>row.id));
   try{
     await monitor(scope,id?'close':'clear',id);
     if(scope!==liveScope)return;
     liveRevision++;
-    if(detailDialog.open)detailDialog.close();
-    if(liveData)liveData.connections=(liveData.connections||[]).filter(r=>id&&r.id!==id);
+    if(detailDialog.open&&selected.has(detail?.id))detailDialog.close();
+    if(liveData)liveData.connections=(liveData.connections||[]).filter(r=>!selected.has(r.id));
     drawLive();pollConnections();
-  }catch(e){if(detailDialog.open)$('copyNote').textContent=e.message;else notify(e.message);}
+  }catch(e){
+    if(scope===liveScope&&detailDialog.open&&selected.has(detail?.id))$('copyNote').textContent=e.message;
+    else notify(e.message);
+  }
 }
 $('closeAll').onclick=()=>{if(confirm('断开当前入口的全部连接？这也包括被搜索条件隐藏的连接。'))disconnect()};
 // 选中具体连接后才读取本机已有的 DNS 日志。绝不为了“补齐”时间线重发查询。
@@ -216,7 +222,11 @@ async function relatedDns(r){
   }
   const normalize=s=>asText(s).replace(/\.$/,'');
   const reference=r.at||Date.parse(r.start);
-  if(!Number.isFinite(reference))return;
+  // 老内核或部分接入方式可能没有开始时间。首次采样可能远晚于建连，不能拿来补时间窗。
+  if(!Number.isFinite(reference)||reference<=0){
+    box.textContent=monitorText('没有匹配的 DNS 记录。');
+    return;
+  }
   try{
     const data=await monitor('system','dns');
     if(!box.isConnected)return;
@@ -272,10 +282,12 @@ async function disconnectGroup(key){
   $('detailBody').querySelectorAll('button').forEach(b=>b.disabled=true);
   let error='';
   try{
-    // 以用户确认时的 UUID 快照分批发送。某一批失败时停止，绝不回退为“断开全部”。
+    // 按确认时的 UUID 分批发送。少数连接可能自己结束，其他批次仍须处理。
+    // 整批失败通常意味着控制通道不可用，此时停止，不回退为“断开全部”。
     for(let i=0;i<ids.length;i+=512){
       const result=await postData('/monitor',{scope,action:'close-selected',ids:ids.slice(i,i+512)});
       for(const id of result.closed||[])closed.add(id);
+      if(result.failed&&!result.closed?.length)break;
     }
   }catch(e){error=e.message}
   if(liveScope===scope&&liveData?.connections){
