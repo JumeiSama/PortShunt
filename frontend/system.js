@@ -131,7 +131,7 @@ function renderSystemProxy() {
     button.setAttribute('aria-label',button.title);
   }
   $('groupTest').disabled = !delayRun && (direct || !menu.groups.length);
-  $('delayKind').disabled = $('delayUrl').disabled = $('resetDelay').disabled = !!delayRun;
+  $('delayUrl').disabled = $('resetDelay').disabled = !!delayRun;
   if(menu.source!==previousSource){expanded.clear();previousSource=menu.source;$('groupSearch').value='';}
   $('groupCount').textContent=direct?0:visible.length;
   const query=$('groupSearch').value.trim().toLowerCase();
@@ -167,7 +167,7 @@ function renderSystemProxy() {
       const sample = measured.get(item), name = escapeHtml(describe(item));
       // 选择和测速是两个同级按钮，自动组只锁定选择，测速不会触发切换。
       return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${name}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
-        ${nodes.has(item)?`<button class="probe ${sample?.error?'failed':''}" data-probe="${escapeHtml(item)}" title="${escapeHtml(sample?.error || '单独测试该节点')}" aria-label="测试 ${name} 延迟" ${delayRun?'disabled':''}>${delayText(item)}</button>`:''}</div>`;
+        ${nodes.has(item)?`<button class="probe ${sample?.error?'failed':''}" data-probe="${escapeHtml(item)}" title="${escapeHtml(delayHint(sample, '单独测试该节点'))}" aria-label="测试 ${name} 延迟" ${delayRun?'disabled':''}>${delayText(item)}</button>`:''}</div>`;
     }).join(''):'';
     return `<article class="panel group"><div class="group-top"><button class="group-summary" data-expand="${id}" aria-expanded="${open}"><span><b>${escapeHtml(title)}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(route(group).text)}</small></span><span class="member-count">${group.members.length}</span><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><button class="link-button group-probe" data-test-group="${id}" ${delayRun?'disabled':''}>组测速</button></div>${open?`<div class="members" data-owner="${id}">${items}</div>`:''}</article>`;
   }).join('') || '<div class="panel empty-state">没有匹配的代理组或节点</div>';

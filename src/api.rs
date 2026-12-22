@@ -44,7 +44,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
     router
         .route("/api/health", get(health))
         .route("/api/state", get(get_state))
-        .route("/api/lan", get(lan_addresses))
+        .route("/api/lan", get(lan_addresses).post(set_lan))
         .route("/api/logs", get(get_logs))
         .route(
             "/api/logs/clear",
@@ -182,6 +182,23 @@ async fn health() -> Json<Value> {
     Json(json!({"name":"PortShunt","version":env!("CARGO_PKG_VERSION")}))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LanChoice {
+    enabled: bool,
+}
+
+async fn set_lan(
+    State(context): State<AppContext>,
+    Json(choice): Json<LanChoice>,
+) -> Result<Json<Value>, ApiError> {
+    tokio::task::spawn_blocking(move || context.cores.set_lan(choice.enabled))
+        .await
+        .map_err(|_| ApiError::internal("局域网设置中断"))?
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"enabled":choice.enabled})))
+}
+
 // Windows 枚举网卡可能阻塞，在独立线程按需读取，避免拖慢普通状态轮询。
 async fn lan_addresses() -> Result<Json<Vec<crate::lan::Address>>, ApiError> {
     tokio::task::spawn_blocking(crate::lan::addresses)
@@ -217,6 +234,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
                 "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,"firstDelayMs":node.first_delay_ms,
                 "needsImport":node.check_credentials().is_err(),
+                "lanAllowed":snapshot.port_policies.get(&node.local_port).is_none_or(|p|p.permits_lan()),
                 "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && !crate::advanced::port_blocked(&snapshot,node)
             })
         })
@@ -1842,12 +1860,36 @@ async fn history(
 ) -> Result<Json<Value>, ApiError> {
     // 变更记录偏好或清空时需要同步落盘，避免阻塞 API 的异步执行器。
     tokio::task::spawn_blocking(move || {
-        ctx.cores.history.lock().unwrap().query(
+        let mut view = ctx.cores.history.lock().unwrap().query(
             &req.action,
             &req.period,
             &req.scope,
             chrono::Local::now().date_naive(),
-        )
+        )?;
+        if req.action == "clear" {
+            ctx.cores.usage.lock().unwrap().icon_paths.clear();
+        }
+        // 释放历史锁再查询图标，避免慢磁盘、系统图标服务阻塞下一次采样。
+        // 输入来自榜单而非前端文件名，接口只发送去重后的 PNG。
+        if let Some(apps) = view["totals"]["apps"].as_object() {
+            let mut names: Vec<_> = apps.iter().collect();
+            names.sort_by_key(|(_, n)| std::cmp::Reverse(n.as_u64().unwrap_or_default()));
+            let paths = {
+                let usage = ctx.cores.usage.lock().unwrap();
+                names
+                    .into_iter()
+                    .take(128)
+                    .map(|(name, _)| {
+                        (
+                            name.clone(),
+                            usage.icon_paths.get(name).cloned().unwrap_or_default(),
+                        )
+                    })
+                    .collect()
+            };
+            view["icons"] = json!(crate::app_icon::history_icons(paths));
+        }
+        Ok::<_, String>(view)
     })
     .await
     .map_err(|_| ApiError::internal("历史查询失败"))?

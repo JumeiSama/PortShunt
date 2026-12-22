@@ -93,7 +93,7 @@
 
   // 仅分解由应用拼接的状态摘要。对用户提供的字符串不做任意子串替换；
   // 包含动态节点名的按钮直接使用整句模板，以免把名字当作按钮逐段翻译。
-  const status = '#portHealthSummary,#exitNote,#exitResult,#serviceNote,.quality-copy b,.service-line,.service-line span,#assetRows small,.mainCell small,#liveStatus,#archiveNotice,.range-result,#portCommands small,#systemCommands small';
+  const status = '#portHealthSummary,#exitNote,#exitResult,.quality-copy b,.service-line,.service-line span,#assetRows small,.mainCell small,#liveStatus,#archiveNotice,.range-result,#portCommands small,#systemCommands small';
   // 同一中文在表头、导航和正文中含义不同。只缩短屏幕上的控件文字，
   // title 和 aria-label 保留完整操作名，窄窗口也能看清列的边界。
   function compact(el,text) {
@@ -113,10 +113,6 @@
     if (el.matches('.subscription-details small[title]')) {
       const split = text.lastIndexOf(' · ');
       if (split > 0) return text.slice(0,split+3) + translate(text.slice(split+3));
-    }
-    if (el.id === 'routeDetail') {
-      const part = text.indexOf(' · ');
-      if (part > 0) return translate(text.slice(0,part)) + text.slice(part);
     }
     if (el.classList.contains('service-line')) {
       // 服务地区是一条补充证据；保留句末标点，分别匹配服务状态、证据和地区。

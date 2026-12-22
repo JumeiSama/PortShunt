@@ -114,7 +114,7 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
       await page.selectOption('#portFormat',f);await click('#exportPorts');
       assert.equal(calls.at(-1)[1].format,f);
     }
-    await click('[data-manage="20001"]');
+    await click('#view-nodes [data-manage="20001"]');
     for(const k of ['Terminal','PowerShell','CMD']){
       await click('#portCommands [data-shell='+k+']');
       assert.match(await page.evaluate(()=>window.copied),/127.0.0.1:20001/);

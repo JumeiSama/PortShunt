@@ -58,13 +58,54 @@ fn load(_: &str) -> Option<String> {
     None
 }
 
+// 旧账本只有应用名。macOS 在系统标准目录按精确包名匹配，拒绝相对路径、
+// 路径分隔符与符号链接。不拿历史标签去执行命令，也不按名称全盘搜索。
+#[cfg(target_os = "macos")]
+fn installed(name: &str) -> Option<String> {
+    if name.is_empty()
+        || name.len() > 255
+        || name.contains(['/', '\\', ':', '\0'])
+        || matches!(name, "." | "..")
+    {
+        return None;
+    }
+    let mut roots = vec![
+        "/Applications".into(),
+        "/Applications/Utilities".into(),
+        "/System/Applications".into(),
+        "/System/Applications/Utilities".into(),
+        "/System/Library/CoreServices".into(),
+    ];
+    if let Some(home) = dirs::home_dir() {
+        roots.push(home.join("Applications"));
+    }
+    roots
+        .into_iter()
+        .map(|root: std::path::PathBuf| root.join(format!("{name}.app")))
+        .find(|app| app.symlink_metadata().is_ok_and(|m| m.is_dir()))
+        .map(|app| app.to_string_lossy().into_owned())
+}
+
+pub fn history_icons(mut paths: HashMap<String, String>) -> HashMap<String, String> {
+    #[cfg(target_os = "macos")]
+    for (name, path) in &mut paths {
+        if !path.contains(".app/")
+            && let Some(bundle) = installed(name)
+        {
+            *path = bundle;
+        }
+    }
+    paths.retain(|_, p| !p.is_empty());
+    icons(paths)
+}
+
 pub fn icons(paths: HashMap<String, String>) -> HashMap<String, String> {
     use std::sync::{LazyLock, Mutex};
     static CACHE: LazyLock<Mutex<HashMap<String, Option<String>>>> =
         LazyLock::new(Default::default);
     let mut cache = CACHE.lock().unwrap();
     let mut result = HashMap::new();
-    for (name, path) in paths.into_iter().take(64) {
+    for (name, path) in paths.into_iter().take(128) {
         if path.is_empty() {
             continue;
         }
@@ -83,6 +124,12 @@ fn renders_real_finder_icon() {
     let image = load("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder").unwrap();
     assert!(image.starts_with("iVBOR"));
     assert!(load("/usr/bin/curl").is_none());
+    let results = history_icons(HashMap::from([
+        ("Finder".to_string(), String::new()),
+        ("../Finder".into(), String::new()),
+    ]));
+    assert!(results["Finder"].starts_with("iVBOR"));
+    assert!(!results.contains_key("../Finder"));
 }
 #[cfg(windows)]
 #[test]

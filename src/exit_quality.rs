@@ -10,6 +10,19 @@ mod checks;
 #[path = "exit_score.rs"]
 mod score;
 
+// 同一份 ICU 地区表校验出口、服务回显和三字码。拒绝 XX 等占位符，避免
+// 把无效代码渲染成国旗，或把服务响应里的任意内容拼成资源路径。
+fn region_code(raw: &str) -> Option<&'static str> {
+    let code = raw.trim();
+    if !matches!(code.len(), 2 | 3) || !code.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    include_str!("regions.txt").lines().find_map(|line| {
+        let (two, three) = line.split_once(' ')?;
+        (two.eq_ignore_ascii_case(code) || three.eq_ignore_ascii_case(code)).then_some(two)
+    })
+}
+
 pub(super) async fn services(
     State(context): State<AppContext>,
     Json(req): Json<Exit>,
@@ -119,7 +132,13 @@ pub(super) fn public_ip(text: &str) -> Option<IpAddr> {
 
 // 回显与名单都只接受小型明文数据。分块读取，在服务器没有声明长度时也能限制内存。
 pub(super) async fn fetch(client: &reqwest::Client, url: &str, limit: usize) -> Option<String> {
-    let mut response = client.get(url).send().await.ok()?;
+    // 整份风险名单可能比小型 IP 回显大几千倍，单独给大文件留出下载时间。
+    // 连接仍须在 4 秒内建立，服务网页和 IP 回显不因此延长超时。
+    let mut request = client.get(url);
+    if limit >= MAX_LIST_BYTES {
+        request = request.timeout(Duration::from_secs(12));
+    }
+    let mut response = request.send().await.ok()?;
     if response.status() != StatusCode::OK
         || response
             .content_length()
@@ -356,6 +375,48 @@ pub(super) async fn exit(
     let now = resources::now();
     let mut reports = report([a, b], v4.as_ref(), asn.as_ref(), now);
     reports.extend(report([c, d], v6.as_ref(), asn.as_ref(), now));
+    // IPQuery 的回显也可能是唯一可用的地址。与其他回显分流时不拼接两条线路的属性。
+    // 缺少地区才走一次备用自查，不把已知 IP 作为查询参数发送给第三方。
+    let mut location = flags.as_ref().and_then(|n| n.country().map(|c| (n.ip, c)));
+    if location.is_none_or(|(ip, _)| {
+        !reports.is_empty() && !reports.iter().any(|r| r["ip"] == ip.to_string())
+    }) {
+        let fallback = async {
+            let raw = fetch(&client, "https://api.country.is/", 4096).await?;
+            let json: Value = serde_json::from_str(&raw).ok()?;
+            Some((
+                public_ip(json["ip"].as_str()?)?,
+                region_code(json["country"].as_str()?)?,
+            ))
+        };
+        location = tokio::time::timeout(Duration::from_secs(3), fallback)
+            .await
+            .ok()
+            .flatten()
+            .or(location);
+        if req.binding(&context.cores)? != binding {
+            return Err(ApiError::bad_request("检测期间线路已更换，请重新检测"));
+        }
+    }
+    if reports.is_empty()
+        && let Some(ip) = location
+            .map(|v| v.0)
+            .or_else(|| flags.as_ref().map(|n| n.ip))
+    {
+        reports.push(describe(
+            ip,
+            if ip.is_ipv4() {
+                v4.as_ref()
+            } else {
+                v6.as_ref()
+            },
+            asn.as_ref(),
+            now,
+        ));
+    }
+    if let Some((ip, country)) = location {
+        attach_country(&mut reports, ip, country);
+    }
     if reports.is_empty() {
         return Err(ApiError::bad_request(
             "当前入口没有收到有效的公网地址回显，可切换至离线查询",
@@ -363,6 +424,24 @@ pub(super) async fn exit(
     }
     let rating = score::rating(&reports, recent.as_deref(), flags.as_ref());
     Ok(Json(json!({"reports":reports,"rating":rating})))
+}
+
+fn attach_country(reports: &mut [Value], ip: IpAddr, country: &str) {
+    let key = ip.to_string();
+    for report in reports.iter_mut().filter(|row| row["ip"] == key) {
+        report["country"] = json!(country);
+    }
+}
+
+#[test]
+fn region_matches_only_its_own_exit() {
+    assert_eq!(region_code("HKG"), Some("HK"));
+    assert_eq!(region_code("cn"), Some("CN"));
+    assert_eq!(region_code("XX"), None);
+    let mut reports = [json!({"ip":"1.1.1.1"}), json!({"ip":"8.8.8.8"})];
+    attach_country(&mut reports, "8.8.8.8".parse().unwrap(), "US");
+    assert!(reports[0]["country"].is_null());
+    assert_eq!(reports[1]["country"], "US");
 }
 
 pub(super) async fn addresses(client: &reqwest::Client) -> [Option<IpAddr>; 2] {
@@ -529,9 +608,10 @@ mod tests {
         assert!(!reports.is_empty());
         for r in reports {
             eprintln!(
-                "IPv{} samples={} database_available={}",
+                "IPv{} samples={} has_region={} database_available={}",
                 r["family"],
                 r["samples"],
+                r["country"].is_string(),
                 r["listed"].is_boolean()
             );
             assert!(public_ip(r["ip"].as_str().unwrap()).is_some());

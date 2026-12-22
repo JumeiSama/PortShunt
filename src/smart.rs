@@ -27,6 +27,16 @@ struct Target {
     id: String,
 }
 impl Target {
+    // 独立前置只适用于对应固定端口。复制终端节点的身份，与相同节点的公共
+    // 路径并存，防止一轮内两个请求互相覆盖拨号依赖。
+    fn probe_id(&self) -> &str {
+        if self.name.starts_with("scout-") {
+            &self.name
+        } else {
+            &self.id
+        }
+    }
+
     fn new(kernel: Kernel, id: &str) -> Self {
         Self {
             kernel,
@@ -34,6 +44,44 @@ impl Target {
             name: alias(id),
         }
     }
+}
+
+// 自动选路只检测本轮的显式候选，最多 36 个目标，使用与手动测速相同的
+// 连接复用校验。这里组装临时快照，不会切换系统代理或干扰另一批手动测速。
+fn probe_state(state: &AppState, targets: &HashSet<Target>) -> Option<AppState> {
+    let mut draft = AppState::default();
+    draft.selection.source = "manual".to_owned();
+    draft.selection.mode = Mode::Global;
+    draft.settings.network = state.settings.network.clone();
+    let mut included = HashSet::new();
+    for t in targets {
+        let exit = state.nodes.iter().find(|n| n.id == t.id)?;
+        let via = if t.name.starts_with("scout-") {
+            state.advanced.ports.get(&t.id)?.via.as_deref()
+        } else {
+            None
+        };
+        let path = advanced::path(state, exit, via).ok()?;
+        let mut prior = None;
+        for node in path {
+            let id = if node.id == t.id {
+                t.probe_id()
+            } else {
+                &node.id
+            };
+            if included.insert(id.to_owned()) {
+                let mut entry = node.clone();
+                entry.id = id.to_owned();
+                entry.subscription_id = None;
+                if let Some(parent) = prior {
+                    draft.advanced.links.insert(entry.id.clone(), parent);
+                }
+                draft.nodes.push(entry);
+            }
+            prior = Some(id.to_owned());
+        }
+    }
+    Some(draft)
 }
 
 struct Policy {
@@ -253,13 +301,6 @@ impl Round {
             && self.fixed == Self::fixed_endpoint(manager)
             && self.signature == Self::signature(state)
     }
-    fn endpoint(&self, kernel: Kernel) -> &Endpoint {
-        match kernel {
-            Kernel::Fixed => self.fixed.as_ref(),
-            Kernel::System => self.system.as_ref(),
-        }
-        .unwrap()
-    }
 }
 
 #[derive(Clone)]
@@ -469,17 +510,53 @@ impl CoreManager {
             (round, all)
         };
         let (page, targets) = schedule(&all, tick);
+        // 订阅更新或内核重启后放弃旧轮次。内核控制 API 无法证明第二次请求是否
+        // 复用连接，因此使用短生命周期的隔离内核；没有智能候选时不会启动它。
+        let manager = self.clone();
+        let draft = {
+            let Ok(_guard) = self.lifecycle.try_lock() else {
+                return true;
+            };
+            let state = self.store.data.read().unwrap();
+            if !round.fresh(self, &state) {
+                return true;
+            }
+            probe_state(&state, &targets)
+        };
+        let Some(draft) = draft else { return true };
+        let Ok(Ok(ep)) = tokio::task::spawn_blocking(move || {
+            let _guard = manager.lifecycle.lock().unwrap();
+            let uplink = manager.uplink.lock().unwrap().clone();
+            manager.prepare_probe(&draft, uplink.as_deref())
+        })
+        .await
+        else {
+            return true;
+        };
         let measured = stream::iter(targets)
             .map(|target| {
-                let ep = round.endpoint(target.kernel);
+                let proxy = ep.proxy(target.probe_id());
                 async move {
-                    let result = advanced::measure(ep, &target.name, advanced::TARGET).await;
+                    let result = match proxy {
+                        Ok(proxy) => {
+                            match crate::jobs::probe(proxy, crate::jobs::DEFAULT_TARGET).await {
+                                Ok(value) if value.first_ms.is_some() => Ok(Some(value.ms)),
+                                Ok(_) => Err("仅首连"),
+                                Err(_) => Ok(None),
+                            }
+                        }
+                        Err(_) => Err("测速入口不可用"),
+                    };
                     (target, result)
                 }
             })
             .buffer_unordered(CONCURRENT)
             .collect::<Vec<_>>()
             .await;
+        if !ep.live() {
+            return true;
+        }
+        drop(ep);
         let samples = {
             let Ok(_guard) = self.lifecycle.try_lock() else {
                 return true;
@@ -631,6 +708,28 @@ mod tests {
         assert_eq!(seen.len(), 25 * 46);
     }
     #[test]
+    fn independent_and_shared_paths_stay_distinct_in_one_round() {
+        let mut state=AppState{nodes:crate::parser::parse_import("proxies: [{name: A,type: http,server: 127.0.0.1,port: 1},{name: B,type: http,server: 127.0.0.1,port: 2},{name: C,type: http,server: 127.0.0.1,port: 3}]", None).unwrap(),..Default::default()};
+        let id = state.nodes[0].id.clone();
+        let relay = state.nodes[1].id.clone();
+        let private = state.nodes[2].id.clone();
+        state.advanced.links.insert(id.clone(), relay.clone());
+        state.advanced.ports.entry(id.clone()).or_default().via = Some(private.clone());
+        let shared = Target::new(Kernel::System, &id);
+        let dedicated = Target {
+            kernel: Kernel::Fixed,
+            name: advanced::scout(&state.nodes[0]),
+            id,
+        };
+        let targets = HashSet::from([shared.clone(), dedicated.clone()]);
+        let draft = probe_state(&state, &targets).unwrap();
+        assert_eq!(draft.advanced.links[shared.probe_id()], relay);
+        assert_eq!(draft.advanced.links[dedicated.probe_id()], private);
+        assert_eq!(draft.nodes.len(), 4);
+        assert!(Catalog::new(&draft).config(&draft, 0).is_ok());
+    }
+
+    #[test]
     fn no_automatic_selection_without_explicit_candidates() {
         let mut s=AppState{nodes:crate::parser::parse_import("proxies: [{name: A,type: http,server: 127.0.0.1,port: 1},{name: B,type: http,server: 127.0.0.1,port: 2}]",None).unwrap(),running:true,..Default::default()};
         s.nodes[0].enabled = true;
@@ -672,7 +771,7 @@ mod tests {
             .candidates
             .push(candidate.clone());
         *store.data.write().unwrap() = s.clone();
-        let ep = manager.probe_endpoint(s, "manual").unwrap();
+        let ep = manager.probe_endpoint(s, "manual").unwrap().control();
         select(&ep, "default", &candidate).await.unwrap();
         let data = advanced::control(&ep, reqwest::Method::GET, &alias("default"))
             .unwrap()

@@ -401,7 +401,10 @@ fn routes(state: &AppState, delays: &HashMap<String, u64>) -> Routes {
         if let Some(ms) = delays.get(&node.id) {
             name.push_str(&format!("   {ms} ms"));
         } else if let Some(ms) = node.delay_ms {
-            if ms >= 0 {
+            // 只有首连的旧记录不与复用读数混排。
+            if ms >= 0 && node.first_delay_ms.is_none() {
+                name.push_str(language.text("   仅首连", "   First only"));
+            } else if ms >= 0 {
                 name.push_str(&format!("   {ms} ms"));
             } else {
                 name.push_str(language.text("   超时", "   Timed out"));
@@ -668,6 +671,7 @@ fn revision(state: &AppState, delays: &HashMap<String, u64>) -> u64 {
             &node.subscription_id,
             node.favorite,
             node.delay_ms,
+            node.first_delay_ms,
             delays.get(&node.id),
         )
             .hash(&mut hash);

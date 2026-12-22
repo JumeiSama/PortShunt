@@ -5,8 +5,11 @@ extern "C" bool portshunt_icon(const char *path, unsigned char *rgba) {
     @autoreleasepool {
         NSString *file = [NSString stringWithUTF8String:path];
         NSRange app = [file rangeOfString:@".app/"];
-        if (app.location == NSNotFound) return false;
-        NSString *bundle = [file substringToIndex:NSMaxRange(app)-1];
+        // C++14。历史榜可能只有已安装的 .app 包路径，实时连接则给出包内可执行文件。
+        // 最外层包名能让浏览器的多个 Helper 和主应用共用图标。
+        if (app.location == NSNotFound && ![file hasSuffix:@".app"]) return false;
+        NSString *bundle = app.location == NSNotFound ? file : [file substringToIndex:NSMaxRange(app)-1];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:bundle]) return false;
         NSImage *image = [[[NSWorkspace sharedWorkspace] iconForFile:bundle] copy];
         if (!image) return false;
         // 固定 sRGB 与预乘透明度，后台采样不接触任何窗口或主线程的图形上下文。

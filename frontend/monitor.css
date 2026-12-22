@@ -99,3 +99,14 @@ span.app-badge { background:var(--primary-soft); color:var(--primary); }
   #requestState button {padding:7px 10px}
   #buildFilter {margin-inline:14px}
 }
+
+/* 只给应用排行插入图标，固定数字和柱形的起点，避免长进程名挤动右侧列。 */
+.history-row b:has(.app-badge) { display:flex; gap:10px; align-items:center; min-width:0; }
+.history-row .app-badge { flex:none; width:26px; height:26px; border-radius:0; }
+.history-row:has(.app-badge) { padding-block:11px; }
+.app-badge.fallback { border-radius:0; }
+@media(max-width:740px) {
+  .history-row { padding-inline:12px; gap:6px; grid-template-columns:20px minmax(0,1.6fr) minmax(0,1fr) 46px 70px; }
+  .history-row b:has(.app-badge) { gap:6px; }
+  .history-row .app-badge { width:22px; height:22px; }
+}

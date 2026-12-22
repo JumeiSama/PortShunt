@@ -21,7 +21,9 @@ Geographic data is fetched on demand from [MetaCubeX/meta-rules-dat](https://git
 The application verifies the published SHA-256 digests of `geoip.dat`, `geosite.dat`, and `GeoLite2-ASN.mmdb`.
 The installers do not bundle these databases. Refer to the upstream repository for data sources and attribution.
 
-Online exit checks use address-only replies from icanhazip.com and ident.me.
+The dashboard includes [Circle Flags](https://github.com/HatScripts/circle-flags) by HatScripts, distributed under the [MIT license](frontend/flags-license.txt). The SVGs in `frontend/regions.css` are bundled locally. Region codes in `src/regions.txt` were exported using the system ICU country list and ISO3 country names.
+
+Online exit checks use address-only replies from icanhazip.com and ident.me. IPQuery reports the visitor’s region. When unavailable, the app requests the same kind of self-lookup from api.country.is without sending an IP as a parameter.
 The [DROP datasets](https://www.spamhaus.org/blocklists/do-not-route-or-peer/)
 are copyright The Spamhaus Project SLU, subject to the [DROP terms](https://www.spamhaus.org/drop/terms/).
 The app caches the original files with their metadata, not individual IP lookup results.

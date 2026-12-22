@@ -147,6 +147,10 @@ impl Upstream {
 // 只协商 SOCKS5 的认证方式，不发送 CONNECT 目的地址。单纯 TCP connect 成功只说明
 // 内核队列还有空间，接收任务停摆时也会成功。读写均有上限，避免自检本身阻塞恢复。
 pub(crate) fn handshake(port: u16) -> bool {
+    check_method(port, 0)
+}
+// 普通入口仍须接受无认证的本机握手，临时测速入口必须选择用户名/口令认证。
+pub(super) fn check_method(port: u16, method: u8) -> bool {
     let wait = Duration::from_millis(850);
     let Ok(mut stream) = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), wait) else {
         return false;
@@ -155,10 +159,10 @@ pub(crate) fn handshake(port: u16) -> bool {
     stream
         .set_write_timeout(Some(wait))
         .and_then(|_| stream.set_read_timeout(Some(wait)))
-        .and_then(|_| stream.write_all(&[5, 1, 0]))
+        .and_then(|_| stream.write_all(&[5, 1, method]))
         .and_then(|_| stream.read_exact(&mut answer))
         .is_ok()
-        && answer == [5, 0]
+        && answer == [5, method]
 }
 
 #[derive(Default)]

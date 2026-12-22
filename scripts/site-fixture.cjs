@@ -133,15 +133,15 @@ function response(url, body = {}, platform) {
           rule: i === 2 ? 'DOMAIN-SUFFIX' : 'MATCH', route: i === 2 ? ['DIRECT'] : ['香港 01', '亚洲线路'], download: (18 - i * 3) * MB, upload: (200 + i * 42) * 1024,
         })) };
     case '/api/rules': return { source: 'personal', overrides: ['DOMAIN-SUFFIX,team.example,全球线路'], rules };
-    case '/api/diagnostics/exit': return { reports: [{ ip: '192.0.2.85', family: 4, asn: 64500, org: 'Example Network' }],
-      rating: { ip: '192.0.2.85', value: 70, rated: 1, deductions: ['数据中心 −20'], signals: [], sources: ['网络属性', '网段名单', '近期记录'] } };
+    case '/api/diagnostics/exit': return { reports: [{ ip: '192.0.2.85', family: 4, asn: 64500, country:'HK', org: 'Example Network' }],
+      rating: { ip: '192.0.2.85', value: 70, maximum: 90, rated: 1, deductions: ['数据中心 −20'], signals: ['数据中心'], sources: ['网络属性', '网段名单', '近期记录'] } };
     case '/api/diagnostics/services': return { services: [
       { name: 'Netflix', status: '片目可见', state: 'reachable', region: 'SG', detail: '无需登录即可查看该片目；这不能确认会员播放权益或其他片目的可用性。' },
-      { name: 'ChatGPT', status: '入口可达', state: 'reachable', detail: '已识别服务官方公开页面，免登录检测完成；不代表地区、账号或付费功能全部可用。' },
+      { name: 'ChatGPT', status: '入口可达', state: 'reachable', observed:{ip:'192.0.2.86',region:'JP'}, detail: '已识别服务官方公开页面，免登录检测完成；不代表地区、账号或付费功能全部可用。' },
       { name: 'Disney+', status: '地区限制', state: 'limited', detail: '服务返回了明确的地区限制；无需登录即可识别。' },
       { name: 'Claude', status: '检测受阻', state: 'uncertain', detail: '匿名请求遇到站点验证，无法确认服务可用性；检测不会要求登录或绕过验证。' },
       { name: 'YouTube', status: '订阅页可见', state: 'reachable', region: 'HK', detail: '无需登录即可查看 YouTube Premium 页面；不代表账号可订阅或已获得会员权益。' },
-      { name: 'Gemini', status: '入口可达', state: 'reachable', detail: '已识别服务官方公开页面，免登录检测完成；不代表地区、账号或付费功能全部可用。' },
+      { name: 'Gemini', status: '入口可达', state: 'reachable', region:'US', detail: '已识别服务官方公开页面，免登录检测完成；不代表地区、账号或付费功能全部可用。' },
     ] };
     case '/api/validate': return { skipped: 0 };
     case '/api/update/preference': return { enabled: false };

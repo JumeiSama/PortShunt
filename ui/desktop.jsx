@@ -65,6 +65,7 @@ function mountSwitches() {
     toggle(byId('serviceButton'), '多端口代理', 'rail'),
     toggle(byId('switchTun'), 'TUN', 'system-tun'),
     toggle(byId('dashTun'), '虚拟网卡 TUN', 'switch-tile'),
+    toggle(byId('dashLan'), '局域网代理', 'lan-switch'),
     ...Array.from(document.querySelectorAll('.setting-toggle'), label =>
       toggle(label, label.querySelector('b').textContent, 'preference'))
   ];

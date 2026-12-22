@@ -400,13 +400,16 @@
     const steps = result.ids.map((id,index) => {
       const end = index === result.ids.length-1, n = map.get(id);
       const sample = chainResults[testId]?.[id];
-      const label = sample===undefined ? '单独测试' : sample===null ? '测试失败' : sample+' ms';
+      const first = sample?.first;
+      const failed = sample && !sample.ms && !first;
+      const label = !sample ? '单独测试' : failed ? '测试失败' : sample.ms ? sample.ms+' ms' : '仅首连';
+      const hint = first ? ' title="'+h(t('首连 '+first+' ms'))+'"' : '';
       const canEdit = n && !end && id!==draft.owner;
       return `<li>
         <div class="rs-hop-label">${tr(end?'出口':'中转')} ${index+1}</div>
         <b title="${h(n?nodeLabel(n):'')}">${h(n?.name || t('失效节点'))}</b>
         <small>${h(n?nameOf(n):'')}</small>
-        <div class="rs-hop-actions">${button('probe',label,'link-button'+(sample===null?' route-broken':''),`data-id="${h(id)}"${disabled(!!result.error)}`)}
+        <div class="rs-hop-actions">${button('probe',label,'link-button'+(failed?' route-broken':''),`data-id="${h(id)}"${hint}${disabled(!!result.error)}`)}
         ${canEdit?button('edit-hop','编辑','link-button',`data-id="${h(id)}"`):''}</div></li>`;
     }).join('');
     $('rsPath').innerHTML = line + `<ol class="rs-steps"><li class="rs-device"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 21h10M12 17v4"/></svg>${tr('本机')}</li>${steps}</ol>`;
@@ -424,9 +427,10 @@
     try {
       const candidate = testId === draft.owner ? null : testId;
       const result = await post('test',{revision:data.revision,route:draft,through,candidate});
-      chainResults[testId] = {...chainResults[testId],...result.delays};
+      const readings = Object.entries(result.delays).map(([id,ms])=>[id,{ms,first:result.firstDelays?.[id]}]);
+      chainResults[testId] = {...chainResults[testId],...Object.fromEntries(readings)};
       drawPath();
-      const failed = Object.values(result.delays).some(delay=>delay===null);
+      const failed = readings.some(([,v])=>!v.ms && !v.first);
       report(t(failed?'部分节点测试失败，请检查上游。':'链路测试完成'),failed);
     } catch(err) { report(err.message,true); }
     finally { working(false); }

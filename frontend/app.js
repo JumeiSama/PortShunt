@@ -138,13 +138,14 @@ document.querySelectorAll("[data-goto]").forEach((button) => button.addEventList
 // 网卡可能在睡眠、换 Wi-Fi 后改变。只在相关页面随状态轮询读取，不把地址写进配置或备份。
 let readingLan = false;
 async function refreshLan() {
-  if (readingLan || !document.querySelector("#view-settings.active, #view-nodes.active")) return;
+  if (readingLan || !document.querySelector("#view-settings.active, #view-nodes.active, #view-dashboard.active")) return;
   readingLan = true;
   let entries = [], error = "";
   try { entries = await api("/lan"); }
   catch (e) { error = e.message; }
   finally { readingLan = false; }
 
+  syncDashboardLan(entries, error);
   const list = $("lanAddresses"), select = $("addressHost"), previous = select.value;
   const choices = [["127.0.0.1", "本机 · 127.0.0.1"]];
   if (appState.settings.allowLan) {
@@ -174,7 +175,12 @@ $("showLan").onclick = () => {
   $("lanRow").focus({preventScroll:true});
 };
 function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
-function delayLabel(node) { return node.delayMs == null ? "未测试" : node.delayMs < 0 ? "连接失败" : `${node.delayMs} ms`; }
+function delayLabel(node) {
+  if (node.delayMs == null) return "未测试";
+  if (node.delayMs < 0) return "连接失败";
+  // 旧版只保存首轮值，没法证明连接复用。主读数与首页、托盘采用相同口径。
+  return node.firstDelayMs == null ? "仅首连" : node.delayMs + " ms";
+}
 // 本地握手只能确认内核接收请求。拨号结果由实际连接产生，空闲时不推断远端可用。
 function fixedStatus(node) {
   const blocked=appState.advanced?.blocked?.[node.id];
@@ -191,22 +197,21 @@ function fixedStatus(node) {
 // 工具栏与表格都使用同一份内联图形。只读取静态 SVG，避免字形、字宽随
 // Windows 字体回退而变化，也避免每次渲染节点时重复查询和序列化路径。
 const favoriteIcon = $("favoritesOnly").querySelector("svg").outerHTML;
-const portDelayHint = $("testButton").title;
 function portDelay(node) {
   const ms = node.delayMs;
   const value = escapeHtml(delayLabel(node));
   if (ms == null || ms < 0) return `<td class="${ms < 0 ? "delay-bad" : "muted"}">${value}</td>`;
   // 成功收到 204 只表示可达。慢速的成功值也要有提示，不能把数秒的延迟染成绿色。
   const tone = ms >= 1000 ? "delay-bad" : ms >= 300 ? "delay-slow" : "delay-good";
-  const paired = node.firstDelayMs != null;
-  const note = paired ? `首连 ${escapeHtml(node.firstDelayMs)} ms` : "仅首连";
-  const title = paired ? portDelayHint : "仅获得首次请求的有效结果，包含建连和握手时间。";
-  return `<td class="port-delay ${tone}" title="${escapeHtml(title)}">${value}<small>${note}</small></td>`;
+  if (node.firstDelayMs == null) return `<td class="port-delay muted" title="首连 ${escapeHtml(ms)} ms">${value}</td>`;
+  const title = "首连 " + node.firstDelayMs + " ms";
+  return `<td class="port-delay ${tone}" title="${escapeHtml(title)}">${value}</td>`;
 }
 
 function nodeRow(node, selectable) {
   const id = escapeHtml(node.id);
-  const host = $("addressHost").value;
+  // 选择网卡只影响允许共享的端口，不能给单独设为“仅本机”的端口展示局域网地址。
+  const host = node.lanAllowed===false ? "127.0.0.1" : $("addressHost").value;
   const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node, host))}" title="复制代理地址">${escapeHtml(addressFor(node, host))} ⧉</button>` : "<span class=muted>未分配</span>";
   const fixed=selectable && scope==="selected";
   const health=fixedStatus(node);
@@ -419,7 +424,7 @@ document.querySelector('.main-area').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
     button.classList.add('copied');
-    notify(button.classList.contains('lan-copy') ? '局域网 IP 已复制' : '代理地址已复制');
+    notify(button.matches('.lan-copy,#dashIp') ? '局域网 IP 已复制' : '代理地址已复制');
     setTimeout(() => button.classList.remove('copied'), 1200);
   } catch { notify(`代理地址：${button.dataset.copy}`); }
 });
@@ -607,6 +612,7 @@ function editSubscription(sub) {
 // 状态文字与开关都从后端回读，避免授权取消或托盘操作时界面先行显示成功。
 let portsBusy = false;
 function syncPortsSwitch() {
+  syncDashboardSwitches();
   const button = $("serviceButton"), on = appState.running;
   const count = appState.nodes.filter(n=>n.listening).length;
   button.disabled = portsBusy;
@@ -725,6 +731,7 @@ $("searchNodes").addEventListener("input", () => renderNodes());
 $("testButton").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
+  syncDashboardSwitches();
   try {
     const result = await api("/test", { method: "POST", body: {} });
     const failed = result.results.filter((item) => !item.success).length;
@@ -733,7 +740,7 @@ $("testButton").addEventListener("click", async (event) => {
     notify(firstFailure?.error ? `${summary}。${firstFailure.error}` : summary);
     await refresh();
   } catch (error) { notify(error.message); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; syncDashboardSwitches(); }
 });
 
 $("addSubscription").addEventListener("click", async (event) => {
@@ -884,7 +891,7 @@ $("toggleTheme").onclick = async () => {
 
 settingsForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (saveButton.disabled) return;
+  if (saveButton.disabled || lanSaving) return;
   clearTimeout(noticeTimer);
   // 在禁用按钮前读取完整表单。快照只包含偏好，避免把旧的规则编辑结果一起发回。
   const settings = {
@@ -905,6 +912,7 @@ settingsForm.addEventListener("submit", async (event) => {
   showSaveState(true);
   if (savingPreferences) return;
   savingPreferences = true;
+  syncDashboardSwitches();
   try {
     // 只排队明确点击过保存的最新快照。请求串行，防止慢响应把新值覆盖成旧值。
     while (queuedPreferences) {
@@ -931,6 +939,7 @@ settingsForm.addEventListener("submit", async (event) => {
     }
   } finally {
     savingPreferences = false;
+    syncDashboardSwitches();
     showSaveState(false);
     // /state 还会读取系统代理和端口，慢查询不应延长保存按钮的禁用时间。
     void refresh();

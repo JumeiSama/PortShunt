@@ -185,7 +185,10 @@ async fn real_core_chained_system_probe_and_fixed_hot_reload() {
         .unwrap();
     let target = "http://example.invalid/ok";
     for id in ["A", "B"] {
-        assert!(measure(&ep, &alias(id), target).await.unwrap().is_some());
+        let sample = crate::jobs::probe(ep.proxy(id).unwrap(), target)
+            .await
+            .unwrap();
+        assert!(sample.first_ms.is_none(), "上游明确关闭了连接");
     }
     let fetch = |port| async move {
         let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).unwrap();

@@ -224,7 +224,6 @@ async fn test(
         n.subscription_id = None;
         ids.contains(&n.id)
     });
-    state.settings.network.unified_delay = true;
     let cores = context.cores.clone();
     let ep = tokio::task::spawn_blocking(move || cores.probe_endpoint(state, "manual"))
         .await
@@ -238,16 +237,23 @@ async fn test(
     {
         let ep = ep.clone();
         tasks.spawn(async move {
-            let result = advanced::measure(&ep, &alias(&id), advanced::TARGET).await;
+            let result = match ep.proxy(&id) {
+                Ok(proxy) => crate::jobs::probe(proxy, crate::jobs::DEFAULT_TARGET).await,
+                Err(error) => Err(error),
+            };
             (id, result)
         });
     }
     let mut delays = json!({});
+    let mut first = json!({});
     while let Some(result) = tasks.join_next().await {
-        let (id, delay) = result.map_err(|_| "测速任务中断")?;
-        delays[id] = json!(delay?);
+        let (id, result) = result.map_err(|_| "测速任务中断")?;
+        // 有首连无复用依然说明该跳可达。独立返回两列，界面才能区分它和真实连接失败。
+        let sample = result.ok();
+        delays[&id] = json!(sample.as_ref().and_then(|v| v.first_ms.map(|_| v.ms)));
+        first[&id] = json!(sample.map(|v| v.first_ms.unwrap_or(v.ms)));
     }
-    Ok(json!({"delays":delays}))
+    Ok(json!({"delays":delays,"firstDelays":first}))
 }
 
 async fn run(context: &AppContext, command: Command) -> Result<Value, String> {

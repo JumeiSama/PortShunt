@@ -1,6 +1,6 @@
 //! 节点延迟走独立的测量内核，不干扰运行中的代理。
 use super::*;
-use crate::profile::{Catalog, alias};
+use crate::profile::Catalog;
 use url::{Host, Url};
 
 #[derive(Deserialize)]
@@ -8,8 +8,6 @@ pub(super) struct Delay {
     id: String,
     source: String,
     url: String,
-    // 未指定时保持新版本的统一延迟口径。显式 false 可与包含建连的首次请求对比。
-    unified: Option<bool>,
 }
 
 fn public_target(input: &str) -> Result<Url, &'static str> {
@@ -54,10 +52,7 @@ pub(super) async fn delay(
     Json(req): Json<Delay>,
 ) -> Result<Json<Value>, ApiError> {
     let url = public_target(&req.url).map_err(ApiError::bad_request)?;
-    let mut state = context.store.snapshot();
-    // 只改临时实例的快照。网络偏好进入实例的复用标记，切换口径会自动更换实例，
-    // 不影响正式代理组的定时健康检查和正在传输的连接。
-    state.settings.network.unified_delay = req.unified.unwrap_or(true);
+    let state = context.store.snapshot();
     let catalog = Catalog::new(&state);
     if catalog.source != req.source || !catalog.contains(&req.id) {
         return Err(ApiError::bad_request("节点或订阅已变更，请刷新后重试"));
@@ -103,58 +98,30 @@ pub(super) async fn delay(
         .await
         .map_err(|_| ApiError::internal("测速任务中断"))?
         .map_err(ApiError::bad_request)?;
-    let builder = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10));
-    #[cfg(unix)]
-    let builder = builder.unix_socket(ep.path.clone());
-    let client = builder
-        .build()
-        .map_err(|_| ApiError::internal("无法创建测速连接"))?;
-    let base = if ep.secret.is_empty() {
-        "localhost".to_owned()
-    } else {
-        ep.path.display().to_string()
+    let proxy = ep.proxy(&req.id).map_err(ApiError::internal)?;
+    let sample = match crate::jobs::probe(proxy, url.as_str()).await {
+        Ok(sample) => sample,
+        Err(error) => {
+            // 内核进程退出是本机故障，不把这次失联记为远端节点失败。
+            if ep.live() {
+                record(None);
+            }
+            return Err(ApiError::bad_request(error));
+        }
     };
-    // 通过编码器添加完整目标，网址里的 &、? 不得成为控制接口的参数。
-    let mut request = client
-        .get(format!("http://{base}/proxies/{}/delay", alias(&req.id)))
-        .query(&[("timeout", "7000"), ("url", url.as_str())]);
-    if !ep.secret.is_empty() {
-        request = request.bearer_auth(ep.secret);
+    // 只允许确认复用的读数进入排序、托盘和智能选路。未复用不等于节点不可达。
+    if let Some(first) = sample.first_ms {
+        record(Some(sample.ms));
+        context
+            .cores
+            .tray_delays
+            .lock()
+            .unwrap()
+            .insert(req.id, sample.ms);
+        Ok(Json(json!({"delay":sample.ms,"firstDelayMs":first})))
+    } else {
+        Ok(Json(json!({"delay":null,"firstDelayMs":sample.ms})))
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|_| ApiError::bad_request("测速内核未响应"))?;
-    // 只统计收到内核确认的外部测速失败。取消、探测内核不可达或数据错误不能归咎于节点。
-    if matches!(
-        response.status(),
-        StatusCode::GATEWAY_TIMEOUT | StatusCode::SERVICE_UNAVAILABLE
-    ) {
-        record(None);
-    }
-    if response.status() == StatusCode::GATEWAY_TIMEOUT {
-        return Err(ApiError::bad_request("测速超时"));
-    }
-    let data = response
-        .error_for_status()
-        .map_err(|_| ApiError::bad_request("节点无法访问测速网址"))?
-        .json::<Value>()
-        .await
-        .map_err(|_| ApiError::bad_request("测速响应无效"))?;
-    let delay = data["delay"]
-        .as_u64()
-        .filter(|v| *v > 0)
-        .ok_or_else(|| ApiError::bad_request("未获得有效延迟"))?;
-    record(Some(delay));
-    context
-        .cores
-        .tray_delays
-        .lock()
-        .unwrap()
-        .insert(req.id, delay);
-    Ok(Json(json!({"delay":delay})))
 }
 
 #[cfg(test)]
@@ -181,7 +148,7 @@ mod tests {
         store.data.write().unwrap().nodes.push(node);
         let received = tokio::spawn(async move {
             // 同一个模拟上游的首包需要 430 ms，复用连接后的请求只需 45 ms。
-            // 两次实验唯一变化是统一延迟设置，避免把公网波动或启动内核的开销算进断言。
+            // 第一轮上游主动断开，不能拿首连代替；第二轮才在原连接上收到两个响应。
             for rounds in [1, 2] {
                 let (stream, _) = listener.accept().await.unwrap();
                 let mut reader = BufReader::new(stream);
@@ -208,7 +175,11 @@ mod tests {
                     tokio::time::sleep(Duration::from_millis(if i == 0 { 430 } else { 45 })).await;
                     reader
                         .get_mut()
-                        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n")
+                        .write_all(if rounds == 1 {
+                            b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
+                        } else {
+                            b"HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n"
+                        })
                         .await
                         .unwrap();
                     i += 1;
@@ -220,22 +191,24 @@ mod tests {
             cores: cores.clone(),
         };
         let mut samples = Vec::new();
-        for unified in [Some(false), None] {
+        for _ in 0..2 {
             let req = Delay {
                 id: id.clone(),
                 source: "manual".into(),
                 url: "http://example.org/ok?a=1&b=2".into(),
-                unified,
             };
             let result = delay(State(ctx.clone()), Json(req))
                 .await
                 .map_err(|e| e.message)
                 .unwrap();
-            samples.push(result.0["delay"].as_u64().unwrap());
+            samples.push(result.0);
         }
         received.await.unwrap();
-        println!("first={} ms unified={} ms", samples[0], samples[1]);
-        assert!(samples[0] >= 420 && samples[1] >= 40 && samples[1] < samples[0]);
+        println!("samples={samples:?}");
+        assert!(samples[0]["delay"].is_null());
+        let first = samples[1]["firstDelayMs"].as_u64().unwrap();
+        let reused = samples[1]["delay"].as_u64().unwrap();
+        assert!(first >= 420 && reused >= 40 && reused < first);
         assert_eq!(store.quality.lock().unwrap().summary(&id).samples, 0);
         assert!(cores.system_endpoint().is_none());
         assert!(!store.snapshot().running);
@@ -243,6 +216,81 @@ mod tests {
         drop(cores);
         let _ = std::fs::remove_dir_all(root);
     }
+    // 两个上游各只接受一条连接，并在同一条连接上读取两次不同阶段的 HEAD。
+    // 请求路径按节点分配，如果认证路由串线或误用默认代理，服务端会立即报错。
+    #[cfg(all(
+        any(windows, target_os = "macos", target_os = "linux"),
+        not(feature = "signed-helpers")
+    ))]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn concurrent_probes_keep_their_own_authenticated_route() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+        async fn serve(listener: TcpListener, path: &str) {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(stream);
+            for stage in 0..3 {
+                let mut first = String::new();
+                assert!(reader.read_line(&mut first).await.unwrap() > 0);
+                if stage == 0 {
+                    assert!(first.starts_with("CONNECT example.org:80 "), "{first}");
+                } else {
+                    assert!(first.starts_with(&format!("HEAD /{path} ")), "{first}");
+                }
+                loop {
+                    let mut line = String::new();
+                    assert!(reader.read_line(&mut line).await.unwrap() > 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                }
+                let reply = if stage == 0 {
+                    "HTTP/1.1 200 Connection Established\r\n\r\n"
+                } else {
+                    "HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n"
+                };
+                reader.get_mut().write_all(reply.as_bytes()).await.unwrap();
+            }
+        }
+        let root = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(root.join("state.json"));
+        let manager = CoreManager::new(store.clone());
+        let a = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let b = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let config = format!(
+            "proxies:\n  - {{name: a, type: http, server: 127.0.0.1, port: {}}}\n  - {{name: b, type: http, server: 127.0.0.1, port: {}}}",
+            a.local_addr().unwrap().port(),
+            b.local_addr().unwrap().port()
+        );
+        let nodes = parse_import(&config, None).unwrap();
+        store.data.write().unwrap().nodes = nodes.clone();
+        let ep = manager.probe_endpoint(store.snapshot(), "manual").unwrap();
+        let pa = ep.proxy(&nodes[0].id).unwrap();
+        let pb = ep.proxy(&nodes[1].id).unwrap();
+        // 更换缓存后，已经取到句柄的请求应仍能正确完成。
+        let mut other = store.snapshot();
+        other.nodes.pop();
+        let _other = manager.probe_endpoint(other, "manual").unwrap();
+        let (ra, rb, (), ()) = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(
+                crate::jobs::probe(pa, "http://example.org/one"),
+                crate::jobs::probe(pb, "http://example.org/two"),
+                serve(a, "one"),
+                serve(b, "two")
+            )
+        })
+        .await
+        .unwrap();
+        assert!(ra.unwrap().first_ms.is_some() && rb.unwrap().first_ms.is_some());
+        assert!(
+            crate::jobs::probe(ep.proxy("missing").unwrap(), "http://example.invalid/")
+                .await
+                .is_err()
+        );
+        drop((ep, _other, manager));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn reject_ambiguous_targets_and_private_literals() {
         for input in [

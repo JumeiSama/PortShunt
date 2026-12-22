@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/glass.css">
   <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/regions.css">
   <link rel="stylesheet" href="/monitor.css">
   <link rel="stylesheet" href="/advanced.css">
   <link rel="stylesheet" href="/health.css">
@@ -138,13 +139,29 @@
             <section class="tile outlet">
               <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
               <button class="outlet-name" data-goto="system" title="打开系统代理，切换线路"><strong id="systemOverview">未选择节点</strong><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
-              <p id="routeDetail"></p>
               <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
             </section>
             <section class="tile wide dash-ports">
-              <div class="tile-head"><h2>固定端口 <span id="dashboardCount"></span></h2><button class="link-button" data-goto="nodes" data-tab="selected">管理端口 ↗</button></div>
-              <div id="dashboardRows"></div>
-              <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
+              <div class="lan-tools">
+                <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" title="共享固定端口，系统代理仍仅限本机">局域网代理<i></i></button>
+                <div class="lan-address">
+                  <select id="dashNetwork" aria-label="局域网网卡" hidden></select>
+                  <button class="copy-address" id="dashIp" title="复制局域网 IP" disabled>—</button>
+                </div>
+              </div>
+              <div class="tile-head port-heading">
+                <h2 id="portHeading">固定端口 <span id="dashboardCount"></span></h2>
+                <input type="search" id="dashSearch" placeholder="搜索端口或节点" aria-label="搜索端口或节点" hidden>
+                <button class="link-button" id="dashTest" hidden>测速</button>
+                <button class="link-button" id="dashManage" data-goto="nodes" data-tab="selected">管理端口 ↗</button>
+              </div>
+              <div id="dashboardRows" role="group" aria-labelledby="portHeading"></div>
+              <div id="dashCommands" class="action-strip" hidden></div>
+              <div class="port-actions">
+                <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
+                <button id="dashStart" class="link-button" hidden>启动多端口代理</button>
+                <button id="dashExpand" class="link-button" aria-controls="dashboardRows" aria-expanded="false" hidden>展开列表</button>
+              </div>
             </section>
             <div class="tile route-bar" role="group" aria-label="系统分流">
               <div class="switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
@@ -213,7 +230,6 @@
           <section class="tile wide service-tile">
             <div class="tile-head"><h2>流媒体与 AI 检测</h2><span id="serviceScope"></span><button class="icon-action" id="refreshServices" aria-label="刷新服务检测" title="刷新服务检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <div id="serviceResults" role="status"></div>
-            <small id="serviceNote">免登录检测</small>
           </section>
           <section class="tile wide usage-tile">
             <div class="tile-head"><h2>总用量</h2><strong id="usageTotal">—</strong><span id="usageSource"></span></div>
@@ -264,7 +280,7 @@
           <button class="button button-primary button-small" id="groupTest">全部测速</button>
         </div>
         <div class="action-strip" id="delayTools">
-          <select id="delayKind" aria-label="测速方式" title="统一延迟优先测复用连接后的第二次请求，首次请求包含建连时间。"><option value="unified">统一延迟</option><option value="cold">首次请求</option></select>
+          <span class="delay-method" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">复用延迟</span>
           <input type="url" id="delayUrl" maxlength="2048" spellcheck="false" autocomplete="off" list="delayUrls" aria-label="自定义测速网址">
           <datalist id="delayUrls"><option value="https://www.gstatic.com/generate_204"><option value="https://www.apple.com/library/test/success.html"><option value="https://www.cloudflare.com/cdn-cgi/trace"></datalist>
           <button id="resetDelay" class="link-button">恢复默认</button>
@@ -289,7 +305,7 @@
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button type="button" class="button button-small" data-read-qr>识别二维码</button><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
-          <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" title="经各监听端口请求 gstatic。主值优先显示同一连接上第二次请求的耗时，首连包含代理建连和 TLS 握手。每个端口合计限时 8 秒。" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
+          <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <p id="portHealthSummary" class="muted" hidden></p>
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
@@ -301,7 +317,7 @@
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
           </div>
-          <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="经各监听端口请求 gstatic。主值优先显示同一连接上第二次请求的耗时，首连包含代理建连和 TLS 握手。每个端口合计限时 8 秒。">延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
+          <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
       </section>
@@ -503,7 +519,7 @@
             <h2 id="timerTitle">定时任务</h2>
             <label class="preference-row"><span><b>定时刷新订阅</b><small>按各订阅上次更新时间计算，保留匹配的节点和收藏。</small></span><select id="refreshMinutes"><option value="0">关闭</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option><option value="360">每 6 小时</option><option value="720">每 12 小时</option><option value="1440">每 24 小时</option></select></label>
             <label class="preference-row"><span><b>自动测速</b><small>开启多端口代理后，定时检测各端口访问 Google 204 的延迟。</small></span><select id="testMinutes"><option value="0">关闭</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option></select></label>
-            <label class="setting-toggle"><span><b>自动检测 IP 纯净度与服务</b><small>仪表盘通过所选入口访问回显、IPQuery 及六个服务的公开页面，下载风险名单并在本机评分。离线查询不联网。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
+            <label class="setting-toggle"><span><b>自动检测 IP 纯净度与服务</b><small>仪表盘通过所选入口访问 IPQuery、IP 回显和六个服务的公开页面，按需向 country.is 查询地区。风险名单在本机匹配，离线查询不联网。</small></span><input type="checkbox" id="autoExit" checked><i></i></label>
             <label class="setting-toggle"><span><b>每日更新地理库</b><small>仅更新已下载的 GEOIP、GEOSITE 和 IP-ASN 数据库。</small></span><input type="checkbox" id="geoAuto"><i></i></label>
           </section>
           <section class="panel settings-panel" aria-labelledby="networkTitle">
@@ -512,7 +528,7 @@
             <label class="setting-toggle"><span><b>唤醒后重连</b><small>检测到约 30 秒以上的休眠后，重启正在运行的系统代理 / TUN 规则内核，保留原入口。</small></span><input type="checkbox" id="wakeRestart" checked><i></i></label>
             <label class="setting-toggle"><span><b>IPv6</b><small>允许解析和使用 IPv6 地址。修改前请先关闭 TUN。</small></span><input type="checkbox" id="ipv6"><i></i></label>
             <label class="setting-toggle"><span><b>TCP 并发连接</b><small>同时尝试多个解析地址，使用最先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label>
-            <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速可在系统代理页单独切换。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
+            <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速始终使用复用延迟。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
             <label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 的域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label>
             <label class="preference-row dns-field"><span><b>系统代理绕过列表</b><small>保留原系统例外。每行一个域名、*.域名或 IP，下次开启系统代理生效。</small></span><textarea id="bypass" rows="3" placeholder="*.example.org"></textarea></label>
             <div id="bypassPills"></div>
@@ -809,6 +825,7 @@
   <script src="/resources.js" defer></script>
   <script src="/monitor.js" defer></script>
   <script src="/diagnostics.js" defer></script>
+  <script src="/dashboard-ports.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
   <script src="/advanced-routing.js" defer></script>

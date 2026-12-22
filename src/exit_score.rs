@@ -61,8 +61,15 @@ fn parse_list(raw: &str) -> Option<Addresses> {
 
 #[derive(Deserialize)]
 pub(super) struct Network {
-    ip: IpAddr,
-    risk: Flags,
+    pub(super) ip: IpAddr,
+    #[serde(default)]
+    location: Value,
+    risk: Option<Flags>,
+}
+impl Network {
+    pub(super) fn country(&self) -> Option<&'static str> {
+        super::region_code(self.location["country_code"].as_str()?)
+    }
 }
 #[derive(Deserialize)]
 struct Flags {
@@ -75,7 +82,13 @@ struct Flags {
 pub(super) async fn network(client: &reqwest::Client) -> Option<Network> {
     // 只请求访问者自身的分类，不使用服务的 risk_score，缺少任一布尔字段即视为缺源。
     let body = fetch(client, "https://api.ipquery.io/?format=json", 32768).await?;
-    serde_json::from_str(&body).ok()
+    let mut data: Value = serde_json::from_str(&body).ok()?;
+    public_ip(data["ip"].as_str()?)?;
+    // 风险字段可能缺省，仍可使用同一个 IP 的地区。残缺的风险字段不能当成全部为否。
+    if serde_json::from_value::<Flags>(data["risk"].clone()).is_err() {
+        data["risk"] = Value::Null;
+    }
+    serde_json::from_value(data).ok()
 }
 
 pub(super) fn rating(
@@ -108,10 +121,9 @@ pub(super) fn rating(
                 signals.push("近期滥用记录");
             }
         }
-        if let Some(net) = network.filter(|n| n.ip == ip) {
+        if let Some(r) = network.filter(|n| n.ip == ip).and_then(|n| n.risk.as_ref()) {
             sources.push("IPQuery");
             // 同一出口的机房、代理、VPN 标记可能重叠，取最强一项，避免重复扣分。
-            let r = &net.risk;
             if r.is_tor {
                 loss += 45;
                 deductions.push("Tor 出口 −45");
@@ -131,11 +143,12 @@ pub(super) fn rating(
             continue;
         }
         // 90 是当前模型的证据上限，不是概率；第三方没有提供历史信誉的完整证明。
-        let value = 90u32.saturating_sub(loss);
+        const MAX_SCORE: u32 = 90;
+        let value = MAX_SCORE.saturating_sub(loss);
         ratings.push((
             value,
             sources.len(),
-            json!({"value":value,"ip":ip,"sources":sources,"signals":signals,"deductions":deductions}),
+            json!({"value":value,"maximum":MAX_SCORE,"ip":ip,"sources":sources,"signals":signals,"deductions":deductions}),
         ));
     }
     let count = ratings.len();
@@ -161,11 +174,16 @@ mod tests {
         let list = Addresses::from([net.ip]);
         assert_eq!(rating(rows, Some(&list), Some(&net)).unwrap()["value"], 25);
         assert!(rating(rows, Some(&Addresses::new()), None).is_none());
-        net.risk.is_proxy = false;
+        net.risk.as_mut().unwrap().is_proxy = false;
         assert_eq!(
             rating(rows, Some(&Addresses::new()), Some(&net)).unwrap()["value"],
             70
         );
+        net.risk.as_mut().unwrap().is_datacenter = false;
+        let clean = rating(rows, Some(&Addresses::new()), Some(&net)).unwrap();
+        assert_eq!(clean["maximum"], 90);
+        assert_eq!(clean["value"], clean["maximum"]);
+        net.risk.as_mut().unwrap().is_datacenter = true;
         assert_eq!(
             rating(&[ip, other], Some(&list), Some(&net)).unwrap()["value"],
             35

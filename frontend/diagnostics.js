@@ -67,12 +67,7 @@ $('locateCurrent').onclick = $('dashLocate').onclick = locateCurrent;
 
 const defaultUrl = 'https://www.gstatic.com/generate_204';
 const urlField = $('delayUrl');
-const delayKind = $('delayKind');
-delayKind.value = localStorage.getItem('portshunt-delay-kind')==='cold'?'cold':'unified';
-delayKind.onchange = () => {
-  localStorage.setItem('portshunt-delay-kind',delayKind.value);
-  resetMeasurements(); renderSystemProxy();
-};
+// 旧版可选首次请求。统一用经确认的复用时间，首连仅保留在提示中。
 urlField.value = localStorage.getItem('portshunt-delay-url') || defaultUrl;
 let delayRun, measurementKey = '', measured = new Map(), resultVersion = 0;
 function measurementScope() {
@@ -80,7 +75,7 @@ function measurementScope() {
   const revision = source==='manual' ? appState.nodes.filter(n=>!n.subscriptionId).map(n=>[n.id,n.server,n.remotePort]) : appState.subscriptions.find(s=>s.id===source)?.updatedAt;
   const dependencies=source?.startsWith('custom:') || Object.keys(appState.advanced?.links || {}).length
     ? [appState.subscriptions.map(s=>[s.id,s.updatedAt]),appState.nodes.map(n=>[n.id,n.server,n.remotePort])] : null;
-  return JSON.stringify([source,revision,appState.advanced?.revision,dependencies,urlField.value.trim(),delayKind.value]);
+  return JSON.stringify([source,revision,appState.advanced?.revision,dependencies,urlField.value.trim()]);
 }
 function resetMeasurements() {
   const key = measurementScope();
@@ -98,10 +93,15 @@ $('resetDelay').onclick = () => {
   urlField.value = defaultUrl; urlField.oninput();
 };
 $('sortDelay').onchange = renderSystemProxy;
+function delayHint(result, fallback) {
+  if (result?.error) return result.error;
+  return result?.firstDelayMs != null ? '首连 '+result.firstDelayMs+' ms' : fallback;
+}
 function delayText(id, fallback='测速') {
   const result = measured.get(id);
   if (!result) return fallback;
-  if (result.error) return result.error === '测速超时' ? '超时' : '失败';
+  if (result.error) return result.error.includes('超时') ? '超时' : '失败';
+  if (!result.delay && result.firstDelayMs != null) return '仅首连';
   return result.delay ? `${result.delay} ms` : '测速中…';
 }
 // 组测速递归收集子组，跳过内置策略。相同节点即使属于多个分组也只请求一次。
@@ -135,10 +135,10 @@ async function measure(ids) {
       const id = queue.shift();
       measured.set(id, {pending:true});
       try {
-        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url,unified:delayKind.value==='unified'},signal:run.signal});
+        const data = await api('/diagnostics/delay',{method:'POST',body:{source,id,url},signal:run.signal});
         if (run.signal.aborted || run !== delayRun) return;
-        if (!(data.delay > 0)) throw Error('未获得有效延迟');
-        measured.set(id,{delay:data.delay}); success++;
+        if (!(data.delay > 0) && !(data.firstDelayMs >= 1)) throw Error('未获得有效延迟');
+        measured.set(id,{delay:data.delay,firstDelayMs:data.firstDelayMs}); success++;
       } catch (e) {
         if (run.signal.aborted || run !== delayRun) return;
         message = e.message;

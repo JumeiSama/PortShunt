@@ -7,22 +7,6 @@ $('openLive').addEventListener('click',()=>{
   const id = scope==='ports' || (scope!=='system' && !hasSystem()) ? 'ports':'system';
   $('connectionScopes').querySelector(`[data-scope-id="${id}"]`).click();
 });
-function renderPorts(active) {
-  $('listeningCount').textContent = `${active.filter(n=>n.listening).length} / ${active.length}`;
-  $('dashboardCount').textContent = active.length;
-  $('dashboardRows').innerHTML = active.slice(0,4).map(n=>`<div class="mini-port">
-    <i role="img" aria-label="${n.listening?'已监听':'未监听'}" class="status-dot ${n.listening?'':'offline'}" title="${escapeHtml(fixedStatus(n).detail)}">${n.listening?'':'–'}</i>
-    <b title="${escapeHtml(n.name)}">${escapeHtml(n.name)}</b>
-    <button class="copy-address" data-copy="${escapeHtml(addressFor(n))}" title="复制代理地址">${escapeHtml(addressFor(n))} ⧉</button>
-    <span>${escapeHtml(delayLabel(n))}</span></div>`).join('');
-  // 空配置也留出可执行的下一步，区分尚未导入和已有节点但尚未分配端口。
-  if (!active.length) $('dashboardRows').textContent = appState.nodes.length
-    ? '选择节点后，在这里复制各自的代理地址。'
-    : '先导入订阅，再为节点分配独立端口。';
-  $('addPort').hidden = active.length >= 4;
-  $('addPort').textContent = appState.nodes.length ? '＋ 选择节点' : '＋ 添加订阅';
-  $('addPort').dataset.goto = appState.nodes.length ? 'nodes' : 'subscriptions';
-}
 function renderDashboard(menu,sub,status) {
   const ready = hasSystem(), tun = appState.tun || {}, route = currentRoute;
   const warning = status.message || tun.warning || (ready && appState.coreHealth?.warning) || status.pending;
@@ -33,11 +17,9 @@ function renderDashboard(menu,sub,status) {
   $('systemOverview').translate = !route.node;
   $('systemOverview').textContent = menu.mode === 'direct' ? '直接连接' : route.names.at(-1) || '未选择节点';
   $('systemOverview').title = route.text;
-  $('routeDetail').textContent = [menu.mode==='rule'?'规则兜底':modeNames[menu.mode]+'模式',...route.names.slice(0,-1)].filter(Boolean).join(' · ');
-  $('routeDetail').title = $('routeDetail').textContent;
   $('dashDelay').disabled = !route.node || !!delayRun;
   $('dashDelay').textContent = delayText(route.node?.id,'测延迟');
-  $('dashDelay').title = measured.get(route.node?.id)?.error || '使用系统代理页的测速网址';
+  $('dashDelay').title = delayHint(measured.get(route.node?.id), '使用系统代理页的测速网址');
   for(const button of $('dashModes').children) {
     button.setAttribute('aria-pressed',String(menu.mode===button.dataset.mode));
     button.disabled=systemBusy;
@@ -71,19 +53,18 @@ function canInspect() {
   return !document.hidden && document.querySelector('.deck > :is(.quality,.service-tile):not([hidden])') && $('view-dashboard').classList.contains('active') && !systemBusy && !portsBusy;
 }
 function syncExitSelection(menu) {
-  const choices = hasSystem() ? [['system',appState.systemProxy?.nodeId?'系统入口':'TUN 规则入口']] : [];
+  // 自动入口在系统代理/TUN 与本机之间切换。明确选定的固定端口关闭后保留占位，
+  // 不为它借用其他出口。离线模式和关闭自动检查仍有最高优先级。
+  const choices = hasSystem() ? [['system',appState.systemProxy?.nodeId?'系统入口':'TUN 规则入口']] : [['local','本机网络']];
   for (const n of appState.nodes.filter(n=>n.listening)) choices.push([n.id,`${n.localPort} · ${n.name}`]);
-  if(!hasSystem()) choices.push(['local','本机网络']);
   const select = $('exitScope'), prior = select.value;
-  const hadPorts = [...select.options].some(o=>!['system','local','offline'].includes(o.value));
-  // 端口或系统入口关闭后保留占位项，避免下拉框自动选中其他线路，尤其是本机直连。
-  const closed = prior && !offlinePreferred && !['local','offline'].includes(prior) && !choices.some(([key])=>key===prior);
+  const closed = prior && !offlinePreferred && !['system','local','offline'].includes(prior) && !choices.some(([key])=>key===prior);
   if (closed) choices.unshift([prior,'入口已关闭']);
   choices.push(['offline','离线查询']);
   updateOptions(select, choices);
   // 记住离线模式，重启后也不主动发送回显请求。输入的地址只保存在当前输入框。
   if (offlinePreferred) select.value = 'offline';
-  if (!offlinePreferred && prior === 'local' && (!hadPorts || hasSystem())) select.selectedIndex = 0;
+  else if (prior==='local' || prior==='system') select.selectedIndex = 0;
   const id = select.value;
   const node = appState.nodes.find(n=>n.id===id);
   const source = id==='system' ? menu.source : node?.subscriptionId;
@@ -111,12 +92,12 @@ function syncExitSelection(menu) {
     $('serviceScope').textContent = scopeLabel;
     $('serviceScope').title = $('serviceScope').textContent;
     $('serviceResults').textContent = closed?'入口已关闭':offline?'离线模式':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
-    $('serviceNote').textContent = '';
+    $('exitNote').hidden = !offline;
     $('inspectExit').disabled = !!closed;
     $('exitNote').title = '';
     $('exitResult').title = '';
     $('exitResult').textContent = closed?'请选择可用入口':offline?'仅在本地查询':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
-    $('exitNote').textContent = closed?'':offline?'支持 drop_v4.json 或 drop_v6.json':'通过所选入口检测';
+    $('exitNote').textContent = offline?'支持 drop_v4.json 或 drop_v6.json':'';
   }
   if (offline || closed || !autoExit.checked || !canInspect() || exitTimer || exitRequest || Date.now()<nextExit) return;
   if (document.querySelector('.quality').hidden) {
@@ -140,50 +121,63 @@ async function inspectServices() {
   $('refreshServices').disabled=true;
   $('refreshServices').setAttribute('aria-busy','true');
   $('serviceResults').textContent='正在检测服务…';
-  $('serviceNote').textContent='';
   try {
     const {services}=await api('/diagnostics/services',{method:'POST',body:selectedEntry(),signal:run.signal});
     if (run!==serviceRequest) return;
     $('serviceResults').innerHTML=services.map(({name,status,state,detail,region,observed})=>{
       // 使用后端的证据等级，不再由中文文案推断成功；白名单防止未知值进入样式。
       const tone=['reachable','limited'].includes(state)?state:'uncertain';
-      const country=/^[A-Z]{2}$/.test(region||'')?region:'';
-      const label=status+(country?` · ${country}`:'');
-      // 页面地区、服务自身回显和通用 IP 查询各有独立证据，绝不把其中一个当作另外两个。
-      const actual=observed?.ip?' '+monitorText('服务回显')+' '+[observed.ip,observed.region].filter(Boolean).join(' · '):'';
-      const evidence=actual+' '+(detail||'暂无检测依据。')+(country?` 页面地区参考：${country}。`:'');
-      return `<div class="service-line ${tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(`${name}：${label}。${evidence}`)}"><b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
+      // 分流时不同服务看到的 IP 可能不同，缺少地区证据时不能填入通用出口。
+      const country=[region,observed?.region].find(v=>/^[A-Z]{2}$/.test(v||'')) || '';
+      const failed=status==='超时'||status==='连接失败';
+      const label=failed?'超时':tone==='reachable'?country||'—':tone==='limited'?'受限':'—';
+      const actual=observed?.ip?[monitorText('服务回显'),observed.ip,observed.region].filter(Boolean).join(' · '):'';
+      const evidence=[status,detail||'暂无检测依据。',actual].filter(Boolean).join('\n');
+      return `<div class="service-line ${failed?'uncertain':tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(name+' · '+label+'\n'+evidence)}"><b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
     }).join('');
-    $('serviceNote').textContent=`${checkedAt()} · 免登录检测 · 可达不代表地区或会员权益解锁`;
-    const echoes=services.filter(s=>s.observed?.ip).map(s=>s.name+' '+s.observed.ip);
-    if(echoes.length)$('serviceNote').textContent+=' · '+monitorText('服务回显')+' '+echoes.join(' · ');
     nextServices=Date.now()+1800000;
   } catch(e) {
     if (run!==serviceRequest) return;
     $('serviceResults').textContent=e.message;
     nextServices=Date.now()+300000;
   } finally {
-    if (run===serviceRequest) {serviceRequest=null; $('refreshServices').disabled=false;}
+    if (run===serviceRequest) {serviceRequest=null; $('refreshServices').disabled=false; $('refreshServices').removeAttribute('aria-busy');}
   }
 }
 $('refreshServices').onclick=inspectServices;
-function showExit(reports, offline=false, rating=null) {
-  if (!offline) {
-    const primary = reports.find(r=>r.ip===rating?.ip) || reports[0];
-    const rated=Number.isInteger(rating?.value);
-    const tone=!rated?'unknown':rating.value>=80?'good':rating.value>=50?'medium':'poor';
-    const info = reports.map(r=>`IPv${r.family}  ${r.ip}  ${r.org||''}`).join('\n');
-    const signals = rated ? (rating.deductions||rating.signals).join(' · ') || '未发现风险标记' : '风险数据不足';
-    $('exitResult').innerHTML=`<div class="quality-summary ${tone}">
-      <div class="quality-mark" style="--quality:${rated?rating.value:0}%"><strong>${rated?rating.value:'—'}</strong><small>/100</small></div>
-      <div class="quality-copy"><b>${escapeHtml(signals)}</b><code>${escapeHtml(primary.ip)}</code><small>${escapeHtml([primary.asn?`AS${primary.asn}`:'',primary.org].filter(Boolean).join(' · '))}</small></div></div>`;
-    const detail=rated?[rating.sources.join(' · '),'本地估算，分数越高表示已知风险越少',...(rating.deductions||[])].join('\n'):'缺少同一 IP 的网络属性或风险记录';
-    $('exitResult').title=info+'\n'+detail;
-    const coverage=reports.length>1&&rated?`已评 ${rating.rated}/${reports.length} 个出口${rating.rated>1?'，取最低分':''}`:'';
-    $('exitNote').textContent=[checkedAt(),rated?`估算上限 90 分 · ${rating.sources.length} 个来源`:'暂无评分',coverage].filter(Boolean).join(' · ');
-    $('exitNote').title=detail;
-    return;
-  }
+// 国旗使用包内 SVG。只有地区变化才翻转，定时刷新不重复播放。换线时清空旧 IP。
+let previousCountry='';
+function regionName(code) {
+  try {return new Intl.DisplayNames([document.documentElement.lang],{type:'region'}).of(code)||code;}
+  catch {return code;}
+}
+document.addEventListener('portshunt:language',()=>{
+  const label=$('exitResult').querySelector('.exit-region');
+  if(label)label.textContent=regionName(label.dataset.code);
+});
+function showOnlineExit(reports,rating) {
+  const primary=reports.find(r=>r.ip===rating?.ip) || reports.find(r=>r.country) || reports[0];
+  if(!primary)throw Error('当前入口没有收到有效的公网地址回显，可切换至离线查询');
+  const maximum=Number.isInteger(rating?.maximum) && rating.maximum>0 ? rating.maximum : 90;
+  const rated=Number.isInteger(rating?.value) && rating.value>=0 && rating.value<=maximum && rating.ip===primary.ip;
+  const tone=!rated?'unknown':rating.value>=80?'good':rating.value>=50?'medium':'poor';
+  const info=reports.map(r=>`IPv${r.family}  ${r.ip}  ${r.org||''}`).join('\n');
+  const signals=rated?(rating.signals||[]).join(' · ') || '未发现风险标记':'风险数据不足';
+  const country=/^[A-Z]{2}$/.test(primary.country||'')?primary.country:'';
+  const turn=country && country!==previousCountry;
+  previousCountry=country;
+  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${country}" aria-hidden="true"></span>`:'';
+  const region=country?`<span class="exit-region" translate="no" data-code="${country}">${escapeHtml(regionName(country))}</span>`:'';
+  $('exitResult').innerHTML=`<div class="quality-summary ${tone}">
+    <div class="quality-mark" style="--quality:${rated?rating.value*100/maximum:0}%"><strong>${rated?rating.value:'—'}</strong><small>/${maximum}</small></div>
+    <div class="quality-copy"><div class="quality-title">${flag}${region}<b>${escapeHtml(signals)}</b></div>
+    <code>${escapeHtml(primary.ip)}</code><small>${escapeHtml([primary.asn?`AS${primary.asn}`:'',primary.org].filter(Boolean).join(' · '))}</small></div></div>`;
+  const detail=rated?[(rating.sources||[]).join(' · '),'本地估算，分数越高表示已知风险越少'].join('\n'):'缺少同一 IP 的网络属性或风险记录';
+  $('exitResult').title=[checkedAt(),info,detail].join('\n');
+}
+function showExit(reports,offline=false,rating=null) {
+  $('exitNote').hidden=!offline;
+  if(!offline)return showOnlineExit(reports,rating);
   // 离线文件只提供一条名单线索，不用它推算综合分数。
   const rows = reports.map(r=>{
     const status = r.listed===true ? '在高风险名单中' : r.listed===false ? '不在此名单中' : r.published ? '网段库已过期' : '网段库不可用';
@@ -210,7 +204,7 @@ async function inspectExit(manual=true) {
   $('inspectExit').disabled = true;
   $('inspectExit').setAttribute('aria-busy','true');
   $('exitResult').textContent = offline ? '正在查询本地网段库…' : '正在检测出口…';
-  $('exitNote').textContent = offline ? '仅在本机处理' : '分别检测 IPv4 和 IPv6';
+  $('exitNote').textContent = offline ? '仅在本机处理' : '';
   try {
     if (offline) {
       body.address = $('offlineAddress').value.trim();
@@ -228,7 +222,7 @@ async function inspectExit(manual=true) {
   } catch(e) {
     if (run !== exitRequest) return;
     $('exitResult').textContent = e.message;
-    $('exitNote').textContent = offline?'地址不会发送给外部服务':autoExit.checked?'一分钟后自动重试':'请检查所选入口。';
+    $('exitNote').textContent = offline?'地址不会发送给外部服务':'';
     nextExit = Date.now()+60000;
   } finally {
     if (run === exitRequest) { exitRequest=null; $('inspectExit').disabled=false; $('inspectExit').removeAttribute('aria-busy'); }

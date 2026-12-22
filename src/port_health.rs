@@ -229,7 +229,10 @@ async fn probe(port: u16, automatic: bool, db: Option<Arc<Reader<Vec<u8>>>>) -> 
             if automatic {
                 None
             } else {
-                Some(jobs::latency(port).await.map(|sample| sample.ms))
+                match jobs::latency(port).await {
+                    Ok(sample) => sample.first_ms.map(|_| Ok(sample.ms)),
+                    Err(error) => Some(Err(error)),
+                }
             }
         }
     );

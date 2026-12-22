@@ -141,6 +141,25 @@ impl CoreManager {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.start_locked()
     }
+    // 首页只写一个偏好，不提交正在编辑的设置表单。和托盘/端口重启共用生命周期锁，
+    // 防止用户切换时把原本停止的端口启动。局域网监听只作用于固定端口。
+    pub(crate) fn set_lan(self: &Arc<Self>, enabled: bool) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        let running = self.store.data.read().unwrap().running;
+        self.store
+            .update_preferences(|s| s.settings.allow_lan = enabled)?;
+        if running && let Err(error) = self.start_locked() {
+            // 重新绑定有可能失败，特别是其他网卡上同号端口已占用。失败时关闭共享，
+            // 不允许旧的通配监听残留，也不在下次启动时悄悄开启共享。
+            self.stop_processes();
+            self.store
+                .update_preferences(|s| s.settings.allow_lan = false)?;
+            self.start_locked()
+                .map_err(|restore| format!("{error}。恢复本机端口失败：{restore}"))?;
+            return Err(error);
+        }
+        Ok(())
+    }
     pub fn stop(&self) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -646,6 +665,24 @@ mod tests {
         assert!(mixed_port_available(false, port));
         assert_eq!(state.assign_selected().unwrap(), 0);
         assert!(state.nodes[1].local_port > port);
+    }
+
+    #[test]
+    fn lan_shortcut_updates_only_one_preference_and_leaves_stopped_ports_off() {
+        let root = std::env::temp_dir().join(crate::state::new_id());
+        let file = root.join("state.json");
+        let store = StateStore::from_file(file.clone());
+        store.data.write().unwrap().settings.base_port = 23517;
+        let manager = CoreManager::new(store.clone());
+        for enabled in [true, false] {
+            manager.set_lan(enabled).unwrap();
+            let saved = StateStore::from_file(file.clone()).snapshot();
+            assert_eq!(saved.settings.allow_lan, enabled);
+            assert_eq!(saved.settings.base_port, 23517);
+            assert!(!store.snapshot().running && manager.listeners.lock().unwrap().is_empty());
+        }
+        drop(manager);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

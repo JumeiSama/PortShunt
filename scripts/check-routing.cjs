@@ -58,7 +58,9 @@ const fixture = require('./site-fixture.cjs');
       if(key==='/api/advanced'){
         calls.push(body);
         // UI 测速只检查提交的链路与结果归属，实际拨号由单元测试的双层本机隧道覆盖。
-        if(body.action==='test') return send({delays:body.through?{[body.through]:25}:{[body.route.owner]:56,[body.route.via]:25}});
+        if(body.action==='test') return send(body.through
+          ? {delays:{[body.through]:null},firstDelays:{[body.through]:146}}
+          : {delays:{[body.route.owner]:56,[body.route.via]:25},firstDelays:{[body.route.owner]:200,[body.route.via]:145}});
         if(live)return route.continue();
         if(body.action==='list')return send(plans);
         if(body.action==='preview') {
@@ -158,6 +160,9 @@ const fixture = require('./site-fixture.cjs');
     await field('rs-via').selectOption('office-0');
     await action('probe').first().click();
     assert.equal(calls.at(-1).through,'office-0');
+    await page.locator('#rsPath').filter({hasText:'仅首连'}).waitFor();
+    assert.equal(await action('probe').first().getAttribute('title'),'首连 146 ms');
+    assert.doesNotMatch(await field('routingStatus').innerText(),/测试失败/);
     await action('test').click();
     await page.locator('#rsPath').filter({hasText:'56 ms'}).waitFor();
     await checkWidths('chain');
@@ -185,7 +190,7 @@ const fixture = require('./site-fixture.cjs');
     await field('routingDiscard').click();
     await page.locator('[data-view=nodes]').click();
     assert.equal(await page.locator('[data-scope=selected]').getAttribute('aria-pressed'),'true');
-    await page.locator('[data-manage="20001"]').click();
+    await page.locator('#view-nodes [data-manage="20001"]').click();
     await field('portNote').fill('另存备注');
     await field('portRoute').click();
     assert.equal(await field('rsAuto').isChecked(),false);

@@ -238,8 +238,6 @@ pub(crate) fn summary(state: &AppState) -> serde_json::Value {
            "broken":broken, "blocked":blocked})
 }
 
-pub(crate) const TARGET: &str = "https://www.gstatic.com/generate_204";
-
 // 只允许访问由本进程刚创建的控制器。私有套接字 / 随机口令随实例轮换，
 // 严禁跟随重定向，避免在系统代理或其它 HTTP 站点中泄露控制信息。
 pub(crate) fn control(
@@ -265,31 +263,6 @@ pub(crate) fn control(
     } else {
         request.bearer_auth(&ep.secret)
     })
-}
-
-// Ok(None) 是内核明确返回的线路失败；Err 属于控制面问题，不能按失败计入成功率。
-pub(crate) async fn measure(
-    ep: &crate::traffic::Endpoint,
-    alias: &str,
-    target: &str,
-) -> Result<Option<u64>, &'static str> {
-    let response = control(ep, reqwest::Method::GET, &format!("{alias}/delay"))?
-        .query(&[("timeout", "7000"), ("url", target), ("expected", "204")])
-        .send()
-        .await
-        .map_err(|_| "测速内核未响应")?;
-    match response.status() {
-        reqwest::StatusCode::GATEWAY_TIMEOUT | reqwest::StatusCode::SERVICE_UNAVAILABLE => Ok(None),
-        reqwest::StatusCode::OK => response
-            .json::<serde_json::Value>()
-            .await
-            .ok()
-            .and_then(|v| v["delay"].as_u64())
-            .filter(|ms| *ms > 0)
-            .map(Some)
-            .ok_or("测速响应无效"),
-        _ => Err("测速线路已变更，请重新测试"),
-    }
 }
 
 #[cfg(test)]

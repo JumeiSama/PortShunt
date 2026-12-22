@@ -372,6 +372,10 @@ pub struct Usage {
     // 仅用于当前活动连接，随连接移除。绝不向流量 API 返回可执行文件路径。
     #[serde(skip)]
     pub owners: [HashMap<String, Owner>; 2],
+    // 连接结束后历史榜仍需匹配图标。只在当前进程保留已确认的路径，不序列化、
+    // 不在流量采样锁内读磁盘，不采纳按域名推断的归属。
+    #[serde(skip)]
+    pub icon_paths: HashMap<String, String>,
     // 以入口端口累计会话采样值。重绑后的浏览器仍使用同一端口，短连接不猜测归属。
     fixed: HashMap<u16, PortMeter>,
     ports: Counters,
@@ -639,6 +643,23 @@ impl Baseline {
             self.assign_tun(current, report.apps);
         }
         usage.fixed = fixed;
+        for owner in next
+            .values()
+            .filter(|o| !o.inferred && !o.path.is_empty() && !o.app.is_empty())
+        {
+            if usage.icon_paths.len() >= 1024 && !usage.icon_paths.contains_key(&owner.app) {
+                continue;
+            }
+            if !usage
+                .icon_paths
+                .get(&owner.app)
+                .is_some_and(|p| p == &owner.path)
+            {
+                usage
+                    .icon_paths
+                    .insert(owner.app.clone(), owner.path.clone());
+            }
+        }
         usage.owners[system as usize] = next;
         drop(usage);
         if !exits.is_empty() {
@@ -956,6 +977,11 @@ mod tests {
         );
         {
             let usage = manager.usage.lock().unwrap();
+            // 图标索引可供历史查询使用，下方的序列化断言仍须排除路径。
+            assert_eq!(
+                usage.icon_paths["Example"],
+                "/secret/Example.app/Contents/Example"
+            );
             let port = &usage.fixed[&20001];
             assert_eq!(
                 (port.upload, port.download, port.active, port.connections),

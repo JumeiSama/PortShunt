@@ -45,8 +45,9 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       await star.waitFor();
       assert.equal(await star.locator('svg path').count(),1);
       assert.equal(await star.locator('svg').evaluate(el=>getComputedStyle(el).fill),'none');
-      assert.match(await page.innerText('[data-node=personal-0] .port-delay'),language==='en'?/First 5844 ms/:/首连 5844 ms/);
-      assert.match(await page.innerText('[data-node=office-1] .delay-bad'),language==='en'?/First only/:/仅首连/);
+      assert.equal(await page.innerText('[data-node=personal-0] .port-delay'),'92 ms');
+      assert.match(await page.getAttribute('[data-node=personal-0] .port-delay','title'),language==='en'?/First 5844 ms/:/首连 5844 ms/);
+      assert.match(await page.innerText('[data-node=office-1] .port-delay'),language==='en'?/First only/:/仅首连/);
       for (const [width,font] of [[920,14],[1024,18],[1051,12],[1191,14],[1280,14],[1440,18]]) {
         await page.setViewportSize({width,height:840});
         const violations = await page.evaluate(async size => {

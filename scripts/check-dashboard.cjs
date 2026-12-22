@@ -1,0 +1,186 @@
+'use strict';
+// 与站点截图共享保留地址和虚构节点。拦截所有 API 和剪贴板写入，避免回归检查
+// 修改用户配置、建立真实代理连接或将当前出口发送给任何外部服务。
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium,webkit}=require('playwright'),fixture=require('./site-fixture.cjs');
+const origin='http://127.0.0.1:23456', engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium;
+const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
+(async()=>{
+  const browser=await engine.launch(engine===chromium && !fs.existsSync(chromium.executablePath())
+    ?{executablePath:process.env.PORTSHUNT_BROWSER||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}:{});
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:920},colorScheme:'dark',locale:'zh-CN'});
+    const errors=[], calls=[],state=structuredClone(fixture.response('/api/state',{},'macos'));
+    let failLan=true,firstOnly=false;
+    const ips=[{interface:'en0',ip:'192.168.1.24'},{interface:'en1',ip:'10.0.1.55'}];
+    state.display={language:'zh-CN',dashboard:[]};
+    state.tun.enabled=false;
+    state.nodes[0].name='香港 01 | 1x HK';
+    state.nodes[0].firstDelayMs=167;
+    state.nodes[7].lanAllowed=false;
+    Object.assign(state.nodes[7],{delayMs:162,firstDelayMs:null});
+    const sample=state.nodes[0];
+    const more=(count)=>Array.from({length:count},(_,i)=>({...sample,id:'extra'+i,localPort:20003+i,name:'新加坡 '+(i+1),delayMs:56+i}));
+    state.nodes.push(...more(4));
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e)});
+    page.on('dialog',d=>d.accept());
+    page.setDefaultTimeout(7000);
+    await page.addInitScript(native=>{
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
+      if(native){
+        const create=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(kind,...args){
+          return kind==='webgl2'?null:create.call(this,kind,...args);
+        };
+      }
+    },engine===webkit);
+    await page.route('**/*',async r=>{
+      const req=r.request(),url=new URL(req.url()),key=url.pathname,b=req.postDataJSON();
+      if(url.origin!==origin)return r.abort();
+      const send=json=>r.fulfill({json});
+      if(key==='/window')return send({});
+      if(key==='/api/state')return send(state);
+      if(key.startsWith('/api/')&&b)calls.push({key,...b});
+      if(key==='/api/lan'){
+        if(!b)return send(ips);
+        if(failLan)return r.fulfill({status:400,json:{error:'模拟端口已占用'}});
+        state.settings.allowLan=b.enabled;
+        return send({});
+      }
+      if(key==='/api/diagnostics/delay')return send({delay:firstOnly?null:42,firstDelayMs:184});
+      if(key.startsWith('/api/')){
+        const data=fixture.response(key,b,'macos');
+        if(key==='/api/diagnostics/exit' && b.scope==='local')data.reports[0].country='CN';
+        if(key==='/api/diagnostics/services'){
+          Object.assign(data.services[3],{status:'连接失败',state:'uncertain'});
+        }
+        if(key==='/api/history'){
+          // 只提供一份有效 PNG，其余条目应按进程用途选择不同的内联 SVG。
+          data.icons={Safari:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/69hh3gAAAABJRU5ErkJggg=='};
+          if(out && fs.existsSync(path.join(out,'icons.json')))data.icons=JSON.parse(fs.readFileSync(path.join(out,'icons.json')));
+          const total=data.totals.upload+data.totals.download;
+          data.totals.apps=Object.fromEntries(['Safari','nsurlsessiond','curl','gh','Google Chrome','ChatGPT','Music','Finder','cloudd'].map((name,i)=>[name,Math.floor(total*[31,23,13,10,8,5,4,3,2][i]/100)]));
+        }
+        return send(data);
+      }
+      return r.fulfill({path:path.join(__dirname,'../frontend',key==='/'?'index.html':path.basename(key))});
+    });
+    const click=s=>page.locator(s).first().click(),wait=s=>page.locator(s).first().waitFor();
+    const visibleText=s=>page.locator(s).innerText();
+    const refresh=()=>page.evaluate(()=>refresh());
+    const shot=async (name,loc=page)=>{if(out)await loc.screenshot({path:path.join(out,name+'.png'),animations:'disabled'})};
+    await page.goto(origin);
+    await wait('.exit-flag[data-code=HK]');
+    await wait('.service-line');
+    assert.equal(await visibleText('.quality-mark strong'),'70');
+    assert.equal(await visibleText('.quality-mark small'),'/90');
+    assert.ok(Math.abs(await page.locator('.quality-mark').evaluate(el=>parseFloat(el.style.getPropertyValue('--quality')))-70/90*100)<.01);
+    assert.ok(await page.isHidden('#exitNote'));
+    assert.doesNotMatch(await visibleText('#exitResult'),/−20|上限|来源/);
+    assert.doesNotMatch(await visibleText('.outlet'),/规则兜底/);
+    assert.equal(await visibleText('.service-line:first-child span'),'SG');
+    assert.equal(await visibleText('.service-line:nth-child(4).uncertain span'),'超时');
+    assert.doesNotMatch(await visibleText('.service-tile'),/片目可见|入口可达|免登录|服务回显/);
+    assert.equal(await visibleText('#dashIp'),ips[0].ip);
+    assert.match(await visibleText('#dashboardRows'),/42 ms/);
+    assert.doesNotMatch(await visibleText('#dashboardRows'),/162 ms/);
+    const probe=async()=>{await page.evaluate(()=>$('dashDelay').click()); await page.waitForFunction(()=>!delayRun)};
+    await probe();
+    assert.equal(await page.textContent('#dashDelay'),'42 ms');
+    await shot('仪表盘');
+    await shot('系统出口',page.locator('.outlet'));
+    firstOnly=true;await probe();
+    assert.equal(await page.textContent('#dashDelay'),'仅首连');
+    assert.match(await page.getAttribute('#dashDelay','title'),/184 ms/);
+    for(const [width,font] of [[740,14],[920,14],[1024,18],[1280,14],[1440,18]]){
+      await page.setViewportSize({width,height:840});
+      await page.evaluate(size=>{document.documentElement.style.setProperty('--ui-size',size+'px')},font);
+      const overflow=await page.evaluate(()=>[...document.querySelectorAll('.route-console,.dash-ports,.lan-tools,.port-heading,#dashboardRows,.mini-port,.quality-summary,.service-line')]
+        .filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.scrollWidth,el.clientWidth]));
+      assert.deepEqual(overflow,[],`w=${width}, overflow ${JSON.stringify(overflow)}`);
+      if(width===920)await shot('窄窗口');
+    }
+    await page.setViewportSize({width:1280,height:920});
+    await page.evaluate(()=>document.documentElement.style.removeProperty('--ui-size'));
+    await click('[data-view=system]');
+    const group=page.locator('.group-summary').first();
+    await group.scrollIntoViewIfNeeded();
+    await group.hover();
+    await page.mouse.down();
+    assert.equal(await group.evaluate(el=>getComputedStyle(el).boxShadow),'none');
+    await shot('代理组按下',group);
+    await page.mouse.up();
+    await click('[data-view=history]');
+    await wait('.history-row img.app-badge');
+    assert.ok(await page.locator('.history-row img.app-badge').first().evaluate(async img=>{await img.decode();return img.naturalWidth>0}));
+    assert.ok(await page.locator('.history-row svg.app-badge path').evaluateAll(paths=>new Set(paths.map(p=>p.getAttribute('d'))).size)>=4);
+    if(out)await page.waitForTimeout(950);
+    await shot('历史流量');
+    await page.getByRole('radio',{name:'节点',exact:true}).click();
+    await page.locator('.history-row').filter({hasText:'香港 01'}).first().waitFor();
+    assert.equal(await page.locator('.history-row .app-badge').count(),0);
+    await click('[data-view=dashboard]');
+    const toggle=()=>click('.lan-tools [role=switch]:visible');
+    await toggle();
+    await page.waitForFunction(()=>!portsBusy && $('toast').textContent.includes('模拟端口'));
+    assert.equal(await page.getAttribute('#dashLan','aria-checked'),'false');
+    failLan=false;
+    await toggle();
+    await page.waitForFunction(()=>!portsBusy && $('dashLan').getAttribute('aria-checked')==='true');
+    assert.deepEqual(calls.filter(c=>c.key==='/api/lan'),Array(2).fill({key:'/api/lan',enabled:true}));
+    await page.selectOption('#dashNetwork','10.0.1.55');
+    await click('#dashIp');
+    assert.equal(await page.evaluate(()=>window.copied),'10.0.1.55');
+    await click('#dashboardRows [data-copy="10.0.1.55:20001"]');
+    assert.equal(await page.evaluate(()=>window.copied),'10.0.1.55:20001');
+    assert.equal(await page.locator('#dashboardRows [data-copy="127.0.0.1:20002"]').count(),1);
+    state.nodes=state.nodes.filter(n=>!n.id.startsWith('extra')).concat(more(498));
+    state.portInfo[20500]={note:'示例远端',tags:['重要标签']};
+    await refresh();
+    assert.equal(await page.locator('#dashboardRows .mini-port').count(),500);
+    const height=()=>page.locator('#dashboardRows').evaluate(el=>el.clientHeight);
+    const small=await height();
+    await click('#dashExpand');assert.ok(await height()>small);
+    await page.locator('#dashboardRows').evaluate(el=>{el.scrollTop=el.scrollHeight});
+    await refresh();
+    assert.ok(await page.locator('#dashboardRows').evaluate(el=>el.scrollTop>1000));
+    for(const word of ['20500','重要标签','示例远端','新加坡 498']){
+      await page.fill('#dashSearch',word);
+      assert.equal(await page.locator('#dashboardRows .mini-port').count(),1);
+    }
+    await click('#dashboardRows [data-manage="20500"]');
+    assert.match(await visibleText('#portTitle'),/20500/);
+    await click('#portCancel');
+    state.nodes=state.nodes.filter(n=>!n.id.startsWith('extra')).map(n=>({...n,enabled:false,listening:false,localPort:0}));
+    state.running=false;
+    await refresh();
+    await click('#dashboardRows [data-copy="127.0.0.1:7890"]');
+    await click('#dashCommands [data-shell=Terminal]');
+    assert.match(await page.evaluate(()=>window.copied),/127\.0\.0\.1:7890/);
+    await page.emulateMedia({colorScheme:'light'});
+    if(out)await page.waitForTimeout(2600);
+    await shot('本机入口');
+    state.systemProxy={nodeId:null,port:0};
+    await refresh();
+    await wait('.exit-flag.turn[data-code=CN]');
+    assert.equal(await page.inputValue('#exitScope'),'local');
+    await shot('直连出口',page.locator('.quality'));
+    assert.match(await page.locator('.exit-flag').evaluate(el=>getComputedStyle(el).backgroundImage),/svg\+xml/);
+    assert.equal(calls.filter(c=>c.key.endsWith('/exit')).at(-1).scope,'local');
+    // 离线以及关闭自动检测时，即使系统入口变化也不能发送网络检查。
+    const requests=()=>calls.filter(c=>/diagnostics\/(exit|services)/.test(c.key)).length;
+    const before=requests();
+    await page.selectOption('#exitScope','offline');
+    state.systemProxy={nodeId:'personal-0',port:7890};
+    await refresh();
+    await page.waitForTimeout(850);
+    assert.equal(requests(),before);
+    await page.evaluate(()=>{$('autoExit').checked=false;$('autoExit').onchange()});
+    await page.selectOption('#exitScope','system');
+    await refresh();
+    await page.waitForTimeout(850);
+    assert.equal(requests(),before);
+    assert.deepEqual(errors,[]);
+    console.log(engine.name()+' · 仪表盘、动态国旗、匿名检测、局域网、500 个端口、按压与历史图标通过');
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1});

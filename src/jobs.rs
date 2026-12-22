@@ -16,7 +16,7 @@ const PROBE_BUDGET: Duration = Duration::from_secs(8);
 #[derive(Debug)]
 pub(crate) struct Latency {
     pub ms: u64,
-    first_ms: Option<u64>,
+    pub first_ms: Option<u64>,
 }
 
 pub(crate) async fn latency(local_port: u16) -> Result<Latency, String> {
@@ -28,6 +28,20 @@ async fn measure(local_port: u16, url: &str, budget: Duration) -> Result<Latency
     // 前置链和候选出口，不能用本机直连或另一个端口已建立的连接代替。
     let proxy =
         reqwest::Proxy::all(format!("http://127.0.0.1:{local_port}")).map_err(|e| e.to_string())?;
+    measure_proxy(proxy, url, budget, true).await
+}
+
+// 首页、代理组、代理链与固定端口共用同一把计时尺。每次独建连接池，保证第一轮
+// 不会从上次测试借连接。只复用第二次确实命中相同 socket 的观测，禁止自动重试。
+pub(crate) async fn probe(proxy: reqwest::Proxy, url: &str) -> Result<Latency, String> {
+    measure_proxy(proxy, url, PROBE_BUDGET, url == DEFAULT_TARGET).await
+}
+async fn measure_proxy(
+    proxy: reqwest::Proxy,
+    url: &str,
+    budget: Duration,
+    require_204: bool,
+) -> Result<Latency, String> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .proxy(proxy)
@@ -46,23 +60,27 @@ async fn measure(local_port: u16, url: &str, budget: Duration) -> Result<Latency
             return Err(timeout());
         }
         let sent = Instant::now();
-        let response = client
-            .get(url)
-            .timeout(remaining)
-            .send()
-            .await
-            .map_err(|e| {
-                if e.is_timeout() {
-                    timeout()
-                } else if e.is_connect() {
-                    "无法通过当前端口建立 HTTPS 连接".into()
-                } else {
-                    e.without_url().to_string()
-                }
-            })?;
-        let ms = sent.elapsed().as_millis() as u64;
-        if response.status() != reqwest::StatusCode::NO_CONTENT {
+        // 自定义网址可能返回大文件。用 HEAD 避免测速下载正文、占住连接池。
+        let request = if require_204 {
+            client.get(url)
+        } else {
+            client.head(url)
+        };
+        let response = request.timeout(remaining).send().await.map_err(|e| {
+            if e.is_timeout() {
+                timeout()
+            } else if e.is_connect() {
+                "无法通过当前端口建立 HTTPS 连接".into()
+            } else {
+                e.without_url().to_string()
+            }
+        })?;
+        let ms = sent.elapsed().as_millis().max(1) as u64;
+        if require_204 && response.status() != reqwest::StatusCode::NO_CONTENT {
             return Err(format!("期望 HTTP 204，实际收到 {}", response.status()));
+        }
+        if !require_204 && !response.status().is_success() && !response.status().is_redirection() {
+            return Err(format!("测速网址返回 HTTP {}", response.status()));
         }
         // 同一个 Client 仍可能在对方关闭连接后重新拨号。核对 TCP 两端地址（含
         // 临时源端口），只把同一条隧道上的第二个响应标为复用，不能简单取较小值。
@@ -214,12 +232,15 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
             // 端口归属可能仍是原节点，但用户显式授权的智能线路已切至候选出口。
             // 质量记录必须归入本次实测的实际出口，失效链路不产生误导性的失败样本。
             let exit = crate::advanced::port_exit(&state, target);
-            context
-                .store
-                .quality
-                .lock()
-                .unwrap()
-                .record(&exit.id, u64::try_from(delay).ok());
+            // 首连成功但无法复用时保留诊断信息，不让它拉高平均值、抖动或触发误切换。
+            if first.is_some() || error.is_some() {
+                context
+                    .store
+                    .quality
+                    .lock()
+                    .unwrap()
+                    .record(&exit.id, u64::try_from(delay).ok());
+            }
             state.nodes[index].delay_ms = Some(delay);
             state.nodes[index].first_delay_ms = first;
             results.push(json!({"id":node.id,"name":node.name,"success":error.is_none(),"delayMs":delay,"firstDelayMs":first,"error":error}));

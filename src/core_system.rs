@@ -31,10 +31,49 @@ impl SystemRun {
     }
 }
 
+// 每轮并发测速共用一个只监听回环的临时端口。SOCKS5 用户名对应节点，随机口令只在
+// 这一代内核有效，避免批量测速为几百个节点占用几百个 TCP/UDP 端口或改动用户选路。
+#[derive(Clone)]
+pub(crate) struct ProbeAccess {
+    // 每轮在途请求持有自己的引用。另一组测速开始或者缓存到期时，旧请求
+    // 仍可完成，其端口不会被下一代内核抢占。最后一个引用释放时同步清理。
+    engine: Arc<SystemEngine>,
+    secret: String,
+}
+impl ProbeAccess {
+    pub(crate) fn live(&self) -> bool {
+        self.engine
+            .children
+            .iter()
+            .all(|c| matches!(c.process.lock().unwrap().try_wait(), Ok(None)))
+    }
+
+    #[cfg(test)]
+    pub(super) fn control(&self) -> crate::traffic::Endpoint {
+        self.engine.channel.0.clone()
+    }
+
+    fn user(id: &str) -> String {
+        // IN-USER 按字符串匹配。固定长度的十六进制名称可安全放入规则和 SOCKS5 凭据。
+        crate::resources::hash(id.as_bytes())
+    }
+    pub(crate) fn proxy(&self, id: &str) -> Result<reqwest::Proxy, String> {
+        // h 表示把域名交给内核解析。HTTP 和 HTTPS 均经过完整的端到端隧道，
+        // 避免普通 HTTP 正向代理复用了本地连接而上游重新拨号的情况。
+        reqwest::Proxy::all(format!(
+            "socks5h://{}:{}@127.0.0.1:{}",
+            Self::user(id),
+            self.secret,
+            self.engine.port
+        ))
+        .map_err(|_| "无法创建测速连接".into())
+    }
+}
+
 pub(super) struct ProbeRun {
+    access: ProbeAccess,
     revision: Vec<u8>,
     last_used: Instant,
-    engine: SystemEngine,
 }
 struct Relay {
     port: u16,
@@ -383,11 +422,7 @@ impl CoreManager {
     }
     // 没有运行中的入口也能测速。配置只包含当前来源的候选节点，不导入定时探测组，
     // 不通过系统网络设置，不写入端口表。串行创建避免同一批请求各启动一份内核。
-    pub fn probe_endpoint(
-        &self,
-        mut state: AppState,
-        source: &str,
-    ) -> Result<crate::traffic::Endpoint, String> {
+    pub fn probe_endpoint(&self, mut state: AppState, source: &str) -> Result<ProbeAccess, String> {
         let _guard = self.lifecycle.lock().unwrap();
         let mut probes = self.probes.lock().unwrap();
         state.selection.mode = Mode::Global;
@@ -427,26 +462,35 @@ impl CoreManager {
         .to_vec();
         if let Some(run) = probes.as_mut()
             && run.revision == revision
-            && run
-                .engine
-                .children
-                .iter()
-                .all(|c| matches!(c.process.lock().unwrap().try_wait(), Ok(None)))
+            && run.access.live()
         {
             run.last_used = Instant::now();
-            return Ok(run.engine.channel.0.clone());
+            return Ok(run.access.clone());
         }
         // 测速复用 DNS 上游与分流配置，但不生成当前入口的 DNS 记录或失败记录。
         // 旧测速内核可能比用户关闭记录的时间更晚退出，不能仅依赖清空界面来保证隔离。
-        let engine = self.prepare_engine(&state, uplink.as_deref(), "测速 mihomo")?;
-        let endpoint = engine.channel.0.clone();
+        let endpoint = self.prepare_probe(&state, uplink.as_deref())?;
         *probes = Some(ProbeRun {
+            access: endpoint.clone(),
             revision,
             last_used: Instant::now(),
-            engine,
         });
         Ok(endpoint)
     }
+
+    pub(super) fn prepare_probe(
+        &self,
+        state: &AppState,
+        uplink: Option<&str>,
+    ) -> Result<ProbeAccess, String> {
+        let secret = crate::state::new_id();
+        let engine = self.prepare_engine(state, uplink, Some(&secret))?;
+        Ok(ProbeAccess {
+            engine: Arc::new(engine),
+            secret,
+        })
+    }
+
     // 在临时工作目录中使用与运行时一致的规则配置进行内核自检。-t 不开启监听或系统代理。
     pub fn validate_profile(&self, source: String) -> Result<usize, String> {
         self.validate_snapshot(self.store.snapshot(), source)
@@ -527,14 +571,19 @@ impl CoreManager {
         state: &AppState,
         uplink: Option<&str>,
     ) -> Result<SystemEngine, String> {
-        self.prepare_engine(state, uplink, "系统 mihomo")
+        self.prepare_engine(state, uplink, None)
     }
     fn prepare_engine(
         &self,
         state: &AppState,
         uplink: Option<&str>,
-        label: &str,
+        probe_secret: Option<&str>,
     ) -> Result<SystemEngine, String> {
+        let label = if probe_secret.is_some() {
+            "测速 mihomo"
+        } else {
+            "系统 mihomo"
+        };
         let catalog = Catalog::new(state);
         let (port, reserved) = spare(state)?;
         let dir = self
@@ -551,7 +600,21 @@ impl CoreManager {
             meter: Default::default(),
         };
         let mut config = catalog.config(state, port)?;
-        if label == "测速 mihomo" {
+        if let Some(secret) = probe_secret {
+            // 未认证或映射不存在时拒绝请求，不能悄悄走 MATCH、默认节点或本机直连。
+            let mut users = Vec::new();
+            let mut rules = Vec::new();
+            for node in &state.nodes {
+                let user = ProbeAccess::user(&node.id);
+                users.push(format!("{user}:{secret}"));
+                rules.push(format!(
+                    "IN-USER,{user},{}",
+                    crate::profile::alias(&node.id)
+                ));
+            }
+            rules.push("MATCH,REJECT".into());
+            config["authentication"] = json!(users);
+            config["rules"] = json!(rules);
             config["log-level"] = json!("warning");
         }
         if catalog.mode == Mode::Rule {
@@ -594,7 +657,7 @@ impl CoreManager {
             {
                 return Err("系统代理启动失败，请检查代理组和运行日志".into());
             }
-            if recovery::handshake(port) {
+            if recovery::check_method(port, if probe_secret.is_some() { 2 } else { 0 }) {
                 return Ok(engine);
             }
             if start.elapsed() > START_TIMEOUT {

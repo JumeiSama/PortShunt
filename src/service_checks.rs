@@ -107,8 +107,22 @@ static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap
 // 通用首页、错误页也可能包含 Netflix 的 og:title。
 static NETFLIX_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""@type"\s*:\s*"(?:tvseries|movie)""#).unwrap());
-static REGION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#""contentRegion"\s*:\s*"([A-Za-z]{2})""#).unwrap());
+// 只解析当前服务的地区字段。Google 的地区字段可能是三字码，语言偏好、
+// CDN 机房和页面上任意一条片目元数据都不足以代表访客所在地。
+static VIDEO_REGION: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    [
+        r#"(?i)\bid\s*=\s*["']country-code["'][^>]*>\s*([a-z]{2,3})\s*<"#,
+        r#""GL"\s*:\s*"([A-Za-z]{2})""#,
+        r#""(?:contentRegion|countryCode|country_code)"\s*:\s*"([A-Za-z]{2})""#,
+    ]
+    .map(|s| Regex::new(s).unwrap())
+    .into()
+});
+static GEMINI_REGION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#",\s*2,\s*1,\s*200,\s*"([A-Z]{3})""#).unwrap());
+static VIEWER_REGION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#""(?:currentCountry|countryOfRequest|geoCountry|userCountry|countryCode)"\s*:\s*"([A-Za-z]{2,3})""#).unwrap()
+});
 
 fn metadata(text: &str, property: &str) -> Option<String> {
     META.find_iter(text).find_map(|tag| {
@@ -163,16 +177,32 @@ fn login_path(url: &reqwest::Url) -> bool {
     })
 }
 fn region(service: Service, url: &reqwest::Url, text: &str) -> Option<String> {
-    match service {
-        Service::Netflix => url
-            .path_segments()?
-            .next()
-            .filter(|part| part.len() == 2 && part.bytes().all(|c| c.is_ascii_alphabetic()))
-            .map(str::to_ascii_uppercase),
-        // 页面返回的 contentRegion 只作地区参考，不用它推断会员可用性。
-        Service::Youtube => REGION.captures(text).map(|c| c[1].to_ascii_uppercase()),
+    let extract = |pattern: &Regex| {
+        let mut codes = pattern
+            .captures_iter(text)
+            .filter_map(|m| super::region_code(&m[1]));
+        let first = codes.next()?;
+        // 地区选择菜单常同时包含几十个国家，不能拿菜单第一项冒充测量值。
+        codes.all(|v| v == first).then_some(first)
+    };
+    let result = match service {
+        Service::Netflix => {
+            let part = url.path_segments()?.next()?.split('-').next()?;
+            super::region_code(part).or_else(|| extract(&VIEWER_REGION))
+        }
+        Service::Disney => {
+            // Disney+ 的本地化路径使用语言-地区，例如 /zh-hk/；只读显式地区段。
+            let locale = url.path_segments()?.next()?;
+            locale
+                .split_once('-')
+                .and_then(|(_, tail)| super::region_code(tail))
+                .or_else(|| extract(&VIEWER_REGION))
+        }
+        Service::Youtube => VIDEO_REGION.iter().find_map(extract),
+        Service::Gemini => extract(&GEMINI_REGION),
         _ => None,
-    }
+    };
+    result.map(str::to_owned)
 }
 
 fn classify(
@@ -438,7 +468,7 @@ fn service_echo(body: &str, host: &str) -> Option<Value> {
                     && value.len() == 2
                     && value.bytes().all(|b| b.is_ascii_uppercase()) =>
             {
-                region = Some(value)
+                region = super::region_code(value)
             }
             "h" | "ip" | "loc" => return None,
             _ => {}
@@ -458,6 +488,26 @@ async fn echo(client: &reqwest::Client, service: Service) -> Option<Value> {
         .ok()?;
     let body = super::fetch(client, endpoint.as_str(), 4096).await?;
     service_echo(&body, endpoint.host_str()?)
+}
+
+async fn netflix_redirect_region(client: &reqwest::Client) -> Option<String> {
+    let url = reqwest::Url::parse("https://www.netflix.com/title/80018499").ok()?;
+    let reply = client
+        .get(url.clone())
+        .timeout(std::time::Duration::from_secs(3))
+        .send()
+        .await
+        .ok()?;
+    if !reply.status().is_redirection() {
+        return None;
+    }
+    let target = url
+        .join(reply.headers().get("location")?.to_str().ok()?)
+        .ok()?;
+    if target.origin() != url.origin() || !target.path().contains("/title/") {
+        return None;
+    }
+    region(Service::Netflix, &target, "")
 }
 
 pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
@@ -490,6 +540,16 @@ pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
                 "所选入口未在时限内返回结果，请稍后重试。",
             ),
         };
+        let mut result = result;
+        if result.state == "reachable" && result.region.is_none() {
+            // Netflix 普通片目不总是跳转到带地区的路径。只读官方 HTTPS 页面
+            // 的 Location，不跟随外站，也不以默认美区等固定值补齐缺失信息。
+            if service == Service::Netflix {
+                result.region = netflix_redirect_region(client).await;
+            } else if let Some(code) = observed.as_ref().and_then(|v| v["region"].as_str()) {
+                result.region = Some(code.to_owned());
+            }
+        }
         let mut row = json!(result);
         row["name"] = json!(service.name());
         if let Some(echo) = observed {
@@ -531,6 +591,71 @@ mod tests {
             false,
         )
     }
+    #[test]
+    fn service_regions_are_specific_and_validated() {
+        for (service, link, body, expected) in [
+            (
+                Service::Youtube,
+                Service::Youtube.url(),
+                r#"{"GL":"hk"}"#,
+                Some("HK"),
+            ),
+            (
+                Service::Youtube,
+                Service::Youtube.url(),
+                r#"<span id="country-code">JP</span>"#,
+                Some("JP"),
+            ),
+            (
+                Service::Gemini,
+                Service::Gemini.url(),
+                r#"[1,2,1,200,"SGP"]"#,
+                Some("SG"),
+            ),
+            (
+                Service::Netflix,
+                "https://www.netflix.com/hk-en/title/1",
+                "",
+                Some("HK"),
+            ),
+            (
+                Service::Disney,
+                "https://www.disneyplus.com/en-au/",
+                "",
+                Some("AU"),
+            ),
+            (
+                Service::Disney,
+                Service::Disney.url(),
+                r#"{"countryCode":"CN"}"#,
+                Some("CN"),
+            ),
+            (
+                Service::Disney,
+                Service::Disney.url(),
+                r#"[{"countryCode":"HK"},{"countryCode":"JP"}]"#,
+                None,
+            ),
+            (
+                Service::Gemini,
+                Service::Gemini.url(),
+                r#"{"GL":"HK"}"#,
+                None,
+            ),
+            (
+                Service::ChatGpt,
+                Service::ChatGpt.url(),
+                r#"{"countryCode":"US"}"#,
+                None,
+            ),
+        ] {
+            assert_eq!(
+                region(service, &reqwest::Url::parse(link).unwrap(), body).as_deref(),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn anonymous_login_page_is_reachable_but_not_unlocked() {
         let result = assess(Service::Claude, 200, "<title>Log in - Claude</title>");
@@ -735,7 +860,8 @@ mod tests {
         let rows = check(&client).await;
         assert_eq!(rows.len(), 6);
         for row in rows {
-            eprintln!("{row}");
+            // 在线观察只报告状态和地区，不在构建日志中保留当前访问者的公网 IP。
+            eprintln!("{} {} {}", row["name"], row["status"], row["region"]);
             assert!(matches!(
                 row["state"].as_str(),
                 Some("reachable" | "limited" | "uncertain")

@@ -121,9 +121,14 @@
   transition:background-color var(--feedback),box-shadow var(--feedback),border-color var(--feedback),scale var(--feedback);
 }
 .button:hover { transform:none; }
-:is(.button,.copy-address,.icon-action,.link-button,.segments button,button.switch-tile,.group-summary,.theme-swatches button):enabled:active {
-  scale:.98; transition-duration:75ms; box-shadow:inset 0 0 0 24px #7298da21;
+:is(.button,.copy-address,.icon-action,.link-button,.segments button,button.switch-tile,.theme-swatches button):enabled:active {
+  /* 固定 24px 的内阴影在两行以上的按钮中间会留下空带。整块背景叠色
+     不依赖控件高度，字体放大、长组名换行和按住鼠标时都连续覆盖。 */
+  scale:.98; transition-duration:75ms; background-image:linear-gradient(#7298da21,#7298da21);
 }
+/* 组头全宽，按压时不缩放文字和计数器，避免 WebKit 合成边界闪烁。 */
+.group-summary:enabled:active { background:var(--primary-soft); box-shadow:none; scale:1; }
+.group-summary { -webkit-tap-highlight-color:transparent; }
 .button-primary { box-shadow:inset 0 1px #ffffff35,0 4px 12px -4px #185bda52; }
 .button-primary:enabled:hover { box-shadow:0 5px 18px -5px #185bda80; }
 .button-row,.toolbar-actions,.subscription-actions { gap:8px; }
@@ -218,8 +223,10 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .route-bar .switch-tile:first-child { justify-content:flex-start; }
 .route-bar .switch-tile:last-child { justify-content:flex-end; }
 .route-bar .flip>div { width:auto; gap:16px; }
-.outlet::after { right:-6%; width:72%; background-position:center; background-size:cover;
-  mask-image:linear-gradient(to right,transparent,#000 46%); }
+/* 点阵原图的三个终点都在中间区域。保持地图中心偏右，限制最大绘制宽度，
+   端口列表展开或窗口变窄时也不裁掉右上和右下的两个终点。 */
+.outlet::after { right:-26.5%; width:115%; background-position:center; background-size:contain;
+  mask-image:linear-gradient(to right,transparent 18%,#000 47%); }
 .outlet-name { display:flex; align-items:center; gap:8px; padding:0; border:none; background:none; max-width:65%; margin:10px 0 4px; }
 .outlet-name strong { margin:0; font-size:clamp(22px,2.25vw,30px); }
 .outlet-name svg { width:16px; flex:none; stroke:var(--muted); stroke-width:1.6; fill:none; }
@@ -427,4 +434,63 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
   .subscription-form { grid-template-columns:minmax(0,1fr) auto; }
   .subscription-form > label:first-child { grid-column:1/-1; }
   #routeHint { padding-inline:16px; }
+}
+
+/* 局域网和端口属于同一组操作。窄窗口先让工具换行，地址和复制按钮始终一起显示。 */
+.dash-ports { container-type:inline-size; gap:6px; }
+.lan-tools,.lan-address,.port-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
+.lan-tools { justify-content:space-between; border-bottom:1px solid var(--line); padding:0 0 8px; }
+.lan-switch { padding:0; gap:12px; white-space:nowrap; }
+.lan-switch>div { gap:12px; }
+.lan-address { min-width:0; gap:6px; }
+#dashNetwork { max-width:92px; }
+#dashIp { display:flex; align-items:center; gap:7px; background:none; border:0; border-radius:7px;
+  font:600 .92rem ui-monospace,Menlo,Consolas,monospace; color:var(--ink); padding:4px; margin:0; }
+#dashIp:enabled:after { content:'⧉'; font-size:14px; color:var(--primary); }
+#dashIp:enabled:hover { background:var(--primary-soft); }
+#dashIp:disabled { font:inherit; font-size:12px; color:var(--muted); }
+.port-heading { gap:6px 12px; }
+.port-heading h2 { margin-right:auto; }
+#dashSearch { flex:1; width:0; min-width:95px; max-width:165px; border-radius:8px; background:var(--surface-soft); border:1px solid var(--line); padding:4px 8px; color:var(--ink); font-size:12px; height:28px; }
+#dashboardRows { flex:0 1 auto; max-height:8.75rem; overflow:auto; overscroll-behavior:contain; margin:0; scrollbar-width:thin; }
+#dashboardRows.expanded { max-height:min(50vh,34rem); }
+#dashboardRows .mini-port { min-height:2.14rem; gap:8px; padding:0 2px; flex-wrap:nowrap; }
+.mini-port .port-name { text-align:left; min-width:0; flex:1; padding:4px 0; font-weight:600; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; background:none; border:none; }
+.mini-port .port-name:hover { color:var(--primary); }
+#dashboardRows button:focus-visible { outline-offset:-2px; }
+#dashboardRows .copy-address { white-space:nowrap; margin:0; }
+#dashboardRows .status-dot.offline { background:var(--muted); }
+#dashboardRows .no-match { text-align:center; padding:12px; }
+.port-actions { justify-content:space-between; }
+.port-actions:not(:has(> :not([hidden],.enhanced-source))) { display:none; }
+#dashExpand { margin-left:auto; }
+#dashCommands { margin:0; padding:0; flex-wrap:wrap; gap:8px 14px; }
+@container (max-width:370px) {
+  #dashSearch { order:1; flex-basis:100%; max-width:none; }
+  #dashboardRows .mini-port { gap:5px; font-size:12px; }
+  #dashboardRows .copy-address { padding-inline:0; font-size:11px; }
+  .lan-tools { gap:6px; }
+}
+@container (max-width:300px) {
+  #dashboardRows .mini-port { flex-wrap:wrap; }
+  #dashboardRows .port-name { min-width:6em; }
+  .lan-tools { align-items:stretch; flex-direction:column; }
+}
+
+/* 不再用“规则兜底”占一行，保持线路、定位和测速成组。 */
+.outlet .outlet-name { margin:14px 0 8px; max-width:78%; }
+.outlet-name strong { text-shadow:0 1px 6px var(--surface); }
+.quality-title { display:flex; gap:7px; align-items:center; flex-wrap:wrap; min-width:0; }
+.quality-title .exit-region { font-size:1.05rem; font-weight:650; overflow-wrap:anywhere; }
+#exitResult .quality-title .exit-region ~ b { font-size:.81rem; color:var(--muted); line-height:1.4; font-weight:500; }
+.exit-flag { display:inline-block; flex:none; width:28px; height:28px; border-radius:50%; background-size:cover;
+  box-shadow:inset 0 0 0 1px #ffffff24,0 2px 5px #0002; }
+@media (prefers-reduced-motion:no-preference) {
+  .exit-flag.turn { animation:flag-arrival .65s cubic-bezier(.2,.8,.25,1) both; }
+  @keyframes flag-arrival {
+    from { opacity:0; transform:perspective(120px) rotateY(-88deg) rotate(-12deg) scale(.78); }
+    55% { opacity:1; transform:perspective(120px) translateY(-3px) rotateY(16deg) scale(1.08); }
+    82% { transform:perspective(120px) rotateY(-5deg) scale(.98); }
+    to { transform:perspective(120px) rotateY(0deg); }
+  }
 }

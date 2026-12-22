@@ -13,7 +13,6 @@
 #portsTable .exit-ip:empty{display:none}
 #portsTable .port-input{font-family:inherit;font-variant-numeric:tabular-nums}
 #portsTable .port-delay{white-space:nowrap}
-#portsTable .port-delay small{display:block;color:var(--muted);font-size:clamp(11px,.9em,13px);margin-top:2px}
 #portsTable .delay-slow{color:var(--amber)}
 /* 名称、来源与管理按钮共享文本列。星标有独立点击区域，不参与文字排版。 */
 #portsTable .node-identity{display:flex;align-items:flex-start;gap:5px;padding-block:7px}

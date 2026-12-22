@@ -52,12 +52,34 @@ function appLabel(r){
   return r.inferred?monitorText('{0}（推断）').replace('{0}',()=>name):name;
 }
 const routeLabel=r=>r.route.slice().reverse().join(' → ')||monitorText(r.status==='active'?'等待选路':'未提供');
-function badge(r){
-  const png=liveData?.icons?.[r.app];
-  // 只展示后端提供的内嵌 PNG，未知来源用首字标识。不能通过图标向访问目标额外发请求。
-  return typeof png==='string' && /^[A-Za-z0-9+/]+=*$/.test(png)?
-    '<img class="app-badge" alt="" src="data:image/png;base64,'+png+'">':
-    '<span class="app-badge" aria-hidden="true">'+escapeHtml(Array.from(r.app||(r.status==='failed'?'!':'?'))[0])+'</span>';
+// 所有备用图标都由本地路径绘制。先按用途区分浏览器、网络守护进程与终端工具，
+// 其余应用稳定映射到不同轮廓，换排序或换日期不会变色。名称永远不进入 SVG。
+const appGlyphs=[
+  [/nsurlsessiond|download|aria2|wget/i,'#168778','M12 4v11m-5-5 5 5 5-5M4 15v4h16v-4'],
+  [/chrome|edge|safari|firefox|browser|浏览器/i,'#276ad2','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M4 12h16M12 3q-8 9 0 18 8-9 0-18'],
+  [/^(gh|git|github|gitlab|sourcetree)(\.exe)?$/i,'#7755bd','M6 8v8m0-8a2.4 2.4 0 1 0 0-4.8A2.4 2.4 0 0 0 6 8m0 8a2.4 2.4 0 1 0 0 4.8A2.4 2.4 0 0 0 6 16m2-1c8 0 10-2 10-7m0 0a2.4 2.4 0 1 0 0-4.8A2.4 2.4 0 0 0 18 8'],
+  [/curl|shell|terminal|cmd\.exe|ssh|zsh|bash|iterm/i,'#445065','m5 6 6 6-6 6m7 0h7'],
+  [/chat|telegram|slack|微信|claude|discord/i,'#148865','M4 10a7 7 0 0 1 7-6h3a7 7 0 1 1 0 14h-4l-5 3 1-5a7 7 0 0 1-2-6ZM9 10h6m-6 3h3'],
+  [/cloud|sync|dropbox|cloudd|onedrive/i,'#22799d','M7 18a4 4 0 0 1-1-8 6 6 0 0 1 12-1 4.5 4.5 0 0 1 0 9H7Z'],
+  [/music|spotify|player|vlc|video|音乐/i,'#c6496d','M10 17a3 3 0 1 1-3-3h3V6l9-2v11a3 3 0 1 1-3-3h3'],
+  [/code|codex|node|python|studio|docker|cargo|xcode/i,'#266bbd','m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16'],
+  [/network|mDNS|proxy|service|daemon|系统/i,'#567387','M4 8q8-7 16 0M7 12q5-5 10 0m-7 4q2-2 4 0m-2 3h.1'],
+  [/^$/,'#747f92','M8 9a4 4 0 1 1 6 3.5c-2 1-2 1.5-2 3M12 19h.1']
+];
+const appShapes=[
+  ['#5069b3','M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+  ['#a85b3d','M12 3 4 8v9l8 4 8-4V8ZM4 8l8 5 8-5m-8 5v8'],
+  ['#42678a','M4 6h16v12H4zM4 10h16m-12 0v8'],
+  ['#8161ae','m12 3 9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5']
+];
+function badge(r,icons=liveData?.icons){
+  const png=icons?.[r.app];
+  if(typeof png==='string' && /^iVBOR[A-Za-z0-9+/]+=*$/.test(png))
+    return '<img class="app-badge" alt="" src="data:image/png;base64,'+png+'">';
+  const name=String(r.app||'');
+  const found=appGlyphs.find(([match])=>match.test(name));
+  const [color,path]=found?found.slice(1):appShapes[Array.from(name).reduce((n,c)=>(n*31+c.codePointAt(0))>>>0,0)%appShapes.length];
+  return `<svg class="app-badge fallback" viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect width="24" height="24" rx="6" fill="${color}"/><path d="${path}" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" transform="translate(1.8 1.8) scale(.85)"/></svg>`;
 }
 function requestRows(data,filter){
   const rows=[];
@@ -405,7 +427,8 @@ function renderHistory(){
   $('rankHint').textContent=monitorText(isDomain?'本次运行 · 开启后统计':rank==='ports'?'仅统计多端口代理':'按上传与下载合计排序');
   const html=entries.map(([label,value],index)=>{
     const share=100*value/Math.max(denominator,1);
-    return '<div class="history-row"><small>'+(index+1)+'</small><b'+(Object.hasOwn(t[rank]||{},label)?' translate="no"':'')+'>'+escapeHtml(label)+'</b><span><i style="width:'+share+'%"></i></span><small>'+share.toFixed(1)+'%</small><strong>'+bytes(value)+'</strong></div>';
+    const icon=rank==='apps'?badge({app:Object.hasOwn(t.apps||{},label)?label:''},historic.icons||{}):'';
+    return '<div class="history-row"><small>'+(index+1)+'</small><b'+(Object.hasOwn(t[rank]||{},label)?' translate="no"':'')+'>'+icon+escapeHtml(label)+'</b><span><i style="width:'+share+'%"></i></span><small>'+share.toFixed(1)+'%</small><strong>'+bytes(value)+'</strong></div>';
   }).join('')||'<div class="empty-state">'+monitorText(isDomain&&!historic.trackDomains?'域名统计默认关闭':'这个时段暂无流量')+'</div>';
   if($('historyRows').innerHTML!==html)$('historyRows').innerHTML=html;
   $('historyNote').textContent=error||monitorText(paused?'历史记录已暂停。实时统计仍在运行。':'本机仅保存近 31 天的流量汇总，域名不写入磁盘。极短连接可能无法识别。');
