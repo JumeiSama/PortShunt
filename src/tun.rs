@@ -396,7 +396,8 @@ impl WorkDir {
         let root = if cfg!(windows) {
             r"C:\Program Files"
         } else if cfg!(target_os = "linux") {
-            "/run"
+            // /run 常以 noexec 挂载；私有临时目录只在特权会话存活时存在。
+            "/var/lib"
         } else {
             "/private/var/run"
         };
@@ -481,8 +482,16 @@ impl Adapter {
             .arg(&dir.0)
             .args(["-f", "-"])
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(if cfg!(debug_assertions) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
+            .stderr(if cfg!(debug_assertions) {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
             .spawn()
             .map_err(|_| "启动网卡内核失败")?;
         let mut run = Self {
@@ -662,7 +671,13 @@ pub(crate) fn serve(
                         active = Some(run);
                         result
                     }
-                    Err(_) => Err(4),
+                    Err(error) => {
+                        // 错误只包含固定阶段，不含用户目标或口令，方便隔离测试定位权限问题。
+                        #[cfg(debug_assertions)]
+                        eprintln!("TUN: {error}");
+                        let _ = error;
+                        Err(4)
+                    }
                 },
                 _ => Err(2),
             };

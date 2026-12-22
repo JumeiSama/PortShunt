@@ -31,7 +31,12 @@ jobs:
       - name: Verify native engine and desktop tests
         run: |
           python3 scripts/prepare-core.py ${{ matrix.core }}
-          cargo test --locked
+          # Intel 链接器不会像 Apple Silicon 一样自动签名。测试也要验证真实的
+          # SecCode 身份，因此先给刚构建的测试二进制本地签名，保留相同的校验强度。
+          test_path="$(cargo test --locked --no-run --message-format=json | jq -r 'select(.profile.test == true and .executable != null) | .executable')"
+          codesign --force --sign - --timestamp=none "$test_path"
+          codesign --verify --strict "$test_path"
+          "$test_path"
           cargo build --locked
       - name: Verify native utun traffic, switching, shutdown and parent loss
         run: |
@@ -40,6 +45,9 @@ jobs:
           python3 scripts/smoke-tun.py "$PWD/target/debug/portshunt" "$RUNNER_TEMP/mihomo"
       - name: Bundle, sign and verify the app, update archive and disk image
         run: |
+          for xcode in /Applications/Xcode_26*.app; do
+            if [ -d "$xcode" ]; then sudo xcode-select --switch "$xcode"; break; fi
+          done
           xcodebuild -version
           python3 scripts/package-macos.py
       - uses: actions/upload-artifact@v4

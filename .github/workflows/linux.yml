@@ -36,6 +36,8 @@ jobs:
       - name: Check kernel forwarding and route restoration on a disposable runner
         run: |
           cargo build --locked
+          ls -l /dev/net/tun
+          ip route get 192.0.2.12
           gzip -dc "resources/cores/linux-${{ matrix.arch }}/mihomo.gz" > "$RUNNER_TEMP/mihomo"
           chmod 700 "$RUNNER_TEMP/mihomo"
           python3 scripts/smoke-tun.py "$PWD/target/debug/portshunt" "$RUNNER_TEMP/mihomo"
