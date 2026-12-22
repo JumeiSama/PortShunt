@@ -6,19 +6,19 @@
     <title>指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt</title>
     <meta
       name="description"
-      content="在 Windows 或 macOS 上用 PortShunt 同时运行多个 Clash 节点。按两个浏览器环境的示例填写本机地址和端口，检查出口 IP，排查连接失败。"
+      content="在 Windows、macOS 或 Linux 上用 PortShunt 同时运行多个 Clash 节点。为两个浏览器环境填写本机地址和端口，保存端口模板、设置访问权限与流量配额并核对出口 IP。"
     />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta name="robots" content="max-image-preview:large" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 Windows 或 macOS 上用 PortShunt 同时运行多个 Clash 节点。按两个浏览器环境的示例填写本机地址和端口，检查出口 IP，排查连接失败。" />
+    <meta property="og:description" content="在 Windows、macOS 或 Linux 上用 PortShunt 同时运行多个 Clash 节点。为两个浏览器环境填写本机地址和端口，保存端口模板、设置访问权限与流量配额并核对出口 IP。" />
     <meta property="og:image:alt" content="浏览器分别连接两个本地代理端口" />
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-084" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-100" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -115,8 +115,10 @@
           <strong>本页目录</strong>
           <a href="#assign">把两个节点加入固定端口</a>
           <a href="#manage">保留端口更换节点</a>
+          <a href="#templates">保存和切换端口模板</a>
           <a href="#address">主机、协议和端口怎么填？</a>
           <a href="#lan">如何让同一局域网的设备使用代理？</a>
+          <a href="#quota">按端口设置流量配额</a>
           <a href="#exit">端口不同，为什么出口 IP 一样？</a>
           <a href="#troubleshooting">连接失败时怎么排查？</a>
         </nav>
@@ -146,26 +148,37 @@
             选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5
             格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。
           </p>
-          <a class="shot" href="../assets/fixed-ports.png?v=pair-084">
+          <a class="shot" href="../assets/fixed-ports.png?v=pair-100">
             <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-084" />
+              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-100" />
               <img
                 loading="lazy"
-                src="../assets/fixed-ports.png?v=pair-084"
+                src="../assets/fixed-ports.png?v=pair-100"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000"
               />
             </picture> </a
           ><noscript
-            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-084"
+            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-100"
               ><img
                 loading="lazy"
-                src="../assets/fixed-ports-dark.png?v=pair-084"
+                src="../assets/fixed-ports-dark.png?v=pair-100"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000" /></a
           ></noscript>
+          <h2 id="templates">怎样保存和切换一组端口？</h2>
+          <p>
+            在「多端口代理 → 端口模板」为当前组合取名，例如「工作」，点击「保存当前组合」。
+            模板会记录全部已选端口和对应的线路、备注、标签及自动切换设置。搜索、筛选和勾选状态不会缩小保存范围。
+            模板不复制节点凭据，最多保存 64 份。
+          </p>
+          <p>
+            应用前看清哪些端口会移除、换线或开启<a href="../clash-multiple-nodes/#candidates">自动切换</a>。
+            模板会替换全部已选端口，访问限制与配额仍跟随端口号。如果节点已失效、共享链路已变化或端口被占用，先解决冲突再应用。
+            模板不能接管等待重绑的号码。
+          </p>
           <h2 id="address">主机、协议和端口怎么填？</h2>
           <p>
             打开每个环境的手动代理设置。假设节点 A 和 B 分别监听 20001 和
@@ -186,7 +199,15 @@
           <h2 id="lan">如何让同一局域网的设备使用代理？</h2>
           <ol>
             <li>在「多端口代理」点击「局域网 IP」，查看本机网卡。点击地址即可复制。</li>
-            <li>仅在可信网络中开启「允许局域网访问」并保存设置。端口已运行时，请按提示重启端口。</li>
+            <li>
+              先打开「端口策略」，选中要共享的端口，将「允许的设备」设为「仅允许列表中的设备」。
+              填入另一台设备的 IPv4 地址，例如 <code>192.168.1.12</code>。也可按 CIDR 填写网段，每行一条，最多 64 条。
+              其他不想共享的端口请设为「仅本机」。
+            </li>
+            <li>
+              确认在可信网络中，再开启「应用设置 → 允许局域网访问」并保存。默认跟随全局开关的端口也会对局域网开放。
+              端口已运行时，请按提示重启端口。
+            </li>
             <li>
               回到「多端口代理」，从顶部的「代理地址」选择与另一台设备同网段的网卡，点击节点的代理地址即可复制 IP 和端口。
             </li>
@@ -194,6 +215,20 @@
           <p>
             例如，另一台设备的代理主机填 <code>192.168.1.24</code>，端口填
             <code>20001</code>。请替换为你复制的地址和端口。若无法连接，请检查防火墙和路由器的设备隔离设置。
+          </p>
+          <p>
+            开启「要求局域网用户认证」后，远端设备需使用 HTTP Basic 或 SOCKS5 用户名和密码，远端 UDP 不可用。
+            认证凭据传输未经加密，请使用独立密码，只在可信网络中共享。本机回环访问免认证。
+          </p>
+          <h2 id="quota">怎样给一个固定端口设置流量配额？</h2>
+          <p>
+            在「端口策略 → 流量配额」设置上限、预警比例和重置周期。上限以 MiB 计，填 <code>0</code> 表示不限。
+            应用合计该端口 TCP 和 UDP 的上传与下载，达到上限时停止转发。可按本机时间每天、每月重置，也可选择手动重置。
+            异常退出时，为避免漏记，用量可能多计最多 1 MiB。
+          </p>
+          <p>
+            保存或移除策略会断开该端口已有连接。切换节点后，策略仍按端口号保留。
+            多个浏览器共用一个端口时，共用同一份额度。服务商的订阅剩余流量另行计算。
           </p>
           <h2 id="exit">端口不同，为什么出口 IP 一样？</h2>
           <p>
@@ -204,9 +239,9 @@
           </p>
           <p>
             在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a
-              href="../assets/history.png?v=pair-084"
+              href="../assets/history.png?v=pair-100"
               >统计周期</a
-            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-084">统计周期</a></noscript
+            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-100">统计周期</a></noscript
             >，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。
           </p>
           <h2 id="troubleshooting">连接失败时怎么排查？</h2>

@@ -4,18 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>MultiPortProxy 和 PortShunt 功能对比 | PortWeaver 配置迁移指南</title>
-    <meta name="description" content="比较 MultiPortProxy 与 PortShunt 的系统支持、代理内核和节点导入方式。从 MultiPortProxy 或 PortWeaver 迁移时，按版本备份配置、保留本地端口并验证浏览器出口。" />
+    <meta name="description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。从 PortWeaver 或旧版 PortShunt 迁移时核对 XHTTP 节点、端口绑定和实际出口。" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta name="robots" content="max-image-preview:large" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="先比较系统、内核和订阅导入方式，再按旧版类型迁移节点，保留浏览器原来使用的本地端口。" />
+    <meta property="og:description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。从 PortWeaver 或旧版 PortShunt 迁移时核对 XHTTP 节点、端口绑定和实际出口。" />
     <meta property="og:image:alt" content="固定端口列表中的线路和浏览器环境备注" />
     <meta property="og:title" content="MultiPortProxy 和 PortShunt 功能对比 | PortWeaver 配置迁移指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-084" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-100" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -103,16 +103,18 @@
           <div class="kicker"><a href="../">PortShunt</a> / 功能对比与配置迁移</div>
           <h1>从 MultiPortProxy 或 PortWeaver<span>迁移到 PortShunt</span></h1>
           <p>
-            想在 Mac 上继续使用 MultiPortProxy 的端口分配方式，或在 Windows 上直接导入 Clash 订阅？PortShunt
-            可以保留一个节点对应一个本地端口的用法。迁移前先记下每个环境的节点和端口号。
+            在 Windows、Mac 和 Linux 上都可以用 PortShunt 给每个节点分配独立端口。
+            迁移前先记下每个环境的节点和端口号。已有 PortShunt 配置的用户可直接查看<a href="#xhttp">1.0 升级说明</a>。
           </p>
         </div>
         <nav class="contents" aria-label="本页目录">
           <strong>本页目录</strong>
           <a href="#origin">这三个项目有什么关系？</a>
           <a href="#compare">功能对比与选择建议</a>
+          <a href="#linux">Linux 安装与桌面支持</a>
           <a href="#classic">从旧版重新导入订阅</a>
           <a href="#rust">从早期 Rust 版升级</a>
+          <a href="#xhttp">升级到 1.0，检查 XHTTP</a>
           <a href="#verify">保留端口并核对出口</a>
         </nav>
         <article class="prose">
@@ -130,11 +132,12 @@
           <ul>
             <li>
               MultiPortProxy 提供 <strong>Windows</strong> 可执行文件。PortShunt 提供
-              <a href="../windows/">Windows x64 安装程序</a>和<a href="../macos/">Apple Silicon Mac 安装包</a>。
+              <a href="../windows/">Windows x64 和 ARM64 安装程序</a>、<a href="../macos/">Apple Silicon 和 Intel Mac 磁盘映像</a>，
+              以及 Linux amd64 和 arm64 的 DEB 包。
             </li>
             <li>
-              MultiPortProxy 可复用 v2rayN 目录中的 mihomo 和 Xray，也可以手动指定路径。
-              PortShunt <strong>内置两个代理内核</strong>，首次设置时无需查找内核文件。
+              MultiPortProxy 可复用 v2rayN 目录中的内核，也可以手动指定路径。
+              PortShunt 1.0 <strong>只内置 mihomo</strong>，VLESS XHTTP 也由它直接处理。
             </li>
             <li>
               两个工具都能导入节点分享链接。PortShunt 还可以导入 <strong>Clash YAML 和订阅链接</strong>，
@@ -142,7 +145,8 @@
             </li>
             <li>
               在 PortShunt 里，可以给浏览器保留固定端口，让其他应用走<strong>系统代理</strong>或
-              <a href="../tun/">TUN 分流</a>。切换系统出口时，固定端口仍绑定原来的节点。
+              <a href="../tun/">TUN 分流</a>。切换系统出口不影响固定端口。需要备用线路时，可逐个端口指定<a
+                href="../clash-multiple-nodes/#candidates">候选出口</a>。
             </li>
           </ul>
           <p>
@@ -155,6 +159,25 @@
               lang="en"
               >English migration notes</a
             >
+          </p>
+          <h2 id="linux">在 Linux 桌面安装 PortShunt</h2>
+          <ol>
+            <li>
+              在使用 DEB 包的系统上运行 <code>dpkg --print-architecture</code>，按结果从<a href="../#download">下载区</a>选择
+              <code>linux_amd64.deb</code> 或 <code>linux_arm64.deb</code>。
+            </li>
+            <li>
+              在同一目录放好安装包和同名的 <code>.sha256</code> 文件。运行 <code>sha256sum -c</code>，在命令末尾加空格和校验文件名。
+              确认来源和摘要后，用系统软件安装器打开 DEB，由包管理器处理 WebKitGTK 等依赖。
+            </li>
+            <li>
+              从桌面启动应用，先用一个固定端口验证出口。系统代理和 PAC 写入当前用户的 GNOME 设置。
+              使用其他桌面时，请确认应用是否读取这些设置，也可以直接填写 HTTP 或 SOCKS5 端口。
+            </li>
+          </ol>
+          <p>
+            <a href="../tun/#enable">开启 TUN</a> 需要系统提供 <code>/dev/net/tun</code> 和可用的 PolicyKit 授权。
+            普通固定端口无需以管理员身份运行。
           </p>
           <h2 id="classic">使用 MultiPortProxy 或 Go 版 PortWeaver</h2>
           <p>
@@ -186,28 +209,47 @@
               >配置目录的选择逻辑</a
             >。
           </p>
+          <h2 id="xhttp">从旧版 PortShunt 升级到 1.0</h2>
+          <ol>
+            <li>
+              升级前在「应用设置 → 加密备份与恢复」保存一份本地备份，另行妥善保存口令。跨设备恢复前先停止多端口代理、系统代理和 TUN。
+              恢复会替换当前配置，并以本次口令保存恢复前的加密快照。
+            </li>
+            <li>
+              新版移除了 Xray。应用启动或恢复备份时，会把可识别的旧 VLESS XHTTP 记录转换为 mihomo 原生配置，保留节点标识和原端口。
+              如果凭据或传输参数缺失，原端口会保留并拒绝转发。请刷新订阅或重新导入原链接，核对账号后手动重绑。
+            </li>
+            <li>
+              在「订阅管理 → 资源与检查」运行「检查配置」，然后单独验证每条线路。已有的规则和代理组整段覆写继续保留。
+              想接收服务商新增的内容时，可在编辑器里改用<a href="../providers/#edit">增量覆写</a>。
+            </li>
+          </ol>
+          <p>
+            备份可带走订阅、集合、端口和线路设置。<a href="../providers/#history">订阅版本历史</a>只保存在本机，恢复备份会清除原有版本历史。
+            更换电脑后，还要确认指定的出口网卡在新设备上可用。自定义 PAC 脚本需检查后重新启用。
+          </p>
           <h2 id="verify">如何保留端口并核对实际出口？</h2>
           <p>
             假设浏览器 A 原来使用 <code>127.0.0.1:20001</code>，新版为同一节点分配了 <code>20003</code>。若 20001
             空闲，可在「已选节点」点击端口号改回 20001。若已被占用，则保留 20003，并同步修改浏览器 A 的代理端口。
           </p>
           <figure>
-            <a class="shot" href="../assets/fixed-ports.png?v=pair-084">
+            <a class="shot" href="../assets/fixed-ports.png?v=pair-100">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-084" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-100" />
                 <img
                   loading="lazy"
-                  src="../assets/fixed-ports.png?v=pair-084"
+                  src="../assets/fixed-ports.png?v=pair-100"
                   alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-084"
+              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-100"
                 ><img
                   loading="lazy"
-                  src="../assets/fixed-ports-dark.png?v=pair-084"
+                  src="../assets/fixed-ports-dark.png?v=pair-100"
                   alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
                   width="1300"
                   height="1000" /></a

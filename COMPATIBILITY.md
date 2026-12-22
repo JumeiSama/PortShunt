@@ -1,44 +1,83 @@
-# PortShunt 与 Clash 系列的功能对照
+# PortShunt 1.0 与 Clash 配置兼容性
 
-这里以 [mihomo 配置文档](https://wiki.metacubex.one/config/)核对内核语法，以 [Clash Verge Rev 公开功能清单](https://github.com/clash-verge-rev/clash-verge-rev#features)核对桌面操作。PortShunt 使用独立的应用代码，使用内置的 mihomo 和 Xray 处理网络连接。下表以本版可操作的功能为准。
+[English quick checks](#english-quick-checks) · [安装包](#安装包与系统集成) · [导入与覆写](#订阅与配置) · [端口和分流](#固定端口与分流) · [诊断与恢复](#诊断与恢复)
 
-| 使用场景 | PortShunt 0.8.4 正式版 | 边界或差异 |
+PortShunt 1.0.0 只内置 **mihomo**。它从订阅读取节点、代理组、规则和集合，由应用生成监听、控制和网卡配置。系统代理与 TUN 共用规则，固定端口分别绑定节点。只为两个应用分配独立出口时，在应用中填入各自的 HTTP 或 SOCKS5 端口即可。
+
+## 安装包与系统集成
+
+| 平台 | 安装包与架构 | 使用边界 |
 | --- | --- | --- |
-| 订阅和本地配置 | Clash YAML、V2Ray 链接、Base64、文件附件、重命名、更换链接、下载计时、删除确认、后台更新 | 配额、剩余流量和到期时间取决于服务商上报 |
-| 订阅下载路线 | 直连、仅用代理、跟随系统，每条订阅单独保存 | 适用于订阅主链接。仅用代理需要匹配的 HTTP(S) 代理。直连无法绕过系统级 TUN 或 VPN |
-| 仪表盘 | 上传与下载曲线、本次运行总用量、应用排行、活动连接、内核内存、剩余配额、系统代理和 TUN 快捷开关 | 默认显示系统代理 / TUN。Mac 可按网卡统计含直连的流量。短连接和无法取得进程名的流量可能显示为未识别 |
-| 线路诊断 | 自定义 HTTP/HTTPS 目标、单节点和分组测速、按搜索结果测速、定位规则兜底或全局出口 | 手动测速可切换统一延迟与首次请求 |
-| IP 出口检测 | 分别评估 IPv4、IPv6，显示本地估分及扣分原因；已知地址可离线核对 DROP 网段及 ASN | 自动识别公网地址需要远端回显。分数是经验估算，证据不足时不评分 |
-| 流媒体与 AI | 检查 Netflix、Disney+、YouTube Premium、ChatGPT、Claude 和 Gemini 的公开页面 | 结果不代表登录后的账号权益或实际播放能力 |
-| 代理组 | 手动选择、自动测速、故障转移、负载均衡、嵌套组、搜索和测速排序 | 系统代理一次选一个订阅。固定端口可跨多个订阅选节点 |
-| 代理集合 | `http`、`file`、`inline`，支持 `use`、`include-all*`、过滤、重命名、部分参数覆写、健康检查 | 由应用展开为节点。未完整覆盖代理下载链、正则扩展和所有 provider 参数 |
-| 规则集合 | `domain`、`ipcidr`、`classical`，支持 YAML、text、MRS | MRS 只适用于前两类。远程配置不能读取本机任意路径 |
-| 地理规则 | GEOIP、GEOSITE、IP-ASN，按需下载、摘要校验、手动和每日更新 | 使用 MetaCubeX 数据源。缺库时可先导入节点，补齐后可使用相关规则 |
-| 规则与配置 | 可视化自定义规则、订阅独立覆写、原始规则搜索、mihomo 配置检查 | 只导入支持的字段。支持编辑订阅文件、规则和代理组，未提供通用 Merge 和 JavaScript 扩展 |
-| 内核恢复 | 系统代理和 TUN 共用规则内核，支持入口自检、唤醒重连与手动重启。固定入口和 Xray 各自进行本机握手、限次恢复和故障提示 | 上游超时不触发自动重启，无法恢复服务商中断 |
-| DNS 诊断 | 分流 DNS、Fake-IP 排除、缓存清理、记录解析结果、耗时和服务器 | 默认关闭，仅显示规则内核可观测的 A / AAAA 查询，保留最近 200 条，缓存命中可能没有服务器 |
-| 端口管理 | 备注与标签、保留端口换绑、采样用量、重复出口检测、TXT / CSV / HTTP / SOCKS5 导出 | 同名调序保留可确认的账号。节点消失或身份不明时保留端口并拒绝转发。出口检测依赖公网回显，无法约束应用自行直连 |
-| 订阅编辑 | 离线查看、编辑与导出本地副本。规则与代理组支持表单、前后置排序、成员选择、高级原文及恢复订阅原值 | 保存规则或代理组会覆盖整个区块。旧版重建可能缺少注释，导出文件不含独立覆写和外部附件 |
-| 网络设置 | 系统代理、规则／全局／直连、守卫、DNS、IPv6、统一延迟、TCP 并发、域名嗅探 | 未提供所有高级 DNS 策略和自定义监听器 |
-| TUN | 可独立启用，与系统代理共用代理组及规则，可同时使用固定端口，支持托盘开关和路由状态监测 | macOS 可选安装网络服务，未安装时按需授权。Windows 仍使用 UAC。启停时固定端口短暂重连，确认物理网卡变化后尝试重新绑定 |
-| 局域网共享 | 在设置中查看和复制私有 IPv4，在多端口代理页切换网卡并复制地址和端口 | 默认关闭。运行中修改需重启端口，其他设备能否连接还取决于防火墙和网络隔离 |
-| 端口与节点 | 固定 HTTP / SOCKS5 端口，手动编辑端口和手动节点的基础字段 | 不回显订阅密码，订阅节点的上游参数由订阅源维护 |
-| 连接与日志 | 应用图标、进程、端口、规则、出口、时长与失败原因，协议筛选和排序，悬停暂停刷新，右侧详情与复制，单条或全部断开 | 活动连接依赖内核采样。最近 500 条内存日志中的拨号错误按入口单列，最多显示 20 条 |
-| 历史流量 | 今日、本周、本月，按应用、节点、订阅和固定端口排行，可暂停或清空 | 本机保留 31 天汇总。升级前数据无法补录，短连接可能无法归属 |
-| 备份 | 本地加密文件、HTTPS WebDAV 手动上传和恢复，恢复前自动生成加密快照 | 不在后台自动双向同步。远程服务兼容性未实测 |
-| 桌面集成 | 登录启动、关窗后台运行、可收起侧栏，导航与开关独立、托盘切换订阅、节点与模式，组合状态图标、速率提示、9 项全局快捷键，Windows 托盘左键显示主窗口和右键打开菜单、白色／深色／纯黑色／绿色及跟随系统主题、自绘 Windows 窗口栏和内置滚动条 | Windows 新装和升级时默认关窗到托盘。Mac 新装默认开启，关窗后只保留菜单栏图标。快捷键默认未绑定，仅在本机生效。托盘最多展示 12 组，每组最多 18 项，完整列表见系统代理页 |
-| 更新与平台 | Windows x64、macOS Apple Silicon，可关闭自动下载，验证更新签名并确认后安装 | 内核跟随应用版本发布，不能独立切换 Alpha 内核。暂未提供 Linux、Intel Mac 和 Windows ARM 安装包 |
+| [Windows](https://portshunt.luxsylva.tech/windows/) | EXE，x64、ARM64 | 系统代理和 PAC 使用当前用户设置。TUN 由 UAC 授权。安装包没有 Windows 发布者签名 |
+| [macOS](https://portshunt.luxsylva.tech/macos/) | DMG，Apple Silicon 选 `arm64`，Intel 选 `x86_64` | 可按次授权，或安装 macOS 网络服务。升级后如提示签名变化，请关闭系统代理和 TUN 再修复服务。当前版本采用本地临时签名，未经 Apple 公证 |
+| [Linux 桌面](https://portshunt.luxsylva.tech/multiportproxy/#linux) | DEB，amd64、arm64 | 系统代理和 PAC 使用 GNOME 设置。其他桌面上的应用需自行确认是否读取这些设置。TUN 需要 `/dev/net/tun`、`iproute2` 和 PolicyKit 授权 |
 
-## TUN 验证范围
+从 [GitHub Releases](https://github.com/JumeiSama/PortShunt/releases/latest) 下载对应安装包和同名 `.sha256` 文件，核对来源与摘要。应用内更新可关闭自动下载，在安装前校验更新包签名并请求确认。内核随应用更新。
 
-在 GitHub 托管的 Windows x64 与 macOS Apple Silicon 环境中，测试通过真实虚拟网卡向两个受控出口发送 IPv4 TCP 请求，核对切换线路、固定端口与关闭行为。Windows 使用安装后的程序，覆盖系统代理与 TUN 同开、关闭系统代理后继续使用 TUN。macOS 通过 runner 的管理员权限调用网卡会话入口，验证主动退出和主进程断开后恢复路由，未自动点击图形授权对话框。
+在「应用设置 → 外观与启动」可切换简体中文、English 或跟随系统，调整主题、字号、强调色、模糊与玻璃强度。仪表盘支持调整卡片。可设置登录启动、关窗后台运行和全局快捷键。登录启动只启动应用。托盘可切换来源、代理组和模式，完整成员列表请在「系统代理」查看。
 
-实际路由还受其他 VPN 和操作系统设置影响。UDP、IPv6 需要上游支持，未在所有网络环境验证。遇到路由变化时可参考 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
+## 订阅与配置
 
-## 导入后如何核对
+| 场景 | 支持的操作 | 需要注意 |
+| --- | --- | --- |
+| 导入与分享 | Clash YAML、Base64、订阅链接、本地文件和附件。支持 VMess、VLESS、Shadowsocks、Trojan、Hysteria2 分享链接 | 二维码图片和 `portshunt://import` 链接先进入待确认表单。订阅二维码含完整链接和访问凭据，只向可信设备展示 |
+| VLESS XHTTP | mihomo 原生处理。分享链接识别 `type=xhttp` 和 `type=splithttp`，可保留路径、主机、模式、TLS 或 REALITY 等参数 | 已移除 Xray。升级和恢复备份时转换可识别的旧节点。参数缺失时原端口保留并拒绝转发，需重新导入并核对绑定。[迁移步骤](https://portshunt.luxsylva.tech/multiportproxy/#xhttp) |
+| 下载路线 | 每条订阅单独保存直连、仅用代理或跟随系统，手动和定时刷新沿用该选择 | 只影响主链接。仅用代理需要匹配的 HTTP(S) 代理。直连仍可能经过系统级 TUN 或 VPN |
+| 代理集合 | `http`、`file`、`inline`，支持 `use`、`include-all*`、过滤、重命名、部分参数覆写和健康检查 | 由应用展开为节点，远程集合需可直连或有可用缓存。部分正则扩展和 provider 参数不支持 |
+| 规则集合 | `domain`、`ipcidr`、`classical`，支持 YAML 和文本。MRS 支持前两类 | 本地文件要随主配置选入。远程订阅不能读取任意本机路径 |
+| 地理规则 | GEOIP、GEOSITE、IP-ASN 按需下载、摘要校验，支持手动和每日更新 | 缺库时可先导入节点，补齐后再启用相关规则。[集合与地理规则](https://portshunt.luxsylva.tech/providers/) |
+| 编辑与导出 | 离线编辑主文件、规则、代理组。支持表单、拖动、前后置、原文编辑及恢复原值 | 导出主文件可能含凭据，另存的覆写和附件需用加密备份保留。编辑远程主文件后暂停定时刷新主文件 |
+| [增量覆写](https://portshunt.luxsylva.tech/providers/#edit) | 规则可增删、改写和移动。代理组可单独调整参数、节点和集合成员，未修改的内容继续跟随上游 | 规则和代理组分别选择增量或整段。旧版的整段覆写保持原样。应用不执行订阅提供的脚本 |
+| 网络覆写 | 按订阅设置 DNS、分流 DNS、Fake-IP 及排除域名、TUN 协议栈、MTU、网卡、严格路由、DNS 接管和排除网段 | 每一项可单独跟随应用。只在该订阅作为系统代理或 TUN 来源时采用。跨订阅配置用应用设置 |
+| 生效配置 | 在编辑器「管理」或「系统代理」预览已保存的 YAML、名称对照和独立的 TUN 参数 | 隐藏凭据和节点地址，临时端口以 `0` 表示。切换预览模式不会修改当前线路 |
+| 刷新与回滚 | 手动刷新先核对节点、规则、组、集合、端口、代理链和候选出口差异。确认时使用预览内容 | 预览 5 分钟后过期。定时刷新直接校验并应用。只有内容变化时才保留旧版，每条订阅最多 8 份，共 64 MiB |
 
-1. 在「订阅管理 → 资源与检查」选中来源并运行「检查配置」。这会检查生成给 mihomo 的配置，不会建立系统代理或验证远端节点能否联网。
-2. 在「系统代理」选择同一来源和规则模式。核对代理组成员、跳过的项目和「系统规则」中的原始规则。系统自定义规则优先，其次是订阅覆写，最后是原始规则。
-3. 在「实时连接」查看实际命中的规则和出口。参考[外部集合和地理规则指南](https://portshunt.luxsylva.tech/providers/)。
+[版本历史](https://portshunt.luxsylva.tech/providers/#history)在本机加密保存。回滚需要原有密钥和对应的集合附件，保留当前订阅地址、端口备注和标签，按现有账号重新核对绑定。远程内容回滚后暂停自动更新，手动刷新后恢复。订阅配额和到期时间取决于服务商上报。
 
-参考资料包括 [代理集合](https://wiki.metacubex.one/config/proxy-providers/)、[规则集合](https://wiki.metacubex.one/config/rule-providers/)、[代理组](https://wiki.metacubex.one/config/proxy-groups/)、[路由规则](https://wiki.metacubex.one/config/rules/) 和 [TUN](https://wiki.metacubex.one/config/inbound/tun/)。
+## 固定端口与分流
+
+| 场景 | 支持的操作 | 需要注意 |
+| --- | --- | --- |
+| [独立端口](https://portshunt.luxsylva.tech/browser-proxy/) | 跨订阅选节点，每个本地端口可用 HTTP 和 SOCKS5。支持备注、标签、保留端口换绑、TXT、CSV、HTTP 和 SOCKS5 导出 | 节点消失或账号身份不明时，保留原号码并拒绝转发。端口号不同也可能共用公网 IP |
+| [端口模板](https://portshunt.luxsylva.tech/browser-proxy/#templates) | 最多 64 份命名组合。应用前对照端口、出口、前置和候选，可应用并启动 | 保存和应用范围为全部已选端口。模板不复制代理凭据，不能接管待重绑端口，访问策略和配额按端口号保留 |
+| [局域网访问](https://portshunt.luxsylva.tech/browser-proxy/#lan) | 全局默认关闭。各端口可跟随全局、仅本机、仅允许列表中的设备。每端口最多 64 条 IPv4 地址或 CIDR | 局域网可要求 HTTP Basic 或 SOCKS5 用户名密码认证。凭据传输未经加密，只在可信网络中使用。启用认证时远端 UDP 不可用，本机回环免认证 |
+| [流量配额](https://portshunt.luxsylva.tech/browser-proxy/#quota) | 按端口累计 TCP 和 UDP 双向用量，可设置预警比例和每日、每月或手动重置，达到上限停止转发 | `0` 表示不限。按本地时间重置，异常退出可能多计最多 1 MiB。保存或移除策略会断开该端口已有连接 |
+| [跨订阅组](https://portshunt.luxsylva.tech/clash-multiple-nodes/#groups) | 自定义配置可组合多个订阅和手动节点。支持手选、按来源和名称正则动态筛选、嵌套、自动测速、故障转移和负载均衡 | 每份配置有独立规则。手选成员失效时拒绝该组请求，需重新选择。动态成员随来源更新 |
+| 智能选择 | 自定义智能组按近 24 小时的成功率、延迟和抖动评估节点。固定端口可单独启用自动切换并指定最多 32 个候选 | 智能组仅选具体节点。固定端口默认不换线，启用时只在主节点和所选候选间切换，实际账号和 IP 可能变化 |
+| [代理链](https://portshunt.luxsylva.tech/clash-multiple-nodes/#chain) | 共享链路可跨订阅，最多 8 个节点。支持逐跳测试和整链测试，固定端口可为主节点指定独立前置 | 候选出口使用各自的共享链路。前置失效时阻断该链，禁止循环引用。每跳测速包含之前各跳 |
+| 系统代理和 PAC | 规则、全局、直连三种模式。支持系统代理守卫、绕过列表、默认或自定义 PAC | 先关闭系统代理再修改 PAC。自定义脚本替代绕过列表，仅影响遵循系统代理设置的应用。PAC 返回直连后，流量仍可能被 TUN 接管 |
+| [TUN](https://portshunt.luxsylva.tech/tun/#advanced) | 可与系统代理分别或同时启用。支持 Mixed、System 和 gVisor，MTU 范围 1280 至 9000，最多 128 条排除网段 | 修改生效中的网卡设置或 IPv6 前先关闭 TUN。启停时固定端口可能短暂重连。指定网卡不可用时需自行改选。路由、UDP 和 IPv6 取决于系统与上游支持 |
+
+### 如何核对规则顺序
+
+1. 进入「订阅管理 → 资源与检查」运行「检查配置」。mihomo 检查生成的配置，不会开启系统代理，也不会验证上游能否连接。
+2. 打开「系统代理 → 生效配置」，选择规则模式。系统自定义规则优先。普通订阅接着匹配「系统规则」中单独保存的订阅覆写，再匹配编辑器处理后的订阅规则。后置规则通常放在 `MATCH` 前。自定义配置则在系统自定义规则之后匹配自己的独立规则。
+3. 用目标应用发起新请求，打开「实时连接」，按入口、进程和目标核对实际命中的规则及出口。固定端口使用自己的绑定、前置和候选策略，切换系统代理组不会改变固定端口的绑定。
+
+## 诊断与恢复
+
+| 场景 | 可查看和操作的内容 | 覆盖范围 |
+| --- | --- | --- |
+| 仪表盘 | 上传与下载、本次用量、应用排行、连接、内核内存、订阅配额和快捷开关 | 默认显示系统代理与 TUN，可切换多端口或全部代理。Mac 可按网卡统计含直连的流量 |
+| 线路与出口 | 自定义 HTTP(S) 测试目标，节点、代理组与搜索结果测速。分别检测 IPv4 和 IPv6，查看本地估分及原因 | 公网地址检测依赖回显服务。已知地址可离线核对 DROP 网段与 ASN。分数为经验估算，证据不足时不评分 |
+| 流媒体与 AI | 检查 Netflix、Disney+、YouTube Premium、ChatGPT、Claude 和 Gemini 的公开页面 | 免登录检查无法确认账号权益和实际播放能力 |
+| 端口健康 | 监听状态、重复 IP、拨号错误、节点测速历史，可按需启用 IP 变化监控并复制脱敏报告 | 监控默认关闭。启用后会通过所有监听端口请求公网回显，首次成功建立基准。IP 与变化记录仅在内存保存，最长 24 小时 |
+| 实时连接 | 按应用、入口、域名、出口、规则等组合筛选，查看请求时间线和失败原因，按应用、端口或出口批量断开 | 结束和失败记录仅在内存中保留 15 分钟，可暂停或清空。极短连接可能漏采。批量断开包括被筛选隐藏的匹配连接 |
+| DNS 与日志 | 分流 DNS、Fake-IP 排除、清理缓存、查询记录和连接详情中的关联 DNS | 默认关闭查询记录，开启后规则内核最近 200 条留在内存。同域名和邻近时间只能提示可能关联，不能证明来自同一进程 |
+| 历史流量 | 今日、本周、本月，按应用、节点、订阅和固定端口排行，可暂停和清空 | 本机保留近 31 天汇总。域名统计需本次运行主动开启，关闭或退出即清空。无法取得进程名时可能显示未识别 |
+| 入口恢复 | 本机握手检查、唤醒重连和手动重启。系统代理与 TUN 共用规则内核，固定端口可独立恢复 | 重启会中断已有连接。单个上游超时不会触发整组重启。其他 VPN 或默认路由变化可能影响 TUN |
+| 加密备份 | 本地文件、HTTPS WebDAV 手动上传与恢复。恢复前先停止所有代理及 TUN，应用会为当前配置创建加密快照 | 包含端口策略，不含本机已用配额、流量历史和订阅版本历史。恢复会清除原有订阅历史。地理库按需下载，自定义 PAC 需检查后重新启用 |
+
+### TUN 验证范围
+
+[网络测试](scripts/smoke-tun.py)在独立的 GitHub 托管环境中使用两个受控出口，通过虚拟网卡发送 IPv4 TCP 请求，核对路由切换与关闭行为。它不覆盖用户网络中的其他 VPN、所有 UDP 和 IPv6 场景或图形授权交互。切换网络后可按 [TUN 恢复指南](https://portshunt.luxsylva.tech/tun/#restore)逐项核对。
+
+## English quick checks
+
+- **Install the matching build.** Choose Windows x64 or ARM64, macOS Apple Silicon or Intel, or a Linux DEB for amd64 or arm64. Linux system proxy and PAC settings target GNOME. Check the download source and SHA-256 digest before installing.
+- **Check older VLESS XHTTP nodes.** PortShunt 1.0 uses mihomo directly and no longer bundles Xray. If a saved node lacks required settings, its old port stays reserved and rejects traffic. Refresh the subscription or import the original link, then verify the account before rebinding.
+- **Review subscription changes.** Under **Subscriptions → Edit**, use **Incremental** to keep upstream changes or **Replace section** to keep a complete local list. Open **Manage → Effective config** to review redacted YAML and TUN options. **History** keeps up to eight local versions per subscription within 64 MiB. Rolling back remote content pauses automatic updates until a manual refresh.
+- **Check the actual route.** Under **System proxy → Custom profiles**, combine nodes from several subscriptions and add rules. Fixed ports keep their own routes. Only enable automatic switching on a port if changing the exit account and IP is acceptable.
+- **Limit LAN access.** Under **Multi-port proxy → Port policies**, restrict client addresses and set a traffic quota. LAN authentication sends credentials without transport encryption and disables remote UDP. Use it only on trusted networks. Local loopback clients do not need these credentials.
+
+参考资料包括 [mihomo 配置](https://wiki.metacubex.one/config/)、[代理集合](https://wiki.metacubex.one/config/proxy-providers/)、[规则集合](https://wiki.metacubex.one/config/rule-providers/)、[代理组](https://wiki.metacubex.one/config/proxy-groups/)、[路由规则](https://wiki.metacubex.one/config/rules/)、[TUN](https://wiki.metacubex.one/config/inbound/tun/) 和 [Clash Verge Rev 桌面功能](https://github.com/clash-verge-rev/clash-verge-rev#features)。

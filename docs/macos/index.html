@@ -4,18 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口</title>
-    <meta name="description" content="在 Apple Silicon Mac 上安装 PortShunt，从订阅选择两个节点，给两个应用分配 HTTP 或 SOCKS5 端口，了解 macOS 网络服务授权与连接恢复。" />
+    <meta name="description" content="在 Apple Silicon 或 Intel Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/macos/" />
     <meta name="robots" content="max-image-preview:large" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 Apple Silicon Mac 上安装 PortShunt，从订阅选择两个节点，给两个应用分配 HTTP 或 SOCKS5 端口，了解 macOS 网络服务授权与连接恢复。" />
+    <meta property="og:description" content="在 Apple Silicon 或 Intel Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
     <meta property="og:image:alt" content="PortShunt 在 Mac 上显示两个固定端口和系统线路" />
     <meta property="og:title" content="Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/macos/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-084" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-100" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -103,9 +103,7 @@
           <div class="kicker"><a href="../">PortShunt</a> / Mac 多端口代理</div>
           <h1>Mac 多端口代理<span>为应用分配端口</span></h1>
           <p>
-            在 Apple Silicon Mac
-            上，给两个支持手动代理的应用各填一个本地端口，就能同时连接两个节点。只需要这两个应用走代理时，可以保持系统代理和 TUN
-            关闭。
+            Apple Silicon 和 Intel Mac 都可以为两个应用分配不同的本地端口，同时连接两条线路。只需这两个应用走代理时，保持系统代理和 TUN 关闭即可。
           </p>
         </div>
         <nav class="contents" aria-label="本页目录">
@@ -119,15 +117,17 @@
           <h2 id="install">下载和安装 Mac 版</h2>
           <ol>
             <li>
-              打开苹果菜单中的「关于本机」，确认芯片为 Apple 芯片。当前发布的 DMG 仅适用于 Apple Silicon，暂未提供 Intel Mac
-              安装包。
+              打开苹果菜单中的「关于本机」。显示 Apple 芯片时选 <code>arm64</code>，显示 Intel 处理器时选 <code>x86_64</code>。
             </li>
             <li>
               从<a href="../#download">官网下载区</a>选择 macOS 的 DMG。在
               <a href="https://github.com/JumeiSama/PortShunt/releases/latest">GitHub Releases</a>
               可找到相同版本的安装包和对应的 <code>.dmg.sha256</code> 校验文件。
             </li>
-            <li>核对来源和校验值后，打开 DMG，把 PortShunt 拖入「应用程序」，再从「应用程序」中启动。</li>
+            <li>
+              在终端输入 <code>shasum -a 256</code>，加一个空格，将下载的 DMG 拖进终端窗口后回车。核对输出值与校验文件中的摘要。
+            </li>
+            <li>确认来源可信且摘要一致后，打开 DMG，把 PortShunt 拖入「应用程序」，再从「应用程序」启动。</li>
           </ol>
           <p>
             当前 Mac 版使用本地临时签名，尚未通过 Apple 公证。若系统显示安全提示，请先核实下载来源并阅读
@@ -138,7 +138,10 @@
           </p>
           <h2 id="ports">为两个应用分配端口</h2>
           <ol>
-            <li>在「订阅管理」导入自己的 Clash 订阅或本地配置。PortShunt 内置 mihomo 和 Xray，节点需要自行提供。</li>
+            <li>
+              在「订阅管理」导入自己的 Clash 订阅或本地配置。两个 Mac 版本均内置对应架构的 mihomo。
+              使用 VLESS XHTTP 时可先<a href="../multiportproxy/#xhttp">核对旧节点迁移情况</a>。
+            </li>
             <li>
               在「多端口代理 →
               全部节点」勾选两条线路，点击「加入端口」。记下「已选节点」里的本地端口，打开侧栏下方的「多端口代理」开关。
@@ -165,6 +168,10 @@
           <p>
             先看「已选节点」的监听状态。只有一个应用失败时，核对应用内的主机和端口。全部失败时，检查 Mac
             的网络连接，在仪表盘分别测试本机和固定端口。若本机入口无响应，可以单独重启多端口代理。
+          </p>
+          <p>
+            如果从有线网络切换到了 Wi-Fi，先看「系统代理」里的 TUN 出口网卡。手动指定的 USB 网卡拔出后，应用不会自行换用其他网卡。
+            请先关闭 TUN，在<a href="../tun/#advanced">高级 TUN 设置</a>中改回自动检测，再重新开启。
           </p>
           <p>
             <a href="../browser-proxy/#troubleshooting">排查代理连接</a>　<a href="../clash-multiple-nodes/">从两份订阅选节点</a
