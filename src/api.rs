@@ -82,6 +82,10 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/assign", post(assign_ports))
         .route("/api/nodes/enabled", post(set_nodes_enabled))
         .route("/api/ports/change", post(ports::change))
+        .route(
+            "/api/ports/policy",
+            post(port_policy).layer(axum::extract::DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/api/ports/export", post(ports::export))
         .route("/api/port-templates", post(template_api::handle))
         .route("/api/ports/ip", post(exit_quality::port_ip))
@@ -220,7 +224,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"portAlerts":context.cores.access.warnings(),"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -630,6 +634,25 @@ async fn pac_settings(
         ctx.cores.set_pac(settings).map_err(ApiError::bad_request)?;
     }
     Ok(Json(json!(ctx.store.data.read().unwrap().pac)))
+}
+// 用户名、CIDR 和口令只允许从受信任的原生窗口读写。校验口令和落盘发生在
+// 阻塞线程，不占用负责处理普通轮询与 UI 的异步任务。
+async fn port_policy(
+    State(ctx): State<AppContext>,
+    headers: axum::http::HeaderMap,
+    Json(request): Json<crate::port_access::Request>,
+) -> Result<Json<Value>, ApiError> {
+    if headers
+        .get("x-portshunt-editor")
+        .is_none_or(|v| v != document_key())
+    {
+        return Err(ApiError::bad_request("请从应用窗口管理端口策略"));
+    }
+    tokio::task::spawn_blocking(move || ctx.cores.port_policy(request))
+        .await
+        .map_err(|_| ApiError::internal("端口策略处理已中断"))?
+        .map(Json)
+        .map_err(ApiError::bad_request)
 }
 async fn display_settings(
     State(ctx): State<AppContext>,

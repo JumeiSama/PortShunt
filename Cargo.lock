@@ -2983,6 +2983,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "gio",
+ "httparse",
  "hyper-util",
  "ipnet",
  "libc",

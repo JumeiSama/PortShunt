@@ -135,6 +135,9 @@ pub struct AppState {
     pub pac: crate::pac::Settings,
     #[serde(default)]
     pub display: DisplaySettings,
+    // 与节点、模板独立存放。换绑端口或临时移除后不能意外放宽局域网权限。
+    #[serde(default)]
+    pub port_policies: std::collections::BTreeMap<u16, crate::port_access::Policy>,
     // 备注归本地端口所有，切换上游不搬动浏览器身份。失效记录只存展示信息，
     // 不保留可被路由选中的旧凭据，防止刷新后误连已经撤销的节点。
     #[serde(default)]

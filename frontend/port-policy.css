@@ -1,0 +1,46 @@
+/* 单端口策略的说明保留在字段附近，页脚独立于滚动区，避免小窗口和英文长句掩盖保存按钮。 */
+#openPortPolicies b {margin-inline-start:6px;border-radius:10px;padding:1px 6px;color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
+#policyDialog,#policyConfirm {border:1px solid var(--line);border-radius:20px;color:var(--ink);background:var(--surface);box-shadow:0 24px 82px #06112338;padding:0;width:min(660px,94vw);margin:auto}
+#policyDialog::backdrop,#policyConfirm::backdrop {background:#050e234f;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+#policyDialog [hidden]{display:none!important}
+#policyForm{display:flex;flex-direction:column;max-height:min(92vh,820px);min-width:0}
+#policyForm h2,#policyConfirm h2{font-size:17px;margin:0;font-weight:650}
+#policyForm header,#policyForm footer,#policyUsage>div {display:flex;align-items:center;gap:10px;justify-content:space-between}
+#policyForm header,#policyForm footer {padding:14px 22px;flex:none}
+#policyForm footer{border-top:1px solid var(--line)}
+#policyForm header{border-bottom:1px solid var(--line)}
+#policyForm .policy-body {padding:18px 22px;min-height:0;overflow:auto;overscroll-behavior:contain}
+#policyForm h3{font-weight:650;font-size:14px;margin:0 0 10px}
+#policyForm p,#policyConfirm p{font-size:12px;line-height:1.55;margin:7px 0 0;color:var(--muted)}
+#policyForm p:empty{display:none}
+#policyForm #policyNote{margin-top:14px}
+#policyFields {padding:0;border:0;margin:0;min-inline-size:0}
+#policyFields>section {padding:14px 16px;border-radius:14px;background:var(--surface-soft);margin-top:14px}
+#policyForm .setting-field {min-width:0;gap:5px}
+#policyForm .setting-field :is(select,input,textarea){padding-inline:10px;height:36px;width:100%;min-width:0;font-size:13px;font-weight:400;text-overflow:ellipsis;color:var(--ink)}
+#policyForm .setting-field textarea{height:74px;min-height:60px;resize:vertical;padding-block:7px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font:13px/1.5 ui-monospace,monospace}
+#policyForm .policy-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#policyForm .policy-grid.policy-quota {grid-template-columns:1.25fr 1.2fr 1fr}
+#policyNetworksRow,#policyCredentials,#policyAuthRow {margin-top:10px}
+#policyAuthRow {display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+#policyAuthRow input {margin:0;accent-color:var(--primary);height:16px;width:16px}
+#policyForm #policyAuthHint{color:var(--ink)}
+#policyUsage {margin-top:10px;font-variant-numeric:tabular-nums;font-size:12px}
+#policyUsage progress {width:100%;height:7px;display:block;accent-color:var(--primary)}
+#policyUsage.warn progress {accent-color:var(--red)}
+#policyForm :is(#removePolicy,#policyAlert,.delay-bad) {color:var(--red)}
+#policyForm #policyStatus {font-size:12px;flex:1;min-width:0;overflow-wrap:anywhere;max-height:5em;overflow:auto}
+#policyForm .policy-close {border:none;border-radius:50%;background:var(--surface-soft);color:var(--muted);width:30px;height:30px;font-size:21px;line-height:1}
+#policyDialog :focus-visible,#policyConfirm :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+#policyConfirm {width:min(385px,92vw);padding:21px}
+#policyConfirm .button-row {margin-top:18px;justify-content:flex-end}
+@media(max-height:680px){
+  #policyForm header,#policyForm footer{padding-block:10px}
+  #policyForm .policy-body{padding-block:12px}
+  #policyFields>section{padding:11px 13px;margin-top:10px}
+}
+@media(max-width:550px){
+  #policyForm .policy-grid,#policyForm .policy-grid.policy-quota{grid-template-columns:1fr}
+  #policyForm footer{flex-wrap:wrap}
+  #policyForm #policyStatus{flex-basis:100%;order:-1}
+}

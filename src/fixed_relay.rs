@@ -2,6 +2,7 @@
 //! 配置提交，不重放任何请求。每条会话固定指向接入时的内部端口，换绑即取消旧会话。
 use super::fixed::Reserved;
 use super::*;
+use crate::port_access::{Gate, Preface, Registry};
 use std::{io, net::SocketAddr};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -17,7 +18,13 @@ pub(crate) struct Front {
     barrier: Arc<RwLock<()>>,
 }
 
+struct Access {
+    gate: Option<Arc<Gate>>,
+    ack: Option<std::sync::mpsc::Sender<()>>,
+}
+
 pub(super) struct Entry {
+    access: watch::Sender<Access>,
     target: watch::Sender<Option<u16>>,
     clients: Clients,
     // 移出端口时需要等到异步监听句柄真正释放，紧接着加回才不会误报占用。
@@ -72,7 +79,29 @@ impl Front {
             }
         }
     }
-    pub(super) fn prepare(&self, held: Vec<Reserved>) -> Result<HashMap<u16, Entry>, String> {
+    pub(crate) fn change_access(&self, port: u16, gate: Option<Arc<Gate>>) -> Result<(), String> {
+        let entries = self.entries.lock().unwrap();
+        let Some(entry) = entries.get(&port) else {
+            return Ok(());
+        };
+        // 仅取消这一个号码上的旧会话。收到确认才告知用户限制生效，避免把旧连接
+        // 留到下一次订阅刷新。异常时停止该入口，交由既有的故障恢复机制接管。
+        let (tx, rx) = std::sync::mpsc::channel();
+        entry.access.send_replace(Access {
+            gate,
+            ack: Some(tx),
+        });
+        if rx.recv_timeout(Duration::from_secs(3)).is_err() {
+            entry.target.send_replace(Some(0));
+            return Err("端口策略已保存，入口未响应，已暂停此端口".into());
+        }
+        Ok(())
+    }
+    pub(super) fn prepare(
+        &self,
+        held: Vec<Reserved>,
+        registry: &Registry,
+    ) -> Result<HashMap<u16, Entry>, String> {
         let mut opened = HashMap::new();
         for (tcp, udp) in held {
             let port = tcp.local_addr().map_err(|e| e.to_string())?.port();
@@ -95,15 +124,20 @@ impl Front {
                 let tcp = AsyncListener::from_std(tcp)?;
                 let udp = Arc::new(Datagram::from_std(udp)?);
                 let (target, rx) = watch::channel(None);
+                let (access, rules) = watch::channel(Access {
+                    gate: registry.gate(port),
+                    ack: None,
+                });
                 let clients = Clients::default();
                 let (closed, stopped) = std::sync::mpsc::channel();
                 let gate = self.barrier.clone();
                 let owners = clients.clone();
                 runtime.spawn(async move {
-                    serve(tcp, udp, rx, owners, gate).await;
+                    serve(tcp, udp, rx, owners, gate, rules).await;
                     let _ = closed.send(());
                 });
                 Ok(Entry {
+                    access,
                     target,
                     clients,
                     stopped,
@@ -150,7 +184,9 @@ async fn serve(
     mut rx: watch::Receiver<Option<u16>>,
     clients: Clients,
     gate: Arc<RwLock<()>>,
+    mut rules: watch::Receiver<Access>,
 ) {
+    let mut policy = rules.borrow_and_update().gate.clone();
     let mut tasks = JoinSet::new();
     let mut datagrams = HashMap::<SocketAddr, tokio::sync::mpsc::Sender<Vec<u8>>>::new();
     let mut packet = vec![0; 65536];
@@ -158,6 +194,14 @@ async fn serve(
     loop {
         tokio::select! {
             biased;
+            changed=rules.changed()=>{
+                if changed.is_err(){break;}
+                tasks.shutdown().await;
+                datagrams.clear();
+                let rule = rules.borrow_and_update();
+                policy=rule.gate.clone();
+                if let Some(tx)=&rule.ack {let _=tx.send(());}
+            }
             changed=rx.changed()=>{
                 if changed.is_err(){break;}
                 tasks.abort_all();
@@ -168,23 +212,27 @@ async fn serve(
             _=tasks.join_next(), if !tasks.is_empty()=>{datagrams.retain(|_,v|!v.is_closed());}
             conn=tcp.accept(),if active.is_some()=>{
                 let Ok((stream,peer))=conn else{tokio::time::sleep(Duration::from_millis(50)).await;continue;};
+                if policy.as_ref().is_some_and(|p|!p.allows(peer.ip(),false)) {continue;}
+                let access=policy.clone();
                 let route=rx.clone();
                 let gate=gate.clone();
                 let clients=clients.clone();
-                tasks.spawn(async move{let _=forward(stream,peer,route,clients,gate).await;});
+                tasks.spawn(async move{let _=forward(stream,peer,route,clients,gate,access).await;});
             }
             result=udp.recv_from(&mut packet),if active.is_some()=>{
                 let Ok((len,peer))=result else{continue;};
                 // 同一客户端使用独立的回环 UDP 套接字，保留 NAT 对应关系。限制闲置映射和队列。
+                if policy.as_ref().is_some_and(|p|!p.allows(peer.ip(),true)) {continue;}
                 if len<4 || packet[..3]!=[0,0,0] {continue;}
                 if datagrams.len()>=1024 && !datagrams.contains_key(&peer){continue;}
                 let sender=datagrams.entry(peer).or_insert_with(||{
                     let (tx,queue)=tokio::sync::mpsc::channel(16);
                     let listener=udp.clone();
+                    let access=policy.clone();
                     let route=rx.clone();
                     let owners=clients.clone();
                     let gate=gate.clone();
-                    tasks.spawn(async move{let _=datagram(listener,peer,route,queue,owners,gate).await;});
+                    tasks.spawn(async move{let _=datagram(listener,peer,route,queue,owners,gate,access).await;});
                     tx
                 });
                 let _=sender.try_send(packet[..len].to_vec());
@@ -205,69 +253,145 @@ fn destination(route: &watch::Receiver<Option<u16>>) -> io::Result<SocketAddr> {
     Ok(([127, 0, 0, 1], port).into())
 }
 
+// 计量的是交给转发器的双向字节。应用自身的 SOCKS5 问候不占用额度。
+// 无上限的端口直接沿用 Tokio 的流复制，不做逐块会计和文件系统访问。
+async fn send_bytes<W: tokio::io::AsyncWrite + Unpin>(
+    output: &mut W,
+    bytes: &[u8],
+    policy: Option<&Gate>,
+) -> io::Result<()> {
+    let n = match policy {
+        Some(p) => p.claim(bytes.len(), false).await?,
+        None => bytes.len(),
+    };
+    output.write_all(&bytes[..n]).await?;
+    if n != bytes.len() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(())
+}
+async fn transfer<R: tokio::io::AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin>(
+    input: &mut R,
+    output: &mut W,
+    policy: Option<&Gate>,
+) -> io::Result<()> {
+    if let Some(policy) = policy.filter(|p| p.metered()) {
+        let mut buf = vec![0; 32 * 1024];
+        loop {
+            let n = input.read(&mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            send_bytes(output, &buf[..n], Some(policy)).await?;
+        }
+    } else {
+        tokio::io::copy(input, &mut *output).await?;
+    }
+    output.shutdown().await
+}
+
 async fn forward(
     mut user: TcpStream,
     peer: SocketAddr,
     route: watch::Receiver<Option<u16>>,
     clients: Clients,
     gate: Arc<RwLock<()>>,
+    access: Option<Arc<Gate>>,
 ) -> io::Result<()> {
     let mut first = [0; 1];
-    if user.peek(&mut first).await? == 0 {
+    let policy = access.as_deref();
+    if tokio::time::timeout(Duration::from_secs(30), user.peek(&mut first)).await?? == 0 {
         return Ok(());
     }
+    let preface = match policy {
+        Some(p) => {
+            tokio::time::timeout(
+                Duration::from_secs(12),
+                p.authorize(&mut user, peer.ip(), first[0]),
+            )
+            .await??
+        }
+        None => Preface::Raw,
+    };
     let guard = gate.read().await;
     let mut core = TcpStream::connect(destination(&route)?).await?;
     let _owner = register(clients, core.local_addr()?.port(), false, peer);
     user.set_nodelay(true)?;
     core.set_nodelay(true)?;
     let local = user.local_addr()?;
+    let pre_negotiated = matches!(preface, Preface::Socks(_));
+    if let Preface::Socks(response) = preface {
+        // 只有内核的问候确实通过，才通知客户端成功。这样本机监控仍可发现内核失联。
+        let mut hello = [0; 2];
+        core.write_all(&[5, 1, 0]).await?;
+        tokio::time::timeout(Duration::from_millis(600), core.read_exact(&mut hello)).await??;
+        if hello != [5, 0] {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        user.write_all(&response).await?;
+        if response[0] == 1 {
+            // 远端认证不授予无状态的 UDP 通行权。直接拒绝 UDP ASSOCIATE，
+            // 避免客户端以为握手成功却不断等待不会到来的数据报。
+            let mut head = [0; 4];
+            tokio::time::timeout(Duration::from_millis(800), user.read_exact(&mut head)).await??;
+            if head[..3] != [5, 1, 0] {
+                user.write_all(&[5, 7, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+                return Ok(());
+            }
+            send_bytes(&mut core, &head, policy).await?;
+        }
+    }
     let (mut ur, mut uw) = user.split();
     let (mut cr, mut cw) = core.split();
     // 仅在建立代理连接时持有读锁，收到首个拨号回复即放行热更新。慢上游和空闲握手
     // 最多阻挡更新 300 毫秒，超时只释放锁，保持实际连接和协议字节不变。
     let send = async {
-        tokio::io::copy(&mut ur, &mut cw).await?;
-        cw.shutdown().await
+        if let Preface::Http(bytes) = preface {
+            send_bytes(&mut cw, &bytes, policy).await?;
+        }
+        transfer(&mut ur, &mut cw, policy).await
     };
     let receive = async {
-        let handshake = async {
-            if first[0] == 5 {
-                let mut hello = [0; 2];
-                cr.read_exact(&mut hello).await?;
-                uw.write_all(&hello).await?;
-                if hello == [5, 0] {
-                    let mut header = [0; 4];
-                    cr.read_exact(&mut header).await?;
-                    if header == [5, 0, 0, 1] {
-                        let mut addr = [0; 6];
-                        cr.read_exact(&mut addr).await?;
-                        // UDP ASSOCIATE 使用内核监听地址，向局域网和本机客户端返回真正的公开入口。
-                        if u16::from_be_bytes([addr[4], addr[5]]) == destination(&route)?.port()
-                            && let std::net::IpAddr::V4(ip) = local.ip()
-                        {
-                            addr[..4].copy_from_slice(&ip.octets());
-                            addr[4..].copy_from_slice(&local.port().to_be_bytes());
-                        }
-                        uw.write_all(&header).await?;
-                        uw.write_all(&addr).await?;
-                    } else {
-                        uw.write_all(&header).await?;
+        {
+            let handshake = async {
+                if first[0] == 5 {
+                    let mut hello = [5, 0];
+                    if !pre_negotiated {
+                        cr.read_exact(&mut hello).await?;
+                        uw.write_all(&hello).await?;
                     }
+                    if hello == [5, 0] {
+                        let mut header = [0; 4];
+                        cr.read_exact(&mut header).await?;
+                        if header == [5, 0, 0, 1] {
+                            let mut addr = [0; 6];
+                            cr.read_exact(&mut addr).await?;
+                            // UDP ASSOCIATE 使用内核监听地址，向局域网和本机客户端返回真正的公开入口。
+                            if u16::from_be_bytes([addr[4], addr[5]]) == destination(&route)?.port()
+                                && let std::net::IpAddr::V4(ip) = local.ip()
+                            {
+                                addr[..4].copy_from_slice(&ip.octets());
+                                addr[4..].copy_from_slice(&local.port().to_be_bytes());
+                            }
+                            send_bytes(&mut uw, &header, policy).await?;
+                            send_bytes(&mut uw, &addr, policy).await?;
+                        } else {
+                            send_bytes(&mut uw, &header, policy).await?;
+                        }
+                    }
+                } else {
+                    let byte = cr.read_u8().await?;
+                    send_bytes(&mut uw, &[byte], policy).await?;
                 }
-            } else {
-                let byte = cr.read_u8().await?;
-                uw.write_u8(byte).await?;
+                Ok::<_, io::Error>(())
+            };
+            tokio::pin!(handshake);
+            tokio::select! {
+                result=&mut handshake=>{drop(guard);result?;}
+                _=tokio::time::sleep(Duration::from_millis(300))=>{drop(guard);handshake.await?;}
             }
-            Ok::<_, io::Error>(())
-        };
-        tokio::pin!(handshake);
-        tokio::select! {
-            result=&mut handshake=>{drop(guard);result?;}
-            _=tokio::time::sleep(Duration::from_millis(300))=>{drop(guard);handshake.await?;}
         }
-        tokio::io::copy(&mut cr, &mut uw).await?;
-        uw.shutdown().await
+        transfer(&mut cr, &mut uw, policy).await
     };
     tokio::try_join!(send, receive)?;
     Ok(())
@@ -280,6 +404,7 @@ async fn datagram(
     mut input: tokio::sync::mpsc::Receiver<Vec<u8>>,
     clients: Clients,
     gate: Arc<RwLock<()>>,
+    access: Option<Arc<Gate>>,
 ) -> io::Result<()> {
     let socket = Datagram::bind("127.0.0.1:0").await?;
     socket.connect(destination(&route)?).await?;
@@ -291,9 +416,14 @@ async fn datagram(
                 let Some(packet)=packet else{break;};
                 let _guard=gate.read().await;
                 destination(&route)?;
+                if let Some(p) = &access {p.claim(packet.len(), true).await?;}
                 socket.send(&packet).await?;
             }
-            n=socket.recv(&mut buf)=>{listener.send_to(&buf[..n?],peer).await?;}
+            n=socket.recv(&mut buf)=>{
+                let n=n?;
+                if let Some(p) = &access {p.claim(n,true).await?;}
+                listener.send_to(&buf[..n],peer).await?;
+            }
             _=tokio::time::sleep(Duration::from_secs(60))=>break,
         }
     }
@@ -316,3 +446,7 @@ mod tests {
         assert!(destination(&sender.subscribe()).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "access_tests.rs"]
+mod access_tests;

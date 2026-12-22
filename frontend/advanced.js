@@ -21,6 +21,7 @@ function updatePortCount(){
 }
 function renderPortTools(selected){
   renderHealthNotice(appState.exitChanges);
+  window.psSyncPolicy?.(appState.portAlerts || {});
   $("portTools").hidden=!selected;
   $("portColumn").textContent=selected?"本次流量 / 连接":"服务器";
   $("searchNodes").placeholder="搜索节点、端口、备注或标签";

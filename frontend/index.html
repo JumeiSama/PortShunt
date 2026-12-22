@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/preferences.css">
   <link rel="stylesheet" href="/advanced-routing.css">
   <link rel="stylesheet" href="/port-templates.css">
+  <link rel="stylesheet" href="/port-policy.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -290,6 +291,7 @@
             <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
             <button class="button button-small" id="openHealth" aria-haspopup="dialog"><span>端口健康</span><b id="healthCount" hidden></b></button>
             <button class="button button-small" id="openPortTemplates">端口模板</button>
+            <button class="button button-small" id="openPortPolicies" aria-haspopup="dialog"><span>端口策略</span><b id="policyCount" hidden></b></button>
             <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
@@ -564,7 +566,7 @@
     <h2 id="shareTitle">订阅二维码</h2>
     <p>二维码包含完整订阅链接及访问凭据，仅向可信设备展示。</p>
     <canvas id="qrCanvas" aria-label="订阅二维码" hidden></canvas>
-    <p id="shareStatus" role="status" translate="no"></p>
+    <p id="shareStatus" role="status"></p>
     <div class="button-row"><button class="button" id="shareClose" autofocus>关闭</button><button class="button button-primary" id="shareShow">显示二维码</button></div>
   </dialog>
   <dialog id="dashboardDialog" aria-labelledby="dashboardTitle">
@@ -642,9 +644,60 @@
       <p id="healthMessage" role="status"></p>
     </footer>
   </dialog>
+  <dialog id="policyDialog" aria-labelledby="policyTitle">
+    <form id="policyForm" autocomplete="off">
+      <header><h2 id="policyTitle">端口策略</h2><button class="policy-close" id="closePolicy" type="button" aria-label="关闭">×</button></header>
+      <div class="policy-body">
+        <label class="setting-field">固定端口<select id="policyPort" translate="no"></select></label>
+        <p id="policyContext"></p>
+        <fieldset id="policyFields">
+          <section>
+            <h3>局域网访问</h3>
+            <label class="setting-field">允许的设备<select id="policyLan">
+              <option value="inherit">跟随全局开关</option><option value="local">仅本机</option><option value="allow">仅允许列表中的设备</option>
+            </select></label>
+            <label id="policyNetworksRow" class="setting-field" hidden>IPv4 地址或网段<textarea id="policyNetworks" rows="3" maxlength="2048" spellcheck="false" placeholder="192.168.1.12&#10;192.168.10.0/24"></textarea></label>
+            <label id="policyAuthRow"><input id="policyAuth" type="checkbox"><span>要求局域网用户认证</span></label>
+            <div class="policy-grid" id="policyCredentials" hidden>
+              <label class="setting-field">用户名<input id="policyUser" autocomplete="off" maxlength="128" spellcheck="false"></label>
+              <label class="setting-field">密码<input id="policyPassword" type="password" autocomplete="new-password" maxlength="255" spellcheck="false"></label>
+            </div>
+            <p id="policyLanHint"></p>
+            <p id="policyAuthHint" hidden>本机免密。远端支持 HTTP Basic 和 SOCKS5 用户名密码，禁用远端 UDP。凭据未经传输加密，请仅在可信网络使用。</p>
+          </section>
+          <section>
+            <h3>流量配额</h3>
+            <div class="policy-grid policy-quota">
+              <label class="setting-field">上限 (MiB)<input id="policyLimit" type="number" required step="1" min="0" max="1073741824" inputmode="numeric"></label>
+              <label class="setting-field">重置周期<select id="policyCycle"><option value="month">每月</option><option value="day">每天</option><option value="manual">手动</option></select></label>
+              <label class="setting-field">预警 (%)<input id="policyWarning" type="number" required step="1" min="1" max="100" inputmode="numeric"></label>
+            </div>
+            <div id="policyUsage" hidden>
+              <div><strong id="policyMeter" translate="no"></strong><button type="button" id="resetPolicy" class="link-button">重置用量</button></div>
+              <progress id="policyGauge" aria-label="端口配额用量" max="100"></progress>
+              <p id="policyAlert" role="status"></p>
+            </div>
+            <p>0 表示不限量。上传和下载合计，达到上限后停止转发。按本地时间重置，更换周期重新计量。</p>
+          </section>
+        </fieldset>
+        <p id="policyNote">策略按端口号保留。保存或移除策略会断开该端口已有连接。</p>
+      </div>
+      <footer>
+        <button type="button" id="removePolicy" class="link-button" hidden>移除策略</button>
+        <span id="policyStatus" role="status"></span>
+        <button type="button" class="button button-small" id="cancelPolicy">取消</button>
+        <button class="button button-small button-primary" id="savePolicy" type="submit">保存策略</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="policyConfirm" aria-labelledby="policyQuestion">
+    <h2 id="policyQuestion"></h2><p id="policyEffect"></p>
+    <div class="button-row"><button type="button" id="keepPolicy" class="button button-small" autofocus>取消</button><button type="button" class="button button-small danger" id="confirmPolicy"></button></div>
+  </dialog>
   <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
     <h2 id="portTitle"></h2><div id="portStats"></div>
-    <button type="button" class="link-button" id="portRoute">前置节点与智能选路</button>
+    <div class="button-row"><button type="button" class="link-button" id="portRoute">前置节点与智能选路</button>
+      <button type="button" class="link-button" id="portPolicy" aria-haspopup="dialog">访问控制与配额</button></div>
     <label class="setting-field">端口备注<input id="portNote" maxlength="120" placeholder="例如，浏览器环境 03 · 店铺账号"></label>
     <label class="setting-field">标签<input id="portTags" placeholder="用逗号分隔，最多 12 个"></label>
     <label class="setting-field">更换上游节点<input type="search" id="portQuery" placeholder="筛选可用节点或订阅"><select id="portTarget" aria-label="上游节点"></select></label>
@@ -740,6 +793,7 @@
   <script src="/advanced-routing.js" defer></script>
   <script src="/health.js" defer></script>
   <script src="/port-templates.js" defer></script>
+  <script src="/port-policy.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>

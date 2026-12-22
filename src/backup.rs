@@ -108,6 +108,7 @@ async fn restore(
     state.upgrade_close_preference(cfg!(windows));
     // 恢复备份不代表信任其中可执行的自动代理脚本。保留内容供审阅，需明确重新启用。
     state.display.validate()?;
+    crate::port_access::validate(&state)?;
     state.pac.check()?;
     if !state.pac.script.trim().is_empty() {
         state.pac.enabled = false;
