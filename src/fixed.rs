@@ -110,9 +110,30 @@ pub(super) fn reserve(bind: &str, p: u16) -> Result<Reserved, String> {
     Ok((tcp, udp))
 }
 pub(super) fn internal_listener(occupied: &HashSet<u16>) -> Result<(u16, Reserved), String> {
-    // 系统分配临时端口并同时预留 TCP、UDP，避免多个候选或外部程序抢到同一号码。
-    for _ in 0..64 {
-        if let Ok(pair) = reserve("127.0.0.1", 0) {
+    // Windows 连续请求临时 TCP 端口时，可能整段号码已被 UDP 占用。优先在
+    // 常用动态范围以下分散选取，避免把同一段连续的冲突反复交给内核。
+    // 其他系统仍优先让系统分配。两条路径都只探测回环地址，不更改用户端口。
+    let automatic = std::iter::repeat_n(0, if cfg!(windows) { 0 } else { 4 });
+    let offset = uuid::Uuid::new_v4().as_u128() as u32;
+    // 257 与 16384 互质，256 次尝试不会重复。随机起点让并行启动的实例分散，
+    // 同时避开管理接口和默认固定端口。自定义动态范围仍以实际绑定结果为准。
+    let spread = (0..256).map(|i| 32_768 + (offset.wrapping_add(i * 257) % 16_384) as u16);
+    reserve_first(
+        occupied,
+        automatic.chain(spread).chain(std::iter::repeat_n(0, 64)),
+    )
+}
+
+fn reserve_first(
+    occupied: &HashSet<u16>,
+    candidates: impl Iterator<Item = u16>,
+) -> Result<(u16, Reserved), String> {
+    for candidate in candidates {
+        // 0 表示由系统挑选，必须在绑定后再检查实际分到的号码。
+        if candidate != 0 && occupied.contains(&candidate) {
+            continue;
+        }
+        if let Ok(pair) = reserve("127.0.0.1", candidate) {
             let p = pair.0.local_addr().map_err(|e| e.to_string())?.port();
             if !occupied.contains(&p) {
                 return Ok((p, pair));
@@ -727,6 +748,24 @@ mod tests {
             assert!(TcpListener::bind(addr).is_err());
             assert!(UdpSocket::bind(addr).is_err());
         }
+    }
+
+    #[test]
+    fn mixed_listener_skips_udp_conflicts_and_offline_reservations() {
+        let (busy, (tcp, udp)) = reserve_test_port();
+        let (saved, saved_pair) = reserve_test_port();
+        let (free, free_pair) = reserve_test_port();
+        drop((tcp, saved_pair, free_pair));
+        // 强制前 64 次只有 UDP 被占用，随后是暂未运行的固定端口。即使系统
+        // 一直返回相同号码，也必须跳过冲突与保留项，并在候选用尽时停止。
+        let occupied = HashSet::from([saved]);
+        assert!(reserve_first(&occupied, [busy, saved].into_iter()).is_err());
+        let candidates = std::iter::repeat_n(busy, 64).chain([saved, free]);
+        let (port, held) = reserve_first(&occupied, candidates).unwrap();
+        assert_eq!(port, free);
+        assert_eq!(held.0.local_addr().unwrap().port(), port);
+        assert_eq!(held.1.local_addr().unwrap().port(), port);
+        assert_eq!(udp.local_addr().unwrap().port(), busy);
     }
 
     #[test]
