@@ -1661,3 +1661,377 @@
     backdrop-filter: none;
   }
 }
+#profileEditor .configNav,
+#profileEditor .configChoices,
+#profileEditor .configToolbar,
+#profileEditor .patchMode,
+#profileEditor .configHint,
+#profileEditor .netPanel h2,
+#profileEditor .inherit,
+#profileEditor .changeLists,
+#profileEditor .configEmpty,
+#profileEditor .changeNames {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#profileEditor .configNav,
+#profileEditor .patchMode {
+  flex: none;
+  border-bottom: 1px solid var(--hair);
+  padding: 8px var(--edge);
+}
+#profileEditor .configNav {
+  justify-content: center;
+  min-height: 54px;
+}
+#profileEditor .configNav button,
+#profileEditor .configChoices button {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 7px 12px;
+  border-radius: 9px;
+  justify-content: center;
+}
+#profileEditor .configNav button:hover,
+#profileEditor .configChoices button:hover {
+  background: var(--hover);
+}
+#profileEditor .configNav button[aria-pressed=true],
+#profileEditor .configChoices button[aria-pressed=true] {
+  background: var(--active);
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--activeLine);
+}
+#profileEditor .configToolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  flex: none;
+}
+#profileEditor .patchMode {
+  gap: 14px;
+}
+#profileEditor .patchMode .select,
+#profileEditor .configToolbar .select {
+  flex: none;
+}
+#profileEditor .patchMode .select select,
+#profileEditor .configToolbar .select select {
+  min-height: 32px;
+  font-size: 13px;
+}
+#profileEditor .patchMode .select svg,
+#profileEditor .configToolbar .select svg {
+  top: 8px;
+}
+#profileEditor .configScroll,
+#profileEditor .effectiveView {
+  flex: 1;
+  min-height: 0;
+  padding: 16px var(--edge);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#profileEditor .configHint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  flex: none;
+}
+#profileEditor .configHint svg,
+#profileEditor .netPanel h2 svg,
+#profileEditor .highlight {
+  color: var(--blue);
+}
+#profileEditor .netGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+#profileEditor .netPanel {
+  display: grid;
+  align-content: start;
+  background: var(--panel);
+  padding: 16px;
+  gap: 14px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#profileEditor .netPanel h2,
+#profileEditor .netField.wide,
+#profileEditor .netPanel:first-child .netField {
+  grid-column: 1/-1;
+}
+#profileEditor .netField {
+  min-width: 0;
+}
+#profileEditor .netField .inline {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+#profileEditor .netField .inherit {
+  cursor: pointer;
+  font-size: 12px;
+  gap: 6px;
+  color: var(--muted);
+}
+#profileEditor .netField select,
+#profileEditor .netField textarea {
+  width: 100%;
+  border: 1px solid var(--rim);
+  color: var(--ink);
+  background: var(--input);
+  border-radius: 9px;
+  padding: 8px 10px;
+  min-height: 40px;
+}
+#profileEditor .netField textarea {
+  display: block;
+  resize: vertical;
+  font: 13px/20px var(--mono);
+  min-height: 64px;
+}
+#profileEditor .netField :is(textarea, select):focus-visible {
+  outline: 2px solid var(--blue);
+}
+#profileEditor .netField :is(textarea, input, select):disabled {
+  background: var(--hover);
+  border-color: var(--hair);
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+  opacity: 1;
+}
+#profileEditor .effectiveView {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#profileEditor .effectiveView .codeBox {
+  min-height: 140px;
+}
+#profileEditor .configSheet {
+  overflow: auto;
+}
+#profileEditor .configSheet dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 30%) minmax(0, 1fr);
+  margin: 12px 0;
+}
+#profileEditor .configSheet dt,
+#profileEditor .configSheet dd {
+  font-size: 13px;
+  margin: 0;
+  border-top: 1px solid var(--hair);
+  padding: 10px 8px;
+  overflow-wrap: anywhere;
+}
+#profileEditor .configSheet dt {
+  color: var(--dim);
+}
+#profileEditor .configSheet dd {
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#profileEditor .historyPage .configHint {
+  margin: 8px 0 16px;
+}
+#profileEditor .versionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--hair);
+}
+#profileEditor .versionRow time {
+  font-size: 13px;
+  color: var(--dim);
+  margin-left: 12px;
+}
+#profileEditor .versionRow small {
+  display: block;
+  margin-top: 4px;
+}
+#profileEditor .configEmpty {
+  min-height: 160px;
+  justify-content: center;
+  color: var(--muted);
+}
+#profileEditor .mini.reviewLayer {
+  width: min(542px, calc(100vw - 24px));
+}
+#profileEditor .reviewLayer > .miniBody {
+  overflow: hidden;
+  max-height: calc(100vh - 32px);
+}
+#profileEditor .reviewLayer .miniActions,
+#profileEditor .reviewLayer .miniBody > .inline {
+  flex: none;
+}
+#profileEditor .reviewDetails {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  gap: 12px;
+  padding-right: 3px;
+  overscroll-behavior: contain;
+}
+#profileEditor .reviewDetails > * {
+  flex: none;
+}
+#profileEditor .changeTotals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--panel);
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  padding: 12px 0;
+}
+#profileEditor .changeTotals > div {
+  text-align: center;
+}
+#profileEditor .changeTotals > div + div {
+  border-left: 1px solid var(--hair);
+}
+#profileEditor .changeTotals b {
+  font-size: 22px;
+  display: block;
+}
+#profileEditor .reviewLayer p.configWarning,
+#profileEditor .historyPage .configWarning {
+  color: var(--bad);
+  font-size: 13px;
+  border-left: 3px solid currentColor;
+  padding: 4px 12px;
+}
+#profileEditor .historyPage .configWarning {
+  margin-bottom: 14px;
+}
+#profileEditor .affectedPorts h3 {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+#profileEditor .affectedPorts > div {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 12px;
+  font-size: 13px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hair);
+}
+#profileEditor .affectedPorts span {
+  overflow-wrap: anywhere;
+}
+#profileEditor .changeLists,
+#profileEditor .changeNames {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+#profileEditor .changeNames {
+  padding-top: 6px;
+}
+#profileEditor .changeNames span {
+  font-size: 12px;
+  color: var(--dim);
+  background: var(--panel);
+  padding: 4px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+#profileEditor .reviewDetails details {
+  border-top: 1px solid var(--hair);
+}
+#profileEditor .reviewDetails summary {
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  padding-top: 10px;
+}
+#profileEditor .reviewDetails summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+}
+#profileEditor .reviewDetails details[open] summary::before {
+  transform: rotate(45deg);
+}
+@media (min-width: 941px) {
+  #profileEditor .editor[open].managed {
+    height: min(758px, calc(100vh - 48px));
+  }
+}
+@media (min-width: 720px) {
+  #profileEditor .editor.compact header {
+    grid-template-columns: minmax(0, 1fr) auto minmax(40px, .72fr);
+  }
+}
+@media (max-width: 940px) {
+  #profileEditor .netGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 719px) {
+  #profileEditor .switcher {
+    min-width: 0;
+    overflow: clip;
+  }
+  #profileEditor .switcher button {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  #profileEditor .configNav {
+    gap: 4px;
+  }
+  #profileEditor .configNav button,
+  #profileEditor .configChoices button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  #profileEditor .configNav button svg,
+  #profileEditor .patchMode small {
+    display: none;
+  }
+  #profileEditor .versionRow time {
+    display: block;
+    margin-left: 0;
+  }
+  #profileEditor .netPanel {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  #profileEditor .configScroll,
+  #profileEditor .effectiveView {
+    padding-block: 12px;
+  }
+  #profileEditor .netField .inherit {
+    font-size: 12px;
+  }
+  #profileEditor .patchMode {
+    padding: 6px var(--edge);
+  }
+  #profileEditor .configChoices {
+    gap: 4px;
+  }
+  #profileEditor .effectiveView .configToolbar {
+    gap: 6px;
+  }
+  #profileEditor .configToolbar .select select {
+    padding: 0 26px 0 8px;
+  }
+  #profileEditor .configToolbar .select svg {
+    right: 6px;
+  }
+  #profileEditor .configHint {
+    flex-wrap: wrap;
+  }
+}

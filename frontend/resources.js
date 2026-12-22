@@ -98,8 +98,9 @@ $('assetSource').onchange = renderResources;
 function syncAssets(kind, target) {
   return runResourceTask(kind, '正在下载并检查资源，请稍候…', async source => {
     const result = kind === 'assets'
-      ? await postData('/subscriptions/refresh', {id: source, resourcesOnly: true, target})
+      ? await reviewSubscription({id: source, resourcesOnly: true, target})
       : await postData('/geo', {kind});
+    if (result.cancelled) return '已取消更新';
     await refresh();
     return result.stale ? `${result.stale} 个集合更新失败，已使用缓存。` : '资源已更新。';
   });
