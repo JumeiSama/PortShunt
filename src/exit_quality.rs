@@ -339,6 +339,34 @@ pub(super) async fn exit(
     Ok(Json(json!({"reports":reports,"rating":rating})))
 }
 
+// 批量对比仅请求 IP 回显，不下载风险名单。每次都核验监听归属，避免把换线前的地址标在新节点上。
+pub(super) async fn port_ip(
+    State(context): State<AppContext>,
+    Json(req): Json<Exit>,
+) -> Result<Json<Value>, ApiError> {
+    if !matches!(req, Exit::Ports { .. }) {
+        return Err(ApiError::bad_request("请选择固定端口"));
+    }
+    let p = req.port(&context.cores)?;
+    let client = diagnostic_client(p)?;
+    let query = |urls: [&'static str; 2], v4| {
+        let c = client.clone();
+        async move {
+            match echo(&c, urls[0], v4).await {
+                Some(v) => Some(v),
+                None => echo(&c, urls[1], v4).await,
+            }
+        }
+    };
+    let (v4, v6) = tokio::join!(query(V4, true), query(V6, false));
+    if req.port(&context.cores)? != p {
+        return Err(ApiError::bad_request("端口已更换"));
+    }
+    Ok(Json(
+        json!({"port":p,"addresses":([v4,v6].into_iter().flatten().collect::<Vec<_>>())}),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -479,32 +507,4 @@ mod tests {
         }
         let _ = fs::remove_dir_all(root);
     }
-}
-
-// 批量对比仅请求 IP 回显，不下载风险名单。每次都核验监听归属，避免把换线前的地址标在新节点上。
-pub(super) async fn port_ip(
-    State(context): State<AppContext>,
-    Json(req): Json<Exit>,
-) -> Result<Json<Value>, ApiError> {
-    if !matches!(req, Exit::Ports { .. }) {
-        return Err(ApiError::bad_request("请选择固定端口"));
-    }
-    let p = req.port(&context.cores)?;
-    let client = diagnostic_client(p)?;
-    let query = |urls: [&'static str; 2], v4| {
-        let c = client.clone();
-        async move {
-            match echo(&c, urls[0], v4).await {
-                Some(v) => Some(v),
-                None => echo(&c, urls[1], v4).await,
-            }
-        }
-    };
-    let (v4, v6) = tokio::join!(query(V4, true), query(V6, false));
-    if req.port(&context.cores)? != p {
-        return Err(ApiError::bad_request("端口已更换"));
-    }
-    Ok(Json(
-        json!({"port":p,"addresses":([v4,v6].into_iter().flatten().collect::<Vec<_>>())}),
-    ))
 }

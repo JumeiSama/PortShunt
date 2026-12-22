@@ -11,7 +11,7 @@ function renderPorts(active) {
   $('listeningCount').textContent = `${active.filter(n=>n.listening).length} / ${active.length}`;
   $('dashboardCount').textContent = active.length;
   $('dashboardRows').innerHTML = active.slice(0,4).map(n=>`<div class="mini-port">
-    <i role="img" aria-label="${n.listening?'已监听':'未监听'}" class="status-dot ${n.listening?'':'offline'}" title="${n.listening?'已监听':'未监听'}">${n.listening?'':'–'}</i>
+    <i role="img" aria-label="${n.listening?'已监听':'未监听'}" class="status-dot ${n.listening?'':'offline'}" title="${escapeHtml(fixedStatus(n).detail)}">${n.listening?'':'–'}</i>
     <b title="${escapeHtml(n.name)}">${escapeHtml(n.name)}</b>
     <button class="copy-address" data-copy="${escapeHtml(addressFor(n))}" title="复制代理地址">${escapeHtml(addressFor(n))} ⧉</button>
     <span>${escapeHtml(delayLabel(n))}</span></div>`).join('');

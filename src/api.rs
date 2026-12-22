@@ -1,3 +1,5 @@
+#[path = "bindings.rs"]
+mod bindings;
 use crate::{
     core::CoreManager,
     parser::parse_import,
@@ -164,6 +166,7 @@ async fn lan_addresses() -> Result<Json<Vec<crate::lan::Address>>, ApiError> {
 async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let snapshot: AppState = context.store.snapshot();
     let (system_proxy, listeners) = context.cores.system_status();
+    let ports_health = context.cores.port_health();
     // 界面只展示来源域名，订阅令牌和内核连接参数无需传给 WebView。
     let subscriptions: Vec<_> = snapshot
         .subscriptions
@@ -184,14 +187,16 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
                 "id":node.id,"name":node.name,"protocol":node.protocol,"server":node.server,
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
                 "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
-                "listening":listeners.get(&node.id)==Some(&node.local_port)
+                "needsImport":node.protocol=="trojan" && node.proxy["password"]=="",
+                "bridge":node.xray_outbound.is_some(),
+                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && (node.xray_outbound.is_none() || ports_health["bridge"].is_null())
             })
         })
         .collect();
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -1084,31 +1089,13 @@ async fn refresh_subscription(
             if !state.subscriptions.iter().any(|sub| sub.id == id) {
                 return Err("该订阅已删除".into());
             }
-            let mut previous: Vec<ProxyNode> = state
+            let previous: Vec<ProxyNode> = state
                 .nodes
                 .iter()
                 .filter(|node| node.subscription_id.as_deref() == Some(&id))
                 .cloned()
                 .collect();
-            for node in &mut fresh {
-                if let Some(index) = previous.iter().position(|old| {
-                    old.server == node.server
-                        && old.remote_port == node.remote_port
-                        && old.protocol == node.protocol
-                        && old.name == node.name
-                }) {
-                    // 一条旧记录只复用一次，同名的重复节点不能共享同一个 ID 和端口。
-                    let existing = previous.remove(index);
-                    node.favorite = existing.favorite;
-                    if existing.proxy == node.proxy && existing.xray_outbound == node.xray_outbound
-                    {
-                        node.delay_ms = existing.delay_ms;
-                    }
-                    node.id = existing.id.clone();
-                    node.enabled = existing.enabled;
-                    node.local_port = existing.local_port;
-                }
-            }
+            let previous = bindings::reconcile(previous, &mut fresh);
             let mut protected = 0;
             for lost in previous
                 .into_iter()

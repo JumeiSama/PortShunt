@@ -143,19 +143,31 @@ $("showLan").onclick = () => {
 };
 function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
 function delayLabel(node) { return node.delayMs == null ? "未测试" : node.delayMs < 0 ? "连接失败" : `${node.delayMs} ms`; }
+// 本地握手只能确认内核接收请求。拨号结果由实际连接产生，空闲时不推断远端可用。
+function fixedStatus(node) {
+  const h=appState.portsHealth, event=h?.events?.[node.localPort];
+  const fault=h?.local || (node.bridge && h?.bridge);
+  const status=node.needsImport?'需重新导入':fault?'等待恢复':!node.listening?'未监听':
+    event && !event.ok && event.age<60?'拨号失败':event?.ok && event.age<60?'拨号成功':'监听中';
+  const detail=[node.needsImport?'旧记录缺少 Trojan 密码，请刷新订阅或重新导入':fault,
+    event && (event.time+' · '+(event.ok?'最近拨号成功':'最近拨号失败')),
+    event?.ok && event.failure && ('上次失败 '+event.failure)].filter(Boolean).join(' · ');
+  return {status,detail:detail||status};
+}
 function nodeRow(node, selectable) {
   const id = escapeHtml(node.id);
   const host = $("addressHost").value;
   const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node, host))}" title="复制代理地址">${escapeHtml(addressFor(node, host))} ⧉</button>` : "<span class=muted>未分配</span>";
   const delayClass = node.delayMs == null ? "" : node.delayMs < 0 ? "delay-bad" : "delay-good";
   const fixed=selectable && scope==="selected";
+  const health=fixedStatus(node);
   const info=appState.portInfo?.[node.localPort];
   const source = node.subscriptionId ? appState.subscriptions.find((sub) => sub.id === node.subscriptionId)?.name || "订阅" : "手动导入";
   return `<tr data-node="${id}">
     ${selectable ? `<td><input class="node-select" type="checkbox" value="${id}" ${picked.has(node.id) ? "checked" : ""} aria-label="选择 ${escapeHtml(node.name)}"></td>` : `<td><span class="status-dot ${node.listening ? "" : "offline"}" title="${node.listening ? "运行中" : "未监听"}"></span></td>`}
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
     <td>${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${node.favorite ? "★" : "☆"}</button>` : ""}<div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta">${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info):''}</td>
-    <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed?'<small class="port-live">'+(node.listening?'监听中':'未监听')+'</small>':''}</td>
+    <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed || node.needsImport?'<small class="port-live" title="'+escapeHtml(health.detail)+'">'+health.status+'</small>':''}</td>
     ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'">'+escapeHtml(node.server)+':'+node.remotePort+'</td>'}
     ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
     <td>${address}${fixed?'<div data-ip="'+Number(node.localPort)+'" class="exit-ip"></div>':''}</td><td class="${delayClass}">${escapeHtml(delayLabel(node))}</td>
@@ -614,7 +626,23 @@ function syncPortsSwitch() {
   button.setAttribute('aria-checked',String(on));
   button.title = on ? '停止多端口代理' : '启动多端口代理';
   syncRestartButtons();
-  $("serviceBadge").textContent = portsBusy ? '切换中…' : on ? `已开启 · ${count} 个` : '已关闭';
+  const h=appState.portsHealth;
+  const warning=on && h?.warning;
+  const missing=appState.nodes.filter(n=>n.needsImport).length;
+  const failed=appState.nodes.filter(n=>{
+    const event=h?.events?.[n.localPort];
+    return n.enabled && event && !event.ok && event.age<60;
+  }).length;
+  const alert=warning || (on && failed && failed+' 个固定端口最近拨号失败，请检查对应上游') ||
+    (missing && missing+' 个旧 Trojan 节点缺少密码，请刷新订阅或重新导入');
+  $("portsAlert").hidden=!alert;
+  $("portsAlertText").textContent=alert || '';
+  $("portHealthSummary").hidden=!on || !h;
+  $("portHealthSummary").textContent=on && h ? [
+    h.local || (h.checkedSeconds==null?'等待本地握手':'本地抽检 '+h.checkedSeconds+' 秒前'),
+    h.bridge, h.fresh?'流量读数正常':'等待流量读数', h.lastRecovery
+  ].filter(Boolean).join(' · '):'';
+  $("serviceBadge").textContent = portsBusy ? '切换中…' : warning ? '需检查' : on ? `已开启 · ${count} 个` : '已关闭';
 }
 function renderState() {
   syncPortsSwitch();

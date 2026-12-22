@@ -24,15 +24,68 @@ pub(crate) struct RecoveryStatus {
 #[derive(Default)]
 pub(crate) struct Upstream {
     attempts: VecDeque<(Instant, String, u16)>,
+    interrupted: VecDeque<Instant>,
+    // 仅保存本地端口、时间和结果，避免连接日志滚动后丢失最近诊断，也不保存目标。
+    results: HashMap<u16, (Instant, bool, String, Option<String>)>,
 }
 impl Upstream {
+    pub(crate) fn ports(&self) -> HashMap<u16, Value> {
+        self.results
+            .iter()
+            .filter(|(_, v)| v.0.elapsed() < Duration::from_secs(600))
+            .map(|(p, v)| {
+                (
+                    *p,
+                    json!({"ok":v.1,"time":v.2,"failure":v.3,"age":v.0.elapsed().as_secs()}),
+                )
+            })
+            .collect()
+    }
+    pub(crate) fn forget(&mut self, ports: &std::collections::HashSet<u16>) {
+        self.results.retain(|p, _| !ports.contains(p));
+    }
     pub(crate) fn observe(&mut self, line: &str, now: Instant) {
+        // mihomo 成功行使用 using，拨号失败使用 dial。只读内核产生的出口标签。
+        let ok = !line.contains("[TCP] dial ");
+        let prefix = if ok { " using ps-" } else { "[TCP] dial ps-" };
+        if let Some((_, tail)) = line.rsplit_once(prefix)
+            && let Ok(port) = tail
+                .trim_end_matches('"')
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .parse::<u16>()
+        {
+            let time = chrono::Local::now().format("%H:%M:%S").to_string();
+            let failure = if ok {
+                self.results.get(&port).and_then(|v| v.3.clone())
+            } else {
+                Some(time.clone())
+            };
+            self.results.insert(port, (now, ok, time, failure));
+            return;
+        }
         let Some((_, rest)) = line.split_once("[TCP] dial sys-") else {
             return;
         };
         let Some((_, error)) = rest.split_once(" error: ") else {
             return;
         };
+        if [
+            "connection reset",
+            "connection refused",
+            "unexpected EOF",
+            "broken pipe",
+        ]
+        .iter()
+        .any(|msg| error.contains(msg))
+            || error.trim_end_matches('"').ends_with("EOF")
+        {
+            if self.interrupted.len() >= 64 {
+                self.interrupted.pop_front();
+            }
+            self.interrupted.push_back(now);
+        }
         let Some((address, detail)) = error.split_once(" connect error: ") else {
             return;
         };
@@ -55,6 +108,16 @@ impl Upstream {
             .push_back((now, host.to_ascii_lowercase(), port));
     }
     fn summary(&self, now: Instant) -> Option<String> {
+        let resets = self
+            .interrupted
+            .iter()
+            .filter(|t| now.duration_since(**t) < Duration::from_secs(60))
+            .count();
+        if resets >= 2 {
+            return Some(format!(
+                "近 1 分钟上游连接中断或被拒绝 {resets} 次，请检查对应线路。"
+            ));
+        }
         let (_, host, port) = self.attempts.back()?;
         let mut count = 0;
         let mut shared = false;
@@ -83,7 +146,7 @@ impl Upstream {
 
 // 只协商 SOCKS5 的认证方式，不发送 CONNECT 目的地址。单纯 TCP connect 成功只说明
 // 内核队列还有空间，接收任务停摆时也会成功。读写均有上限，避免自检本身阻塞恢复。
-pub(super) fn handshake(port: u16) -> bool {
+pub(crate) fn handshake(port: u16) -> bool {
     let wait = Duration::from_millis(850);
     let Ok(mut stream) = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), wait) else {
         return false;
@@ -103,6 +166,8 @@ struct Watch {
     relay: Option<u16>,
     engine: Option<u16>,
     checked: Option<Instant>,
+    probed: Option<Instant>,
+    bridge: usize,
     attempted: VecDeque<Instant>,
     failures: u8,
     tun_failures: u8,
@@ -315,7 +380,7 @@ impl CoreManager {
         let Ok(_guard) = self.lifecycle.try_lock() else {
             return;
         };
-        let (port, engine, exited) = {
+        let (port, engine, exited, stale, bridge) = {
             let running = self.system_run.lock().unwrap();
             let Some(run) = running.as_ref() else {
                 *watch = Watch::default();
@@ -330,7 +395,16 @@ impl CoreManager {
             if exited {
                 run.relay.destination.store(0, Ordering::Release);
             }
-            (run.relay.port, run.engine.port, exited)
+            (
+                run.relay.port,
+                run.engine.port,
+                exited,
+                !run.engine.meter.snapshot().available,
+                run.engine
+                    .bridges
+                    .get(watch.bridge % run.engine.bridges.len().max(1))
+                    .copied(),
+            )
         };
         if watch.relay != Some(port) {
             watch.attempted.clear();
@@ -384,10 +458,22 @@ impl CoreManager {
             return;
         }
         watch.tun_failures = 0;
-        if !due && !exited && watch.failures == 0 && watch.checked.is_some() {
+        // 高频本地探测和较慢的网卡、偏好检查独立计时，读数过期时提前复检。
+        if !due
+            && !exited
+            && !stale
+            && watch.failures == 0
+            && watch.checked.is_some()
+            && watch
+                .probed
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(4))
+        {
             return;
         }
-        watch.checked = Some(now);
+        watch.probed = Some(now);
+        if due {
+            watch.checked = Some(now);
+        }
         let (guard, wake_restart) = {
             let data = self.store.data.read().unwrap();
             let network = &data.settings.network;
@@ -408,7 +494,11 @@ impl CoreManager {
         if wake {
             watch.wake = None;
         }
-        let responded = !exited && handshake(port);
+        // 系统入口可能暂时只在使用非 XHTTP 节点，仍需检查共享桥接是否停摆。
+        let responded = !exited && handshake(port) && bridge.is_none_or(handshake);
+        if responded {
+            watch.bridge = watch.bridge.wrapping_add(1);
+        }
         watch.failures = if responded {
             0
         } else {

@@ -173,8 +173,8 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
             proxy.insert("type".into(), json!("vless"));
             proxy.insert("uuid".into(), json!(parsed.username()));
             proxy.insert("udp".into(), json!(true));
-            if query.contains_key("encryption") {
-                proxy.insert("flow".into(), json!(query.get("flow")));
+            if let Some(flow) = query.get("flow").filter(|v| !v.is_empty()) {
+                proxy.insert("flow".into(), json!(flow));
             }
             set_transport(&mut proxy, &query);
             set_tls(&mut proxy, &query);
@@ -196,7 +196,15 @@ fn parse_link(link: &str, subscription_id: Option<String>) -> Result<ProxyNode, 
         }
         "trojan" => {
             proxy.insert("type".into(), json!("trojan"));
-            proxy.insert("password".into(), json!(parsed.password().unwrap_or("")));
+            // 标准链接直接把密码放在 @ 前，也兼容 user:password。用户信息里的 + 是字面量。
+            let raw = parsed.password().unwrap_or(parsed.username());
+            if raw.is_empty() {
+                return Err("Trojan 分享链接缺少密码".into());
+            }
+            let password = percent_encoding::percent_decode_str(raw)
+                .decode_utf8()
+                .map_err(|_| "Trojan 密码编码无效")?;
+            proxy.insert("password".into(), json!(password));
             proxy.insert("udp".into(), json!(true));
             set_transport(&mut proxy, &query);
             set_tls(&mut proxy, &query);
@@ -443,7 +451,8 @@ fn build_xray_outbound(
 ) -> Value {
     let tls = query.get("security").map(String::as_str).unwrap_or("");
     let network = query.get("type").map(String::as_str).unwrap_or("tcp");
-    let mut stream = json!({"network":network,"security":if tls == "tls" || tls == "reality" {"tls"} else {"none"}});
+    let mut stream =
+        json!({"network":network,"security":if matches!(tls,"tls"|"reality") {tls} else {"none"}});
     if stream["security"] == "tls" {
         stream["tlsSettings"] = json!({"serverName":query.get("sni"),"fingerprint":query.get("fp"),"alpn":query.get("alpn").map(|s|s.split(',').collect::<Vec<_>>())});
     }
@@ -454,7 +463,100 @@ fn build_xray_outbound(
         stream["xhttpSettings"] =
             json!({"path":query.get("path"),"host":query.get("host"),"mode":query.get("mode")});
     }
-    json!({"tag":format!("out-{name}"),"protocol":"vless","settings":{"vnext":[{"address":host,"port":port,"users":[{"id":user,"encryption":"none","flow":query.get("flow")}]}]},"streamSettings":stream})
+    let mut account = json!({"id":user,"encryption":"none"});
+    if let Some(flow) = query.get("flow").filter(|v| !v.is_empty()) {
+        account["flow"] = json!(flow);
+    }
+    json!({"tag":format!("out-{name}"),"protocol":"vless","settings":{"vnext":[{"address":host,"port":port,"users":[account]}]},"streamSettings":stream})
+}
+
+/// 只修复旧解析器留下的可识别格式。原文遗失时，绝不从别的订阅或其他同名账号猜密码。
+pub(crate) fn upgrade_nodes(state: &mut crate::state::AppState) {
+    for node in &mut state.nodes {
+        if let Some(out) = &mut node.xray_outbound {
+            if let Some(stream) = out.get_mut("streamSettings")
+                && stream["security"] == "tls"
+                && stream["realitySettings"].is_object()
+            {
+                stream["security"] = json!("reality");
+                stream.as_object_mut().unwrap().remove("tlsSettings");
+            }
+            if let Some(account) = out
+                .pointer_mut("/settings/vnext/0/users/0")
+                .and_then(Value::as_object_mut)
+                && account.get("flow").is_some_and(Value::is_null)
+            {
+                account.remove("flow");
+            }
+        }
+        if node.protocol == "vless"
+            && node.proxy["flow"].is_null()
+            && let Some(proxy) = node.proxy.as_object_mut()
+        {
+            proxy.remove("flow");
+        }
+    }
+    for sub in &state.subscriptions {
+        let affected = |n: &ProxyNode| {
+            n.subscription_id.as_ref() == Some(&sub.id)
+                && ((n.protocol == "trojan" && n.proxy["password"] == "")
+                    || (n.protocol == "vless" && n.proxy["flow"].is_null()))
+        };
+        if sub.profile.template.is_empty() || !state.nodes.iter().any(affected) {
+            continue;
+        }
+        let source = decode_subscription(&sub.profile.template);
+        if !source
+            .lines()
+            .any(|line| line.trim().starts_with("trojan://") || line.trim().starts_with("vless://"))
+        {
+            continue;
+        }
+        let Ok(parsed) = parse_import(&source, Some(sub.id.clone())) else {
+            continue;
+        };
+        // 新旧两边都必须唯一。按完整旧配置建索引，避免大订阅启动时逐条两两比较。
+        let legacy_key = |n: &ProxyNode| {
+            let mut proxy = n.proxy.clone();
+            if n.protocol == "trojan" {
+                proxy["password"] = json!("");
+            } else if let Some(obj) = proxy.as_object_mut() {
+                obj.remove("flow");
+            }
+            json!([n.name, n.protocol, n.server, n.remote_port, proxy]).to_string()
+        };
+        let mut counts = std::collections::HashMap::new();
+        for n in state.nodes.iter().filter(|n| {
+            n.subscription_id.as_ref() == Some(&sub.id)
+                && matches!(n.protocol.as_str(), "trojan" | "vless")
+        }) {
+            *counts.entry(legacy_key(n)).or_insert(0usize) += 1;
+        }
+        let mut candidates = std::collections::HashMap::new();
+        for n in parsed
+            .iter()
+            .filter(|n| matches!(n.protocol.as_str(), "trojan" | "vless"))
+        {
+            candidates
+                .entry(legacy_key(n))
+                .and_modify(|v| *v = None)
+                .or_insert(Some(n));
+        }
+        for old in state.nodes.iter_mut().filter(|n| affected(n)) {
+            let key = legacy_key(old);
+            let field = if old.protocol == "trojan" {
+                "password"
+            } else {
+                "flow"
+            };
+            if counts.get(&key) == Some(&1)
+                && let Some(Some(n)) = candidates.get(&key)
+                && n.proxy[field].as_str().is_some_and(|v| !v.is_empty())
+            {
+                old.proxy = n.proxy.clone();
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -498,5 +600,41 @@ proxies:
         let link = "trojan://secret@edge.example:443#Primary";
         let nodes = parse_import(&format!("{link}\n{link}\n"), None).unwrap();
         assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].proxy["password"], "secret");
+    }
+    #[test]
+    fn credentials_transport_and_security_are_independent() {
+        for raw in ["a+%26%40%3Ab", "user:a+%26%40%3Ab"] {
+            let n = parse_link(&format!("trojan://{raw}@edge.example:443"), None).unwrap();
+            assert_eq!(n.proxy["password"], "a+&@:b");
+        }
+        assert!(parse_link("trojan://@edge.example:443", None).is_err());
+        let v = "vless://00000000-0000-4000-8000-000000000000@edge.example:443?";
+        assert_eq!(
+            parse_link(&format!("{v}flow=xtls-rprx-vision"), None)
+                .unwrap()
+                .proxy["flow"],
+            "xtls-rprx-vision"
+        );
+        assert!(
+            parse_link(&format!("{v}encryption=none"), None)
+                .unwrap()
+                .proxy
+                .get("flow")
+                .is_none()
+        );
+        for mode in ["tls", "reality", "none"] {
+            let x = parse_link(
+                &format!("{v}type=xhttp&security={mode}&sni=edge.example&fp=chrome&pbk=key"),
+                None,
+            )
+            .unwrap()
+            .xray_outbound
+            .unwrap();
+            let stream = &x["streamSettings"];
+            assert_eq!(stream["security"], mode);
+            assert_eq!(stream["tlsSettings"].is_object(), mode == "tls");
+            assert_eq!(stream["realitySettings"].is_object(), mode == "reality");
+        }
     }
 }

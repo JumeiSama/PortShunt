@@ -1,3 +1,5 @@
+#[path = "fixed.rs"]
+mod fixed;
 #[path = "core_system.rs"]
 mod system_runtime;
 use crate::{
@@ -62,6 +64,8 @@ pub struct CoreManager {
     pub testing: tokio::sync::Mutex<()>,
     pub refreshing: tokio::sync::Mutex<()>,
     applied: Mutex<Option<AppState>>,
+    fixed: Mutex<fixed::Runtime>,
+    fixed_health: Mutex<fixed::Health>,
     pub(crate) store: Arc<StateStore>,
     system: Mutex<Controller>,
     system_run: Mutex<Option<system_runtime::SystemRun>>,
@@ -91,6 +95,8 @@ impl CoreManager {
             testing: Default::default(),
             refreshing: Default::default(),
             applied: Mutex::default(),
+            fixed: Mutex::default(),
+            fixed_health: Mutex::default(),
             store: store.clone(),
             system_run: Mutex::default(),
             recovery: Mutex::default(),
@@ -110,131 +116,6 @@ impl CoreManager {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.start_locked()
     }
-    fn start_locked(self: &Arc<Self>) -> Result<(), String> {
-        self.stop_processes();
-        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let state = self.store.snapshot();
-        let channel = crate::traffic::Channel::new()?;
-        let (mihomo_config, xray_config, has_xray) =
-            generate_configs(&state, &channel.0, self.uplink.lock().unwrap().as_deref())?;
-
-        // 在启动之前先排除已有监听者，避免连到其他进程的端口并误判为启动成功。
-        for port in state
-            .nodes
-            .iter()
-            .filter(|node| node.enabled)
-            .map(|n| n.local_port)
-            .chain(state.blocked())
-        {
-            let bind = if state.settings.allow_lan {
-                "0.0.0.0"
-            } else {
-                "127.0.0.1"
-            };
-            std::net::TcpListener::bind((bind, port))
-                .map_err(|_| format!("本地端口 {port} 已占用，请先释放端口"))?;
-        }
-        let runtime = self.store.directory().join("runtime");
-        fs::create_dir_all(&runtime).map_err(|e| format!("创建运行目录失败：{e}"))?;
-        let mihomo_config_path = runtime.join("mihomo.yaml");
-        fs::write(&mihomo_config_path, mihomo_config)
-            .map_err(|e| format!("写入 mihomo 配置失败：{e}"))?;
-        let mihomo_path = extract_core("mihomo")?;
-        let mut spawned = Vec::new();
-
-        if has_xray {
-            let xray_config_path = runtime.join("xray.json");
-            fs::write(&xray_config_path, xray_config.ok_or("Xray 配置缺失")?)
-                .map_err(|e| format!("写入 Xray 配置失败：{e}"))?;
-            let xray_path = extract_core("xray")?;
-            {
-                let child = self.spawn(
-                    "Xray",
-                    &xray_path,
-                    [
-                        "run",
-                        "-c",
-                        xray_config_path.to_str().ok_or("Xray 配置路径无效")?,
-                    ],
-                )?;
-                spawned.push(child)
-            }
-        }
-
-        match self.spawn(
-            "mihomo",
-            &mihomo_path,
-            [
-                "-d",
-                runtime.to_str().ok_or("运行目录路径无效")?,
-                "-f",
-                mihomo_config_path.to_str().ok_or("mihomo 配置路径无效")?,
-            ],
-        ) {
-            Ok(child) => spawned.push(child),
-            Err(error) => {
-                for child in &spawned {
-                    terminate(child);
-                }
-                return Err(error);
-            }
-        }
-        *self.children.lock().expect("child lock poisoned") = spawned;
-
-        let listeners: Vec<u16> = state
-            .nodes
-            .iter()
-            .filter(|node| node.enabled)
-            .map(|node| node.local_port)
-            .chain(state.blocked())
-            .collect();
-        let started = Instant::now();
-        loop {
-            if let Some((name, status)) = self.exited_child() {
-                self.stop_processes();
-                return Err(format!("{name} 内核启动后退出，退出状态：{status}"));
-            }
-
-            let unavailable: Vec<u16> = listeners
-                .iter()
-                .copied()
-                .filter(|port| std::net::TcpStream::connect(("127.0.0.1", *port)).is_err())
-                .collect();
-            if unavailable.is_empty() {
-                break;
-            }
-            if started.elapsed() >= START_TIMEOUT {
-                self.stop_processes();
-                return Err(format!(
-                    "代理内核未能监听本地端口 {}，请检查端口是否被占用或查看运行日志",
-                    unavailable
-                        .iter()
-                        .map(u16::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ));
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-
-        *self.listeners.lock().expect("listener lock poisoned") = state
-            .nodes
-            .iter()
-            .filter(|n| n.enabled)
-            .map(|n| (n.id.clone(), n.local_port))
-            .collect();
-        self.store
-            .data
-            .write()
-            .expect("state lock poisoned")
-            .running = true;
-        self.traffic.lock().unwrap().channel = Some(channel);
-        *self.applied.lock().unwrap() = Some(state);
-        self.store.log("[应用] 代理服务已启动");
-        Self::monitor(Arc::clone(self), generation);
-        Ok(())
-    }
-
     pub fn stop(&self) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -273,48 +154,30 @@ impl CoreManager {
             .collect();
         next.ports
             .retain(|p, meta| meta.missing.is_some() || assigned.contains(p));
-        self.sync_system(&state, &next)?;
-        // 删除或取消选择必须释放真实监听。只在固定入口集合变化时重载，系统切换不触碰它。
-        let ports = |s: &AppState| {
-            s.nodes
-                .iter()
-                .filter(|n| n.enabled)
-                .map(|n| (n.id.clone(), n.local_port))
-                .collect::<HashMap<_, _>>()
-        };
-        // 编辑文件时同名同地址节点仍保留原端口，但凭据或传输参数可能已经变化。
-        // 仅比较正在监听的节点，普通规则、组名与收藏修改不需要重连固定入口。
-        let rebind = state.running
-            && (state.blocked() != next.blocked() || ports(&state) != ports(&next) || {
-                let old = state
-                    .nodes
-                    .iter()
-                    .filter(|n| n.enabled)
-                    .map(|n| (&n.id, n))
-                    .collect::<HashMap<_, _>>();
-                next.nodes.iter().filter(|n| n.enabled).any(|n| {
-                    old.get(&n.id).is_some_and(|prev| {
-                        prev.proxy != n.proxy || prev.xray_outbound != n.xray_outbound
-                    })
-                })
-            });
+        // 先完成固定端口预检和热更新，再提交界面状态。同步期间一直持有生命周期锁，
+        // 因此自动恢复不会与重绑交叉。系统入口失败时使用原快照撤销固定入口变化。
+        let rebind = state.running && fixed::changed(&state, &next);
         let any = !next.blocked().is_empty() || next.nodes.iter().any(|n| n.enabled);
-        let previous = std::mem::replace(&mut *state, next);
-        drop(state);
-        if rebind {
-            if !any {
+        if rebind && any {
+            self.reload_fixed(&next, false)?;
+        }
+        if let Err(error) = self.sync_system(&state, &next) {
+            if rebind
+                && any
+                && let Err(undo) = self.reload_fixed(&state, false)
+            {
+                drop(state);
                 self.generation.fetch_add(1, Ordering::SeqCst);
                 self.stop_processes();
-            } else if let Err(e) = self.start_locked() {
-                // 新端口在分配和绑定之间可能被抢占。恢复旧配置和旧监听，避免半批节点生效。
-                let failed = self.store.snapshot();
-                let _ = self.sync_system(&failed, &previous);
-                *self.store.data.write().unwrap() = previous;
-                if let Err(restore) = self.start_locked() {
-                    return Err(format!("{e}。恢复旧服务失败：{restore}"));
-                }
-                return Err(e);
+                return Err(format!("{error}。端口回滚失败，已停止转发：{undo}"));
             }
+            return Err(error);
+        }
+        *state = next;
+        drop(state);
+        if rebind && !any {
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            self.stop_processes();
         }
         Ok(result)
     }
@@ -378,6 +241,8 @@ impl CoreManager {
 
     fn stop_processes(&self) {
         *self.applied.lock().unwrap() = None;
+        *self.fixed.lock().unwrap() = Default::default();
+        *self.fixed_health.lock().unwrap() = Default::default();
         *self.traffic.lock().unwrap() = Default::default();
         self.listeners
             .lock()
@@ -436,46 +301,6 @@ impl CoreManager {
             upstream,
         })
     }
-
-    fn exited_child(&self) -> Option<(String, String)> {
-        let children = self.children.lock().expect("child lock poisoned");
-        for child in children.iter() {
-            match child
-                .process
-                .lock()
-                .expect("child lock poisoned")
-                .try_wait()
-            {
-                Ok(Some(status)) => return Some((child.name.clone(), status.to_string())),
-                Ok(None) => {}
-                Err(error) => return Some((child.name.clone(), error.to_string())),
-            }
-        }
-        None
-    }
-
-    fn monitor(manager: Arc<Self>, generation: u64) {
-        thread::spawn(move || {
-            loop {
-                thread::sleep(Duration::from_secs(1));
-                if manager.generation.load(Ordering::SeqCst) != generation {
-                    return;
-                }
-                if let Some((name, status)) = manager.exited_child() {
-                    let _lifecycle = manager.lifecycle.lock().expect("lifecycle lock poisoned");
-                    // 等待锁后再次校验，避免旧监控误停刚启动的新一代服务。
-                    if manager.generation.load(Ordering::SeqCst) == generation {
-                        manager
-                            .store
-                            .log(format!("[错误] {name} 内核意外退出，退出状态：{status}"));
-                        manager.generation.fetch_add(1, Ordering::SeqCst);
-                        manager.stop_processes();
-                    }
-                    return;
-                }
-            }
-        });
-    }
 }
 
 fn forward_output<R>(
@@ -520,8 +345,14 @@ fn forward_output<R>(
                         .strip_prefix("level=")
                         .unwrap_or(text)
                         .replace(" msg=", " ");
-                    if label == "系统 mihomo" && text.contains("[TCP] dial ") {
+                    if (label == "系统 mihomo" && text.contains("[TCP] dial "))
+                        || (label == "mihomo" && text.contains("[TCP]"))
+                    {
                         upstream.lock().unwrap().observe(&text, Instant::now());
+                    }
+                    // 固定入口开启 info 只用于提取拨号结果。原始成功日志可能含有域名。
+                    if label == "mihomo" && text.starts_with("info ") {
+                        continue;
                     }
                     store.log(format!("[{label}] {text}"));
                 }
@@ -536,124 +367,18 @@ fn terminate(child: &ManagedChild) {
     let _ = process.wait();
 }
 
+#[cfg(test)]
 fn generate_configs(
     state: &AppState,
     socket: &crate::traffic::Endpoint,
     uplink: Option<&str>,
 ) -> Result<(String, Option<String>, bool), String> {
-    let enabled_nodes: Vec<_> = state.nodes.iter().filter(|node| node.enabled).collect();
-    if enabled_nodes.is_empty() && state.blocked().is_empty() {
-        return Err("请先启用至少一个代理节点".into());
-    }
-
-    let mut occupied_ports = state
-        .blocked()
-        .into_iter()
-        .collect::<std::collections::HashSet<_>>();
-    for node in &enabled_nodes {
-        if node.local_port == 0 {
-            return Err(format!("节点「{}」尚未分配本地端口", node.name));
-        }
-        if !occupied_ports.insert(node.local_port) {
-            return Err(format!("多个已启用节点使用了本地端口 {}", node.local_port));
-        }
-    }
-
-    let mut proxies = Vec::<Value>::new();
-    let mut listeners = Vec::<Value>::new();
-    let mut inbounds = Vec::<Value>::new();
-    let mut outbounds = Vec::<Value>::new();
-    let mut rules = Vec::<Value>::new();
-    let ports = enabled_nodes
-        .iter()
-        .map(|n| n.local_port)
-        .collect::<Vec<_>>();
-    let mut has_xray = false;
-    let bind = if state.settings.allow_lan {
-        "0.0.0.0"
-    } else {
-        "127.0.0.1"
-    };
-    let mut next_xray_port = 50_001_u16;
-
-    for node in enabled_nodes {
-        let mut proxy = node.proxy.clone();
-        if !proxy.is_object() {
-            return Err(format!("节点「{}」的代理配置无效", node.name));
-        }
-        // 使用已验证唯一的本地端口作内部标识，订阅中的重名、逗号及保留字不会影响规则。
-        let name = format!("ps-{}", node.local_port);
-        // 固定入口只能交给具体远端代理。拒绝伪装成节点的直连适配器和跨节点拨号。
-        let kind = proxy["type"]
-            .as_str()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        if matches!(kind.as_str(), "direct" | "pass" | "compatible" | "dns")
-            || proxy.get("dialer-proxy").is_some()
-        {
-            return Err(format!("端口 {} 需要独立的远端代理节点", node.local_port));
-        }
-        proxy["name"] = json!(name);
-
-        if let Some(outbound) = node.xray_outbound.as_ref() {
-            has_xray = true;
-            while occupied_ports.contains(&next_xray_port) {
-                next_xray_port = next_xray_port
-                    .checked_add(1)
-                    .ok_or("没有可用的 Xray 内部端口")?;
-            }
-            let internal_port = next_xray_port;
-            next_xray_port = next_xray_port
-                .checked_add(1)
-                .ok_or("没有可用的 Xray 内部端口")?;
-            occupied_ports.insert(internal_port);
-
-            let inbound_tag = format!("in-{internal_port}");
-            let outbound_tag = format!("out-{internal_port}");
-            proxy["type"] = json!("socks5");
-            proxy["server"] = json!("127.0.0.1");
-            proxy["port"] = json!(internal_port);
-            inbounds.push(json!({"tag":inbound_tag,"listen":"127.0.0.1","port":internal_port,"protocol":"socks","settings":{"auth":"noauth","udp":true}}));
-            let mut outbound = outbound.clone();
-            outbound["tag"] = json!(outbound_tag);
-            crate::tun::bind_xray(&mut outbound, uplink);
-            outbounds.push(outbound);
-            rules.push(
-                json!({"type":"field","inboundTag":[inbound_tag],"outboundTag":outbound_tag}),
-            );
-        }
-
-        proxies.push(proxy);
-        listeners.push(json!({"name":format!("listener-{}",node.local_port),"type":"mixed","listen":bind,"port":node.local_port}));
-    }
-
-    // 固定入口只按自身编号路由。即使系统模式为直连或订阅中有 MATCH，也没有共享的规则表。
-    let mut routes = ports
-        .iter()
-        .map(|p| format!("IN-NAME,listener-{p},ps-{p}"))
-        .collect::<Vec<_>>();
-    // 缺失节点继续占住原入口，显式拒绝请求。其他代理、系统规则和自动分配均不能接管它。
-    for port in state.blocked() {
-        listeners.push(
-            json!({"name":format!("blocked-{port}"),"type":"mixed","listen":bind,"port":port}),
-        );
-        routes.push(format!("IN-NAME,blocked-{port},REJECT"));
-    }
-    routes.push("MATCH,REJECT".into());
-    let mut mihomo = json!({"mode":"rule","log-level":"warning","ipv6":true,"proxies":proxies,"listeners":listeners,"rules":routes});
-    crate::tun::bind_outbound(&mut mihomo, uplink);
-    socket.configure(&mut mihomo);
-    let yaml = serde_yaml::to_string(&mihomo).map_err(|e| format!("生成 mihomo 配置失败：{e}"))?;
-    let xray = if has_xray {
-        Some(
-            serde_json::to_string_pretty(&json!({"log":{"loglevel":"warning"},"inbounds":inbounds,"outbounds":outbounds,"routing":{"rules":rules}}))
-                .map_err(|e| format!("生成 Xray 配置失败：{e}"))?,
-        )
-    } else {
-        None
-    };
-    Ok((yaml, xray, has_xray))
+    let plan = fixed::plan(state, socket, uplink, None, false)?;
+    Ok((
+        plan.config.to_string(),
+        plan.xray.clone(),
+        plan.xray.is_some(),
+    ))
 }
 
 fn extract_core(name: &str) -> Result<String, String> {

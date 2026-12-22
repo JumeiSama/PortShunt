@@ -18,8 +18,12 @@ pub(super) fn local_document(state: &AppState, sub: &Subscription) -> Result<Str
         };
         let user = &x["settings"]["vnext"][0]["users"][0];
         let stream = &x["streamSettings"];
-        let tls = &stream["tlsSettings"];
         let reality = &stream["realitySettings"];
+        let tls = if reality.is_object() {
+            reality
+        } else {
+            &stream["tlsSettings"]
+        };
         let opts = &stream["xhttpSettings"];
         let mut query = url::form_urlencoded::Serializer::new(String::new());
         for (k, v) in [
@@ -272,9 +276,43 @@ mod tests {
         assert!(subscription_text(vec![0x1f, 0x8b, 0]).is_err());
     }
     #[test]
+    fn old_xhttp_document_and_missing_share_credentials_round_trip() {
+        let link = "vless://00000000-0000-4000-8000-000000000000@edge.example:443?type=xhttp&security=reality&sni=example.org&fp=chrome&sid=12&pbk=sample#A";
+        let text = format!("{link}\ntrojan://a%2Bb@edge.example:443#Primary");
+        let mut state = AppState {
+            nodes: parse_import(&text, Some("sub".into())).unwrap(),
+            ..Default::default()
+        };
+        let sub: Subscription =
+            serde_json::from_value(json!({"id":"sub","url":"","name":"test","nodeIds":[]}))
+                .unwrap();
+        let original = state.nodes[0].xray_outbound.clone();
+        let stream = &mut state.nodes[0].xray_outbound.as_mut().unwrap()["streamSettings"];
+        stream["security"] = json!("tls");
+        stream["tlsSettings"] = stream["realitySettings"].clone();
+        state.nodes[1].proxy["password"] = json!("");
+        state.subscriptions.push(sub.clone());
+        state.subscriptions[0].profile.template = text.clone();
+        crate::parser::upgrade_nodes(&mut state);
+        assert_eq!(state.nodes[1].proxy["password"], "a+b");
+        assert_eq!(state.nodes[0].xray_outbound, original);
+        let doc = local_document(&state, &sub).unwrap();
+        let rebuilt = parse_import(&doc, Some("sub".into())).unwrap();
+        assert_eq!(rebuilt[0].xray_outbound, original);
+        // 两条同名、同主机的原始链接都可能是旧账号，必须保留待确认状态。
+        state.nodes[1].proxy["password"] = json!("");
+        state.subscriptions[0].profile.template =
+            format!("{text}\ntrojan://other@edge.example:443#Primary");
+        crate::parser::upgrade_nodes(&mut state);
+        assert_eq!(state.nodes[1].proxy["password"], "");
+    }
+    #[test]
     fn independent_port_rebind_preserves_other_selected_nodes() {
-        let mut state = AppState::default();
-        state.nodes=parse_import("proxies:\n  - {name: first, type: http, server: localhost, port: 8443}\n  - {name: second, type: http, server: localhost, port: 8444}\n  - {name: third, type: http, server: localhost, port: 8445}",None).unwrap();
+        let nodes=parse_import("proxies:\n  - {name: first, type: http, server: localhost, port: 8443}\n  - {name: second, type: http, server: localhost, port: 8444}\n  - {name: third, type: http, server: localhost, port: 8445}",None).unwrap();
+        let mut state = AppState {
+            nodes,
+            ..Default::default()
+        };
         for i in 0..2 {
             state.nodes[i].enabled = true;
             state.nodes[i].local_port = 20001 + i as u16;

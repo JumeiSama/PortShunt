@@ -9,6 +9,7 @@ use std::{net::TcpListener, sync::atomic::AtomicU16};
 
 #[path = "core_recovery.rs"]
 mod recovery;
+pub(super) use recovery::handshake;
 pub(crate) use recovery::{RecoveryStatus, RestartScope, Upstream};
 
 pub(super) struct SystemRun {
@@ -110,6 +111,7 @@ pub(crate) struct SystemEngine {
     meter: crate::traffic::Meter,
     dir: std::path::PathBuf,
     children: Vec<ManagedChild>,
+    bridges: Vec<u16>,
 }
 impl Drop for SystemEngine {
     fn drop(&mut self) {
@@ -454,6 +456,7 @@ impl CoreManager {
         let mut engine = SystemEngine {
             port,
             dir,
+            bridges: vec![],
             children: vec![],
             channel: crate::traffic::Channel::new()?,
             meter: Default::default(),
@@ -481,6 +484,7 @@ impl CoreManager {
             crate::tun::bind_xray(&mut out, uplink);
             outputs.push(out);
             rules.push(json!({"type":"field","inboundTag":[tag],"outboundTag":tag}));
+            engine.bridges.push(internal);
             bridges.insert(node.id.clone(), internal);
         }
         if !bridges.is_empty() {
@@ -537,15 +541,7 @@ impl CoreManager {
             {
                 return Err("系统代理启动失败，请检查代理组和运行日志".into());
             }
-            if recovery::handshake(port)
-                && bridges.values().all(|port| {
-                    std::net::TcpStream::connect_timeout(
-                        &([127, 0, 0, 1], *port).into(),
-                        Duration::from_millis(100),
-                    )
-                    .is_ok()
-                })
-            {
+            if recovery::handshake(port) && bridges.values().all(|port| handshake(*port)) {
                 return Ok(engine);
             }
             if start.elapsed() > START_TIMEOUT {
@@ -740,6 +736,7 @@ async fn relay_owner_on_real_macos_mixed_port() {
         port: mixed,
         dir: path,
         children: vec![child],
+        bridges: vec![],
         channel,
         meter: Default::default(),
     };

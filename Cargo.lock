@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "portshunt"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2719,6 +2719,7 @@ dependencies = [
  "local-ip-address",
  "maxminddb",
  "mime_guess",
+ "percent-encoding",
  "plist",
  "png",
  "regex",

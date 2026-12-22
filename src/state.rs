@@ -211,6 +211,7 @@ impl StateStore {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<AppState>(&bytes).ok())
             .unwrap_or_default();
+        crate::parser::upgrade_nodes(&mut initial);
         // 升级时回收旧版分给未选节点的端口。已绑定端口不重新排序，浏览器配置无需修改。
         for node in initial.nodes.iter_mut().filter(|n| !n.enabled) {
             node.local_port = 0;
