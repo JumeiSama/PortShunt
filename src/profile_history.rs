@@ -48,6 +48,39 @@ pub struct Version {
     bytes: usize,
 }
 
+/// 历史属于可选索引。某次升级新增了原因枚举，或一条记录的时间、长度被改坏时，
+/// 不能让整个 state.json 反序列化失败而丢失所有订阅和端口。逐项检查并保留有效项，
+/// 文件本身仍要在恢复前通过长度、密钥及内容摘要校验，绝不从索引直接恢复数据。
+pub(crate) fn read_index<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Vec<Version>, D::Error> {
+    let raw = serde_json::Value::deserialize(input)?;
+    let serde_json::Value::Array(rows) = raw else {
+        return Ok(Vec::new());
+    };
+    let mut valid = Vec::<Version>::new();
+    let mut left = BYTES;
+    for row in rows {
+        let Ok(v) = serde_json::from_value::<Version>(row) else {
+            continue;
+        };
+        // 浏览器的 Date 超过范围会在渲染 toISOString() 时抛错；只接收 1970–9999 年。
+        if !(0..253402300800).contains(&v.time)
+            || !(28..=left).contains(&v.bytes)
+            || !valid_record_id(&v.id)
+            || valid.iter().any(|prior| prior.id == v.id)
+        {
+            continue;
+        }
+        left -= v.bytes;
+        valid.push(v);
+        if valid.len() == LIMIT {
+            break;
+        }
+    }
+    Ok(valid)
+}
+
 /// 文件内容只在 Rust 端短暂展开。provider 和规则附件按内容寻址，回滚时通过
 /// Asset::read 比对历史摘要，不向服务商发起新的请求，也不会使用同名的新资源。
 #[derive(Serialize, Deserialize)]
@@ -111,8 +144,11 @@ fn directory(root: &Path, id: &str, create: bool) -> Result<PathBuf, String> {
     }
     Ok(dir)
 }
+fn valid_record_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|n| n.is_ascii_hexdigit())
+}
 fn snapshot_path(dir: &Path, id: &str) -> Result<PathBuf, String> {
-    if id.len() != 32 || !id.bytes().all(|n| n.is_ascii_hexdigit()) {
+    if !valid_record_id(id) {
         return Err(INVALID.into());
     }
     Ok(dir.join(format!("{id}.snap")))
@@ -308,6 +344,25 @@ pub fn load(root: &Path, sub: &Subscription, record: &str) -> Result<Snapshot, S
     Ok(snapshot)
 }
 
+/// 列出版本时只做有界的元数据检查，不要为了显示历史页解密几十 MiB 的敏感内容。
+/// 即使索引已空，损坏的残留密钥也会阻止下次写入，此时同样保留用户清理入口。
+pub fn incomplete(root: &Path, sub: &Subscription) -> bool {
+    let index = &sub.profile.history;
+    let Ok(dir) = directory(root, &sub.id, false) else {
+        return !index.is_empty();
+    };
+    match fs::symlink_metadata(dir.join("local.key")) {
+        Ok(v) if v.is_file() && v.len() == 32 => (),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && index.is_empty() => return false,
+        _ => return true,
+    }
+    index.iter().any(|v| {
+        !snapshot_path(&dir, &v.id).is_ok_and(|p| {
+            fs::symlink_metadata(p).is_ok_and(|file| file.is_file() && file.len() == v.bytes as u64)
+        })
+    })
+}
+
 /// 只移除由本模块生成的文件，忽略其他命名。即使清理被中断也不影响已提交的配置。
 pub fn clear(root: &Path, id: &str) -> Result<(), String> {
     if !root
@@ -374,6 +429,7 @@ mod tests {
         let dir = directory(&root, &sub.id, false).unwrap();
         assert_eq!(sub.profile.history.len(), LIMIT);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), LIMIT + 1);
+        assert!(!incomplete(&root, &sub));
         assert!(sub.profile.history.iter().map(|v| v.bytes).sum::<usize>() <= BYTES);
         let id = &sub.profile.history[0].id;
         let path = snapshot_path(&dir, id).unwrap();
@@ -393,8 +449,56 @@ mod tests {
         // 模拟状态文件保存失败。新文件随未提交对象清理，旧版本没有被提前回收。
         drop(Staged::prepare(&root, &sub, nodes, Reason::Rules).unwrap());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), LIMIT + 1);
+        fs::write(dir.join("local.key"), b"short").unwrap();
+        assert!(incomplete(&root, &sub));
+        assert!(load(&root, &sub, id).is_err());
+        sub.profile.history.clear();
+        assert!(incomplete(&root, &sub));
         clear(&root, &sub.id).unwrap();
+        assert!(!incomplete(&root, &sub));
         assert!(!dir.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn malformed_rows_cannot_reset_the_application_or_hide_other_valid_versions() {
+        use crate::state::{AppState, StateStore};
+        use serde_json::json;
+        let root = std::env::temp_dir().join(new_id());
+        let (sub, nodes) = sample();
+        let staged = Staged::prepare(&root, &sub, nodes.clone(), Reason::Rules).unwrap();
+        let good = json!(staged.versions[0]);
+        staged.finish();
+        let mut state = json!(AppState {
+            subscriptions: vec![sub],
+            nodes,
+            ..Default::default()
+        });
+        let path = root.join("state.json");
+        let mut rows = vec![json!(null), json!({"id":"not-a-record"})];
+        for (key, value) in [
+            ("id", json!("../bad")),
+            ("time", json!(i64::MAX)),
+            ("bytes", json!(BYTES + 1)),
+            ("reason", json!("unknown")),
+        ] {
+            let mut broken = good.clone();
+            broken[key] = value;
+            rows.push(broken);
+        }
+        rows.extend([good.clone(), good.clone()]);
+        state["subscriptions"][0]["profile"]["history"] = json!(rows);
+        fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
+        let restored = StateStore::from_file(path.clone()).snapshot();
+        assert_eq!(restored.nodes[0].local_port, 20112);
+        let sub = &restored.subscriptions[0];
+        assert_eq!(json!(sub.profile.history), json!([good]));
+        assert!(load(&root, sub, &sub.profile.history[0].id).is_ok());
+        state["subscriptions"][0]["profile"]["history"] = json!("broken");
+        fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
+        let restored = StateStore::from_file(path).snapshot();
+        assert_eq!(restored.nodes[0].id, sub.node_ids[0]);
+        assert!(restored.subscriptions[0].profile.history.is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 

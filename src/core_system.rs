@@ -720,6 +720,116 @@ impl CoreManager {
     }
 }
 
+// 仅启动独立的普通权限回环内核。读取它已成功加载的配置，与编辑器预览逐项比较。
+// 不调用 activate_proxy / set_tun，不向物理网络、代理服务器或 DNS 发任何测试请求。
+#[cfg(all(test, not(feature = "signed-helpers")))]
+#[tokio::test]
+async fn effective_preview_matches_local_engine_and_resolves_tun_per_source() {
+    use crate::{parser::parse_import, profile::Profile, profile_patch::preview, state::new_id};
+    let root = std::env::temp_dir().join(new_id());
+    let store = StateStore::from_file(root.join("state.json"));
+    let manager = CoreManager::new(store);
+    let raw = "proxies:\n - {name: '127.0.0.1', type: http, server: 127.0.0.1, port: 8888, username: secret-account, password: secret-password}\nproxy-groups:\n - {name: Work, type: select, proxies: ['127.0.0.1']}\nrules: ['DOMAIN,pages.example,Work','MATCH,REJECT']";
+    let nodes = parse_import(raw, Some("feed".into())).unwrap();
+    let mut profile = Profile::parse(raw, &nodes);
+    profile.network_patch = serde_json::from_value(json!({
+        "dns":"127.0.0.2","dnsPolicy":"dev.example=127.0.0.3","fakeIp":false,
+        "stack":"system","mtu":1390,"dnsHijack":false,"excludeAddress":""
+    }))
+    .unwrap();
+    let mut s = AppState {
+        nodes,
+        ..Default::default()
+    };
+    s.settings.network.dns = "127.0.0.4".into();
+    s.settings.network.fake_ip = true;
+    s.settings.network.tun.strict_route = true;
+    s.settings.network.tun.exclude_address = "10.0.0.0/8".into();
+    s.subscriptions.push(
+        serde_json::from_value(json!({
+            "id":"feed","name":"Test","url":"","nodeIds":[s.nodes[0].id],"profile":profile
+        }))
+        .unwrap(),
+    );
+    let local = parse_import(
+        "proxies: [{name: Relay,type: http,server: 127.0.0.1,port: 8887}]",
+        None,
+    )
+    .unwrap()
+    .remove(0);
+    s.advanced
+        .links
+        .insert(s.nodes[0].id.clone(), local.id.clone());
+    s.nodes.push(local);
+    s.advanced.profiles.push(serde_json::from_value(json!({
+        "id":"custom:test","name":"Test","groups":[{"id":"group:a","name":"A","kind":"select","sources":["feed"]}]
+    })).unwrap());
+    // 用户初次开启时没有显式来源，应按系统规则实际使用的订阅应用分项覆写。
+    let effective = CoreManager::tun_network(&s).unwrap();
+    assert_eq!(effective.tun.stack, "system");
+    assert!(effective.tun.strict_route && !effective.tun.dns_hijack);
+    assert!(effective.tun.exclude_address.is_empty());
+    assert_eq!(effective.tun.mtu, 1390);
+    for source in ["feed", "custom:test"] {
+        s.selection.source = source.into();
+        let preview = preview(s.clone(), source, None).unwrap();
+        assert!(!preview.to_string().contains("secret-"));
+        assert!(!preview.to_string().contains("127.0.0.1"));
+        let shown: Value = serde_yaml::from_str(preview["text"].as_str().unwrap()).unwrap();
+        let engine = manager.prepare_system(&s).unwrap();
+        let actual: Value =
+            serde_yaml::from_slice(&fs::read(engine.dir.join("system.yaml")).unwrap()).unwrap();
+        assert!(actual["mixed-port"].as_u64().unwrap() > 0);
+        assert_eq!(shown["mixed-port"], 0);
+        assert!(shown.get("asset-revisions").is_none());
+        assert!(shown.get("secret").is_none());
+        for key in [
+            "dns",
+            "mode",
+            "rules",
+            "proxy-groups",
+            "ipv6",
+            "allow-lan",
+            "log-level",
+            "geodata-mode",
+        ] {
+            assert_eq!(shown[key], actual[key], "{key}");
+        }
+        for (shown, raw) in shown["proxies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(actual["proxies"].as_array().unwrap())
+        {
+            for key in ["name", "dialer-proxy", "type", "port"] {
+                assert_eq!(shown[key], raw[key], "{key}");
+            }
+            assert_eq!(shown["server"], "••••••");
+        }
+        assert_eq!(shown["proxies"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            preview["tun"],
+            json!(CoreManager::tun_network(&s).unwrap().tun)
+        );
+        if source == "feed" {
+            assert_eq!(shown["dns"]["nameserver"], json!(["127.0.0.2"]));
+            assert_eq!(
+                shown["dns"]["nameserver-policy"]["dev.example"],
+                "127.0.0.3"
+            );
+            assert_eq!(shown["dns"]["enhanced-mode"], "redir-host");
+        } else {
+            // 同样的出口换成跨订阅组合时，来源本身没有订阅级覆写。
+            assert_eq!(shown["dns"]["nameserver"], json!(["127.0.0.4"]));
+            assert_eq!(shown["dns"]["enhanced-mode"], "fake-ip");
+            assert_eq!(preview["tun"], json!(s.settings.network.tun));
+        }
+        drop(engine);
+    }
+    assert!(!manager.tun_active() && manager.system_endpoint().is_none());
+    fs::remove_dir_all(root).unwrap();
+}
+
 // 连接表可能只包含当前进程的记录。仅用测试进程自连会漏掉真实浏览器无法归属的问题。
 #[cfg(all(test, target_os = "macos", not(feature = "signed-helpers")))]
 #[tokio::test(flavor = "multi_thread")]

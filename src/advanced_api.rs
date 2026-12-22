@@ -504,6 +504,7 @@ async fn routing_live_browser() {
             .arg("scripts/check-routing.cjs")
             .env("PORTSHUNT_ROUTING_TEST", format!("http://{address}"))
             .env("PORTSHUNT_ROUTING_KEY", super::ui_key())
+            .env("PORTSHUNT_ROUTING_EDITOR", super::document_key())
             .output()
             .unwrap()
     })

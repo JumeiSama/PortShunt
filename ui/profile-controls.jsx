@@ -220,7 +220,12 @@ export function VersionList({ doc, rollback, clear }) {
     <section className="configScroll historyPage">
       <div className="configToolbar">
         <h2>{t('本机历史')}</h2>
-        <button type="button" className="textAct" disabled={!doc.versions.length} onClick={clear}>
+        <button
+          type="button"
+          className="textAct"
+          disabled={!doc.versions.length && !doc.incomplete}
+          onClick={clear}
+        >
           {t('清空历史')}
         </button>
       </div>
@@ -228,6 +233,11 @@ export function VersionList({ doc, rollback, clear }) {
         {t('仅记录内容有变化的版本。每条订阅最多 8 份，共 64 MiB。回滚会保留当前订阅地址和端口备注。')}
       </p>
       {doc.hold && <p className="configWarning">{t('已暂停自动更新，手动刷新后恢复。')}</p>}
+      {doc.incomplete && (
+        <p className="configWarning">
+          {t('本机历史文件缺失或损坏。清空历史可重新开始记录，当前订阅不受影响。')}
+        </p>
+      )}
       {!doc.versions.length && (
         <div className="configEmpty">
           {icon(Clock3)}
@@ -258,6 +268,13 @@ export function VersionList({ doc, rollback, clear }) {
 // 来源名称均按 React 文本渲染。即使订阅把 HTML 填进节点名，浏览器也只
 // 显示字符串。名称列表有上限，所有受到影响的本地端口仍完整列出。
 export function ReviewContent({ diff }) {
+  const portStatus = {
+    blocked: '待重绑',
+    interrupted: '当前线路失效',
+    standby: '备用线路变化',
+    route: '当前线路变化',
+    updated: '保留绑定',
+  };
   const categories = [
     ['added', '新增'],
     ['removed', '移除'],
@@ -283,6 +300,14 @@ export function ReviewContent({ diff }) {
           {t('部分端口的原节点已失效。应用后会暂停转发，需在多端口代理中手动重绑。')}
         </p>
       )}
+      {!!diff.interrupted && (
+        <p className="configWarning">
+          {t('中转或当前候选已失效。受影响的端口将拒绝转发，请检查代理链和候选出口。')}
+        </p>
+      )}
+      {!!diff.needsSelection?.count && (
+        <p className="configWarning">{t('原手选出口已失效。重新选择前，这些代理组会拒绝请求。')}</p>
+      )}
       {!!diff.ports.length && (
         <section className="affectedPorts">
           <h3>
@@ -292,8 +317,8 @@ export function ReviewContent({ diff }) {
             <div key={row.port}>
               <b>{row.port}</b>
               <span translate="no">{row.name}</span>
-              <span className={row.status === 'blocked' ? 'danger' : ''}>
-                {t(row.status === 'blocked' ? '待重绑' : '保留绑定')}
+              <span className={['blocked', 'interrupted'].includes(row.status) ? 'danger' : ''}>
+                {t(portStatus[row.status] || '保留绑定')}
               </span>
             </div>
           ))}
@@ -314,8 +339,13 @@ export function ReviewContent({ diff }) {
         ))}
         {diff.networkChanged && <small className="highlight">{t('网络覆写有变化')}</small>}
       </div>
-      {categories.map(([key, label]) => {
-        const { names, count } = diff[key];
+      {[
+        ...categories,
+        ['chains', '受影响的代理链'],
+        ['customGroups', '受影响的自定义组'],
+        ['needsSelection', '需重新选择出口的组'],
+      ].map(([key, label]) => {
+        const { names, count } = diff[key] || {};
         return (
           count > 0 && (
             <details key={key}>

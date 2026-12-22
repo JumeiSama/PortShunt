@@ -1392,13 +1392,14 @@ function hydrate(key, text, edges) {
   return rows;
 }
 function Editor({ sub, services, close }) {
+  const previewOnly = !!services.previewOnly;
   const info = useMemo(
     () => ({ name: sub.name, url: '', host: sub.host, route: sub.downloadRoute || 'system' }),
     [sub],
   );
-  const [section, setSection] = useState('info'),
-    [doc, setDoc] = useState({ initial: info });
-  const [draft, put] = useState(info),
+  const [section, setSection] = useState(previewOnly ? 'effective' : 'info'),
+    [doc, setDoc] = useState(previewOnly ? null : { initial: info });
+  const [draft, put] = useState(previewOnly ? null : info),
     [advanced, setAdvanced] = useState(null);
   const [error, fail] = useState(''),
     [ask, prompt] = useState(null),
@@ -1447,6 +1448,7 @@ function Editor({ sub, services, close }) {
     const dialog = ref.current;
     dialog.showModal();
     dialog.querySelector('h1').focus({ preventScroll: true });
+    if (previewOnly) void goto('effective');
     return () => {
       read.current?.abort();
       dialog.close();
@@ -1764,35 +1766,37 @@ function Editor({ sub, services, close }) {
         if (!ask) leave();
       }}
     >
-      <header inert={busy}>
+      <header inert={busy} className={previewOnly ? 'previewOnly' : ''}>
         <div className="editorBrand">
           <img src="/mark.svg" alt="" />
           <div>
             <h1 id="renameHeading" tabIndex={-1}>
-              编辑订阅
+              {previewOnly ? '生效配置' : '编辑订阅'}
             </h1>
             <span title={sub.name}>{sub.name}</span>
           </div>
         </div>
-        <GlassTabs
-          aria-label="订阅编辑选项"
-          size="md"
-          className="switcher"
-          highlightClassName="lens"
-          options={tabs.map(([value, label, Icon]) => ({ value, label, icon: icon(Icon) }))}
-          value={managed ? 'manage' : section}
-          onValueChange={(v) => {
-            if (v !== (managed ? 'manage' : section)) leave(v === 'manage' ? 'network' : v);
-          }}
-        />
+        {!previewOnly && (
+          <GlassTabs
+            aria-label="订阅编辑选项"
+            size="md"
+            className="switcher"
+            highlightClassName="lens"
+            options={tabs.map(([value, label, Icon]) => ({ value, label, icon: icon(Icon) }))}
+            value={managed ? 'manage' : section}
+            onValueChange={(v) => {
+              if (v !== (managed ? 'manage' : section)) leave(v === 'manage' ? 'network' : v);
+            }}
+          />
+        )}
         <div className="topTools">
-          <Tool label="关闭编辑订阅" action={() => leave()}>
+          <Tool label={previewOnly ? '关闭预览' : '关闭编辑订阅'} action={() => leave()}>
             {icon(X, { size: 18 })}
           </Tool>
         </div>
       </header>
       <div className="bodyArea" key={section} inert={busy}>
-        {managed && <ManagementNav section={section} leave={leave} />}
+        {managed && !previewOnly && <ManagementNav section={section} leave={leave} />}
         {visual && doc && !resetting && (
           <div className="patchMode">
             <Select

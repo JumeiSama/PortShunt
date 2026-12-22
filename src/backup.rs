@@ -108,6 +108,7 @@ async fn restore(
     state.upgrade_close_preference(cfg!(windows));
     // 恢复备份不代表信任其中可执行的自动代理脚本。保留内容供审阅，需明确重新启用。
     state.display.validate()?;
+    crate::port_access::validate(&state)?;
     state.pac.check()?;
     if !state.pac.script.trim().is_empty() {
         state.pac.enabled = false;
@@ -257,6 +258,131 @@ pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn encrypted_restore_preserves_explicit_routes_and_quarantines_damaged_old_xhttp() {
+        use crate::{
+            advanced, parser,
+            profile::{Catalog, alias},
+            profile_history::{Reason, Staged},
+            state::StateStore,
+        };
+        let root = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(root.join("state.json"));
+        let ctx = AppContext {
+            cores: crate::core::CoreManager::new(store.clone()),
+            store: store.clone(),
+        };
+        let password = "isolated-test";
+        let text = "vless://00000000-0000-4000-8000-000000000000@edge.example:443?type=xhttp&security=tls&sni=example.org&path=%2Fprivate#Primary";
+        let mut s = AppState {
+            nodes: parser::parse_import(text, Some("feed".into())).unwrap(),
+            ..Default::default()
+        };
+        let original = s.nodes[0].proxy.clone();
+        s.nodes[0].id = "retained".into();
+        let mut broken = s.nodes[0].clone();
+        broken.id = "broken".into();
+        broken.name = "Broken".into();
+        s.nodes.push(broken);
+        let mut local = parser::parse_import(
+            "proxies: [{name: Local,type: http,server: localhost,port: 9988}]",
+            None,
+        )
+        .unwrap()
+        .remove(0);
+        local.id = "local".into();
+        s.nodes.push(local);
+        for (i, n) in s.nodes.iter_mut().enumerate() {
+            n.local_port = 21121 + i as u16;
+            n.enabled = true;
+        }
+        s.ports.entry(21122).or_default().note = "keep".into();
+        s.subscriptions.push(
+            serde_json::from_value(json!({
+                "id":"feed","name":"Feed","url":"","nodeIds":["retained","broken"],
+                "profile":{"groups":[],"rules":[],"network_patch":{"mtu":1410,"fakeIp":false}}
+            }))
+            .unwrap(),
+        );
+        s.settings.network.fake_ip = true;
+        s.advanced=serde_json::from_value(json!({
+            "profiles":[{"id":"custom:test","name":"Custom","groups":[{"id":"group:a","kind":"select","name":"Work","sources":["feed"]}]}],
+            "links":{"local":"broken"},
+            "ports":{"retained":{"candidates":["local"]},"broken":{"via":"retained"}}
+        })).unwrap();
+        s.selection.source = "custom:test".into();
+        s.pac.enabled = true;
+        s.pac.script = "function FindProxyForURL(url,host){return '{{PROXY}}'}".into();
+        // 同 ID 的本机历史不能随跨设备导入而复活。这里同时模拟本机现存快照和
+        // 备份中错误携带的元数据，确保前者及时清理，后者不可作为本机记录使用。
+        let snapshot = Staged::prepare(
+            &root,
+            &s.subscriptions[0],
+            s.nodes[..2].to_vec(),
+            Reason::Refresh,
+        )
+        .unwrap();
+        s.subscriptions[0].profile.history = snapshot.versions.clone();
+        snapshot.finish();
+        *store.data.write().unwrap() = s.clone();
+        // 旧字段只读，现代序列化会自动移除。直接写历史 JSON 测通整个解密、迁移和落盘过程。
+        let mut file = json!({"state":s,"assets":{}});
+        for i in 0..2 {
+            let node = &mut file["state"]["nodes"][i];
+            node["proxy"] = json!({"type":"socks5","server":"127.0.0.1","port":444});
+            node["xrayOutbound"] = json!({"protocol":"vless","settings":{"vnext":[{"users":[{"id":original["uuid"]}]}]},
+                "streamSettings":{"network":"xhttp","security":"tls","tlsSettings":{"serverName":"example.org"},"xhttpSettings":{"path":"/private"}}});
+        }
+        file["state"]["nodes"][1]["xrayOutbound"]["settings"] = json!({});
+        file["state"]["nodes"][1]["protocol"] = json!("socks5");
+        let encrypted = encrypt(password, serde_json::to_vec(&file).unwrap()).unwrap();
+        let saved = run(
+            ctx.clone(),
+            Request {
+                action: "restore".into(),
+                passphrase: password.into(),
+                data: STANDARD.encode(encrypted),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let restored = StateStore::from_file(root.join("state.json")).snapshot();
+        assert_eq!(restored.nodes[0].proxy, original);
+        assert_eq!(restored.nodes[0].local_port, 21121);
+        assert_eq!(restored.nodes[0].id, "retained");
+        assert_eq!(restored.advanced.ports["retained"].candidates, ["local"]);
+        assert!(restored.nodes[1].check_credentials().is_err());
+        assert!(!restored.nodes[1].enabled);
+        assert_eq!(restored.blocked(), [21122]);
+        assert_eq!(restored.ports[&21122].note, "keep");
+        assert!(!restored.advanced.ports.contains_key("broken"));
+        assert!(advanced::port_blocked(&restored, &restored.nodes[2]));
+        assert!(restored.subscriptions[0].profile.history.is_empty());
+        assert!(!restored.pac.enabled && !restored.pac.script.is_empty());
+        assert_eq!(
+            restored.subscriptions[0].profile.network_patch.mtu,
+            Some(1410)
+        );
+        assert_eq!(
+            fs::read_dir(root.join("profile-history")).unwrap().count(),
+            0
+        );
+        let compiled = Catalog::new(&restored).config(&restored, 0).unwrap();
+        assert_eq!(
+            compiled["proxies"][1],
+            json!({"name":alias("broken"),"type":"reject"})
+        );
+        assert_eq!(compiled["proxies"][0]["network"], "xhttp");
+        assert!(!compiled.to_string().contains("127.0.0.1"));
+        assert!(!json!(restored).to_string().contains("xrayOutbound"));
+        assert!(ctx.cores.validate_profile("custom:test".into()).is_ok());
+        let mut previous = fs::read(root.join(saved["snapshot"].as_str().unwrap())).unwrap();
+        let old = decrypt(password, &mut previous).unwrap();
+        assert!(old.state.subscriptions[0].profile.history.is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[tokio::test]
     async fn restoring_an_archive_writes_a_reusable_encrypted_rollback() {
         let root = std::env::temp_dir().join(new_id());

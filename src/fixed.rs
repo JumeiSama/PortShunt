@@ -374,9 +374,10 @@ impl CoreManager {
         )?;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.stop_processes();
-        let opened = self
-            .front
-            .prepare(next.reserve_new(None, state.settings.allow_lan)?)?;
+        let opened = self.front.prepare(
+            next.reserve_new(None, state.settings.allow_lan)?,
+            &self.access,
+        )?;
         let held = std::mem::take(&mut next.backend_held);
         let child = self.boot("mihomo", &next.config.to_string(), held, || next.check())?;
         *self.children.lock().unwrap() = vec![child];
@@ -418,9 +419,10 @@ impl CoreManager {
             Some((old, &current)),
         )?;
         let modified = changes(old, &applied);
-        let opened = self
-            .front
-            .prepare(next.reserve_new(Some(&current), applied.settings.allow_lan)?)?;
+        let opened = self.front.prepare(
+            next.reserve_new(Some(&current), applied.settings.allow_lan)?,
+            &self.access,
+        )?;
         // 入口由应用持有，内核只监听回环临时端口。每个变更的绑定都使用全新的
         // 后端端口和标签，因此一次更新即可，不存在同端口先绑后关的冲突窗口。
         let _gate = self.front.pause()?;

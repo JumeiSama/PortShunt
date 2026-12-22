@@ -32,10 +32,12 @@ $("tunOptions").ontoggle = async () => {
 let pacBusy = false, pacLoaded = false, pacDraft = false;
 function lockPac() {
   const active = !!(appState.systemProxy?.nodeId || appState.systemProxy?.pending);
-  $("pacFields").disabled = !pacLoaded || pacBusy || active;
+  const locked = !pacLoaded || pacBusy || active;
+  const changed = $("pacFields").disabled !== locked;
+  $("pacFields").disabled = locked;
   $("pacState").textContent = appState.pacEnabled ? "已启用" : "已关闭";
   $("pacExample").disabled = !!$("pacScript").value.trim();
-  document.dispatchEvent(new Event("portshunt:settings"));
+  if (changed) document.dispatchEvent(new Event("portshunt:settings"));
 }
 async function requestPac(body) {
   if (pacBusy) return;

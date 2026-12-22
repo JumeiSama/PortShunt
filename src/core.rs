@@ -45,7 +45,8 @@ struct ManagedChild {
 pub struct CoreManager {
     children: Mutex<Vec<ManagedChild>>,
     /// 序列化启动/停止，避免快速点击时旧服务与新服务交叠。
-    lifecycle: Mutex<()>,
+    pub(crate) lifecycle: Mutex<()>,
+    pub(crate) access: crate::port_access::Registry,
     /// 让旧的健康监控线程在服务重启后自动退出。
     pub(crate) generation: AtomicU64,
     pub traffic: Mutex<crate::traffic::Meter>,
@@ -93,6 +94,10 @@ impl CoreManager {
             refreshing: Default::default(),
             applied: Mutex::default(),
             front: Default::default(),
+            access: crate::port_access::Registry::open(
+                store.directory(),
+                &store.data.read().unwrap(),
+            ),
             fixed: Mutex::default(),
             fixed_health: Mutex::default(),
             store: store.clone(),
@@ -142,7 +147,11 @@ impl CoreManager {
         if self.has_system_proxy() || self.tun_active() || self.store.data.read().unwrap().running {
             return Err("请先停止多端口代理并关闭系统代理和 TUN".into());
         }
-        self.store.replace_snapshot(next, backup)
+        let policies = next.port_policies.clone();
+        self.store.replace_snapshot(next, backup)?;
+        // 恢复只允许在所有入口停止时发生，持有生命周期锁到本机策略同步完成。
+        self.access.replace_all(&policies);
+        Ok(())
     }
 
     /// 在副本上生成新配置。新线路启动失败时，保留原有进程和用户选择。
@@ -290,6 +299,9 @@ impl CoreManager {
     fn stop_processes(&self) {
         *self.applied.lock().unwrap() = None;
         self.front.clear();
+        if let Err(error) = self.access.flush() {
+            self.store.log(format!("[端口配额] {error}"));
+        }
         *self.fixed.lock().unwrap() = Default::default();
         *self.fixed_health.lock().unwrap() = Default::default();
         *self.traffic.lock().unwrap() = Default::default();

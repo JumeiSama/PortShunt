@@ -82,6 +82,10 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/assign", post(assign_ports))
         .route("/api/nodes/enabled", post(set_nodes_enabled))
         .route("/api/ports/change", post(ports::change))
+        .route(
+            "/api/ports/policy",
+            post(port_policy).layer(axum::extract::DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/api/ports/export", post(ports::export))
         .route("/api/port-templates", post(template_api::handle))
         .route("/api/ports/ip", post(exit_quality::port_ip))
@@ -212,7 +216,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
                 "id":node.id,"name":node.name,"protocol":node.protocol,"server":node.server,
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
                 "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
-                "needsImport":node.protocol=="trojan" && node.proxy["password"]=="",
+                "needsImport":node.check_credentials().is_err(),
                 "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && !crate::advanced::port_blocked(&snapshot,node)
             })
         })
@@ -220,7 +224,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"portAlerts":context.cores.access.warnings(),"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -334,6 +338,9 @@ async fn set_nodes_enabled(
         .edit_nodes(|state| {
             let mut changed = 0;
             for node in state.nodes.iter_mut().filter(|node| ids.contains(&node.id)) {
+                if payload.enabled {
+                    node.check_credentials()?;
+                }
                 node.enabled = payload.enabled;
                 changed += 1;
             }
@@ -630,6 +637,25 @@ async fn pac_settings(
         ctx.cores.set_pac(settings).map_err(ApiError::bad_request)?;
     }
     Ok(Json(json!(ctx.store.data.read().unwrap().pac)))
+}
+// 用户名、CIDR 和口令只允许从受信任的原生窗口读写。校验口令和落盘发生在
+// 阻塞线程，不占用负责处理普通轮询与 UI 的异步任务。
+async fn port_policy(
+    State(ctx): State<AppContext>,
+    headers: axum::http::HeaderMap,
+    Json(request): Json<crate::port_access::Request>,
+) -> Result<Json<Value>, ApiError> {
+    if headers
+        .get("x-portshunt-editor")
+        .is_none_or(|v| v != document_key())
+    {
+        return Err(ApiError::bad_request("请从应用窗口管理端口策略"));
+    }
+    tokio::task::spawn_blocking(move || ctx.cores.port_policy(request))
+        .await
+        .map_err(|_| ApiError::internal("端口策略处理已中断"))?
+        .map(Json)
+        .map_err(ApiError::bad_request)
 }
 async fn display_settings(
     State(ctx): State<AppContext>,
@@ -945,25 +971,9 @@ async fn document(
         return Err(ApiError::bad_request("请从应用窗口编辑订阅"));
     }
     let snapshot = ctx.store.snapshot();
-    let sub = snapshot
-        .subscriptions
-        .iter()
-        .find(|s| s.id == req.id)
-        .ok_or_else(|| ApiError::bad_request("订阅已删除"))?;
     let key = req.section.as_str();
-    if key == "history" {
-        return Ok(Json(json!({
-            "revision":revision(sub),"versions":sub.profile.history,"hold":sub.profile.rollback_hold,
-            "limit":crate::profile_history::LIMIT, "maxBytes":crate::profile_history::BYTES,
-        })));
-    }
-    if key == "network" {
-        return Ok(Json(json!({
-            "revision":revision(sub), "custom":!sub.profile.network_patch.is_empty(),
-            "network":sub.profile.network_patch,
-            "defaults":crate::profile_patch::NetworkPatch::defaults(&snapshot.settings.network)
-        })));
-    }
+    // 生效配置属于运行时目录，可以来自手动节点、自定义配置或订阅。
+    // 这种只读请求仍校验应用窗口令牌；下方所有原文与编辑操作必须命中真实订阅。
     if key == "effective" || key.starts_with("effective-") {
         use crate::profile::Mode;
         let mode = match key {
@@ -980,6 +990,25 @@ async fn document(
         .map_err(|_| ApiError::internal("生成生效配置中断"))?
         .map(Json)
         .map_err(ApiError::bad_request);
+    }
+    let sub = snapshot
+        .subscriptions
+        .iter()
+        .find(|s| s.id == req.id)
+        .ok_or_else(|| ApiError::bad_request("订阅已删除"))?;
+    if key == "history" {
+        return Ok(Json(json!({
+            "revision":revision(sub),"versions":sub.profile.history,"hold":sub.profile.rollback_hold,
+            "incomplete":crate::profile_history::incomplete(ctx.store.directory(),sub),
+            "limit":crate::profile_history::LIMIT, "maxBytes":crate::profile_history::BYTES,
+        })));
+    }
+    if key == "network" {
+        return Ok(Json(json!({
+            "revision":revision(sub), "custom":!sub.profile.network_patch.is_empty(),
+            "network":sub.profile.network_patch,
+            "defaults":crate::profile_patch::NetworkPatch::defaults(&snapshot.settings.network)
+        })));
     }
     let raw = ports::local_document(&snapshot, sub)?;
     if key == "export" {

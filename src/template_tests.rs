@@ -42,7 +42,7 @@ fn fixture() -> Fixture {
         node.id = format!("node-{i}");
         if i < 2 {
             node.enabled = true;
-            node.local_port = ports[i];
+            node.local_port = *ports.get(i).unwrap();
         }
         state.nodes.push(node);
     }
@@ -201,7 +201,7 @@ fn missing_primary_candidate_transit_drift_and_reservation_fail_closed() {
     for case in 0..7 {
         let mut next = state.clone();
         match case {
-            0 | 1 | 2 => next
+            0..=2 => next
                 .nodes
                 .retain(|n| n.id != format!("node-{}", [0, 2, 4][case])),
             3 => {

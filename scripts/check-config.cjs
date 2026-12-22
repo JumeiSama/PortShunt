@@ -57,14 +57,22 @@ const fixture = require('./site-fixture.cjs');
       ports: [
         { port: 20001, name: '旧出口', status: 'blocked' },
         { port: 20002, name: '保留绑定的账号', status: 'updated' },
+        { port: 20003, name: '跨订阅中转', status: 'interrupted' },
+        { port: 20004, name: '仅备用出口受影响', status: 'standby' },
+        { port: 20005, name: '更新链路', status: 'route' },
       ],
+      chains: { count: 1, names: ['中转节点'] },
+      customGroups: { count: 1, names: ['办公 · 稳定性优先'] },
+      needsSelection: { count: 1, names: ['办公 · 已失效手选'] },
+      interrupted: 1,
       protected: 1,
       stale: 0,
       networkChanged: true,
       missingGeo: [],
       rollbackHold: true,
     };
-    let failConfirm = false;
+    let failConfirm = false,
+      incomplete = false;
     await page.addInitScript(() => {
       window.__PORTSHUNT_EDITOR__ = 'sample-window-token';
     });
@@ -85,7 +93,8 @@ const fixture = require('./site-fixture.cjs');
         assert.equal(request.headers()['x-portshunt-editor'], 'sample-window-token');
         if (key.endsWith('/document')) {
           if (body.section === 'network') return send({ revision: 'network-v1', network, defaults });
-          if (body.section === 'history') return send({ revision: 'history-v1', versions: history });
+          if (body.section === 'history')
+            return send({ revision: 'history-v1', versions: history, incomplete });
           if (body.section.startsWith('effective')) {
             const mode = body.section.split('-')[1] || 'rule';
             return send({
@@ -119,6 +128,7 @@ const fixture = require('./site-fixture.cjs');
           decisions.push(body);
           if (body.action === 'clear') {
             history = [];
+            incomplete = false;
             return send({ cleared: true });
           }
           assert.equal(body.token, 'preview-' + previews.length);
@@ -171,6 +181,17 @@ const fixture = require('./site-fixture.cjs');
       });
       assert.ok(result.inside && !result.spill.length, JSON.stringify({ result, size: page.viewportSize() }));
     };
+    // 仅从系统来源查看时隐藏订阅写入口。切换到自定义来源后仍应使用同一个只读组件。
+    await page.click('[data-view=system]');
+    await page.click('#previewEffective');
+    await editor.locator('#effectiveYaml').waitFor();
+    await checkFit(editor);
+    assert.equal(await editor.locator('#renameSave,.configNav,.switcher').count(), 0);
+    await editor.getByLabel('预览模式').selectOption('global');
+    await editor.locator('#effectiveYaml').waitFor();
+    await button(editor, '关闭预览');
+    await editor.waitFor({ state: 'detached' });
+    await page.click('[data-view=subscriptions]');
     await open();
     await tab('规则');
     assert.equal(await editor.getByLabel('覆写模式').inputValue(), 'false');
@@ -240,6 +261,11 @@ const fixture = require('./site-fixture.cjs');
     await modal.waitFor();
     await checkFit(modal);
     assert.match(await modal.innerText(), /待重绑/);
+    assert.match(await modal.innerText(), /当前线路失效/);
+    assert.match(await modal.innerText(), /备用线路变化/);
+    assert.match(await modal.innerText(), /受影响的自定义组/);
+    await modal.locator('summary').filter({ hasText: '需重新选择出口的组' }).click();
+    assert.match(await modal.innerText(), /办公 · 已失效手选/);
     await modal.locator('summary').first().click();
     assert.equal(await modal.locator('img').count(), 0);
     assert.match(await modal.innerText(), /onerror/);
@@ -257,6 +283,18 @@ const fixture = require('./site-fixture.cjs');
     await button(editor, '确认清空');
     await editor.locator('.configEmpty').waitFor();
     assert.equal(decisions.at(-1).revision, 'history-v1');
+    assert.ok(await editor.getByRole('button', { name: '清空历史', exact: true }).isDisabled());
+    // 即使索引已丢失，本机若仍留有损坏的密钥，也需提供清除途径，才能继续正常记录。
+    incomplete = true;
+    await button(editor, '网络覆写');
+    await editor.locator('.netGrid').waitFor();
+    await button(editor, '版本历史');
+    await editor.locator('.configWarning').filter({ hasText: '缺失或损坏' }).waitFor();
+    await button(editor, '清空历史');
+    await button(editor, '确认清空');
+    await editor.locator('.configWarning').waitFor({ state: 'detached' });
+    assert.equal(decisions.at(-1).action, 'clear');
+    assert.equal(incomplete, false);
     await button(editor, '关闭');
     await page.setViewportSize({ width: 390, height: 760 });
     await page.click('[data-sub-id=personal][data-sub-action=refresh]');
