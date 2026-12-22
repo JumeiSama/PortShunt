@@ -157,6 +157,8 @@ struct Connection {
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 struct AppInfo {
+    #[serde(rename = "type")]
+    inbound_type: String,
     process: String,
     process_path: String,
     #[serde(rename = "sourceIP")]
@@ -233,12 +235,25 @@ impl AppInfo {
 }
 
 type Clients = (u16, HashMap<u16, std::net::SocketAddr>);
+
+// 真实 mihomo 给 dialer-proxy 的每跳中转单列 type=Inner，且总字节不包含这些重复的隧道字节。
+// 只排除内核明确标出的内部连接，保留无法识别应用、无源端口或无域名的真实用户流量。
+pub(crate) fn client_connection(kind: &str) -> bool {
+    !kind.eq_ignore_ascii_case("inner")
+}
 impl Sample {
+    fn retain_clients(&mut self) {
+        if let Some(rows) = &mut self.connections {
+            rows.retain(|c| client_connection(&c.metadata.inbound_type));
+            self.totals.connections = rows.len();
+        }
+    }
     // 从流量快照复用进程归属。仅为首次看到的连接生成记录，避免每半秒重复打印。
     // 只保留应用名、端口、分组链，不写入访问域名、IP、进程路径或节点凭据。
     fn log_connections(
         &self,
         store: &crate::state::StateStore,
+        state: &crate::state::AppState,
         base: &Baseline,
         relay: Option<&Clients>,
         tun: Option<&TunReport>,
@@ -252,15 +267,12 @@ impl Sample {
         if fresh.is_empty() {
             return;
         }
-        let labels = {
-            let state = store.data.read().unwrap();
-            requests::labels(
-                &state,
-                fresh
-                    .iter()
-                    .flat_map(|c| c.chains.iter().map(String::as_str)),
-            )
-        };
+        let labels = requests::labels(
+            state,
+            fresh
+                .iter()
+                .flat_map(|c| c.chains.iter().map(String::as_str)),
+        );
         let mut seen = std::collections::HashSet::new();
         for c in fresh {
             let m = &c.metadata;
@@ -518,6 +530,7 @@ impl Baseline {
     fn capture(
         &mut self,
         manager: &crate::core::CoreManager,
+        state: &crate::state::AppState,
         sample: &Sample,
         tun: Option<TunReport>,
     ) -> Totals {
@@ -629,12 +642,7 @@ impl Baseline {
         usage.owners[system as usize] = next;
         drop(usage);
         if !exits.is_empty() {
-            classify(
-                &mut delta,
-                &manager.store.data.read().unwrap(),
-                exits,
-                system,
-            );
+            classify(&mut delta, state, exits, system);
         }
         delta
     }
@@ -664,6 +672,7 @@ pub(crate) async fn tun_apps(
         .json::<Sample>()
         .await
         .ok()?;
+    sample.retain_clients();
     // 网卡入口没有本地监听端口，连接的对端是原始目的地。
     for c in sample.connections.iter_mut().flatten() {
         c.metadata.inbound_port = serde_json::Value::Null;
@@ -733,7 +742,7 @@ impl Reader {
             .json()
             .await
             .ok()?;
-        data.totals.connections = data.connections.as_ref().map_or(0, Vec::len);
+        data.retain_clients();
         Some((path, data))
     }
 }
@@ -822,13 +831,20 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
                 m.source_port = serde_json::json!(original.map(|a| a.port()));
             }
             data.identify(None, &ports.1);
-            data.log_connections(&manager.store, &ports.1, None, None);
+            // 网络读取和进程枚举都已结束。对本次回包只读一次当前配置，使入站标签校验、
+            // 路由名称、流量与短时记录始终使用同一版候选和中转，避免重载夹在两次读锁之间。
+            let state = manager.store.data.read().unwrap();
+            if let Some(rows) = &mut data.connections {
+                manager.retain_current_bindings(rows, |c| Some(&c.rule_payload));
+                data.totals.connections = rows.len();
+            }
             let mut meter = manager.traffic.lock().unwrap();
             if meter.channel.as_ref().is_some_and(|c| c.0 == path) {
                 meter.record(data.totals, Instant::now());
                 drop(meter);
-                let delta = ports.1.capture(&manager, &data, None);
-                requests::capture(&manager.store, &manager.usage, &data, None, false);
+                data.log_connections(&manager.store, &state, &ports.1, None, None);
+                let delta = ports.1.capture(&manager, &state, &data, None);
+                requests::capture(&manager.store, &state, &manager.usage, &data, None, false);
                 manager.history.lock().unwrap().record(false, delta);
             }
         }
@@ -837,10 +853,21 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
             && manager.system_endpoint().as_ref() == Some(&path)
         {
             data.identify(Some(&clients), &system.1);
-            data.log_connections(&manager.store, &system.1, Some(&clients), Some(&apps));
-            let delta = system.1.capture(&manager, &data, Some(apps));
+            let state = manager.store.data.read().unwrap();
+            if manager.system_endpoint().as_ref() != Some(&path) {
+                continue;
+            }
+            data.log_connections(
+                &manager.store,
+                &state,
+                &system.1,
+                Some(&clients),
+                Some(&apps),
+            );
+            let delta = system.1.capture(&manager, &state, &data, Some(apps));
             requests::capture(
                 &manager.store,
+                &state,
                 &manager.usage,
                 &data,
                 Some(&clients),
@@ -897,9 +924,9 @@ mod tests {
             HashMap::from([(32100, "127.0.0.1:33333".parse().unwrap())]),
         );
         let mut base = Baseline::default();
-        sample.log_connections(&store, &base, Some(&relay), None);
+        sample.log_connections(&store, &store.snapshot(), &base, Some(&relay), None);
         base.update(&mut Counters::default(), &sample);
-        sample.log_connections(&store, &base, Some(&relay), None);
+        sample.log_connections(&store, &store.snapshot(), &base, Some(&relay), None);
         let rows = store.logs();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].contains("Test → 系统代理 :12080 → Office → 直连 · 目标端口 443"));
@@ -916,13 +943,17 @@ mod tests {
             {"id":"test","upload":42,"download":12,"chains":["ps-20001"],"metadata":{"host":"private.test","processPath":"/secret/Example.app/Contents/Example","inboundPort":"20001"}}
         ]})).unwrap();
         let mut base = Baseline::default();
-        let d = base.capture(&manager, &sample, None);
+        let d = base.capture(&manager, &manager.store.snapshot(), &sample, None);
         assert_eq!(d.apps["Example"], 32);
         assert_eq!(d.ports["20001"], 32);
         assert_eq!(d.upload + d.download, 50);
         let json = serde_json::to_string(&d).unwrap();
         assert!(!json.contains("secret") && !json.contains("private.test"));
-        assert!(base.capture(&manager, &sample, None).apps.is_empty());
+        assert!(
+            base.capture(&manager, &manager.store.snapshot(), &sample, None)
+                .apps
+                .is_empty()
+        );
         {
             let usage = manager.usage.lock().unwrap();
             let port = &usage.fixed[&20001];
@@ -962,7 +993,8 @@ mod tests {
             apps: HashMap::from([("Safari".into(), 55)]),
             ..Default::default()
         };
-        let delta = Baseline::default().capture(&manager, &sample, Some(report));
+        let delta =
+            Baseline::default().capture(&manager, &manager.store.snapshot(), &sample, Some(report));
         assert_eq!(delta.apps["Safari"], 30);
         assert_eq!(delta.apps["Mail"], 20);
         assert_eq!(delta.nodes["Example · 手动导入"], 20);

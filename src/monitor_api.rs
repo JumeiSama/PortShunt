@@ -41,19 +41,21 @@ pub(super) async fn monitor(
             .control(system, &req.action);
         return Ok(Json(json!({"saved":true})));
     }
-    let endpoint = match req.scope.as_str() {
-        "system" => context.cores.system_endpoint(),
-        "ports" => context
-            .cores
-            .traffic
-            .lock()
-            .unwrap()
-            .channel
-            .as_ref()
-            .map(|c| c.0.clone()),
-        _ => return Err(ApiError::bad_request("未知入口")),
+    let endpoint = || {
+        if system {
+            context.cores.system_endpoint()
+        } else {
+            context
+                .cores
+                .traffic
+                .lock()
+                .unwrap()
+                .channel
+                .as_ref()
+                .map(|c| c.0.clone())
+        }
     };
-    let Some(ep) = endpoint else {
+    let Some(ep) = endpoint() else {
         if req.action == "close-selected" {
             return Err(ApiError::bad_request("连接入口已关闭"));
         }
@@ -114,7 +116,7 @@ pub(super) async fn monitor(
     };
     let mut request = client.request(method, format!("{base}/{path}"));
     if !ep.secret.is_empty() {
-        request = request.bearer_auth(ep.secret)
+        request = request.bearer_auth(&ep.secret)
     }
     let response = request
         .send()
@@ -127,17 +129,27 @@ pub(super) async fn monitor(
     ) {
         return Ok(Json(json!({"active":true})));
     }
-    let data = response
+    let mut data = response
         .json::<Value>()
         .await
         .map_err(|_| ApiError::internal("内核返回无效数据"))?;
+    // 切换系统线路会替换控制通道。旧实例返回的组选择和连接不能套用到新来源。
+    let still_current = || {
+        if endpoint().as_ref() == Some(&ep) {
+            Ok(())
+        } else {
+            Err(ApiError::bad_request("入口已关闭或发生变化，请重新选择"))
+        }
+    };
     if req.action == "dns-query" {
+        still_current()?;
         return Ok(Json(
             json!({"result":data["Answer"].as_array().into_iter().flatten().filter_map(|a|a["data"].as_str()).collect::<Vec<_>>(),"status":data["Status"]}),
         ));
     }
     if req.action == "groups" {
         let state = context.store.data.read().unwrap();
+        still_current()?;
         let catalog = Catalog::new(&state);
         let labels = state
             .nodes
@@ -176,6 +188,19 @@ pub(super) async fn monitor(
     let mut paths = std::collections::HashMap::new();
     let connections = {
         let state = context.store.data.read().unwrap();
+        still_current()?;
+        if let Some(rows) = data["connections"].as_array_mut() {
+            rows.retain(|c| {
+                crate::traffic::client_connection(
+                    c["metadata"]["type"].as_str().unwrap_or_default(),
+                )
+            });
+            if !system {
+                context
+                    .cores
+                    .retain_current_bindings(rows, |c| c["rulePayload"].as_str());
+            }
+        }
         let rows = data["connections"]
             .as_array()
             .map(Vec::as_slice)
@@ -222,11 +247,20 @@ pub(super) async fn monitor(
             {
                 paths.insert(owner.app.clone(), owner.path.clone());
             }
+            let payload = if !system
+                && c["rulePayload"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("listener-"))
+            {
+                json!(inbound.map(|port| format!(":{port}")))
+            } else {
+                c["rulePayload"].clone()
+            };
             connections.push(json!({
                 "id":c["id"],"host":m["host"],"ip":m["destinationIP"],"port":m["destinationPort"],
                 "network":m["network"],"app":owner.map(|o|&o.app),"process":owner.map(|o|&o.process),
                 "inferred":owner.is_some_and(|o|o.inferred),"entry":entry,"inbound":inbound,
-                "rule":c["rule"],"payload":c["rulePayload"],"route":route,"exitId":exit_id,
+                "rule":c["rule"],"payload":payload,"route":route,"exitId":exit_id,
                 "upload":c["upload"],"download":c["download"],"start":c["start"]
             }));
         }
@@ -235,6 +269,7 @@ pub(super) async fn monitor(
     let icons = tokio::task::spawn_blocking(move || crate::app_icon::icons(paths))
         .await
         .unwrap_or_default();
+    still_current()?;
     let mut response = json!({"active":true,"icons":icons,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":data["memory"]});
     context
         .store
@@ -418,6 +453,8 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(90)).await;
             };
             let rows = active["connections"].as_array().unwrap();
+            assert_eq!(rows[0]["payload"], format!(":{local}"));
+            assert!(!active.to_string().contains("listener-"));
             assert!(
                 rows.iter()
                     .all(|row| row["inbound"] == local && row["exitId"] == node_id),

@@ -285,3 +285,181 @@ async fn real_core_health_ignores_rebound_canceled_or_metered_outcomes() {
     .await
     .expect("真实内核端口体检回环超时");
 }
+
+// 客户端和上游的两端都留在测试中，既能查询真实的连接表，也能通过继续收发字节证明
+// 快照之外的新连接、未切换的端口都没有被批量断开或重载波及。
+struct Tunnel(TcpStream, TcpStream);
+impl Tunnel {
+    async fn open(port: u16, upstream: &TcpListener, chain: bool, host: &str) -> Self {
+        let client = async {
+            let mut socket = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            socket
+                .write_all(
+                    format!("CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n").as_bytes(),
+                )
+                .await
+                .unwrap();
+            assert!(headers(&mut socket).await.contains("200"));
+            socket.write_all(b"X").await.unwrap();
+            socket
+        };
+        let peer = async {
+            let (mut socket, _) = upstream.accept().await.unwrap();
+            if chain {
+                assert!(
+                    headers(&mut socket)
+                        .await
+                        .starts_with("CONNECT 127.0.0.1:1 ")
+                );
+                socket
+                    .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    .await
+                    .unwrap();
+            }
+            assert!(
+                headers(&mut socket)
+                    .await
+                    .starts_with(&format!("CONNECT {host}:443 "))
+            );
+            socket
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+            assert_eq!(socket.read_u8().await.unwrap(), b'X');
+            socket
+        };
+        let (a, b) = tokio::join!(client, peer);
+        Self(a, b)
+    }
+    async fn verify(&mut self) {
+        self.0.write_all(&[42u8; 1024]).await.unwrap();
+        let mut bytes = [0; 1024];
+        self.1.read_exact(&mut bytes).await.unwrap();
+        assert_eq!(bytes, [42; 1024]);
+        self.1.write_all(b"Y").await.unwrap();
+        assert_eq!(self.0.read_u8().await.unwrap(), b'Y');
+    }
+}
+
+async fn monitor(ctx: &AppContext, request: Value) -> Value {
+    crate::api::monitor_api::monitor(
+        State(ctx.clone()),
+        Json(serde_json::from_value(request).unwrap()),
+    )
+    .await
+    .unwrap()
+    .0
+}
+async fn snapshot(ctx: &AppContext, active: usize, ended: usize) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(6);
+    loop {
+        let data = monitor(ctx, json!({"action":"list","scope":"ports"})).await;
+        assert!(
+            Instant::now() < deadline,
+            "active={active} ended={ended} {data}"
+        );
+        if data["connections"].as_array().is_some_and(|rows| {
+            rows.len() == active && rows.iter().all(|r| r["lastSeen"].is_number())
+        }) && data["ended"]
+            .as_array()
+            .is_some_and(|rows| rows.len() == ended)
+        {
+            return data;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn real_core_confirmed_connections_and_rebind_keep_the_original_chain() {
+    let f = Fixture::new().await;
+    let ctx = &f.ctx;
+    let sampler = tokio::spawn(crate::traffic::sample(ctx.cores.clone()));
+    tokio::time::timeout(Duration::from_secs(18), async {
+        let previous = ctx.cores.fixed_binding("owner").unwrap().1;
+        let stable = ctx.cores.fixed_binding("other").unwrap().1;
+        let _a = Tunnel::open(f.owner_port, &f.relay, true, "a.invalid").await;
+        let _b = Tunnel::open(f.owner_port, &f.relay, true, "b.invalid").await;
+        let mut other = Tunnel::open(f.other_port, &f.other, false, "other.invalid").await;
+        let data = snapshot(ctx, 3, 0).await;
+        let ids = data["connections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["exitId"] == "candidate")
+            .map(|row| {
+                assert_eq!(row["route"], json!(["candidate", "relay"]));
+                assert_eq!(row["inbound"], f.owner_port);
+                row["id"].clone()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(ids.len(), 2, "{data}");
+        let mut newer = Tunnel::open(f.owner_port, &f.relay, true, "new.invalid").await;
+        newer.verify().await;
+        let closed = monitor(
+            ctx,
+            json!({"action":"close-selected","scope":"ports","ids":ids}),
+        )
+        .await;
+        assert_eq!(closed["closed"].as_array().unwrap().len(), 2);
+        assert_eq!(closed["failed"], 0);
+        let after = snapshot(ctx, 2, 2).await;
+        assert!(
+            after["ended"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| ids.contains(&row["id"]))
+        );
+        newer.verify().await;
+        other.verify().await;
+        // 系统预选直连不影响固定端口，改动候选后旧请求仍须显示当初的实际出口。
+        ctx.cores
+            .edit_nodes(|state| {
+                state.selection.mode = crate::profile::Mode::Direct;
+                Ok(())
+            })
+            .unwrap();
+        newer.verify().await;
+        f.select(false);
+        other.verify().await;
+        let mut old_tags = vec![previous, stable.clone()];
+        ctx.cores
+            .retain_current_bindings(&mut old_tags, |s| Some(s.as_str()));
+        assert_eq!(old_tags, [stable]);
+        let mut fresh = Tunnel::open(f.owner_port, &f.primary, false, "fresh.invalid").await;
+        fresh.verify().await;
+        let data = snapshot(ctx, 2, 3).await;
+        assert!(
+            data["ended"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["exitId"] == "candidate"
+                    && row["route"] == json!(["candidate", "relay"])),
+            "{data}"
+        );
+        assert!(
+            data["connections"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["exitId"] == "owner" && r["host"] == "fresh.invalid")
+        );
+        assert!(!data.to_string().contains("listener-"));
+        let logs = ctx.store.logs().join("\n");
+        assert!(
+            !logs.contains(".invalid") && !logs.contains("listener-"),
+            "{logs}"
+        );
+        monitor(ctx, json!({"action":"archive-pause","scope":"ports"})).await;
+        let data = monitor(ctx, json!({"action":"list","scope":"ports"})).await;
+        assert_eq!(data["archivePaused"], true);
+        assert_eq!(data["ended"], json!([]));
+        assert_eq!(data["connections"].as_array().unwrap().len(), 2);
+        fresh.verify().await;
+        other.verify().await;
+    })
+    .await
+    .expect("真实连接切换与批量断开回环测试超时");
+    sampler.abort();
+}

@@ -197,7 +197,12 @@ impl Entry {
             port: port(&m.destination_port),
             network: capped(&m.network, 12),
             rule: capped(&c.rule, 64),
-            payload: capped(&c.rule_payload, 255),
+            // 随机监听标签用于防止热重载后串线。显示时用公开入口号替代，摘要中不暴露内部 UUID。
+            payload: if relay.is_none() && c.rule_payload.starts_with("listener-") {
+                inbound.map(|p| format!(":{p}")).unwrap_or_default()
+            } else {
+                capped(&c.rule_payload, 255)
+            },
             route,
             exit_id,
             start: capped(&c.start, 48),
@@ -375,10 +380,9 @@ impl Journal {
     pub fn on_log(&mut self, message: &str) -> Option<String> {
         let (scope, label, raw) = if let Some(rest) = message.strip_prefix("[系统 mihomo] ") {
             (&mut self.scopes[1], "系统 mihomo", rest)
-        } else if let Some(rest) = message.strip_prefix("[mihomo] ") {
-            (&mut self.scopes[0], "mihomo", rest)
         } else {
-            return None;
+            let rest = message.strip_prefix("[mihomo] ")?;
+            (&mut self.scopes[0], "mihomo", rest)
         };
         let Some(failure) = parse_failure(raw) else {
             return Some(format!("[{label}] warning 拨号失败"));
@@ -400,18 +404,18 @@ impl Journal {
 // 期间不读控制接口也不访问磁盘，避免与断开连接、开关代理相互等待。
 pub(super) fn capture(
     store: &StateStore,
+    state: &AppState,
     usage: &std::sync::Mutex<super::Usage>,
     sample: &Sample,
     relay: Option<&Clients>,
     tun: bool,
 ) {
     let system = relay.is_some();
-    let state = store.data.read().unwrap();
     let owners = usage.lock().unwrap();
     store.requests.lock().unwrap().scopes[system as usize].observe(
         sample,
         &owners.owners[system as usize],
-        &state,
+        state,
         relay,
         tun,
         chrono::Utc::now().timestamp_millis(),

@@ -648,7 +648,7 @@ mod tests {
         manager.system_run.lock().unwrap().take();
         resume(&mut watch);
         manager.watch_once(&mut watch);
-        assert!(manager.system_port().is_none());
+        assert!(manager.system_binding().is_none());
         assert!(manager.restart_cores(RestartScope::System).is_err());
         assert!(manager.restart_cores(RestartScope::Ports).is_err());
         let _ = fs::remove_dir_all(dir);

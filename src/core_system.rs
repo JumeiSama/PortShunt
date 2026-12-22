@@ -339,13 +339,6 @@ impl CoreManager {
         let engine = &running.as_ref()?.engine;
         Some((engine.port, engine.channel.0.clone()))
     }
-    pub fn system_port(&self) -> Option<u16> {
-        self.system_run
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|r| r.engine.port)
-    }
     // 没有运行中的入口也能测速。配置只包含当前来源的候选节点，不导入定时探测组，
     // 不通过系统网络设置，不写入端口表。串行创建避免同一批请求各启动一份内核。
     pub fn probe_endpoint(

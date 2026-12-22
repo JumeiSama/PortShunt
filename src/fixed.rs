@@ -366,6 +366,31 @@ impl CoreManager {
         Some((port, tag))
     }
 
+    // 热重载保留同一控制通道。回包可能带着旧连接的 ps-端口别名；此时只有内核
+    // 实际命中的 InName 规则标签能区分旧绑定和新绑定。一次加锁校验整批，避免每
+    // 500 毫秒复制全部监听配置，或把旧连接错误记在新账号下。
+    pub(crate) fn retain_current_bindings<T>(
+        &self,
+        rows: &mut Vec<T>,
+        payload: impl Fn(&T) -> Option<&str>,
+    ) {
+        if rows.is_empty() {
+            return;
+        }
+        let fixed = self.fixed.lock().unwrap();
+        rows.retain(|row| {
+            let Some(tag) = payload(row).filter(|s| s.starts_with("listener-")) else {
+                return true;
+            };
+            let port = tag
+                .strip_prefix("listener-")
+                .and_then(|s| s.split_once('-'))
+                .and_then(|(p, _)| p.parse::<u16>().ok());
+            port.and_then(|p| fixed.tags.get(&p))
+                .is_some_and(|current| current == tag)
+        });
+    }
+
     fn install_fixed(&self, state: &AppState, plan: Runtime) {
         *self.listeners.lock().unwrap() = state
             .nodes
