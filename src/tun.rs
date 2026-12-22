@@ -18,6 +18,13 @@ use std::{
 
 const LOCAL: &str = "127.0.0.1";
 const WAIT: Duration = Duration::from_secs(12);
+// Windows 首次安装 Wintun 时，驱动注册和防护软件对新程序的检查可能跨过数个
+// 普通健康检查周期。只给冷启动单独预算，避免拖慢运行中的切换、状态查询和退出。
+const STARTUP: Duration = if cfg!(windows) {
+    Duration::from_secs(40)
+} else {
+    WAIT
+};
 
 /// 将出站都绑到接管前的物理接口。回环仍在本机交付，不能由订阅覆盖接口。
 pub fn bind_outbound(cfg: &mut Value, interface: Option<&str>) {
@@ -306,7 +313,7 @@ impl Session {
         let starting = port >= 1024 && self.device.is_empty();
         if starting {
             self.stream
-                .set_read_timeout(Some(Duration::from_secs(30)))
+                .set_read_timeout(Some(STARTUP + Duration::from_secs(18)))
                 .map_err(|_| "授权通道异常")?;
         }
         let mut reply = [0u8; 40];
@@ -317,7 +324,12 @@ impl Session {
         if starting {
             let _ = self.stream.set_read_timeout(Some(WAIT));
         }
-        result.map_err(|err| format!("虚拟网卡通信失败，请重试（{err}）"))?;
+        if let Err(err) = result {
+            // 读超时可能只收到了半帧。关闭通道让助手按 EOF 回收网卡，禁止把
+            // 迟到的成功答复当作下一次关闭或切换命令的结果。
+            let _ = self.stream.shutdown(std::net::Shutdown::Both);
+            return Err(format!("虚拟网卡通信失败，请重试（{err}）"));
+        }
         self.device = match reply[0] {
             1 => String::from_utf8_lossy(&reply[1..])
                 .trim_end_matches('\0')
@@ -325,6 +337,7 @@ impl Session {
             2 => return Err("无法建立虚拟网卡，请检查网络权限、驱动或其他 VPN 占用".into()),
             3 => return Err("TUN 默认路由未生效，请检查其他 VPN 或网络策略".into()),
             4 => return Err("TUN 内核未能启动，请检查应用完整性和系统权限".into()),
+            5 => return Err("TUN 内核控制接口未就绪，请检查本机防火墙后重试".into()),
             _ => return Err("虚拟网卡状态检查失败".into()),
         };
         Ok(())
@@ -397,6 +410,35 @@ impl WorkDir {
         Ok(Self(dir))
     }
 }
+// 控制器、虚拟网卡、路由的就绪次序由操作系统决定。首次启动时曾见过
+// 控制器就绪但网卡尚未出现的中间状态，不能在独立的 4 秒计时器上提前失败。
+#[derive(Default)]
+struct StartProbe {
+    controller: bool,
+    interface: bool,
+    stable: u8,
+}
+impl StartProbe {
+    fn observe(&mut self, ready: bool, elapsed: Duration) -> Result<bool, u8> {
+        // 连续三次确认同一网卡及实际路由。中间一次失败就重新计数，
+        // 不向外网发送探测，不重放用户请求。
+        self.stable = if ready { self.stable + 1 } else { 0 };
+        if self.stable >= 3 {
+            return Ok(true);
+        }
+        if elapsed >= STARTUP {
+            return Err(if self.interface {
+                3
+            } else if self.controller {
+                2
+            } else {
+                5
+            });
+        }
+        Ok(false)
+    }
+}
+
 struct Adapter {
     child: Child,
     _dir: WorkDir,
@@ -433,6 +475,9 @@ impl Adapter {
         }
         let client = reqwest::Client::builder()
             .no_proxy()
+            // 只访问本机控制器。首次监听之前 Windows 对连接拒绝可能延迟数秒，
+            // 给单次连接一个较短的窗口，从而在启动预算内多次读取真实状态。
+            .connect_timeout(Duration::from_millis(700))
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(5))
             .build()
@@ -499,49 +544,45 @@ impl Adapter {
     }
     async fn check(&mut self, first: bool) -> Result<(), u8> {
         let start = Instant::now();
-        // 控制接口有可能先于系统完成虚拟网卡注册。尤其连续关闭和重开 utun 时，
-        // 同名设备的第一条路由还会变化。连续三次同时确认内核、网卡与实际路由，
-        // 再让调用方发出第一个请求。这个过程不发公网探测，也不重放用户请求。
-        let mut stable = 0;
+        let mut probe = StartProbe::default();
         loop {
-            let mut ready = false;
             if !matches!(self.child.try_wait(), Ok(None)) {
                 return Err(4);
             }
+            // 不把异常响应的内容传回调用者。状态码仅区分控制器、网卡和路由，
+            // 没有完整的授权响应时不读取或信任任何网卡名。
+            let mut ready = false;
             if let Ok(res) = self
                 .client
                 .get(&self.url)
                 .bearer_auth(&self.secret)
                 .send()
                 .await
+                && res.status().is_success()
                 && let Ok(data) = res.json::<Value>().await
             {
+                probe.controller = true;
                 let tun = &data["tun"];
                 if tun["enable"] == true
                     && tun["auto-route"] == true
                     && let Some(device) = tun["device"].as_str().filter(|s| !s.is_empty())
                 {
                     if self.device != device {
-                        stable = 0;
+                        probe.stable = 0;
                         self.device = device.to_owned();
                     }
                     if !first {
                         return Ok(());
                     }
+                    probe.interface = true;
                     ready = route(PROBE).is_ok_and(|r| r == device);
-                    if start.elapsed() > WAIT {
-                        return Err(3);
-                    }
-                } else if start.elapsed() > Duration::from_secs(4) {
-                    return Err(2);
                 }
             }
-            stable = if ready { stable + 1 } else { 0 };
-            if stable == 3 {
-                return Ok(());
+            if !first {
+                return Err(if probe.controller { 2 } else { 5 });
             }
-            if !first || start.elapsed() > WAIT {
-                return Err(2);
+            if probe.observe(ready, start.elapsed())? {
+                return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(160)).await;
         }
@@ -691,4 +732,37 @@ pub(crate) fn serve(
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn startup_waits_for_the_driver_and_uninterrupted_routes() {
+        // 故意让网卡在旧的 4 秒界限以后出现。单次路由抖动必须重新等三个采样。
+        let mut probe = StartProbe {
+            controller: true,
+            ..Default::default()
+        };
+        assert_eq!(probe.observe(false, Duration::from_secs(6)), Ok(false));
+        probe.interface = true;
+        for (i, ready) in [true, true, false, true, true, true]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                probe.observe(ready, Duration::from_millis(6500 + i as u64 * 160)),
+                Ok(i == 5)
+            );
+        }
+    }
+    #[test]
+    fn startup_timeout_identifies_the_unfinished_stage() {
+        let mut probe = StartProbe::default();
+        assert_eq!(probe.observe(false, STARTUP), Err(5));
+        probe.controller = true;
+        assert_eq!(probe.observe(false, STARTUP), Err(2));
+        probe.interface = true;
+        assert_eq!(probe.observe(false, STARTUP), Err(3));
+    }
 }

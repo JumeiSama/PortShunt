@@ -27,10 +27,12 @@ def api(endpoint, **data):
     try:
         # Windows 的系统提权最长允许 100 秒。保留后端自己的超时和完整转发断言，
         # 让助手完成失败回收，避免客户端先断开导致第二个请求同时修改路由。
-        with client.open(request, timeout=145 if endpoint == 'tun' else 60) as response:
+        with client.open(request, timeout=195 if endpoint == 'tun' else 60) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        raise RuntimeError(error.read().decode()) from error
+        payload = json.loads(error.read())
+        # 在隔离的测试配置中只输出失败阶段，便于区分控制器、驱动和路由超时。
+        raise RuntimeError(f"{endpoint}: {payload.get('error', error.code)}") from error
 
 
 class Exit(BaseHTTPRequestHandler):
