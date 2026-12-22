@@ -11,6 +11,7 @@ mod lan;
 #[cfg(target_os = "macos")]
 mod network_service;
 mod parser;
+mod port_templates;
 mod profile;
 mod quality;
 mod resources;

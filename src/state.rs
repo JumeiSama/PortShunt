@@ -150,6 +150,9 @@ pub struct AppState {
     // 自定义线路独立于服务商的订阅。旧版本没有该项时保持直达各节点、固定出口的行为。
     #[serde(default)]
     pub advanced: crate::advanced::Plans,
+    // 模板只引用本机节点，旧状态和旧备份缺少此字段时从空列表开始。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub port_templates: Vec<crate::port_templates::Template>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize, Debug)]
@@ -219,6 +222,25 @@ pub struct StateStore {
     file: PathBuf,
     /// 自动刷新订阅和手动改名可能同时结束，串行落盘才能避免旧快照覆盖新名称。
     writes: Mutex<()>,
+}
+
+// 写入和发布拆成两步。端口事务在触碰监听器之前先把新状态完整同步到磁盘，
+// 待内核通过握手后才发布。任一步失败都释放临时文件，原配置仍可供下次启动使用。
+pub(crate) struct PendingWrite {
+    temporary: PathBuf,
+    destination: PathBuf,
+}
+
+impl PendingWrite {
+    pub(crate) fn commit(self) -> Result<(), String> {
+        fs::rename(&self.temporary, &self.destination).map_err(|e| format!("替换配置文件失败：{e}"))
+    }
+}
+
+impl Drop for PendingWrite {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
 }
 
 impl StateStore {
@@ -327,24 +349,41 @@ impl StateStore {
         Ok(())
     }
 
+    // 模板与普通保存共用同一把锁。调用方须先取写入锁，再取 data，避免反向等待。
+    pub(crate) fn lock_writes(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.writes.lock().expect("save lock poisoned")
+    }
+
     fn write_snapshot(&self, snapshot: &AppState) -> Result<(), String> {
+        self.stage_snapshot(snapshot)?.commit()
+    }
+
+    pub(crate) fn stage_snapshot(&self, snapshot: &AppState) -> Result<PendingWrite, String> {
         let parent = self.file.parent().ok_or("无法确定应用数据目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败：{e}"))?;
         let bytes =
             serde_json::to_vec_pretty(snapshot).map_err(|e| format!("序列化配置失败：{e}"))?;
-        let temporary = self
-            .file
-            .with_extension(format!("{}.tmp", std::process::id()));
-        let mut output =
-            fs::File::create(&temporary).map_err(|e| format!("写入临时配置失败：{e}"))?;
+        let pending = PendingWrite {
+            temporary: self.file.with_extension(format!("{}.tmp", new_id())),
+            destination: self.file.clone(),
+        };
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut output = options
+            .open(&pending.temporary)
+            .map_err(|e| format!("写入临时配置失败：{e}"))?;
         output
             .write_all(&bytes)
             .map_err(|e| format!("保存配置失败：{e}"))?;
         output
             .sync_all()
             .map_err(|e| format!("同步配置失败：{e}"))?;
-        // 同目录原子替换能避免应用在写入中途退出后留下半份 JSON。
-        fs::rename(&temporary, &self.file).map_err(|e| format!("替换配置文件失败：{e}"))
+        Ok(pending)
     }
 
     pub fn log(&self, message: impl Into<String>) {

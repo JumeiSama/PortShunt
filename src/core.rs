@@ -6,6 +6,8 @@ mod fixed_relay;
 mod smart;
 #[path = "core_system.rs"]
 mod system_runtime;
+#[path = "template_transaction.rs"]
+mod template_transaction;
 use crate::{
     state::{AppState, StateStore},
     system_proxy::{Controller, Platform, Status},

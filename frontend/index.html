@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/advanced.css">
   <link rel="stylesheet" href="/editor.css">
   <link rel="stylesheet" href="/advanced-routing.css">
+  <link rel="stylesheet" href="/port-templates.css">
   <script>
     // 先应用上次的配色，避免窗口加载时先闪白再切换。
     (() => {
@@ -284,6 +285,7 @@
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
             <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
+            <button class="button button-small" id="openPortTemplates">端口模板</button>
             <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
@@ -541,6 +543,50 @@
     <h2 id="routingQuestion"></h2>
     <div class="button-row"><button class="button" id="routingKeep">取消</button><button class="button danger" id="routingDiscard"></button></div>
   </dialog>
+  <dialog id="portTemplates" aria-labelledby="templateTitle">
+    <div id="templateFrame">
+      <header><h2 id="templateTitle">端口模板</h2>
+        <button type="button" id="templateClose" aria-label="关闭">×</button>
+      </header>
+      <form id="templateSaveForm">
+        <label for="templateName">全部已选端口 <b id="templateCurrent"></b></label>
+        <input id="templateName" maxlength="64" required autocomplete="off" placeholder="新模板名称">
+        <button class="button button-small" id="templateSave">保存当前组合</button>
+      </form>
+      <p class="pt-help">保存所有已选端口，不受筛选和勾选影响。模板不复制代理凭据。</p>
+      <div class="pt-divider"></div>
+      <div class="pt-tools">
+        <label for="templateChoice">应用预览</label>
+        <select id="templateChoice" translate="no"></select>
+        <button class="link-button" id="templateReload">重新检查</button>
+        <button class="link-button" id="templateRemove">删除模板</button>
+      </div>
+      <div class="pt-summary">
+        <div id="templateSummary"></div>
+        <label id="templateFilter"><input type="checkbox" id="templateOnlyChanges">仅看变化</label>
+      </div>
+      <div id="templateScroll" tabindex="0" aria-label="端口绑定对比">
+        <div id="templateRows"></div>
+      </div>
+      <div class="pt-impact" id="templateImpact">
+        <p>应用会替换全部已选端口，恢复备注、标签、前置及自动切换策略。访问限制和流量配额按端口号保留。</p>
+        <p id="templateReserved"></p>
+        <label id="templateConsentRow"><input type="checkbox" id="templateConsent">我已核对要移除的端口、出口身份和自动切换策略</label>
+      </div>
+      <footer>
+        <span role="status" aria-live="polite" id="templateStatus"></span>
+        <button class="button button-small" id="templateApply">确认应用</button>
+        <button class="button button-small button-primary" id="templateStart">应用并启动</button>
+      </footer>
+    </div>
+  </dialog>
+  <dialog id="templateConfirm" aria-labelledby="templateQuestion">
+    <h2 id="templateQuestion">删除这个端口模板？</h2>
+    <b id="templateDeleteName" translate="no"></b>
+    <p>当前端口和正在运行的服务不受影响。</p>
+    <div class="button-row"><button class="button button-small" id="templateKeep">取消</button>
+      <button class="button button-small danger" id="templateDelete">删除模板</button></div>
+  </dialog>
   <div id="profileEditor"></div>
   <div id="toast" class="toast" role="status"></div>
   <!-- 独立于偏好表单，避免确认快捷键时将未完成的网络设置一并提交。 -->
@@ -567,6 +613,7 @@
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
   <script src="/advanced-routing.js" defer></script>
+  <script src="/port-templates.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/glass.js" defer></script>
 </body>
