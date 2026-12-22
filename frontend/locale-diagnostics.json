@@ -1,4 +1,5 @@
 {
+  "端口配额已用尽或不可用": "Port quota exhausted or unavailable",
   "端口健康": "Port health",
   "连接状态": "Connection status",
   "活动": "Active",

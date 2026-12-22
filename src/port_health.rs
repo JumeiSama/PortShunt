@@ -214,7 +214,7 @@ struct Probe {
     // 监控不测速，明确区分“无测速”和“实测失败”，不影响节点成功率。
     delay: Option<Result<u64, String>>,
 }
-async fn probe(port: u16, automatic: bool, db: Option<&Reader<Vec<u8>>>) -> Option<Probe> {
+async fn probe(port: u16, automatic: bool, db: Option<Arc<Reader<Vec<u8>>>>) -> Option<Probe> {
     let client = exit::diagnostic_client(Some(port)).ok()?;
     let (ips, info, delay) = tokio::join!(
         exit::addresses(&client),
@@ -234,26 +234,9 @@ async fn probe(port: u16, automatic: bool, db: Option<&Reader<Vec<u8>>>) -> Opti
         }
     );
     Some(Probe {
-        addresses: enrich(ips, info.as_ref(), db),
+        addresses: enrich(ips, info.as_ref(), db.as_deref()),
         delay,
     })
-}
-
-fn valid(context: &AppContext, snapshot: &AppState, owner: &ProxyNode, generation: u64) -> bool {
-    if generation != context.cores.generation.load(Ordering::SeqCst)
-        || context.cores.listening_port(&owner.id) != Some(owner.local_port)
-    {
-        return false;
-    }
-    let state = context.store.data.read().unwrap();
-    state.running
-        && state.nodes.iter().any(|n| {
-            n.enabled
-                && n.local_port == owner.local_port
-                && n.id == owner.id
-                && n.proxy == owner.proxy
-                && jobs::same_path(snapshot, owner, &state, n)
-        })
 }
 
 struct Batch {
@@ -265,7 +248,25 @@ struct Batch {
 }
 
 impl Batch {
-    async fn run(self, indices: Vec<usize>) {
+    fn valid(&self, state: &AppState, target: &jobs::Target) -> bool {
+        let owner = &self.snapshot.nodes[target.index];
+        self.generation == self.context.cores.generation.load(Ordering::SeqCst)
+            && state.running
+            && target.current(&self.context, owner)
+            && state.nodes.iter().any(|n| {
+                n.enabled
+                    && n.local_port == owner.local_port
+                    && n.id == owner.id
+                    && n.proxy == owner.proxy
+                    && jobs::same_path(&self.snapshot, owner, state, n)
+            })
+    }
+
+    async fn run<F: std::future::Future<Output = Option<Probe>>>(
+        self,
+        indices: Vec<jobs::Target>,
+        request: impl Fn(u16, bool, Option<Arc<Reader<Vec<u8>>>>) -> F + Sync,
+    ) {
         let asn = if self.automatic {
             None
         } else {
@@ -274,22 +275,26 @@ impl Batch {
         // 并行上限针对端口，取消任务会直接释放所有在途请求和待处理队列。
         // 绝不在获取 HTTP 响应、读取 ASN 数据库时占用配置或历史记录的锁。
         let batch = &self;
-        let db = asn.as_ref();
+        let db = &asn.map(Arc::new);
+        let request = &request;
         let mut results = stream::iter(indices)
-            .map(move |index| async move {
-                let owner = &batch.snapshot.nodes[index];
-                let probe = if valid(&batch.context, &batch.snapshot, owner, batch.generation) {
-                    probe(owner.local_port, batch.automatic, db).await
+            .map(move |target| async move {
+                let owner = &batch.snapshot.nodes[target.index];
+                let valid = batch.valid(&batch.context.store.data.read().unwrap(), &target);
+                let probe = if valid {
+                    request(owner.local_port, batch.automatic, db.clone()).await
                 } else {
                     None
                 };
-                (index, probe)
+                (target, probe)
             })
             .buffer_unordered(4);
         let ctx = &self.context;
-        while let Some((index, result)) = results.next().await {
-            let owner = &self.snapshot.nodes[index];
-            let observation = result.filter(|_| valid(ctx, &self.snapshot, owner, self.generation));
+        while let Some((target, result)) = results.next().await {
+            let owner = &self.snapshot.nodes[target.index];
+            // 从复核到提交读数保持同一份配置，避免最后一次校验后恰好又切换候选。
+            let state = ctx.store.data.read().unwrap();
+            let observation = result.filter(|_| self.valid(&state, &target));
             let mut quality = ctx.store.quality.lock().unwrap();
             let mut health = ctx.store.port_health.lock().unwrap();
             if health.progress.round != self.round || !health.progress.active {
@@ -327,27 +332,28 @@ impl Batch {
 }
 
 fn start(context: &AppContext, ids: Option<HashSet<String>>, minutes: u16) -> Result<(), String> {
+    launch(context, ids, minutes, probe)
+}
+
+// 将网络操作与排队、取消、校验分开。生产只调用上述固定的回显接口，回归测试可以向同一
+// 队列注入本地 HTTP 回显，复现请求已发出后才修改候选或策略的并发顺序。
+fn launch<F: std::future::Future<Output = Option<Probe>> + Send + 'static>(
+    context: &AppContext,
+    ids: Option<HashSet<String>>,
+    minutes: u16,
+    request: impl Fn(u16, bool, Option<Arc<Reader<Vec<u8>>>>) -> F + Sync + Send + 'static,
+) -> Result<(), String> {
     let generation = context.cores.generation.load(Ordering::SeqCst);
-    let snapshot = context.store.snapshot();
-    if !snapshot.running {
-        return Err("请先启动多端口代理".into());
-    }
-    if context.cores.pending_restart(&snapshot) {
-        return Err("请先重启服务以应用节点和分流变更".into());
-    }
-    let (_, listeners) = context.cores.system_status();
-    let indices = snapshot
-        .nodes
-        .iter()
-        .enumerate()
-        .filter_map(|(i, n)| {
-            (n.enabled
-                && ids.as_ref().is_none_or(|ids| ids.contains(&n.id))
-                && listeners.get(&n.id) == Some(&n.local_port)
-                && !advanced::port_blocked(&snapshot, n))
-            .then_some(i)
-        })
-        .collect::<Vec<_>>();
+    let (snapshot, indices) = {
+        let state = context.store.data.read().unwrap();
+        if !state.running {
+            return Err("请先启动多端口代理".into());
+        }
+        if context.cores.pending_restart(&state) {
+            return Err("请先重启服务以应用节点和分流变更".into());
+        }
+        (state.clone(), jobs::targets(context, &state, ids.as_ref()))
+    };
     if indices.is_empty() {
         return Err("没有可检测的监听端口".into());
     }
@@ -379,7 +385,7 @@ fn start(context: &AppContext, ids: Option<HashSet<String>>, minutes: u16) -> Re
         round,
         automatic,
     };
-    health.task = Some(tokio::spawn(batch.run(indices)).abort_handle());
+    health.task = Some(tokio::spawn(batch.run(indices, request)).abort_handle());
     Ok(())
 }
 
@@ -439,6 +445,11 @@ fn view(context: &AppContext) -> Value {
         }
         let port = owner.local_port;
         let blocked = advanced::port_blocked(&state, owner);
+        let quota_blocked = context
+            .cores
+            .access
+            .gate(port)
+            .is_some_and(|g| g.probe_revision().is_none());
         let reading = health
             .rows
             .get(&port)
@@ -446,7 +457,7 @@ fn view(context: &AppContext) -> Value {
         let exit_id = (!blocked).then(|| &advanced::port_exit(&state, owner).id);
         ports.insert(
             port,
-            json!({"id":owner.id,"exitId":exit_id,"blocked":blocked,"reading":reading,
+            json!({"id":owner.id,"exitId":exit_id,"blocked":blocked,"quotaBlocked":quota_blocked,"reading":reading,
             "listening":state.running&&listeners.get(&owner.id)==Some(&port)&&!blocked}),
         );
     }
@@ -602,3 +613,15 @@ mod tests {
         assert_eq!(h.notice()["count"], 0);
     }
 }
+
+#[cfg(all(
+    test,
+    any(
+        windows,
+        all(target_os = "macos", target_arch = "aarch64"),
+        target_os = "linux"
+    ),
+    not(feature = "signed-helpers")
+))]
+#[path = "health_live.rs"]
+mod live;

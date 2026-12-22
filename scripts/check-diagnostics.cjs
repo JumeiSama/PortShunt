@@ -38,7 +38,11 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
         if(b.action==='scan')health.progress={active:true,round:2,total:b.ids.length,done:0,skipped:0};
         if(b.action==='cancel')Object.assign(health.progress,{active:false,canceled:true});
         if(b.action==='ack')health.notice.count=0;
-        if(b.action==='watch')health.minutes=b.minutes;
+        if(b.action==='watch'){
+          health.minutes=b.minutes;
+          // 将第二个端口在第一轮检测前标为额度已满，仍显示在列表中，但不能参与检测。
+          if(b.minutes===0)health.ports[20002].quotaBlocked=true;
+        }
         return send(health);
       }
       if(key==='/api/history'){
@@ -165,6 +169,8 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     await page.getByText('已开启 IP 变化监控',{exact:true}).waitFor();
     await page.locator('#healthInterval').selectOption('0');
     await page.getByText('已关闭 IP 变化监控',{exact:true}).waitFor();
+    assert.match(await text('#healthRows'),/端口配额已用尽或不可用/);
+    assert.match(await text('#healthScan'),/· 1$/);
     await page.locator('#healthQuery').fill('本地应用');
     await click('#healthScan');
     await visible('#healthCancel');

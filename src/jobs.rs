@@ -40,11 +40,40 @@ pub(crate) async fn latency(local_port: u16) -> Result<u64, String> {
         Ok(started.elapsed().as_millis() as u64)
     }
 }
-async fn measure(node: ProxyNode) -> (ProxyNode, i64, Option<String>) {
-    match latency(node.local_port).await {
-        Ok(ms) => (node, ms as i64, None),
-        Err(err) => (node, -1, Some(err)),
+// 记录检测时的实际监听版本，用于排除同一号码在排队期间被重绑、切回或耗尽配额的情况。
+// 仅索引已启用且属于选择范围的节点，避免给每个检测任务额外复制完整的代理凭据。
+pub(crate) struct Target {
+    pub index: usize,
+    tag: String,
+}
+impl Target {
+    pub fn current(&self, context: &AppContext, node: &ProxyNode) -> bool {
+        context
+            .cores
+            .fixed_binding(&node.id)
+            .is_some_and(|(port, tag)| port == node.local_port && tag == self.tag)
     }
+}
+pub(crate) fn targets(
+    context: &AppContext,
+    state: &crate::state::AppState,
+    ids: Option<&std::collections::HashSet<String>>,
+) -> Vec<Target> {
+    state
+        .nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, n)| {
+            if !n.enabled
+                || ids.is_some_and(|ids| !ids.contains(&n.id))
+                || crate::advanced::port_blocked(state, n)
+            {
+                return None;
+            }
+            let (port, tag) = context.cores.fixed_binding(&n.id)?;
+            (n.local_port == port).then_some(Target { index, tag })
+        })
+        .collect()
 }
 
 /// 增量换绑不会重启内核。除 generation 外还必须比较每一跳的实际凭据与次序。
@@ -74,23 +103,16 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
         .try_lock()
         .map_err(|_| "正在测速，请稍后再试")?;
     let generation = context.cores.generation.load(Ordering::SeqCst);
-    let snapshot = context.store.snapshot();
-    if !snapshot.running {
-        return Err("请先启动代理服务".into());
-    }
-    if context.cores.pending_restart(&snapshot) {
-        return Err("请先重启服务以应用节点和分流变更".into());
-    }
-    let (_, listeners) = context.cores.system_status();
-    let mut nodes = snapshot
-        .nodes
-        .iter()
-        .filter(|n| {
-            n.enabled
-                && listeners.get(&n.id) == Some(&n.local_port)
-                && !crate::advanced::port_blocked(&snapshot, n)
-        })
-        .cloned();
+    let (snapshot, mut nodes) = {
+        let state = context.store.data.read().unwrap();
+        if !state.running {
+            return Err("请先启动代理服务".into());
+        }
+        if context.cores.pending_restart(&state) {
+            return Err("请先重启服务以应用节点和分流变更".into());
+        }
+        (state.clone(), targets(context, &state, None).into_iter())
+    };
     let mut tasks = JoinSet::new();
     let mut results = Vec::new();
     loop {
@@ -99,15 +121,25 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
             return Err("代理服务发生变化，测速已取消".into());
         }
         while tasks.len() < 6 {
-            let Some(node) = nodes.next() else {
+            let Some(target) = nodes.next() else {
                 break;
             };
-            tasks.spawn(measure(node));
+            let node = &snapshot.nodes[target.index];
+            if !target.current(context, node) {
+                continue;
+            }
+            let port = node.local_port;
+            tasks.spawn(async move { (target, latency(port).await) });
         }
         let Some(done) = tasks.join_next().await else {
             break;
         };
-        let (node, delay, error) = done.map_err(|e| e.to_string())?;
+        let (measurement, result) = done.map_err(|e| e.to_string())?;
+        let node = &snapshot.nodes[measurement.index];
+        let (delay, error) = match result {
+            Ok(ms) => (ms as i64, None),
+            Err(err) => (-1, Some(err)),
+        };
         let mut state = context.store.data.write().unwrap();
         if !state.running || context.cores.generation.load(Ordering::SeqCst) != generation {
             return Err("服务已停止，测速已取消".into());
@@ -116,7 +148,7 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
             n.id == node.id && n.enabled && n.local_port == node.local_port && n.proxy == node.proxy
         }) {
             let target = &state.nodes[index];
-            if !same_path(&snapshot, &node, &state, target) {
+            if !measurement.current(context, node) || !same_path(&snapshot, node, &state, target) {
                 continue;
             }
             // 端口归属可能仍是原节点，但用户显式授权的智能线路已切至候选出口。
