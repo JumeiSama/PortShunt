@@ -24,18 +24,14 @@ fn original(name: &str) -> &str {
 
 fn key(n: &ProxyNode, pass: Match) -> Vec<u8> {
     let mut proxy = n.proxy.clone();
-    let mut xray = n.xray_outbound.clone();
     if let Some(obj) = proxy.as_object_mut() {
         obj.remove("name");
-    }
-    if let Some(obj) = xray.as_mut().and_then(|v| v.as_object_mut()) {
-        obj.remove("tag");
     }
     let identity = json!([n.subscription_id, n.protocol, n.server, n.remote_port]);
     // 凭据变更的候选数必须按完整原组计算，先匹配一个账号不能使其余账号变成唯一。
     let value = match pass {
-        Match::Named => json!([identity, n.name, proxy, xray]),
-        Match::Route => json!([identity, original(&n.name), proxy, xray]),
+        Match::Named => json!([identity, n.name, proxy]),
+        Match::Route => json!([identity, original(&n.name), proxy]),
         Match::Rotation => json!([identity, original(&n.name)]),
     };
     serde_json::to_vec(&value).expect("JSON node")
@@ -44,8 +40,6 @@ fn key(n: &ProxyNode, pass: Match) -> Vec<u8> {
 fn password_only(a: &ProxyNode, b: &ProxyNode) -> bool {
     // 只有可单独确认账号的代理才允许换密码。密码本身就是身份的协议须由用户确认。
     if !matches!(a.protocol.as_str(), "http" | "socks5")
-        || a.xray_outbound.is_some()
-        || b.xray_outbound.is_some()
         || a.proxy["username"].as_str().is_none_or(str::is_empty)
         || b.proxy["password"].as_str().is_none_or(str::is_empty)
     {

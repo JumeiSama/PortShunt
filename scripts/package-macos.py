@@ -77,7 +77,7 @@ def main():
     helpers.mkdir(exist_ok=True)
     cores = ROOT / 'resources/cores'
     manifest = json.loads((cores / 'manifest.json').read_text())
-    if {e['name'] for e in manifest['cores']} != {'mihomo', 'xray'} or manifest['target'] != 'darwin-arm64':
+    if {e['name'] for e in manifest['cores']} != {'mihomo'} or manifest['target'] != 'darwin-arm64':
         raise SystemExit('内核清单不匹配')
     for entry in manifest['cores']:
         name = entry['name']
@@ -90,7 +90,7 @@ def main():
         run('lipo', '-verify_arch', 'arm64', path)
         # 先验原始内容，再签辅助程序，最后签主应用。重新签名后文件摘要会改变。
         run(*signature, path)
-        run(path, '-v' if name == 'mihomo' else 'version')
+        run(path, '-v')
     directory = BUNDLE / 'dmg'
     directory.mkdir(exist_ok=True)
     suffix = '' if args.identity else '_adhoc'
@@ -103,7 +103,7 @@ def main():
         run('ditto', '--norsrc', '--noextattr', app, staged_app)
         run(*signature, staged_app)
         run('codesign', '--verify', '--deep', '--strict', '--verbose=2', staged_app)
-        # 不能使用 Tauri 提前生成的归档，因为其中尚未包含两个已签名的辅助程序。
+        # 不能使用 Tauri 提前生成的归档，因为其中尚未包含已签名的辅助程序。
         archive = directory / f'PortShunt_{VERSION}_aarch64.app.tar.gz'
         package_update(staged_app, archive)
         # 同时保留已签名的本地 .app，便于开发者直接验证。镜像始终读取临时目录的副本。

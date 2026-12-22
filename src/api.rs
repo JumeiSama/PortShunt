@@ -189,8 +189,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
                 "remotePort":node.remote_port,"localPort":node.local_port,"enabled":node.enabled,
                 "subscriptionId":node.subscription_id,"favorite":node.favorite,"delayMs":node.delay_ms,
                 "needsImport":node.protocol=="trojan" && node.proxy["password"]=="",
-                "bridge":node.xray_outbound.is_some(),
-                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null() && (node.xray_outbound.is_none() || ports_health["bridge"].is_null())
+                "listening":listeners.get(&node.id)==Some(&node.local_port) && ports_health["local"].is_null()
             })
         })
         .collect();
@@ -359,14 +358,8 @@ async fn edit_node(
                 node.remote_port = port;
                 node.delay_ms = None;
                 node.proxy["name"] = json!(node.name);
-                // XHTTP 通过 Xray 内部桥接。不要把上游地址误写入本机 SOCKS 入站。
-                if let Some(out) = node.xray_outbound.as_mut() {
-                    out["settings"]["vnext"][0]["address"] = json!(node.server);
-                    out["settings"]["vnext"][0]["port"] = json!(port);
-                } else {
-                    node.proxy["server"] = json!(node.server);
-                    node.proxy["port"] = json!(port);
-                }
+                node.proxy["server"] = json!(node.server);
+                node.proxy["port"] = json!(port);
             }
             Ok(())
         })

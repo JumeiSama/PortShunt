@@ -167,7 +167,6 @@ struct Watch {
     engine: Option<u16>,
     checked: Option<Instant>,
     probed: Option<Instant>,
-    bridge: usize,
     attempted: VecDeque<Instant>,
     failures: u8,
     tun_failures: u8,
@@ -380,7 +379,7 @@ impl CoreManager {
         let Ok(_guard) = self.lifecycle.try_lock() else {
             return;
         };
-        let (port, engine, exited, stale, bridge) = {
+        let (port, engine, exited, stale) = {
             let running = self.system_run.lock().unwrap();
             let Some(run) = running.as_ref() else {
                 *watch = Watch::default();
@@ -400,10 +399,6 @@ impl CoreManager {
                 run.engine.port,
                 exited,
                 !run.engine.meter.snapshot().available,
-                run.engine
-                    .bridges
-                    .get(watch.bridge % run.engine.bridges.len().max(1))
-                    .copied(),
             )
         };
         if watch.relay != Some(port) {
@@ -494,11 +489,7 @@ impl CoreManager {
         if wake {
             watch.wake = None;
         }
-        // 系统入口可能暂时只在使用非 XHTTP 节点，仍需检查共享桥接是否停摆。
-        let responded = !exited && handshake(port) && bridge.is_none_or(handshake);
-        if responded {
-            watch.bridge = watch.bridge.wrapping_add(1);
-        }
+        let responded = !exited && handshake(port);
         watch.failures = if responded {
             0
         } else {

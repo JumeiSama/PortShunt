@@ -3,13 +3,8 @@
   "cores": [
     {
       "name": "mihomo",
-      "version": "v1.19.34",
-      "sha256": "a55a9073f9b7b1fa596a82c034d2dae3407ec34732102b6e42c5513ce3033f34"
-    },
-    {
-      "name": "xray",
-      "version": "v26.11.9",
-      "sha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2"
+      "version": "v1.19.35",
+      "sha256": "059cdc6ea7b10b4fdbf61be6541160a833a095f53ba1618aec3363a8c37c0f05"
     }
   ]
 }

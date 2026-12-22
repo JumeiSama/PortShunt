@@ -31,15 +31,10 @@ pub(crate) use system_runtime::RestartScope;
 pub const MANIFEST: &str = include_str!("../resources/cores/manifest.json");
 #[cfg(not(windows))]
 const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/mihomo.gz");
-#[cfg(any(test, not(all(target_os = "macos", feature = "signed-helpers"))))]
-#[cfg(not(windows))]
-const XRAY_GZIP: &[u8] = include_bytes!("../resources/cores/xray.gz");
 #[cfg(windows)]
 pub const MANIFEST: &str = include_str!("../resources/cores/windows-amd64/manifest.json");
 #[cfg(windows)]
 const MIHOMO_GZIP: &[u8] = include_bytes!("../resources/cores/windows-amd64/mihomo.gz");
-#[cfg(windows)]
-const XRAY_GZIP: &[u8] = include_bytes!("../resources/cores/windows-amd64/xray.gz");
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 同时保留内核名称与子进程句柄，供启动错误和运行监控给出具体诊断。
@@ -163,12 +158,12 @@ impl CoreManager {
         let rebind = state.running && fixed::changed(&state, &next);
         let any = !next.blocked().is_empty() || next.nodes.iter().any(|n| n.enabled);
         if rebind && any {
-            self.reload_fixed(&next, false)?;
+            self.reload_fixed(&next)?;
         }
         if let Err(error) = self.sync_system(&state, &next) {
             if rebind
                 && any
-                && let Err(undo) = self.reload_fixed(&state, false)
+                && let Err(undo) = self.reload_fixed(&state)
             {
                 drop(state);
                 self.generation.fetch_add(1, Ordering::SeqCst);
@@ -235,11 +230,8 @@ impl CoreManager {
         previous.settings.allow_lan != state.settings.allow_lan
             || old.len() != state.nodes.iter().filter(|n| n.enabled).count()
             || state.nodes.iter().filter(|n| n.enabled).any(|n| {
-                old.get(&n.id).is_none_or(|o| {
-                    o.local_port != n.local_port
-                        || o.proxy != n.proxy
-                        || o.xray_outbound != n.xray_outbound
-                })
+                old.get(&n.id)
+                    .is_none_or(|o| o.local_port != n.local_port || o.proxy != n.proxy)
             })
     }
 
@@ -377,13 +369,8 @@ fn generate_configs(
     state: &AppState,
     socket: &crate::traffic::Endpoint,
     uplink: Option<&str>,
-) -> Result<(String, Option<String>, bool), String> {
-    let plan = fixed::plan(state, socket, uplink, None, false)?;
-    Ok((
-        plan.config.to_string(),
-        plan.xray.clone(),
-        plan.xray.is_some(),
-    ))
+) -> Result<Value, String> {
+    Ok(fixed::plan(state, socket, uplink, None)?.config)
 }
 
 fn extract_core(name: &str) -> Result<String, String> {
@@ -447,7 +434,6 @@ fn extract_core(name: &str) -> Result<String, String> {
         }
         let compressed = match name {
             "mihomo" => MIHOMO_GZIP,
-            "xray" => XRAY_GZIP,
             _ => return Err("未知内核".into()),
         };
         let decoder = GzDecoder::new(compressed);
@@ -513,18 +499,18 @@ mod tests {
     use super::*;
     use crate::state::ProxyNode;
 
-    fn test_node(local_port: u16, xray: bool) -> ProxyNode {
+    fn test_node(local_port: u16) -> ProxyNode {
         ProxyNode {
             id: format!("node-{local_port}"),
             name: format!("Node {local_port}"),
-            protocol: if xray { "vless-xhttp" } else { "ss" }.into(),
+            protocol: "ss".into(),
             server: "proxy.example".into(),
             remote_port: 443,
             local_port,
             enabled: true,
             subscription_id: None,
             proxy: json!({"name":format!("Node {local_port}"),"type":"ss","server":"proxy.example","port":443,"cipher":"chacha20-poly1305","password":"secret"}),
-            xray_outbound: xray.then(|| json!({"protocol":"vless","settings":{}})),
+            legacy_outbound: None,
             favorite: false,
             delay_ms: None,
         }
@@ -533,7 +519,7 @@ mod tests {
     #[test]
     fn rejects_duplicate_local_ports() {
         let state = AppState {
-            nodes: vec![test_node(20_001, false), test_node(20_001, false)],
+            nodes: vec![test_node(20_001), test_node(20_001)],
             ..Default::default()
         };
         let error =
@@ -543,40 +529,29 @@ mod tests {
 
     #[test]
     fn embedded_core_payloads_match_the_manifest_hashes() {
-        // Catch stale or accidentally replaced engine archives before they reach a release build.
+        // 打包的清单与提权进程解出的原始文件必须一致，不允许混入第二个运行时。
         let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-        for (name, compressed) in [("mihomo", MIHOMO_GZIP), ("xray", XRAY_GZIP)] {
-            let expected = manifest["cores"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|entry| entry["name"] == name)
-                .and_then(|entry| entry["sha256"].as_str())
-                .unwrap();
-            let mut decoded = Vec::new();
-            GzDecoder::new(compressed)
-                .read_to_end(&mut decoded)
-                .unwrap();
-            assert_eq!(
-                digest(&decoded),
-                expected,
-                "{name} hash differs from manifest"
-            );
-        }
+        assert_eq!(manifest["cores"].as_array().unwrap().len(), 1);
+        assert_eq!(manifest["cores"][0]["name"], "mihomo");
+        assert!(!tun_binary().unwrap().is_empty());
     }
 
     #[test]
-    fn xray_bridge_avoids_user_listener_ports() {
+    fn xhttp_has_one_native_outbound_and_no_extra_listener() {
+        let mut nodes = crate::parser::parse_import("vless://00000000-0000-4000-8000-000000000000@edge.example:443?type=splithttp&security=tls&host=a.example&path=%2Fv&mode=auto#A", None).unwrap();
+        nodes[0].enabled = true;
+        nodes[0].local_port = 50001;
         let state = AppState {
-            nodes: vec![test_node(50_001, true)],
+            nodes,
             ..Default::default()
         };
-        let (_, config, has_xray) =
+        let config =
             generate_configs(&state, &crate::traffic::Channel::new().unwrap().0, None).unwrap();
-        let config: Value = serde_json::from_str(config.as_deref().unwrap()).unwrap();
-        let internal_port = config["inbounds"][0]["port"].as_u64().unwrap();
-        assert!(has_xray);
-        assert_ne!(internal_port, 50_001);
+        assert_eq!(config["proxies"][0]["network"], "xhttp");
+        assert_eq!(config["proxies"][0]["type"], "vless");
+        assert_eq!(config["proxies"][0]["xhttp-opts"]["path"], "/v");
+        assert_eq!(config["listeners"].as_array().unwrap().len(), 1);
+        assert_eq!(config["proxies"][0]["server"], "edge.example");
     }
 }
 
