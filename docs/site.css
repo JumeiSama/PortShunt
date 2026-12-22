@@ -290,7 +290,11 @@ html[lang=en] .hero h1 { font-size:clamp(2.3rem,4vw,3.45rem); }
 .showcase>a[aria-busy=true] { cursor:progress; }
 #previewModes { justify-content:center; flex-wrap:wrap; gap:8px; font-size:14px; }
 #previewModes[hidden] { display:block; height:48px; visibility:hidden; }
-#previewModes [role=radiogroup] { background:var(--bg-cell); box-shadow:0 0 0 1px var(--separator),0 4px 12px #00165009; }
+/* 字号放大后，允许预览按钮在图片宽度内换行，避免最左和最右的选项被首屏裁掉。 */
+#previewModes [role=radiogroup] {
+  max-width:100%; flex-wrap:wrap; justify-content:center;
+  background:var(--bg-cell); box-shadow:0 0 0 1px var(--separator),0 4px 12px #00165009;
+}
 #previewModes [data-glass-highlight] { background:var(--tint); box-shadow:none; }
 .optics button:focus-visible,.optics a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 .showcase figcaption a { min-height:24px; }

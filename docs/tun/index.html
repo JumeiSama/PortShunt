@@ -9,13 +9,29 @@
       content="在 Windows x64 和 Apple Silicon Mac 上开启 PortShunt TUN，让不读取系统代理的应用按规则分流。了解如何验证实际出口、切换网络、恢复路由和排查连接失败。"
     />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/tun/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="在 Windows x64 和 Apple Silicon Mac 上开启 PortShunt TUN，让不读取系统代理的应用按规则分流。了解如何验证实际出口、切换网络、恢复路由和排查连接失败。" />
+    <meta property="og:image:alt" content="系统代理和 TUN 虚拟网卡开关" />
     <meta property="og:title" content="PortShunt · TUN 设置与网络恢复指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/tun/" />
     <meta property="og:type" content="article" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=glass-083" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083" />
+    <link rel="stylesheet" href="../site.css?v=glass-083a" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "TUN 设置与网络恢复", "item": "https://portshunt.luxsylva.tech/tun/" }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header>
@@ -26,7 +42,7 @@
       </nav>
     </header>
     <main class="guide-page">
-      <div class="kicker">PORTSHUNT / 网络指南</div>
+      <div class="kicker"><a href="../">PortShunt</a> / TUN 设置与网络恢复</div>
       <h1>开启 TUN 虚拟网卡<br /><span>保留每个浏览器的固定线路</span></h1>
       <p>
         浏览器 A 用香港，浏览器 B
@@ -121,7 +137,7 @@
         时，已运行的固定端口会短暂重连，节点与端口号保持不变。只切换代理组时无需重新授权。若只需为浏览器指定固定线路，可以单独使用多端口代理。
       </p>
       <p>
-        <a href="../browser-proxy/">配置固定端口</a>　<a href="../providers/">检查外部集合与地理规则</a>　<a
+        <a href="../browser-proxy/">配置固定端口</a>　<a href="../macos/">Mac 版安装与设置</a>　<a href="../providers/">检查外部集合与地理规则</a>　<a
           href="../#download"
           >下载 PortShunt</a
         >

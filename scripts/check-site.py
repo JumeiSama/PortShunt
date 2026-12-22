@@ -16,11 +16,33 @@ class Page(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.tags = []
+        self.title = ''
+        self.structured_data = {}
+        self._capture = None
         self.feed(html)
         self.close()
 
     def handle_starttag(self, tag, attrs):
-        self.tags.append((tag, dict(attrs)))
+        attrs = dict(attrs)
+        self.tags.append((tag, attrs))
+        if tag == 'title' or (tag == 'script' and attrs.get('type') == 'application/ld+json'):
+            self._capture = tag
+            self._chunks = []
+
+    def handle_data(self, data):
+        if self._capture:
+            self._chunks.append(data)
+
+    def handle_endtag(self, tag):
+        # 按类型取结构化数据，避免调整 WebSite、软件信息的排列顺序时误读版本号。
+        if self._capture == tag:
+            value = ''.join(self._chunks).strip()
+            if tag == 'title':
+                self.title = value
+            else:
+                entry = json.loads(value)
+                self.structured_data[entry['@type']] = entry
+            self._capture = None
 
     def tags_for(self, tag, **filters):
         return [a for name, a in self.tags if name == tag and all(a.get(k) == v for k, v in filters.items())]
@@ -30,18 +52,37 @@ def check(live):
     # 用站点地图列出所有公开页面，避免只测首页而漏掉指南中的相对路径。
     urls = [e.text for e in ElementTree.parse(ROOT / 'sitemap.xml').iterfind('.//{*}loc')]
     assert all(u.startswith(BASE) and u.endswith('/') for u in urls)
+    assert len(set(urls)) == len(urls), '站点地图中存在重复网址'
     assert set(urls) == {BASE + str(p.relative_to(ROOT))[:-10] for p in ROOT.rglob('index.html')}
     assert 'Sitemap: ' + BASE + 'sitemap.xml' in (ROOT / 'robots.txt').read_text()
     pages = {url: Page((ROOT / url[len(BASE):] / 'index.html').read_text()) for url in urls}
     files = {'sitemap.xml', 'robots.txt'}
+    titles, descriptions = set(), set()
+    links = {url: set() for url in urls}
     for url, page in pages.items():
         assert len(page.tags_for('h1')) == len(page.tags_for('title')) == 1, url
-        assert page.tags_for('meta', name='description')[0]['content'], url
+        assert page.title and page.title not in titles, url
+        titles.add(page.title)
+        description, = page.tags_for('meta', name='description')
+        assert description['content'] and description['content'] not in descriptions, url
+        descriptions.add(description['content'])
+        # 公开页面应能直接被索引。迁站跳转只存在于旧站，不应跟随资源发布进新站。
+        assert not page.tags_for('meta', **{'http-equiv': 'refresh'}), url
+        for tag in page.tags_for('meta', name='robots') + page.tags_for('meta', name='googlebot'):
+            assert not {'none', 'noindex', 'nofollow'}.intersection(tag['content'].lower().replace(',', ' ').split()), url
         assert [a['href'] for a in page.tags_for('link', rel='canonical')] == [url], url
         assert page.tags_for('meta', property='og:url')[0]['content'] == url
+        for prop in ['og:title', 'og:description', 'og:site_name', 'og:image:alt']:
+            assert page.tags_for('meta', property=prop)[0]['content'], (url, prop)
+        image = page.tags_for('meta', property='og:image')[0]['content']
+        assert image.startswith(BASE + 'assets/') and (ROOT / urlsplit(image).path[1:]).is_file(), image
+        files.add(urlsplit(image).path[1:])
         if url in (BASE, BASE + 'en/'):
             assert {a['hreflang']: a['href'] for a in page.tags_for('link', rel='alternate')} == {
                 'zh-CN': BASE, 'en': BASE+'en/', 'x-default': BASE}
+        else:
+            crumbs = page.structured_data['BreadcrumbList']['itemListElement']
+            assert [(c['position'], c['item']) for c in crumbs] == [(1, BASE), (2, url)], url
         for tag, attrs in page.tags:
             for attr in ['src', 'href', 'srcset']:
                 if attr not in attrs:
@@ -52,11 +93,21 @@ def check(live):
                 parts = urlsplit(target)
                 if parts.path.endswith('/'):
                     dest = pages[BASE + parts.path[1:]]
+                    if tag == 'a' and attr == 'href':
+                        links[url].add(BASE + parts.path[1:])
                     assert not parts.fragment or any(a.get('id') == parts.fragment for _, a in dest.tags), target
                 else:
                     assert (ROOT / parts.path[1:]).is_file(), target
                     files.add(parts.path[1:])
         files.add(url[len(BASE):])
+    # 只沿真实链接遍历，不能把 canonical、语言声明或站点地图误算为用户可点击的入口。
+    reachable = {BASE}
+    pending = [BASE]
+    while pending:
+        for dest in links[pending.pop()] - reachable:
+            reachable.add(dest)
+            pending.append(dest)
+    assert reachable == set(urls), f'从首页无法访问 {set(urls) - reachable}'
     # 预览切换时才请求的图片和 CSS 背景不在初始 HTML 中。也检查这些资源，防止部署混入旧图。
     captures = json.loads((ROOT / 'assets/screenshots.json').read_text())
     for path, digest in captures['frontend'].items():
@@ -66,8 +117,10 @@ def check(live):
         files.add('assets/' + name)
     files.update({'assets/screenshots.json', 'assets/streams.svg', 'assets/glass-licenses.txt'})
     # 校验 JSON-LD 可解析并与当前安装包版本一致，不依赖脚本执行后补写。
-    html = (ROOT / 'index.html').read_text()
-    app = json.loads(html.split('<script type="application/ld+json">', 1)[1].split('</script>', 1)[0])
+    site = pages[BASE].structured_data['WebSite']
+    app = pages[BASE].structured_data['SoftwareApplication']
+    assert site['url'] == app['url'] == BASE and site['name'] == app['name'] == 'PortShunt'
+    assert app['sameAs'] == 'https://github.com/JumeiSama/PortShunt'
     assert app['softwareVersion'] == json.loads((ROOT.parent / 'tauri.conf.json').read_text())['version']
     assert captures['version'] == app['softwareVersion']
     for url in [BASE, BASE+'en/']:

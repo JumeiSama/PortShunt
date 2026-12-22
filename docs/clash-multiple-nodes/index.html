@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Clash 多节点同时使用 | 在 PortShunt 跨订阅分配独立代理端口</title>
+    <meta name="description" content="从两份 Clash 或 V2Ray 订阅分别选节点，同时运行多个本地 HTTP 和 SOCKS5 端口。按浏览器环境检查出口，并在订阅刷新后保留原端口。" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="从两份 Clash 或 V2Ray 订阅分别选节点，同时运行多个本地 HTTP 和 SOCKS5 端口。按浏览器环境检查出口，并在订阅刷新后保留原端口。" />
+    <meta property="og:image:alt" content="按订阅分组选择多个节点" />
+    <meta property="og:title" content="Clash 多节点同时使用 | 在 PortShunt 跨订阅分配独立代理端口" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/ports.png?v=glass-083" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site.css?v=glass-083a" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "跨订阅使用多个节点", "item": "https://portshunt.luxsylva.tech/clash-multiple-nodes/" }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a>
+        <a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      </nav>
+    </header>
+    <main class="guide-page">
+      <div class="kicker"><a href="../">PortShunt</a> / 跨订阅使用多个节点</div>
+      <h1>多个 Clash 节点<br /><span>如何同时使用？</span></h1>
+      <p>假设浏览器 A 要用订阅一的香港节点，浏览器 B 要用订阅二的东京节点。把这两个节点分别加入 PortShunt 的固定端口，就能让两个环境同时在线。切换系统代理组时，浏览器各自的绑定保持不变。</p>
+      <nav class="contents" aria-label="本页目录">
+        <a href="#subscriptions">导入两份订阅</a>
+        <a href="#choose">从不同订阅选择节点</a>
+        <a href="#verify">核对两条连接的出口</a>
+        <a href="#refresh">刷新后保留原端口</a>
+      </nav>
+      <h2 id="subscriptions">分别导入两份订阅</h2>
+      <p>在「订阅管理」添加第一条订阅链接，再添加第二条。建议用容易区分的名字，例如「工作」和「测试」。如果两条线路在同一份订阅里，只需导入一次。</p>
+      <p>也可以导入本地 Clash YAML、V2Ray 分享链接或 Base64 订阅。若 YAML 里只列出 <code>proxy-providers</code>，请先在「资源与检查」确认节点集合已经加载。<a href="../providers/#import">查看本地附件和远程集合的导入步骤</a></p>
+      <h2 id="choose">从不同订阅选择节点</h2>
+      <ol>
+        <li>打开「多端口代理 → 全部节点」，展开「工作」，勾选香港节点。再展开「测试」，勾选东京节点。</li>
+        <li>点击「加入端口」，切换到「已选节点」，分别记录节点名和本地端口。为端口写上环境备注，便于之后核对。</li>
+        <li>打开侧栏的「多端口代理」开关。只需给手动指定代理的应用分配端口时，可以保持系统代理和 TUN 关闭。</li>
+      </ol>
+      <figure>
+        <a href="../assets/ports.png?v=glass-083"><img src="../assets/ports.png?v=glass-083" width="1300" height="1000" loading="lazy" alt="PortShunt 按订阅分组显示节点，可跨组勾选并分配本地端口" /></a>
+        <figcaption>只给选中的节点分配端口。截图中的节点和订阅为示例。</figcaption>
+      </figure>
+      <h2 id="verify">核对两条连接的出口</h2>
+      <p>假设香港节点分到 <code>20001</code>，东京节点分到 <code>20002</code>。在浏览器 A 的代理设置中填 <code>127.0.0.1:20001</code>，浏览器 B 填 <code>127.0.0.1:20002</code>。每个端口都能接受 HTTP 和 SOCKS5。以你实际看到的端口为准。</p>
+      <p>打开「实时连接」，先用浏览器 A 发起请求，按 20001 搜索并检查出口。再用浏览器 B 重复一次，搜索 20002。若入口和节点都正确，但检测结果显示同一个公网 IP，两个节点可能共用上游出口。</p>
+      <p><a href="../browser-proxy/#address">分开填写主机和端口</a>　<a href="../#demo">演示系统换线与固定端口的区别</a></p>
+      <h2 id="refresh">刷新订阅后，端口会变吗？</h2>
+      <p>刷新时能确认身份的节点会保留绑定。若某个节点消失或无法唯一匹配，原端口会显示「待重绑」并拒绝转发。请先核对订阅来源和账号，在「已选节点」为该端口重新选择线路，再检查实际出口。</p>
+      <p><a href="../browser-proxy/#manage">保留端口换节点</a>　<a href="../multiportproxy/">迁移旧版本配置</a>　<a href="../#download">下载 PortShunt</a></p>
+    </main>
+  </body>
+</html>

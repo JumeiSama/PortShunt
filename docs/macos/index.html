@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口</title>
+    <meta name="description" content="在 Apple Silicon Mac 上安装 PortShunt，从订阅选择两个节点，给两个应用分配 HTTP 或 SOCKS5 端口，了解 macOS 网络服务授权与连接恢复。" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/macos/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="在 Apple Silicon Mac 上安装 PortShunt，从订阅选择两个节点，给两个应用分配 HTTP 或 SOCKS5 端口，了解 macOS 网络服务授权与连接恢复。" />
+    <meta property="og:image:alt" content="PortShunt 在 Mac 上显示两个固定端口和系统线路" />
+    <meta property="og:title" content="Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/macos/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-083" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site.css?v=glass-083a" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "Mac 多端口代理", "item": "https://portshunt.luxsylva.tech/macos/" }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a>
+        <a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      </nav>
+    </header>
+    <main class="guide-page">
+      <div class="kicker"><a href="../">PortShunt</a> / Mac 多端口代理</div>
+      <h1>Mac 多端口代理<br /><span>为应用分配端口</span></h1>
+      <p>在 Apple Silicon Mac 上，给两个支持手动代理的应用各填一个本地端口，就能同时连接两个节点。只需要这两个应用走代理时，可以保持系统代理和 TUN 关闭。</p>
+      <nav class="contents" aria-label="本页目录">
+        <a href="#install">下载和安装 Mac 版</a>
+        <a href="#ports">为两个应用分配端口</a>
+        <a href="#service">什么时候需要系统授权？</a>
+        <a href="#trouble">唤醒后连接失败怎么办？</a>
+      </nav>
+      <h2 id="install">下载和安装 Mac 版</h2>
+      <ol>
+        <li>打开苹果菜单中的「关于本机」，确认芯片为 Apple 芯片。当前发布的 DMG 仅适用于 Apple Silicon，暂未提供 Intel Mac 安装包。</li>
+        <li>从<a href="../#download">官网下载区</a>选择 macOS 的 DMG。在 <a href="https://github.com/JumeiSama/PortShunt/releases/latest">GitHub Releases</a> 可找到相同版本的安装包和对应的 <code>.dmg.sha256</code> 校验文件。</li>
+        <li>核对来源和校验值后，打开 DMG，把 PortShunt 拖入「应用程序」，再从「应用程序」中启动。</li>
+      </ol>
+      <p>当前 Mac 版使用本地临时签名，尚未通过 Apple 公证。若系统显示安全提示，请先核实下载来源并阅读 <a href="https://support.apple.com/zh-cn/102445">Apple 的安全说明</a>。文件来源不明或校验失败时请停止安装。</p>
+      <p>从旧版 PortWeaver 换过来时，请先<a href="../multiportproxy/">确认配置迁移方式</a>，保留已有端口对应表并退出旧应用。</p>
+      <h2 id="ports">为两个应用分配端口</h2>
+      <ol>
+        <li>在「订阅管理」导入自己的 Clash 订阅或本地配置。PortShunt 内置 mihomo 和 Xray，节点需要自行提供。</li>
+        <li>在「多端口代理 → 全部节点」勾选两条线路，点击「加入端口」。记下「已选节点」里的本地端口，打开侧栏下方的「多端口代理」开关。</li>
+        <li>例如，应用 A 填 SOCKS5、<code>127.0.0.1</code>、<code>20001</code>，应用 B 填 HTTP、<code>127.0.0.1</code>、<code>20002</code>。请用实际分配的端口替换示例数字。</li>
+      </ol>
+      <p>在两个应用中分别发起请求，再打开「实时连接」，查看进程、入口端口和实际出口。两个应用都使用 HTTP 或都使用 SOCKS5 也可以。</p>
+      <h2 id="service">什么时候需要 macOS 网络服务？</h2>
+      <p>只使用固定端口时无需安装网络服务。应用没有手动代理选项时，可以开启系统代理。若它还会忽略系统代理设置，可按需选择 TUN。</p>
+      <p>经常切换系统代理或 TUN 时，可以在关闭这两项后，前往「应用设置 → macOS 网络服务」授权安装。升级后如提示签名不匹配，可在同一位置修复。<a href="../tun/#macos-service">查看授权和恢复步骤</a></p>
+      <h2 id="trouble">唤醒后连接失败怎么办？</h2>
+      <p>先看「已选节点」的监听状态。只有一个应用失败时，核对应用内的主机和端口。全部失败时，检查 Mac 的网络连接，在仪表盘分别测试本机和固定端口。若本机入口无响应，可以单独重启多端口代理。</p>
+      <p><a href="../browser-proxy/#troubleshooting">排查代理连接</a>　<a href="../clash-multiple-nodes/">从两份订阅选节点</a>　<a href="../#download">下载 macOS 版</a></p>
+    </main>
+  </body>
+</html>

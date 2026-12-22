@@ -9,13 +9,29 @@
       content="在 Windows 或 macOS 上用 PortShunt 同时运行多个 Clash 节点。按两个浏览器环境的示例填写本机地址和端口，检查出口 IP，排查连接失败。"
     />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/browser-proxy/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="在 Windows 或 macOS 上用 PortShunt 同时运行多个 Clash 节点。按两个浏览器环境的示例填写本机地址和端口，检查出口 IP，排查连接失败。" />
+    <meta property="og:image:alt" content="浏览器分别连接两个本地代理端口" />
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-083" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083" />
+    <link rel="stylesheet" href="../site.css?v=glass-083a" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "浏览器代理设置", "item": "https://portshunt.luxsylva.tech/browser-proxy/" }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header>
@@ -26,11 +42,12 @@
       </nav>
     </header>
     <main class="guide-page">
-      <div class="kicker">PORTSHUNT / 网络指南</div>
+      <div class="kicker"><a href="../">PortShunt</a> / 浏览器代理设置</div>
       <h1>指纹浏览器如何设置独立代理？</h1>
       <p>在同一台电脑上，两个浏览器环境都可以填 <code>127.0.0.1</code>。要让它们使用不同节点，关键是分别填写节点对应的本地端口。只配置这两个环境时，无需打开系统代理或 TUN。</p>
       <nav class="contents" aria-label="本页目录">
         <a href="#assign">把两个节点加入固定端口</a>
+        <a href="#manage">保留端口更换节点</a>
         <a href="#address">主机、协议和端口怎么填？</a>
         <a href="#lan">如何让同一局域网的设备使用代理？</a>
         <a href="#exit">端口不同，为什么出口 IP 一样？</a>
@@ -39,7 +56,7 @@
       <h2 id="assign">把两个节点加入固定端口</h2>
       <ol>
         <li>在「订阅管理」导入 Clash 订阅。已有订阅时，直接进入「多端口代理 → 全部节点」。</li>
-        <li>展开订阅组，勾选两个节点，点击「加入端口」。可以从同一订阅选择，也可以跨订阅选择。</li>
+        <li>展开订阅组，勾选两个节点，点击「加入端口」。可以从同一订阅选择，也可以<a href="../clash-multiple-nodes/">跨订阅选择</a>。</li>
         <li>在「已选节点」记下节点名称和端口，打开侧栏下方的「多端口代理」开关。</li>
       </ol>
       <h2 id="manage">保留端口更换节点</h2>

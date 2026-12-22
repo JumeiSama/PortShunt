@@ -9,12 +9,29 @@
       content="在 PortShunt 导入含 proxy-providers、rule-providers 的 Clash YAML，配置 RULE-SET、GEOIP、GEOSITE 和 IP-ASN，检查缓存回退、规则优先级及实际出口。"
     />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/providers/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="在 PortShunt 导入含 proxy-providers、rule-providers 的 Clash YAML，配置 RULE-SET、GEOIP、GEOSITE 和 IP-ASN，检查缓存回退、规则优先级及实际出口。" />
+    <meta property="og:image:alt" content="PortShunt 资源与检查页面中的外部集合" />
     <meta property="og:title" content="PortShunt · 外部集合与地理规则指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
     <meta property="og:type" content="article" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-083" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083" />
+    <link rel="stylesheet" href="../site.css?v=glass-083a" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "Clash 外部集合", "item": "https://portshunt.luxsylva.tech/providers/" }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header>
@@ -25,7 +42,7 @@
       </nav>
     </header>
     <main class="guide-page">
-      <div class="kicker">PORTSHUNT / 配置指南</div>
+      <div class="kicker"><a href="../">PortShunt</a> / Clash 外部集合</div>
       <h1>导入 Clash 外部集合<span>按地理规则分流</span></h1>
       <p>
         有些订阅打开后只有几个链接，没有节点列表。节点可能保存在
@@ -146,7 +163,7 @@ rules:
         </li>
       </ol>
       <p>
-        <a href="../browser-proxy/">了解固定端口设置</a>　<a href="../tun/">TUN 与网络恢复</a>　<a
+        <a href="../browser-proxy/">了解固定端口设置</a>　<a href="../clash-multiple-nodes/">跨订阅选择节点</a>　<a href="../tun/">TUN 与网络恢复</a>　<a
           href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md"
           >查看完整功能与限制</a
         >

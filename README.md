@@ -1,10 +1,16 @@
-# PortShunt · 多端口代理（MultiPortProxy）
+# PortShunt 多端口代理 · MultiPortProxy 的跨平台替代方案
 
 [官网下载](https://portshunt.luxsylva.tech/#download) · [GitHub Releases](https://github.com/JumeiSama/PortShunt/releases/latest) · [分流演示](https://portshunt.luxsylva.tech/#demo) · [English setup guide](https://portshunt.luxsylva.tech/en/)
 
-PortShunt 是面向 **Windows x64 和 macOS Apple Silicon** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
+PortShunt（原 PortWeaver）是面向 **Windows x64 和 macOS Apple Silicon** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
 
 PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop interface is in Chinese.
+
+## 从 MultiPortProxy 或 PortWeaver 迁移
+
+早期 PortWeaver 基于 [shao-ye/MultiPortProxy](https://github.com/shao-ye/MultiPortProxy) 开发。PortShunt 由 JumeiSama 用 Rust 独立重写，沿用每个节点绑定一个本地端口的方式。
+
+旧 Go 版用户请先备份配置，记录浏览器环境、节点和端口的对应关系，再重新导入订阅。早期 Rust 版已有的 `PortWeaver-Rust` 数据目录会继续使用。[查看分版本迁移步骤](https://portshunt.luxsylva.tech/multiportproxy/) · [Mac 安装指南](https://portshunt.luxsylva.tech/macos/) · [Migration guide in English](https://portshunt.luxsylva.tech/en/#migration)
 
 ## 如何同时使用两个 Clash 节点
 
@@ -21,13 +27,13 @@ PortShunt is an open-source **multi-port proxy manager** for Windows and macOS. 
 
 其他设备连接时，可在「多端口代理 → 局域网 IP」查看并复制本机私有 IPv4。仅在可信网络中开启「允许局域网访问」并保存，若端口已运行，请按提示重启端口。回到「多端口代理」，在顶部选择与另一台设备同网段的网卡，即可复制对应的 `IP:端口`。本机应用仍可使用 `127.0.0.1`。
 
-[指纹浏览器独立代理设置](https://portshunt.luxsylva.tech/browser-proxy/) · [TUN 设置与网络恢复](https://portshunt.luxsylva.tech/tun/) · [Clash 节点与规则集合](https://portshunt.luxsylva.tech/providers/) · [配置兼容性与功能对照](COMPATIBILITY.md)
+[跨订阅使用多个 Clash 节点](https://portshunt.luxsylva.tech/clash-multiple-nodes/) · [指纹浏览器独立代理设置](https://portshunt.luxsylva.tech/browser-proxy/) · [TUN 设置与网络恢复](https://portshunt.luxsylva.tech/tun/) · [Clash 节点与规则集合](https://portshunt.luxsylva.tech/providers/) · [配置兼容性与功能对照](COMPATIBILITY.md)
 
 ## 下载与升级
 
 Windows x64 请选择 `windows_x64_setup.exe`，Apple Silicon Mac 请选择 `arm64_adhoc.dmg`。Windows 包未使用发布者证书签名，Mac 包使用本地临时签名，尚未通过 Apple 公证。
 
-使用 0.6.5 及以上旧版的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.3。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
+使用 PortShunt 0.6.5 及以上版本的用户可到「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出旧版，手动安装 0.8.3。已有订阅、主题和已启用节点的端口会保留。首次升级后可到「订阅管理」刷新已有订阅，以获取代理组及用量。原有自定义规则迁移到「系统规则」，供系统代理和 TUN 的规则模式使用。
 
 ### [0.8.3 · 可视化订阅编辑器](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.3)
 

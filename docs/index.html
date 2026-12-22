@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>多端口代理 PortShunt（MultiPortProxy）| Windows 与 macOS 的 HTTP / SOCKS5 独立端口</title>
+    <title>PortShunt 多端口代理 | Windows 和 macOS 的 MultiPortProxy 替代方案</title>
     <meta
       name="description"
-      content="PortShunt 是开源多端口代理工具。导入 Clash 订阅，为每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口，同时运行多个节点。支持 Windows x64、Apple Silicon Mac、系统代理和 TUN 分流。"
+      content="PortShunt（原 PortWeaver）是开源多端口代理工具。用 Clash 订阅为每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口，多个节点同时在线。提供 Windows x64、Apple Silicon Mac 下载和 MultiPortProxy 迁移指南。"
     />
     <meta name="google-site-verification" content="XPx2f8XADNTlALhEVgmMiWzHKoRJBDTTPPwJSqIns1E" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/" />
@@ -14,18 +14,20 @@
     <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/" />
     <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/" />
     <link rel="icon" href="assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="PortShunt 多端口代理 · 一个节点，一个端口" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/cover.png?v=glass-083" />
     <meta
       property="og:description"
-      content="系统按规则选路，多个浏览器环境各用一个固定端口。适用于 macOS 与 Windows。"
+      content="为每个浏览器环境绑定独立的 HTTP 或 SOCKS5 端口。支持 Clash 多节点、系统代理与 TUN 分流，提供 Windows 和 macOS 下载。"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="stylesheet" href="site.css?v=glass-083" />
+    <link rel="stylesheet" href="site.css?v=glass-083a" />
     <link rel="stylesheet" href="assets/glass.css?v=glass-083" />
     <meta name="robots" content="max-image-preview:large" />
     <meta property="og:image:alt" content="PortShunt 多端口代理的固定端口与系统出口" />
@@ -33,7 +35,9 @@
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
+        "@id": "https://portshunt.luxsylva.tech/#app",
         "name": "PortShunt",
+        "alternateName": "PortWeaver",
         "inLanguage": "zh-CN",
         "license": "https://github.com/JumeiSama/PortShunt/blob/main/LICENSE",
         "featureList": ["多端口代理", "HTTP 和 SOCKS5 独立端口", "Clash 订阅", "系统代理与 TUN 分流"],
@@ -47,6 +51,20 @@
         "image": "https://portshunt.luxsylva.tech/assets/cover.png?v=glass-083",
         "screenshot": "https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-083",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "@id": "https://portshunt.luxsylva.tech/#website",
+        "name": "PortShunt",
+        "alternateName": "PortShunt 多端口代理",
+        "url": "https://portshunt.luxsylva.tech/",
+        "inLanguage": [
+          "zh-CN",
+          "en"
+        ]
       }
     </script>
   </head>
@@ -72,7 +90,7 @@
               PortShunt 0.8.3 <span>发行说明 ↗</span>
             </a>
             <h1 id="headline">一个节点，<span>一个端口。</span></h1>
-            <p>用 PortShunt 多端口代理，给每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口。切换系统线路时，各个端口仍走原来的节点。</p>
+            <p>用 PortShunt（原 PortWeaver）给每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口。切换系统线路时，固定端口仍走原来的节点。</p>
             <div class="actions">
               <a class="cta" href="#download">免费下载</a>
               <a class="secondary" href="#demo">体验分流 <span aria-hidden="true">↓</span></a>
@@ -87,7 +105,7 @@
                 <img src="assets/dashboard.png?v=glass-083" alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002" width="1300" height="1000" fetchpriority="high" />
               </picture>
             </a>
-            <figcaption>界面使用示例数据 <a href="#features">查看 12 张预览 ↘</a></figcaption>
+            <figcaption>界面使用示例数据 <a href="#features">查看功能预览 ↘</a></figcaption>
           </figure>
         </div>
       </section>
@@ -281,19 +299,23 @@
             ><button id="copy" aria-live="polite">复制示例地址</button>
           </div>
           <p class="aside">
-            <a href="browser-proxy/">指纹浏览器如何设置独立代理和检查出口 IP？</a><br />
+            <a href="browser-proxy/">指纹浏览器代理设置</a>　<a href="clash-multiple-nodes/">跨订阅使用多个 Clash 节点</a>　<a href="macos/">Mac 安装与端口设置</a><br />
             只需要系统代理时，在「系统代理」选择订阅和模式，打开侧栏下方的「系统代理」开关即可，无需分配固定端口。
           </p>
         </div>
       </section>
       <section class="wrap section faq" id="faq">
         <div>
-
           <h2>多端口代理<br />常见问题</h2>
+          <a class="text-link" href="multiportproxy/">旧版配置迁移指南 ↗</a>
         </div>
         <div>
           <details>
-            <summary>什么是多端口代理（MultiPortProxy）？</summary>
+            <summary>PortShunt、PortWeaver 和 MultiPortProxy 有什么关系？</summary>
+            <p>PortWeaver 是基于 MultiPortProxy 开发的衍生项目。PortShunt 是我们用 Rust 独立重写的后续版本，沿用一个节点一个端口的用法。老用户可先备份订阅和端口对应表，再按版本迁移。<a class="text-link" href="multiportproxy/">查看各版本迁移步骤 ↗</a></p>
+          </details>
+          <details>
+            <summary>两个浏览器怎样同时使用不同的代理节点？</summary>
             <p>多端口代理让同一台电脑同时提供多个本地代理入口。比如把浏览器 A 设为 127.0.0.1 的 20001 端口，浏览器 B 设为 20002，两个环境就能分别使用不同节点。已指定本地端口的浏览器无需开启系统代理。</p>
           </details>
           <details>
@@ -415,6 +437,7 @@
     <footer class="wrap">
       <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" alt="" width="32" height="32" />PortShunt</a
       ><a href="en/" hreflang="en">English</a><a href="tun/">TUN 设置与恢复</a><a href="providers/">外部集合与地理规则</a
+      ><a href="multiportproxy/">从 PortWeaver 迁移</a
       ><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a
       ><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a
       ><a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md">开源许可 ↗</a>

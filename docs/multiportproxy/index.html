@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>从 MultiPortProxy、PortWeaver 迁移到 PortShunt | 多端口代理指南</title>
+    <meta name="description" content="说明 MultiPortProxy、PortWeaver 和 PortShunt 的关系。按旧 Go 版或早期 Rust 版选择迁移方法，备份订阅、保留本地端口并核对浏览器出口。" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/multiportproxy/" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:description" content="说明 MultiPortProxy、PortWeaver 和 PortShunt 的关系。按旧 Go 版或早期 Rust 版选择迁移方法，备份订阅、保留本地端口并核对浏览器出口。" />
+    <meta property="og:image:alt" content="固定端口列表中的线路和浏览器环境备注" />
+    <meta property="og:title" content="从 MultiPortProxy、PortWeaver 迁移到 PortShunt | 多端口代理指南" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-083" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site.css?v=glass-083a" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
+          { "@type": "ListItem", "position": 2, "name": "旧版配置迁移", "item": "https://portshunt.luxsylva.tech/multiportproxy/" }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a>
+        <a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      </nav>
+    </header>
+    <main class="guide-page">
+      <div class="kicker"><a href="../">PortShunt</a> / 旧版配置迁移</div>
+      <h1>从 MultiPortProxy 或 PortWeaver<br /><span>迁移到 PortShunt</span></h1>
+      <p>如果你以前用一个端口对应一个浏览器环境，换到 PortShunt 后可以继续这样用。迁移前先记下每个环境对应的订阅、节点和本地端口。能否直接沿用配置，取决于你使用的版本。</p>
+      <nav class="contents" aria-label="本页目录">
+        <a href="#origin">这三个项目有什么关系？</a>
+        <a href="#classic">从旧版重新导入订阅</a>
+        <a href="#rust">从早期 Rust 版升级</a>
+        <a href="#verify">保留端口并核对出口</a>
+      </nav>
+      <h2 id="origin">这三个项目有什么关系？</h2>
+      <p><a href="https://github.com/shao-ye/MultiPortProxy">shao-ye/MultiPortProxy</a> 是原项目。JumeiSama 早期基于它开发了 Go 版 PortWeaver，后来用 Rust 独立重写桌面应用，并将新版本命名为 <a href="https://github.com/JumeiSama/PortShunt">PortShunt</a>。原项目保留 MultiPortProxy 名称。</p>
+      <p>PortShunt 提供 Windows x64 和 Apple Silicon Mac 安装包。你可以从多个订阅中选节点，给每个节点分配独立的 HTTP 和 SOCKS5 端口。其他应用可选用系统代理或 TUN，单独按规则分流。</p>
+      <p><a href="../#download">下载 PortShunt</a>　<a href="../#demo">试用网页分流演示</a>　<a href="../en/#migration" lang="en">English migration notes</a></p>
+      <h2 id="classic">使用 MultiPortProxy 或 Go 版 PortWeaver</h2>
+      <p>先保留旧配置。旧版的 <code>state.json</code> 和 PortShunt 的配置格式不同，请勿用旧文件覆盖新文件。订阅链接和备份可能含凭据，请只保存在自己控制的位置。</p>
+      <ol>
+        <li>记录每个浏览器环境的协议、主机、端口、订阅和节点名。若同一订阅里有重名节点，再记下用于区分它们的备注。</li>
+        <li>退出旧程序，确认它已经释放端口。旧版 PortWeaver 默认在 Windows 程序目录或 Mac 的 <code>~/Library/Application Support/PortWeaver/</code> 中保存配置。备份该目录后再继续。</li>
+        <li>安装 PortShunt，在「订阅管理」中重新导入原来的订阅链接或 Clash YAML。只有节点分享链接时，可在「多端口代理」页面直接导入。</li>
+        <li>进入「全部节点」，按记录选择线路，点击「加入端口」。先核对「已选节点」里的本地端口，再开启多端口代理。</li>
+      </ol>
+      <h2 id="rust">使用早期 PortWeaver Rust 版</h2>
+      <p>退出旧程序并备份数据。PortShunt 启动时会检查同一用户的本地应用数据目录。如果已有 <code>PortWeaver-Rust</code> 文件夹，新版会沿用它。请保留该目录，避免新旧程序同时运行。首次安装且没有旧目录时，应用才使用 <code>PortShunt</code> 目录。</p>
+      <p>打开后先核对订阅、端口和主题。若列表为空，先确认当前系统用户和备份位置，再决定是否重新导入。可以查阅<a href="https://github.com/JumeiSama/PortShunt/blob/main/src/state.rs">配置目录的选择逻辑</a>。</p>
+      <h2 id="verify">如何保留端口并核对实际出口？</h2>
+      <p>假设浏览器 A 原来使用 <code>127.0.0.1:20001</code>，新版为同一节点分配了 <code>20003</code>。若 20001 空闲，可在「已选节点」点击端口号改回 20001。若已被占用，则保留 20003，并同步修改浏览器 A 的代理端口。</p>
+      <figure>
+        <a href="../assets/fixed-ports.png?v=glass-083"><img src="../assets/fixed-ports.png?v=glass-083" width="1300" height="1000" loading="lazy" alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口" /></a>
+        <figcaption>逐行核对环境与端口的对应关系。截图使用示例数据。</figcaption>
+      </figure>
+      <p>开启多端口代理后，先在仪表盘逐个检查固定端口的出口，再从对应浏览器环境发起一次请求，在「实时连接」里核对入口和节点。不同节点可能共用一个公网 IP。</p>
+      <p><a href="../browser-proxy/#address">浏览器填写示例</a>　<a href="../macos/">在 Mac 上安装</a>　<a href="../clash-multiple-nodes/">组合多个订阅</a></p>
+    </main>
+  </body>
+</html>
