@@ -1,108 +1,261 @@
 'use strict';
-// 路由示意只更新系统这一行，访客可以直接观察固定端口和出口的对应关系。
-function selectButton(id, onSelect) {
-  const host = document.getElementById(id);
-  host.addEventListener('click', (e) => {
-    const button = e.target.closest('button');
-    if (!button) return;
-    const choices = Array.from(host.querySelectorAll('button'));
-    choices.forEach((b) => b.setAttribute('aria-pressed', String(button === b)));
-    onSelect(button, choices.indexOf(button));
+(() => {
+  const root = document.documentElement;
+  const en = root.lang === 'en';
+  const id = name => document.getElementById(name);
+  const query = '(prefers-color-scheme: dark)';
+  const system = matchMedia(query);
+  // 静态站点的同源样式在本脚本执行前已加载。保留原生 @media，禁用脚本仍随系统；
+  // 偏好覆盖时原位修改条件，不二次下载 CSS，也不在下一帧补刷页面底色。
+  const palette = Array.from(id('site-style').sheet.cssRules).find(rule =>
+    rule.media?.mediaText.includes('prefers-color-scheme'));
+  const storageKey = 'portshunt-site-appearance';
+  let preference = 'system';
+  let viewer, openLink;
+
+  // 在解析正文前读偏好。站点键名与客户端隔离，隐私模式禁用存储也可以切换。
+  try { preference = localStorage.getItem(storageKey) || 'system'; } catch {}
+  function applyScheme() {
+    const dark = preference === 'system' ? system.matches : preference === 'dark';
+    // 固定到当前明暗值，防止系统先重绘页面而 change 回调尚未换掉上一张图片。
+    palette.media.mediaText = dark ? 'all' : 'not all';
+    root.dataset.scheme = dark ? 'dark' : 'light';
+    document.querySelectorAll('[data-mode]').forEach(button => {
+      button.setAttribute('aria-pressed', String(preference === button.dataset.mode));
+    });
+    document.querySelectorAll('a[href*=".png"]').forEach(syncLink);
+    // 打开原图时系统也可能改变配色。换掉图片节点，旧位图便不会残留在弹层里。
+    if (viewer?.open) showOriginal(openLink);
+  }
+  applyScheme();
+  system.addEventListener('change', () => { if (preference === 'system') applyScheme(); });
+  window.addEventListener('storage', e => {
+    if (e.key !== storageKey && e.key !== null) return;
+    preference = e.newValue || 'system';
+    applyScheme();
   });
-}
-const byId = (id) => document.getElementById(id);
-const board = byId('demo').querySelector('.board');
-const steps = [...byId('demo').querySelectorAll('.stepper button')];
-const routes = [...byId('routes').querySelectorAll('button')];
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const stories = [
-  ['两个浏览器，两条线路。', '给浏览器 A 填入端口 20001，连接香港。给浏览器 B 填入 20002，连接东京。'],
-  ['系统换线，端口照旧。', '切换系统出口，看看浏览器 A 和 B 分别走哪条线路。'],
-  ['没有代理选项，也能分流。', '开启 TUN 后，使用虚拟网卡的应用也能按规则选择出口。两个端口仍绑定原节点。'],
-];
-let current = -1, choice = 0;
-function animateIn(element) {
-  if (!reduced.matches && element.animate)
-    element.animate(
-      [
-        { opacity: 0.35, transform: 'translateY(9px)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ],
-      { duration: 340, easing: 'ease-out' },
-    );
-}
-function selectExit(index) {
-  // 只有系统线路变化时才示意一次数据传递。固定端口保持静止，避免暗示浏览器跟着换线。
-  if (!reduced.matches && (choice !== index || current === 2)) {
-    const packet = board.querySelector('.packet');
-    packet.getAnimations().forEach(animation => animation.cancel());
-    packet.animate([{opacity:0, transform:'translateX(0)'}, {opacity:1, offset:.2},
-      {opacity:0, transform:'translateX(' + (packet.parentElement.clientWidth - 10) + 'px)'}],
-      {duration:620, easing:'ease-in-out'});
+
+  // 图片、大图链接、正文中的截图链接共享命名约定。保留 HTML 里的 picture 作为
+  // 无脚本回退；脚本接管后只允许与当前主题匹配的加载事件显示图片，避免慢请求覆盖新选择。
+  function syncLink(link) {
+    const dark = root.dataset.scheme === 'dark';
+    const lightURL = link.href.replace(/-dark\.png/, '.png');
+    const darkURL = lightURL.replace('.png', '-dark.png');
+    link.href = dark ? darkURL : lightURL;
+    const img = link.querySelector('picture img');
+    if (!img) return;
+    const source = link.querySelector('source');
+    img.classList.remove('ready');
+    link.setAttribute('aria-busy', 'true');
+    img.onload = () => {
+      if (!img.naturalWidth || img.currentSrc !== link.href) return;
+      img.classList.add('ready');
+      link.removeAttribute('aria-busy');
+    };
+    img.onerror = () => {
+      // 资源不可用时展示图片替代文字，保留重试入口，绝不回退到另一套外观。
+      if (img.currentSrc !== link.href) return;
+      img.classList.add('ready');
+      link.removeAttribute('aria-busy');
+    };
+    source.media = dark ? 'all' : 'not all';
+    if (source.srcset !== darkURL) source.srcset = darkURL;
+    if (img.src !== lightURL) img.src = lightURL;
+    if (img.complete) img.onload();
   }
-  choice = index;
-  const name = ['新加坡 03', '伦敦 04', '本机直连'][index];
-  routes.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)));
-  // 解说与当前选择同步。访客手动改成直连时，不再复述步骤预设的城市。
-  if (current === 1) byId('sceneCopy').textContent = `系统当前使用${name}。浏览器 A 仍走香港，B 仍走东京。`;
-  byId('exit').textContent = name;
-  animateIn(byId('exit'));
-  byId('hint').textContent = `系统已切换到${name}，两个固定端口保持原线路。`;
-}
-function stage(index) {
-  if (index === current) return;
-  const previous = current;
-  current = index;
-  board.dataset.stage = index;
-  steps.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)));
-  byId('sceneTitle').textContent = stories[index][0];
-  byId('sceneCopy').textContent = stories[index][1];
-  byId('source').textContent = index === 2 ? '其他应用' : '系统应用';
-  byId('via').textContent = index === 2 ? 'TUN' : '代理组';
-  animateIn(byId('sceneTitle'));
-  animateIn(byId('via'));
-  if (index === 0) {
-    selectExit(0);
-    byId('hint').textContent = '交互演示 · 试着切换系统出口，观察两个固定端口。';
-  } else selectExit(index === 1 && previous !== 2 ? 1 : choice);
-}
-selectButton('routes', (_, i) => selectExit(i));
-// 演示完全由用户控制。滚动去读说明时，不会意外改掉刚选的线路。
-steps.forEach((button, i) => button.addEventListener('click', () => stage(i)));
-stage(0);
-const menu = byId('menu');
-function setMenu(open) {
-  menu.setAttribute('aria-expanded', String(open));
-}
-menu.onclick = () => setMenu(menu.getAttribute('aria-expanded') !== 'true');
-document.addEventListener('click', e => {
-  if (!menu.contains(e.target)) setMenu(false);
-});
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
-    setMenu(false);
-    menu.focus();
+
+  function navigation() {
+    const menu = id('menu');
+    const closeMenu = () => menu.setAttribute('aria-expanded', 'false');
+    const closePopups = except => {
+      document.querySelectorAll('.popup[open]').forEach(p => { if (!p.contains(except)) p.open = false; });
+    };
+    menu.onclick = () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+    document.addEventListener('click', event => {
+      const target = event.target;
+      closePopups(target);
+      if (!menu.contains(target) && (!id('links').contains(target) || target.closest('a'))) closeMenu();
+      if (target.closest('.manuals a')) closePopups(null);
+    });
+    document.addEventListener('focusin', e => {
+      closePopups(e.target);
+      if (!id('links').contains(e.target) && !menu.contains(e.target)) closeMenu();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || viewer?.open) return;
+      const popup = document.querySelector('.popup[open]');
+      if (popup) {
+        popup.open = false;
+        popup.querySelector('summary').focus();
+      } else if (menu.getAttribute('aria-expanded') === 'true') {
+        closeMenu();
+        menu.focus();
+      }
+    });
+    document.querySelectorAll('[data-mode]').forEach(button => {
+      button.onclick = () => {
+        preference = button.dataset.mode;
+        try { localStorage.setItem(storageKey, preference); } catch {}
+        applyScheme();
+        button.closest('details').open = false;
+        document.querySelector('.appearance summary').focus();
+      };
+    });
+    // 每篇指南的目录直接复用正文锚点，不截获 URL、后退或浏览器页内搜索。
+    const links = Array.from(document.querySelectorAll('.contents a'));
+    if (!links.length) return;
+    const headings = links.map(a => id(a.hash.slice(1)));
+    function followHeading() {
+      const last = document.documentElement.scrollHeight - innerHeight - scrollY < 2;
+      const current = last ? headings[headings.length - 1] :
+        headings.filter(h => h.getBoundingClientRect().top <= 128).pop() || headings[0];
+      links.forEach((a, i) => {
+        if (headings[i] === current) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      });
+    }
+    followHeading();
+    window.addEventListener('scroll', followHeading, {passive:true});
   }
-});
-// 窄屏把功能说明放在预览图上方，切换时不会改变按钮排列。
-const describe = b => { byId('featureCopy').textContent = b.querySelector('span').textContent; };
-describe(document.querySelector('#tabs [aria-pressed=true]'));
-selectButton('tabs', (b) => {
-  describe(b);
-  const img = document.getElementById('screen');
-  const name = b.querySelector('b').textContent;
-  animateIn(img);
-  img.src = `assets/${b.dataset.image}.png?v=glass-083`;
-  img.alt = `PortShunt ${name}界面`;
-  document.getElementById('full').href = document.getElementById('zoom').href = img.src;
-  document.getElementById('caption').textContent = `${name} · 0.8.3 · 示例数据`;
-});
-document.getElementById('copy').onclick = async function () {
-  try {
-    await navigator.clipboard.writeText('127.0.0.1:20001');
-    this.textContent = '已复制';
-  } catch {
-    this.textContent = '127.0.0.1:20001';
+
+  function gallery() {
+    const tabs = id('tabs');
+    if (!tabs) return;
+    const more = tabs.querySelector('details');
+    const screen = id('screen');
+    const full = id('full');
+    const label = more.querySelector('summary span');
+    const initialLabel = label.textContent;
+    const dashboardAlt = screen.alt;
+    const compact = matchMedia('(max-width: 760px)');
+    function describe() {
+      const active = tabs.querySelector('[aria-pressed=true]');
+      const name = active.querySelector('b').textContent;
+      const other = more.contains(active);
+      // 小屏把长标题移到图片说明，给三个高频入口保留点击空间。横竖屏切换不重载图片。
+      label.textContent = other && !compact.matches ? name : initialLabel;
+      id('featureCopy').textContent = (compact.matches && other ? name + ' · ' : '') + active.querySelector('span').textContent;
+    }
+    compact.addEventListener('change', describe);
+    tabs.addEventListener('click', e => {
+      const button = e.target.closest('button[data-image]');
+      if (!button) return;
+      tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      const name = button.querySelector('b').textContent;
+      const other = more.contains(button);
+      more.classList.toggle('selected', other);
+      describe();
+      more.open = false;
+      if (other) more.querySelector('summary').focus({preventScroll:true});
+      const file = button.dataset.image;
+      screen.alt = file === 'dashboard' ? dashboardAlt : 'PortShunt ' + name + (en ? ' view' : '界面');
+      full.href = full.href.replace(/[^/]+\.png/, file + '.png');
+      syncLink(full);
+      id('zoom').href = full.href;
+    });
   }
-  setTimeout(() => (this.textContent = '复制示例地址'), 2500);
-};
+
+  function showOriginal(link) {
+    openLink = link;
+    const img = new Image();
+    img.alt = link.querySelector('img')?.alt || link.textContent.trim();
+    img.src = link.href;
+    viewer.querySelector('.viewport').replaceChildren(img);
+  }
+  function lightbox() {
+    // 使用原生 dialog 处理焦点限制、Escape 和关闭后焦点恢复。修饰键与无脚本浏览
+    // 仍使用普通图片链接，用户可以保留新标签页、复制图片地址等操作。
+    viewer = document.createElement('dialog');
+    if (!viewer.showModal) return;
+    const title = en ? 'App preview' : '界面预览';
+    const actual = en ? 'Actual size' : '原始尺寸';
+    const fit = en ? 'Fit to window' : '适应窗口';
+    viewer.setAttribute('aria-label', title);
+    viewer.innerHTML = '<div class="viewer-bar"><span></span><button></button><button autofocus></button></div><div class="viewport" tabindex="0"></div>';
+    viewer.querySelector('span').textContent = title;
+    const [zoom, close] = viewer.querySelectorAll('button');
+    const viewport = viewer.querySelector('.viewport');
+    close.textContent = en ? 'Close' : '关闭';
+    close.onclick = () => viewer.close();
+    viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+    zoom.onclick = () => {
+      zoom.textContent = viewport.classList.toggle('actual') ? fit : actual;
+      viewport.scrollTo(0,0);
+    };
+    document.body.append(viewer);
+    document.addEventListener('click', e => {
+      const link = e.target.closest('a[href*=".png"]');
+      if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      showOriginal(link.id === 'zoom' ? id('full') : link);
+      viewport.classList.remove('actual');
+      zoom.textContent = actual;
+      viewer.showModal();
+      viewport.scrollTo(0,0);
+    });
+  }
+
+  function demo() {
+    if (!id('demo')) return;
+    const steps = [...document.querySelectorAll('.stepper button')];
+    const routes = [...id('routes').querySelectorAll('button')];
+    const title = id('sceneTitle'), copy = id('sceneCopy'), hint = id('hint');
+    const initialHint = hint.textContent;
+    const initial = [title.textContent, copy.textContent];
+    const exits = en ? ['Singapore 03', 'London 04', 'Direct'] : ['新加坡 03', '伦敦 04', '本机直连'];
+    let exit = 0, stage = 0;
+    // 演示只更新系统这一行，固定入口不参与重绘。启停 TUN 沿用手选的出口，
+    // 切换出口也不改变 TUN 开关，两种操作的结果可以分别观察。
+    function update(next, choice) {
+      const name = exits[choice];
+      const stories = en ? [initial,
+        ['Switch the system exit', 'The system now uses ' + name + '. Profiles A and B keep their original routes.'],
+        ['Route other apps with TUN', 'A virtual network interface can route traffic from apps without proxy settings. The two port assignments stay in place.']
+      ] : [initial,
+        ['系统换线，端口照旧', '系统当前使用' + name + '。浏览器 A 仍走香港，浏览器 B 仍走东京。'],
+        ['没有代理选项，也能分流', '开启 TUN 后，使用虚拟网卡的应用也能按规则选择出口。两个端口仍绑定原节点。']
+      ];
+      const tun = next === 2;
+      steps.forEach((b,i) => b.setAttribute('aria-pressed', String(i === next)));
+      routes.forEach((b,i) => b.setAttribute('aria-pressed', String(i === choice)));
+      id('demoTun').setAttribute('aria-checked', String(tun));
+      [title.textContent, copy.textContent] = stories[next];
+      id('source').textContent = tun ? (en ? 'Other apps' : '其他应用') : (en ? 'System' : '系统应用');
+      id('via').textContent = tun ? 'TUN' : (en ? 'Group' : '代理组');
+      id('exit').textContent = name;
+      hint.textContent = next === 0 ? initialHint : (en ? 'Simulated exit: ' + name + '. Both profile routes stay fixed.' : '模拟出口为' + name + '，两个固定端口保持原线路。');
+      if (choice !== exit && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+        id('exit').animate([{opacity:.45,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],
+          {duration:200,easing:'cubic-bezier(.22,1,.36,1)'});
+      }
+      exit = choice;
+      stage = next;
+    }
+    steps.forEach((button,i) => button.onclick = () => update(i, i === 0 ? 0 : i === 1 && stage === 0 ? 1 : exit));
+    routes.forEach((button,i) => button.onclick = () => update(stage || 1, i));
+    id('demoTun').onclick = () => update(stage === 2 ? 1 : 2, exit);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    applyScheme();
+    navigation();
+    gallery();
+    lightbox();
+    demo();
+    const copy = id('copy');
+    if (!copy) return;
+    const label = copy.querySelector('span');
+    let reset;
+    copy.onclick = async () => {
+      const address = '127.0.0.1:20001';
+      try {
+        await navigator.clipboard.writeText(address);
+        label.textContent = '已复制';
+      } catch {
+        label.textContent = address;
+      }
+      clearTimeout(reset);
+      reset = setTimeout(() => { label.textContent = '复制示例地址'; }, 2500);
+    };
+  });
+})();

@@ -21,7 +21,6 @@
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/system.png?v=glass-083" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083a" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -32,116 +31,244 @@
         ]
       }
     </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
+    <script src="../site.js?v=atlas-1"></script>
   </head>
   <body>
+    <a class="skip" href="#main">跳到正文</a>
     <header>
-      <nav class="wrap">
-        <a class="logo" href="../"
-          ><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a
-        ><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
+          ><a href="../#faq">常见问题</a>
+          <details class="popup manuals">
+            <summary>
+              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
+            </summary>
+            <div class="popover">
+              <a href="../browser-proxy/">浏览器代理设置</a>
+              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
+              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="../macos/">Mac 安装与端口设置</a>
+              <a href="../tun/" aria-current="page">TUN 设置与网络恢复</a>
+              <a href="../providers/">外部集合与地理规则</a>
+            </div>
+          </details>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
+            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+          ></a>
+          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+        </div>
+        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
+            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="选择外观">
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </details>
+        <a class="navget" href="../#download">下载</a>
       </nav>
     </header>
-    <main class="guide-page">
-      <div class="kicker"><a href="../">PortShunt</a> / TUN 设置与网络恢复</div>
-      <h1>开启 TUN 虚拟网卡<br /><span>保留每个浏览器的固定线路</span></h1>
-      <p>
-        浏览器 A 用香港，浏览器 B
-        用东京，桌面应用按访问目标选择线路。如果桌面应用没有代理选项，也不读取系统代理设置，可以打开
-        TUN。它会把路由到虚拟网卡的流量交给 PortShunt 处理。
-      </p>
-      <p><a href="../#demo">先在网页上试试切换出口</a>。演示只使用示例数据，不会改动你的网络。</p>
-      <nav class="contents" aria-label="本页目录">
-        <a href="#modes">系统代理和 TUN 要同时开吗？</a>
-        <a href="#enable">从哪里开启？</a>
-        <a href="#macos-service">在 Mac 上开关代理时，怎样避免重复输入密码？</a>
-        <a href="#check">怎么确认分流生效？</a>
-        <a href="#restore">切换网络或连接失败时怎么办？</a>
-      </nav>
-      <h2 id="modes">系统代理和 TUN 要同时开吗？</h2>
-      <p>浏览器等应用遵循系统代理设置时，打开侧栏的「系统代理」即可。若应用忽略系统代理，或需要接管 UDP，可以单独开启 TUN。两者也能同时开启，流量交给同一套代理组和规则处理。关闭其中一个不会关闭另一个。</p>
-      <p>如果只想让指定的浏览器使用固定入口，只开启「多端口代理」并在浏览器中填写对应地址即可。</p>
-      <h2 id="enable">从哪里开启？</h2>
-      <ol>
-        <li>
-          在「订阅管理」导入订阅或节点。在「系统代理」选择来源、模式与代理组。选「规则」时按目标分流，选「全局」时使用全局出口，选「直连」时跳过代理组。
-        </li>
-        <li>
-          点击或拖动「虚拟网卡 TUN」右侧的开关，按系统提示授权。无需先打开系统代理或分配固定端口。
-          Mac 用户可先<a href="#macos-service">安装网络服务</a>，Windows 用户按系统提示确认。
-        </li>
-        <li>
-          等待「虚拟网卡 TUN」显示「已开启」。箭头左侧是虚拟网卡，右侧是实际联网的网卡。macOS 上可能显示
-          <code>utun4 → en0</code>，Windows 上可能显示 <code>PortShunt → Ethernet</code>。
-        </li>
-      </ol>
-      <figure>
-        <a href="../assets/system.png?v=glass-083"
-          ><img
-            src="../assets/system.png?v=glass-083"
-            width="1300"
-            height="1000"
-            alt="Windows 版系统代理页面，系统代理已关闭，TUN 和多端口代理均在运行"
-        /></a>
-        <figcaption>Windows 示例 · 系统代理与 TUN 可以独立开关，二者共用同一套规则。</figcaption>
-      </figure>
-      <h2 id="macos-service">在 Mac 上开关代理时，怎样避免重复输入密码？</h2>
-      <p>从 PortShunt 0.6.8 起，系统代理和 TUN 可以共用 macOS 网络服务。安装服务需要管理员确认，PortShunt 不保存密码。</p>
-      <ol>
-        <li>关闭系统代理和 TUN。若正通过代理下载文件，请等下载完成后再操作。</li>
-        <li>打开「应用设置 → macOS 网络服务」，点击「安装服务」，按系统提示授权。安装会立即生效，无需再点右上角的「保存设置」。</li>
-        <li>看到「服务已就绪」后，按需重新打开系统代理或 TUN。通过侧栏或菜单栏切换也无需重复授权。</li>
-      </ol>
-      <figure>
-        <a href="../assets/settings.png?v=glass-083">
-          <img src="../assets/settings.png?v=glass-083" width="1300" height="1000" loading="lazy"
-            alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪" />
-        </a>
-        <figcaption>macOS 示例 · 网络服务已就绪时，右侧会显示「移除服务」。</figcaption>
-      </figure>
-      <p>服务只接受安装用户和签名摘要匹配的应用。升级后如果显示「服务需要修复」，请先关闭两个开关，在同一位置点击「修复服务」并重新授权。如需恢复按次授权，关闭两个开关后点击「移除服务」。</p>
-      <h2 id="check">怎么确认分流生效？</h2>
-      <p>
-        先用没有配置代理的应用发起新请求，打开「实时连接」核对目标、命中规则和出口。若规则命中
-        <code>DIRECT</code
-        >，直连就是预期结果。需要核对代理组时，切换到「全局」，换一个全局出口，再发起新请求。核对后切回原来的模式。
-      </p>
-      <p>
-        在「多端口代理」选两个节点，打开侧栏的「多端口代理」开关。把两个浏览器的 HTTP 或 SOCKS5 代理分别设为
-        <code>127.0.0.1:20001</code> 和
-        <code>127.0.0.1:20002</code
-        >，端口号以「已选节点」为准。切换系统代理组后，这两条线路仍使用各自的节点。不同节点可能共用公网 IP。
-      </p>
-      <p>点击一条连接打开<a href="../assets/connection-detail.png?v=glass-083">连接详情</a>。TUN 入口与系统代理共用规则内核，应用名标有「推断」时，仅表示目标与网卡记录匹配。无法确认来源时会显示「未识别」。</p>
-      <h2 id="restore">切换网络或连接失败时怎么办？</h2>
-      <p>系统入口会复检本地握手和 Xray 桥接。固定端口独立恢复，单个上游超时不会触发整组重启。若内核反复失去响应，重试频率会降低。在「多端口代理」可查看最近一次恢复时间。</p>
-      <p>先看「运行日志」。本机入口不响应时，在仪表盘或系统代理页重启内核。系统入口保持原端口，活动连接会重连。多端口代理可以单独重启。默认开启「唤醒后重连」，检测到约 30 秒以上的停顿时，会等待网络稳定后重建正在运行的规则内核。</p>
-      <p>若日志显示多个节点连接同一上游超时，请换一台不同服务器测试。重启无法恢复不可达的远端服务器。需要检查域名时，在设置中打开 DNS 查询记录并保存，可查看规则内核最近的解析结果、服务器和耗时，也可清理缓存。</p>
-      <ol>
-        <li>
-          <strong>网卡显示「需检查」。</strong> 应用会复查并尝试重新绑定新网卡。若仍失败，请关闭
-          TUN，确认新网络可用，再重新开启，让 PortShunt 绑定新网卡。若同时运行其他
-          VPN，请检查默认路由是否冲突。
-        </li>
-        <li>
-          <strong>网卡已开启，但请求失败。</strong>
-          检查节点延迟、订阅到期时间和「运行日志」。在「订阅管理 → 资源与检查」检查集合与地理库。UDP
-          需要节点和上游网络支持。调整 IPv6 前请先关闭 TUN。
-        </li>
-        <li>
-          <strong>想恢复原有网络。</strong> 在「系统代理」或托盘菜单关闭
-          TUN。如果还启用了系统代理，也要单独关闭。完全退出应用会尝试释放网卡并恢复代理设置。如果仍无法联网，请检查系统代理是否仍指向本机，重新连接当前网络。
-        </li>
-      </ol>
-      <p>
-        启停 TUN
-        时，已运行的固定端口会短暂重连，节点与端口号保持不变。只切换代理组时无需重新授权。若只需为浏览器指定固定线路，可以单独使用多端口代理。
-      </p>
-      <p>
-        <a href="../browser-proxy/">配置固定端口</a>　<a href="../macos/">Mac 版安装与设置</a>　<a href="../providers/">检查外部集合与地理规则</a>　<a
-          href="../#download"
-          >下载 PortShunt</a
-        >
-      </p>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / TUN 设置与网络恢复</div>
+          <h1>开启 TUN 虚拟网卡<span>保留每个浏览器的固定线路</span></h1>
+          <p>
+            浏览器 A 用香港，浏览器 B
+            用东京，桌面应用按访问目标选择线路。如果桌面应用没有代理选项，也不读取系统代理设置，可以打开
+            TUN。它会把路由到虚拟网卡的流量交给 PortShunt 处理。
+          </p>
+          <p><a href="../#demo">先在网页上试试切换出口</a>。演示只使用示例数据，不会改动你的网络。</p>
+        </div>
+        <nav class="contents" aria-label="本页目录">
+          <strong>本页目录</strong>
+          <a href="#modes">系统代理和 TUN 要同时开吗？</a>
+          <a href="#enable">从哪里开启？</a>
+          <a href="#macos-service">在 Mac 上开关代理时，怎样避免重复输入密码？</a>
+          <a href="#check">怎么确认分流生效？</a>
+          <a href="#restore">切换网络或连接失败时怎么办？</a>
+        </nav>
+        <article class="prose">
+          <h2 id="modes">系统代理和 TUN 要同时开吗？</h2>
+          <p>
+            浏览器等应用遵循系统代理设置时，打开侧栏的「系统代理」即可。若应用忽略系统代理，或需要接管 UDP，可以单独开启
+            TUN。两者也能同时开启，流量交给同一套代理组和规则处理。关闭其中一个不会关闭另一个。
+          </p>
+          <p>如果只想让指定的浏览器使用固定入口，只开启「多端口代理」并在浏览器中填写对应地址即可。</p>
+          <h2 id="enable">从哪里开启？</h2>
+          <ol>
+            <li>
+              在「订阅管理」导入订阅或节点。在「系统代理」选择来源、模式与代理组。选「规则」时按目标分流，选「全局」时使用全局出口，选「直连」时跳过代理组。
+            </li>
+            <li>
+              点击或拖动「虚拟网卡 TUN」右侧的开关，按系统提示授权。无需先打开系统代理或分配固定端口。 Mac 用户可先<a
+                href="#macos-service"
+                >安装网络服务</a
+              >，Windows 用户按系统提示确认。
+            </li>
+            <li>
+              等待「虚拟网卡 TUN」显示「已开启」。箭头左侧是虚拟网卡，右侧是实际联网的网卡。macOS 上可能显示
+              <code>utun4 → en0</code>，Windows 上可能显示 <code>PortShunt → Ethernet</code>。
+            </li>
+          </ol>
+          <figure>
+            <a class="shot" href="../assets/system.png?v=pair-083">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/system-dark.png?v=pair-083" />
+                <img
+                  loading="lazy"
+                  src="../assets/system.png?v=pair-083"
+                  alt="Windows 版系统代理页面，系统代理已关闭，TUN 和多端口代理均在运行"
+                  width="1300"
+                  height="1000"
+                />
+              </picture> </a
+            ><noscript
+              ><a class="night-link shot" href="../assets/system-dark.png?v=pair-083"
+                ><img
+                  loading="lazy"
+                  src="../assets/system-dark.png?v=pair-083"
+                  alt="Windows 版系统代理页面，系统代理已关闭，TUN 和多端口代理均在运行"
+                  width="1300"
+                  height="1000" /></a
+            ></noscript>
+            <figcaption>Windows 示例 · 系统代理与 TUN 可以独立开关，二者共用同一套规则。</figcaption>
+          </figure>
+          <h2 id="macos-service">在 Mac 上开关代理时，怎样避免重复输入密码？</h2>
+          <p>从 PortShunt 0.6.8 起，系统代理和 TUN 可以共用 macOS 网络服务。安装服务需要管理员确认，PortShunt 不保存密码。</p>
+          <ol>
+            <li>关闭系统代理和 TUN。若正通过代理下载文件，请等下载完成后再操作。</li>
+            <li>
+              打开「应用设置 → macOS
+              网络服务」，点击「安装服务」，按系统提示授权。安装会立即生效，无需再点右上角的「保存设置」。
+            </li>
+            <li>看到「服务已就绪」后，按需重新打开系统代理或 TUN。通过侧栏或菜单栏切换也无需重复授权。</li>
+          </ol>
+          <figure>
+            <a class="shot" href="../assets/settings.png?v=pair-083">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/settings-dark.png?v=pair-083" />
+                <img
+                  loading="lazy"
+                  src="../assets/settings.png?v=pair-083"
+                  alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪"
+                  width="1300"
+                  height="1000"
+                />
+              </picture> </a
+            ><noscript
+              ><a class="night-link shot" href="../assets/settings-dark.png?v=pair-083"
+                ><img
+                  loading="lazy"
+                  src="../assets/settings-dark.png?v=pair-083"
+                  alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪"
+                  width="1300"
+                  height="1000" /></a
+            ></noscript>
+            <figcaption>macOS 示例 · 网络服务已就绪时，右侧会显示「移除服务」。</figcaption>
+          </figure>
+          <p>
+            服务只接受安装用户和签名摘要匹配的应用。升级后如果显示「服务需要修复」，请先关闭两个开关，在同一位置点击「修复服务」并重新授权。如需恢复按次授权，关闭两个开关后点击「移除服务」。
+          </p>
+          <h2 id="check">怎么确认分流生效？</h2>
+          <p>
+            先用没有配置代理的应用发起新请求，打开「实时连接」核对目标、命中规则和出口。若规则命中
+            <code>DIRECT</code
+            >，直连就是预期结果。需要核对代理组时，切换到「全局」，换一个全局出口，再发起新请求。核对后切回原来的模式。
+          </p>
+          <p>
+            在「多端口代理」选两个节点，打开侧栏的「多端口代理」开关。把两个浏览器的 HTTP 或 SOCKS5 代理分别设为
+            <code>127.0.0.1:20001</code> 和
+            <code>127.0.0.1:20002</code
+            >，端口号以「已选节点」为准。切换系统代理组后，这两条线路仍使用各自的节点。不同节点可能共用公网 IP。
+          </p>
+          <p>
+            点击一条连接打开<a href="../assets/connection-detail.png?v=pair-083">连接详情</a
+            ><noscript><a class="night-link" href="../assets/connection-detail-dark.png?v=pair-083">连接详情</a></noscript
+            >。TUN 入口与系统代理共用规则内核，应用名标有「推断」时，仅表示目标与网卡记录匹配。无法确认来源时会显示「未识别」。
+          </p>
+          <h2 id="restore">切换网络或连接失败时怎么办？</h2>
+          <p>
+            系统入口会复检本地握手和 Xray
+            桥接。固定端口独立恢复，单个上游超时不会触发整组重启。若内核反复失去响应，重试频率会降低。在「多端口代理」可查看最近一次恢复时间。
+          </p>
+          <p>
+            先看「运行日志」。本机入口不响应时，在仪表盘或系统代理页重启内核。系统入口保持原端口，活动连接会重连。多端口代理可以单独重启。默认开启「唤醒后重连」，检测到约
+            30 秒以上的停顿时，会等待网络稳定后重建正在运行的规则内核。
+          </p>
+          <p>
+            若日志显示多个节点连接同一上游超时，请换一台不同服务器测试。重启无法恢复不可达的远端服务器。需要检查域名时，在设置中打开
+            DNS 查询记录并保存，可查看规则内核最近的解析结果、服务器和耗时，也可清理缓存。
+          </p>
+          <ol>
+            <li>
+              <strong>网卡显示「需检查」。</strong> 应用会复查并尝试重新绑定新网卡。若仍失败，请关闭
+              TUN，确认新网络可用，再重新开启，让 PortShunt 绑定新网卡。若同时运行其他 VPN，请检查默认路由是否冲突。
+            </li>
+            <li>
+              <strong>网卡已开启，但请求失败。</strong>
+              检查节点延迟、订阅到期时间和「运行日志」。在「订阅管理 → 资源与检查」检查集合与地理库。UDP
+              需要节点和上游网络支持。调整 IPv6 前请先关闭 TUN。
+            </li>
+            <li>
+              <strong>想恢复原有网络。</strong> 在「系统代理」或托盘菜单关闭
+              TUN。如果还启用了系统代理，也要单独关闭。完全退出应用会尝试释放网卡并恢复代理设置。如果仍无法联网，请检查系统代理是否仍指向本机，重新连接当前网络。
+            </li>
+          </ol>
+          <p>
+            启停 TUN
+            时，已运行的固定端口会短暂重连，节点与端口号保持不变。只切换代理组时无需重新授权。若只需为浏览器指定固定线路，可以单独使用多端口代理。
+          </p>
+          <p>
+            <a href="../browser-proxy/">配置固定端口</a>　<a href="../macos/">Mac 版安装与设置</a>　<a href="../providers/"
+              >检查外部集合与地理规则</a
+            >　<a href="../#download">下载 PortShunt</a>
+          </p>
+        </article>
+      </div>
     </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+      <a href="../en/" hreflang="en">English</a>
+      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
+      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues"
+        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
+        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+    </footer>
   </body>
 </html>

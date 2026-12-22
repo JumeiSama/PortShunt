@@ -21,7 +21,6 @@
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-083" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083a" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -32,83 +31,209 @@
         ]
       }
     </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
+    <script src="../site.js?v=atlas-1"></script>
   </head>
   <body>
+    <a class="skip" href="#main">跳到正文</a>
     <header>
-      <nav class="wrap">
-        <a class="logo" href="../"
-          ><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a
-        ><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
+          ><a href="../#faq">常见问题</a>
+          <details class="popup manuals">
+            <summary>
+              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
+            </summary>
+            <div class="popover">
+              <a href="../browser-proxy/">浏览器代理设置</a>
+              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
+              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="../macos/">Mac 安装与端口设置</a>
+              <a href="../tun/">TUN 设置与网络恢复</a>
+              <a href="../providers/" aria-current="page">外部集合与地理规则</a>
+            </div>
+          </details>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
+            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+          ></a>
+          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+        </div>
+        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
+            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="选择外观">
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </details>
+        <a class="navget" href="../#download">下载</a>
       </nav>
     </header>
-    <main class="guide-page">
-      <div class="kicker"><a href="../">PortShunt</a> / Clash 外部集合</div>
-      <h1>导入 Clash 外部集合<span>按地理规则分流</span></h1>
-      <p>
-        有些订阅打开后只有几个链接，没有节点列表。节点可能保存在
-        <code>proxy-providers</code> 指向的文件里，域名和 IP 网段则由
-        <code>rule-providers</code> 提供。PortShunt 可以读取这些集合，也可以把其中的单个节点加入固定端口。
-      </p>
-      <nav class="contents" aria-label="本页目录">
-        <a href="#route">如何选择订阅下载路线？</a>
-        <a href="#edit">编辑订阅规则和代理组</a>
-        <a href="#import">先导入，再检查配置</a>
-        <a href="#yaml">看懂一份带集合的 YAML</a>
-        <a href="#geo">什么时候需要下载地理库？</a>
-        <a href="#rules">规则没生效时，先检查这三处</a>
-      </nav>
-      <h2 id="route">如何选择订阅下载路线？</h2>
-      <p>添加订阅时可在链接旁选择「下载路线」。每条订阅单独保存，手动和定时刷新沿用同一选择。已有订阅可进入「编辑 → 基本信息」修改，保留原链接时不用重新下载。</p>
-      <ul>
-        <li><strong>直连</strong>适合首次安装、尚未配置代理，或订阅服务商只允许直连的情况。新添加的链接默认直连。应用会忽略系统及环境代理，TUN 和 VPN 仍可能接管流量。</li>
-        <li><strong>仅用代理</strong>使用当前系统或环境变量中匹配的 HTTP(S) 代理。没有匹配的代理、命中代理例外或连接失败时，下载会停止，不会改为直连。</li>
-        <li><strong>跟随系统</strong>按系统和环境配置下载。未配置代理或命中代理例外时会直连。旧版订阅升级后默认保留这种行为。</li>
-      </ul>
-      <p>此选项只影响订阅主链接。外部集合仍需可直连或有可用缓存，地理库独立下载。更改下载路线不会切换系统代理、改变节点出口或重新分配固定端口。</p>
-      <h2>刷新后为什么提示待重绑？</h2>
-      <p>订阅顺序和重名节点的自动编号可能变化。PortShunt 会核对账号、协议和传输配置。原节点被删除或新旧记录无法唯一对应时，固定端口会拒绝请求，备注和标签仍保留。请在「多端口代理」确认目标，避免把浏览器环境交给另一个账号。</p>
-      <p>0.8.2 修正了 Trojan 分享密码、VLESS 的 flow 和 XHTTP 的 REALITY 解析。若旧版未保存可用原文，刷新订阅或重新导入原始链接后再核对绑定。</p>
-      <h2 id="edit">编辑订阅规则和代理组</h2>
-      <p>在「订阅管理」找到目标订阅，点击「编辑」。<a href="../assets/subscription-info.png?v=glass-083">基本信息</a>只显示链接的主机名。需要替换时选择「更换链接」，下载和解析成功后才会更新。</p>
-      <ol>
-        <li>打开<a href="../assets/subscription-rules.png?v=glass-083">订阅规则</a>，选中现有条目或点「新建」。例如，选择「域名后缀」，填写 <code>example.org</code>，再选择代理策略。前置规则优先匹配，后置规则在订阅规则之后、兜底规则 <code>MATCH</code> 之前匹配。可拖动排序，也可用行尾菜单上下移动。</li>
-        <li>打开<a href="../assets/subscription-groups.png?v=glass-083">代理组</a>，填写组名，选择手动选择、自动测速、故障转移或负载均衡。点「选择成员」加入节点、其他代理组或代理集合。删除或改名之前，先调整仍指向该组的规则和成员。</li>
-        <li>每次保存当前页的整个区块。更新订阅时仍使用本地修改，服务商后来新增的同类条目不会自动合并。想重新跟随订阅时，请点「恢复订阅原值」，核对后保存。需要直接编辑规则原文或代理组 YAML 时，点「高级」。</li>
-      </ol>
-      <h2>订阅更新失败，还能编辑和导出吗？</h2>
-      <p>从「订阅管理 → 编辑」查看最近保存的文件、规则和代理组。进入<a href="../assets/subscription-file.png?v=glass-083">配置文件</a>，点击「导出文件」保存主文件。修改并保存远程订阅的主文件后，定时刷新会暂停，手动刷新时可确认覆盖并恢复。独立规则、代理组覆写和外部集合附件需单独保留。旧版缺少原文时会从已有数据重建，注释和部分选项可能缺失。文件可能含凭据，请勿公开分享。</p>
-      <p>若提示身份验证失败，先核对链接、服务期限和供应商要求的下载路线。收到网页时检查登录和跳转。更新失败不会用错误页覆盖本地副本。</p>
-      <h2 id="import">先导入，再检查配置</h2>
-      <ol>
-        <li>
-          打开「订阅管理」。使用远程订阅时粘贴链接。使用本地 YAML 时，展开「导入本地配置及附件」，把
-          <code>type: file</code> 引用的文件一起选入，附件名要与配置一致。
-        </li>
-        <li>
-          在「订阅管理 → 资源与检查」选择来源，检查各集合的更新时间和状态。打开「检查配置」可让内置 mihomo
-          检查生成的规则模式配置，无需占用固定端口。
-        </li>
-        <li>
-          进入「系统代理」，选中同一订阅和「规则」模式。展开代理组选择出口，开启系统代理或单独开启
-          TUN，再到「实时连接」查看请求命中的规则和线路。
-        </li>
-      </ol>
-      <p>导入、刷新和更换订阅链接时，界面会显示已等待的时间。外部集合较多时可能需要更久，遇到超时可检查网络后重试。删除订阅前请核对确认框中的节点与端口数量。系统代理或 TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。</p>
-      <figure>
-        <img
-          src="../assets/resources.png?v=glass-083"
-          width="1300"
-          height="1000"
-          alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
-        />
-        <figcaption>资源与检查 · 示例数据</figcaption>
-      </figure>
-      <h2 id="yaml">看懂一份带集合的 YAML</h2>
-      <p>
-        这份示例把远程节点加入「工作线路」组。办公域名通过该组连接，匹配中国域名或 IP
-        的请求直接连接，其他请求由工作线路处理。使用前请把两处示例网址换成自己的资源地址。
-      </p>
-      <pre><code>proxy-providers:
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Clash 外部集合</div>
+          <h1>导入 Clash 外部集合<span>按地理规则分流</span></h1>
+          <p>
+            有些订阅打开后只有几个链接，没有节点列表。节点可能保存在
+            <code>proxy-providers</code> 指向的文件里，域名和 IP 网段则由 <code>rule-providers</code> 提供。PortShunt
+            可以读取这些集合，也可以把其中的单个节点加入固定端口。
+          </p>
+        </div>
+        <nav class="contents" aria-label="本页目录">
+          <strong>本页目录</strong>
+          <a href="#route">如何选择订阅下载路线？</a>
+          <a href="#rebind">刷新后为什么提示待重绑？</a>
+          <a href="#edit">编辑订阅规则和代理组</a>
+          <a href="#export">订阅更新失败时编辑与导出</a>
+          <a href="#import">先导入，再检查配置</a>
+          <a href="#yaml">看懂一份带集合的 YAML</a>
+          <a href="#geo">什么时候需要下载地理库？</a>
+          <a href="#rules">规则没生效时，先检查这三处</a>
+        </nav>
+        <article class="prose">
+          <h2 id="route">如何选择订阅下载路线？</h2>
+          <p>
+            添加订阅时可在链接旁选择「下载路线」。每条订阅单独保存，手动和定时刷新沿用同一选择。已有订阅可进入「编辑 →
+            基本信息」修改，保留原链接时不用重新下载。
+          </p>
+          <ul>
+            <li>
+              <strong>直连</strong
+              >适合首次安装、尚未配置代理，或订阅服务商只允许直连的情况。新添加的链接默认直连。应用会忽略系统及环境代理，TUN 和
+              VPN 仍可能接管流量。
+            </li>
+            <li>
+              <strong>仅用代理</strong>使用当前系统或环境变量中匹配的 HTTP(S)
+              代理。没有匹配的代理、命中代理例外或连接失败时，下载会停止，不会改为直连。
+            </li>
+            <li>
+              <strong>跟随系统</strong>按系统和环境配置下载。未配置代理或命中代理例外时会直连。旧版订阅升级后默认保留这种行为。
+            </li>
+          </ul>
+          <p>
+            此选项只影响订阅主链接。外部集合仍需可直连或有可用缓存，地理库独立下载。更改下载路线不会切换系统代理、改变节点出口或重新分配固定端口。
+          </p>
+          <h2 id="rebind">刷新后为什么提示待重绑？</h2>
+          <p>
+            订阅顺序和重名节点的自动编号可能变化。PortShunt
+            会核对账号、协议和传输配置。原节点被删除或新旧记录无法唯一对应时，固定端口会拒绝请求，备注和标签仍保留。请在「多端口代理」确认目标，避免把浏览器环境交给另一个账号。
+          </p>
+          <p>
+            0.8.2 修正了 Trojan 分享密码、VLESS 的 flow 和 XHTTP 的 REALITY
+            解析。若旧版未保存可用原文，刷新订阅或重新导入原始链接后再核对绑定。
+          </p>
+          <h2 id="edit">编辑订阅规则和代理组</h2>
+          <p>
+            在「订阅管理」找到目标订阅，点击「编辑」。<a href="../assets/subscription-info.png?v=pair-083">基本信息</a
+            ><noscript><a class="night-link" href="../assets/subscription-info-dark.png?v=pair-083">基本信息</a></noscript
+            >只显示链接的主机名。需要替换时选择「更换链接」，下载和解析成功后才会更新。
+          </p>
+          <ol>
+            <li>
+              打开<a href="../assets/subscription-rules.png?v=pair-083">订阅规则</a
+              ><noscript><a class="night-link" href="../assets/subscription-rules-dark.png?v=pair-083">订阅规则</a></noscript
+              >，选中现有条目或点「新建」。例如，选择「域名后缀」，填写
+              <code>example.org</code>，再选择代理策略。前置规则优先匹配，后置规则在订阅规则之后、兜底规则
+              <code>MATCH</code> 之前匹配。可拖动排序，也可用行尾菜单上下移动。
+            </li>
+            <li>
+              打开<a href="../assets/subscription-groups.png?v=pair-083">代理组</a
+              ><noscript><a class="night-link" href="../assets/subscription-groups-dark.png?v=pair-083">代理组</a></noscript
+              >，填写组名，选择手动选择、自动测速、故障转移或负载均衡。点「选择成员」加入节点、其他代理组或代理集合。删除或改名之前，先调整仍指向该组的规则和成员。
+            </li>
+            <li>
+              每次保存当前页的整个区块。更新订阅时仍使用本地修改，服务商后来新增的同类条目不会自动合并。想重新跟随订阅时，请点「恢复订阅原值」，核对后保存。需要直接编辑规则原文或代理组
+              YAML 时，点「高级」。
+            </li>
+          </ol>
+          <h2 id="export">订阅更新失败，还能编辑和导出吗？</h2>
+          <p>
+            从「订阅管理 → 编辑」查看最近保存的文件、规则和代理组。进入<a href="../assets/subscription-file.png?v=pair-083"
+              >配置文件</a
+            ><noscript><a class="night-link" href="../assets/subscription-file-dark.png?v=pair-083">配置文件</a></noscript
+            >，点击「导出文件」保存主文件。修改并保存远程订阅的主文件后，定时刷新会暂停，手动刷新时可确认覆盖并恢复。独立规则、代理组覆写和外部集合附件需单独保留。旧版缺少原文时会从已有数据重建，注释和部分选项可能缺失。文件可能含凭据，请勿公开分享。
+          </p>
+          <p>
+            若提示身份验证失败，先核对链接、服务期限和供应商要求的下载路线。收到网页时检查登录和跳转。更新失败不会用错误页覆盖本地副本。
+          </p>
+          <h2 id="import">先导入，再检查配置</h2>
+          <ol>
+            <li>
+              打开「订阅管理」。使用远程订阅时粘贴链接。使用本地 YAML 时，展开「导入本地配置及附件」，把
+              <code>type: file</code> 引用的文件一起选入，附件名要与配置一致。
+            </li>
+            <li>
+              在「订阅管理 → 资源与检查」选择来源，检查各集合的更新时间和状态。打开「检查配置」可让内置 mihomo
+              检查生成的规则模式配置，无需占用固定端口。
+            </li>
+            <li>
+              进入「系统代理」，选中同一订阅和「规则」模式。展开代理组选择出口，开启系统代理或单独开启
+              TUN，再到「实时连接」查看请求命中的规则和线路。
+            </li>
+          </ol>
+          <p>
+            导入、刷新和更换订阅链接时，界面会显示已等待的时间。外部集合较多时可能需要更久，遇到超时可检查网络后重试。删除订阅前请核对确认框中的节点与端口数量。系统代理或
+            TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。
+          </p>
+          <figure>
+            <a class="shot" href="../assets/resources.png?v=pair-083">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/resources-dark.png?v=pair-083" />
+                <img
+                  loading="lazy"
+                  src="../assets/resources.png?v=pair-083"
+                  alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
+                  width="1300"
+                  height="1000"
+                />
+              </picture> </a
+            ><noscript
+              ><a class="night-link shot" href="../assets/resources-dark.png?v=pair-083"
+                ><img
+                  loading="lazy"
+                  src="../assets/resources-dark.png?v=pair-083"
+                  alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
+                  width="1300"
+                  height="1000" /></a
+            ></noscript>
+            <figcaption>资源与检查 · 示例数据</figcaption>
+          </figure>
+          <h2 id="yaml">看懂一份带集合的 YAML</h2>
+          <p>
+            这份示例把远程节点加入「工作线路」组。办公域名通过该组连接，匹配中国域名或 IP
+            的请求直接连接，其他请求由工作线路处理。使用前请把两处示例网址换成自己的资源地址。
+          </p>
+          <pre><code>proxy-providers:
   office:
     type: http
     url: https://example.org/nodes.yaml
@@ -129,45 +254,60 @@ rules:
   - GEOSITE,cn,DIRECT
   - GEOIP,CN,DIRECT,no-resolve
   - MATCH,工作线路</code></pre>
-      <p>
-        上面的 <code>domains.yaml</code> 需要包含 <code>payload</code> 列表，例如
-        <code>payload: ['+.example.org']</code>。纯文本列表请选择 <code>text</code>。二进制 MRS 支持
-        <code>domain</code> 和 <code>ipcidr</code>，组合规则请使用 <code>classical</code> 的 YAML
-        或文本格式。
-      </p>
-      <h2 id="geo">什么时候需要下载地理库？</h2>
-      <p>
-        <strong>GEOSITE</strong> 匹配域名分类，<strong>GEOIP</strong> 匹配 IP 所属国家或地区，<strong
-          >IP-ASN</strong
-        >
-        匹配网络的自治系统编号。应用在首次用到对应规则时下载并校验数据库。已有缓存时可以离线加载。需要定期更新可在「应用设置」开启「每日更新地理库」。
-      </p>
-      <p>如果订阅卡片提示缺少地理库，可以先用固定端口，或将系统代理切到全局模式。节点和规则均已保留。请在网络恢复后进入「订阅管理 → 资源与检查」，下载卡片列出的数据库，再点击「检查配置」。无需重新添加订阅。</p>
-      <p>地理库下载会使用已配置的系统代理，并在主下载源失败时尝试同一项目的 GitHub Release。每个文件都需通过 SHA-256 校验。订阅中的外部规则集和代理集仍需能直接访问或有可用缓存。</p>
-      <h2 id="rules">规则没生效时，先检查这三处</h2>
-      <ol>
-        <li>
-          <strong>入口。</strong> 固定端口始终走选中的单个节点。系统代理与 TUN
-          共用上面的分流规则，需要选择「规则」模式。
-        </li>
-        <li>
-          <strong>顺序。</strong>
-          系统自定义规则优先，然后是当前订阅覆写，最后是订阅原始规则。第一条匹配的规则决定出口，<code
-            >MATCH</code
-          >
-          通常放在最后。
-        </li>
-        <li>
-          <strong>资源。</strong> 显示「更新失败 ·
-          使用缓存」表示当前仍在使用上次可用版本。单独更新该集合，核对地址、格式和附件后，再运行配置检查。检查通过后还需测试节点连通性。
-        </li>
-      </ol>
-      <p>
-        <a href="../browser-proxy/">了解固定端口设置</a>　<a href="../clash-multiple-nodes/">跨订阅选择节点</a>　<a href="../tun/">TUN 与网络恢复</a>　<a
-          href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md"
-          >查看完整功能与限制</a
-        >
-      </p>
+          <p>
+            上面的 <code>domains.yaml</code> 需要包含 <code>payload</code> 列表，例如
+            <code>payload: ['+.example.org']</code>。纯文本列表请选择 <code>text</code>。二进制 MRS 支持 <code>domain</code> 和
+            <code>ipcidr</code>，组合规则请使用 <code>classical</code> 的 YAML 或文本格式。
+          </p>
+          <h2 id="geo">什么时候需要下载地理库？</h2>
+          <p>
+            <strong>GEOSITE</strong> 匹配域名分类，<strong>GEOIP</strong> 匹配 IP 所属国家或地区，<strong>IP-ASN</strong>
+            匹配网络的自治系统编号。应用在首次用到对应规则时下载并校验数据库。已有缓存时可以离线加载。需要定期更新可在「应用设置」开启「每日更新地理库」。
+          </p>
+          <p>
+            如果订阅卡片提示缺少地理库，可以先用固定端口，或将系统代理切到全局模式。节点和规则均已保留。请在网络恢复后进入「订阅管理
+            → 资源与检查」，下载卡片列出的数据库，再点击「检查配置」。无需重新添加订阅。
+          </p>
+          <p>
+            地理库下载会使用已配置的系统代理，并在主下载源失败时尝试同一项目的 GitHub Release。每个文件都需通过 SHA-256
+            校验。订阅中的外部规则集和代理集仍需能直接访问或有可用缓存。
+          </p>
+          <h2 id="rules">规则没生效时，先检查这三处</h2>
+          <ol>
+            <li>
+              <strong>入口。</strong> 固定端口始终走选中的单个节点。系统代理与 TUN 共用上面的分流规则，需要选择「规则」模式。
+            </li>
+            <li>
+              <strong>顺序。</strong>
+              系统自定义规则优先，然后是当前订阅覆写，最后是订阅原始规则。第一条匹配的规则决定出口，<code>MATCH</code>
+              通常放在最后。
+            </li>
+            <li>
+              <strong>资源。</strong> 显示「更新失败 ·
+              使用缓存」表示当前仍在使用上次可用版本。单独更新该集合，核对地址、格式和附件后，再运行配置检查。检查通过后还需测试节点连通性。
+            </li>
+          </ol>
+          <p>
+            <a href="../browser-proxy/">了解固定端口设置</a>　<a href="../clash-multiple-nodes/">跨订阅选择节点</a>　<a
+              href="../tun/"
+              >TUN 与网络恢复</a
+            >　<a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">查看完整功能与限制</a>
+          </p>
+        </article>
+      </div>
     </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+      <a href="../en/" hreflang="en">English</a>
+      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
+      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues"
+        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
+        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+    </footer>
   </body>
 </html>

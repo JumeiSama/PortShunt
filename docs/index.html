@@ -27,8 +27,6 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="stylesheet" href="site.css?v=glass-083a" />
-    <link rel="stylesheet" href="assets/glass.css?v=glass-083" />
     <meta name="robots" content="max-image-preview:large" />
     <meta property="og:image:alt" content="PortShunt 多端口代理的固定端口与系统出口" />
     <script type="application/ld+json">
@@ -67,260 +65,360 @@
         ]
       }
     </script>
+    <link id="site-style" rel="stylesheet" href="site.css?v=atlas-1" />
+    <script src="site.js?v=atlas-1"></script>
   </head>
-  <body class="home">
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
     <header>
-      <nav class="wrap">
-        <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a>
-        <button id="menu" aria-expanded="false" aria-controls="links">菜单</button>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#close" /></svg>
+        </button>
         <div class="links" id="links">
-          <a href="#demo">分流演示</a><a href="#features">功能预览</a><a href="#guide">快速上手</a>
-          <a href="browser-proxy/">浏览器设置</a><a href="#faq">常见问题</a>
+          <a href="#features">功能预览</a><a href="#demo">分流演示</a><a href="#guide">快速上手</a><a href="#faq">常见问题</a>
+          <details class="popup manuals">
+            <summary>
+              使用指南<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#caret" /></svg>
+            </summary>
+            <div class="popover">
+              <a href="browser-proxy/">浏览器代理设置</a>
+              <a href="clash-multiple-nodes/">同时使用多个 Clash 节点</a>
+              <a href="multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="macos/">Mac 安装与端口设置</a>
+              <a href="tun/">TUN 设置与网络恢复</a>
+              <a href="providers/">外部集合与地理规则</a>
+            </div>
+          </details>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
+            >GitHub<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#out" /></svg
+          ></a>
+          <div class="mobile-lang"><a class="language" href="en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
         </div>
-        <a class="repo" href="https://github.com/JumeiSama/PortShunt">GitHub ↗</a>
-        <a class="language" href="en/" hreflang="en" aria-label="English">EN</a>
+        <a class="language" href="en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#light" /></svg
+            ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="选择外观">
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#system" /></svg>跟随系统<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#light" /></svg>浅色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#dark" /></svg>深色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </details>
         <a class="navget" href="#download">下载</a>
       </nav>
     </header>
-    <main>
-      <section class="hero" aria-labelledby="headline">
-        <div class="wrap hero-layout">
-          <div class="hero-copy">
-            <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.3">
-              PortShunt 0.8.3 <span>发行说明 ↗</span>
-            </a>
-            <h1 id="headline">一个节点，<span>一个端口。</span></h1>
-            <p>用 PortShunt（原 PortWeaver）给每个浏览器环境分配独立的 HTTP 或 SOCKS5 端口。切换系统线路时，固定端口仍走原来的节点。</p>
-            <div class="actions">
-              <a class="cta" href="#download">免费下载</a>
-              <a class="secondary" href="#demo">体验分流 <span aria-hidden="true">↓</span></a>
-            </div>
-            <div class="platforms">Windows x64　/　macOS Apple Silicon</div>
-          </div>
-          <figure class="showcase">
-            <div id="previewModes" class="optics" hidden></div>
-            <a href="assets/dashboard.png?v=glass-083" aria-label="查看仪表盘大图（示例数据）">
-              <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png?v=glass-083" />
-                <img src="assets/dashboard.png?v=glass-083" alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002" width="1300" height="1000" fetchpriority="high" />
-              </picture>
-            </a>
-            <figcaption>界面使用示例数据 <a href="#features">查看功能预览 ↘</a></figcaption>
-          </figure>
-        </div>
-      </section>
-      <section id="demo" aria-label="多端口代理分流演示">
-        <div class="scene">
-          <div class="wrap canvas">
-            <div class="story">
-              <div class="kicker">交互演示 · 仅在此页面模拟</div>
-              <noscript
-                ><p>
-                  系统应用可换线，两个浏览器分别固定使用香港和东京。开启 TUN
-                  后，其他应用也能使用系统分流规则。
-                </p>
-                <style>
-                  .stepper,
-                  .switch,
-                  #hint,
-                  #copy {
-                    display: none;
-                  }
-                </style></noscript
-              >
-              <h2 id="sceneTitle">两个浏览器，两条线路。</h2>
-              <p id="sceneCopy">从不同订阅里各选一个节点，让浏览器 A 和 B 使用各自的本地端口。</p>
-              <div class="stepper" role="group" aria-label="演示步骤">
-                <button aria-pressed="true">分配端口</button
-                ><button aria-pressed="false">切换出口</button
-                ><button aria-pressed="false">启用 TUN</button>
-              </div>
-            </div>
-            <div class="sandbox">
-              <div class="board" data-stage="0">
-                <div class="lane sys">
-                  <div class="source">
-                    <i
-                      ><svg viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10" />
-                        <ellipse cx="12" cy="12" rx="4" ry="10" />
-                        <path d="M2 12h20" /></svg></i
-                    ><b id="source">系统应用</b>
-                  </div>
-                  <div class="track"><i></i><span class="packet" aria-hidden="true"></span><code id="via">代理组</code></div>
-                  <div class="dest">
-                    <strong id="exit">新加坡 03</strong><small class="sysLabel">可切换</small>
-                  </div>
-                </div>
-                <div class="lane mint">
-                  <div class="source"><i>A</i><b>浏览器 A</b></div>
-                  <div class="track"><i></i><code>20001</code></div>
-                  <div class="dest"><strong>香港 01</strong><small>固定节点</small></div>
-                </div>
-                <div class="lane lilac">
-                  <div class="source"><i>B</i><b>浏览器 B</b></div>
-                  <div class="track"><i></i><code>20002</code></div>
-                  <div class="dest"><strong>东京 02</strong><small>固定节点</small></div>
-                </div>
-              </div>
-              <div class="switch">
-                <div id="demoTun" class="optics"></div>
-                <span>系统出口</span>
-                <div id="routes" role="group" aria-label="模拟系统代理出口">
-                  <button aria-pressed="true">新加坡</button><button aria-pressed="false">伦敦</button
-                  ><button aria-pressed="false">直连</button>
-                </div>
-              </div>
-              <p id="hint" aria-live="polite">交互演示 · 试着切换系统出口，观察两个固定端口。</p>
-            </div>
+    <main id="main">
+      <section class="wrap hero" aria-labelledby="headline">
+        <div class="intro">
+          <a class="version" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.3"
+            >PortShunt 0.8.3
+            <span
+              >发行说明 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg></span
+          ></a>
+          <h1 id="headline">一个节点，<br />一个端口</h1>
+          <p>
+            用 PortShunt（原 PortWeaver）给每个浏览器环境分配独立的 HTTP 或 SOCKS5
+            端口。切换系统线路时，固定端口仍走原来的节点。
+          </p>
+          <div class="actions">
+            <a class="cta" href="#download"
+              ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#down" /></svg>免费下载</a
+            >
+            <a class="secondary" href="#demo"
+              >试试分流<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+            ></a>
           </div>
         </div>
-      </section>
-      <section class="tunnel">
-        <div class="wrap split">
-          <div>
-            <div class="kicker">TUN 虚拟网卡</div>
-            <h2>没有代理选项，<br /><span>也能按规则分流。</span></h2>
-            <p>
-              在「系统代理」中单独开启
-              TUN，让不读取系统代理的应用也使用同一套代理组和规则。macOS 用户可在应用设置中授权安装网络服务，之后开关系统代理和 TUN 无需重复输入密码。
-            </p>
-            <a class="text-link" href="tun/">查看 TUN 设置与恢复指南 ↗</a>
+        <figure class="atlas" aria-label="分流示例，浏览器 A 通过端口 20001 连接香港，浏览器 B 通过端口 20002 连接东京。">
+          <div class="land" aria-hidden="true"></div>
+          <svg class="paths" aria-hidden="true" viewBox="0 0 680 440" fill="none">
+            <g class="a">
+              <path d="M126 120 C310 120 295 226 481 226" />
+              <circle cx="126" cy="120" r="5" />
+              <circle cx="481" cy="226" r="7" />
+            </g>
+            <g class="b">
+              <path class="bridge" d="M126 320 C316 320 307 142 573 142" />
+              <path d="M126 320 C316 320 307 142 573 142" />
+              <circle cx="126" cy="320" r="5" />
+              <circle cx="573" cy="142" r="7" />
+            </g>
+          </svg>
+          <div class="port a" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#browser" /></svg><span>浏览器 A<b>20001</b></span>
           </div>
-          <figure>
-            <img
-              loading="lazy"
-              src="assets/system.png?v=glass-083"
-              width="1300"
-              height="1000"
-              alt="PortShunt 的系统代理和 TUN 独立开关，示例中关闭系统代理，保持虚拟网卡与固定端口运行"
-            />
-          </figure>
-        </div>
+          <div class="port b" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#browser" /></svg><span>浏览器 B<b>20002</b></span>
+          </div>
+          <span class="city a" aria-hidden="true">香港</span>
+          <span class="city b" aria-hidden="true">东京</span>
+        </figure>
       </section>
-      <section class="wrap section" id="features">
-        <div class="kicker">PortShunt 0.8.3 · 功能预览</div>
-        <h2>查看每个端口的节点、延迟和用量</h2>
-        <p class="lede">
-          收起侧栏，为节点列表留出更多空间。打开仪表盘，核对系统出口与各个固定端口，再沿着同一条时间轴查看上下行速率。
-        </p>
-        <div class="tour">
+      <section class="wrap showcase" id="features" aria-labelledby="previews">
+        <h2 id="previews" class="sr">功能预览，查看每个端口的节点、延迟和用量</h2>
+        <div class="toolbar">
           <div id="tabs" role="group" aria-label="功能预览">
-            <button data-image="ports" aria-pressed="true">
-              <b>多端口代理</b><span>按订阅展开、搜索和跨组勾选节点。加入时分配端口，移出时释放。</span>
+            <button data-image="dashboard" aria-pressed="true">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#dashboard" /></svg><b>仪表盘</b
+              ><span hidden>核对系统出口和固定端口。将指针移到曲线上，对照同一时刻的上传和下载速率。</span>
             </button>
-            <button data-image="dashboard" aria-pressed="false">
-              <b>仪表盘</b><span>核对系统出口和固定端口。将指针移到曲线上，对照同一时刻的上传和下载速率。</span>
+            <button data-image="ports" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ports" /></svg><b>多端口代理</b
+              ><span hidden>按订阅展开、搜索和跨组勾选节点。加入时分配端口，移出时释放。</span>
             </button>
             <button data-image="system" aria-pressed="false">
-              <b>系统代理</b><span>用准星定位当前节点，只打开所在组。可自定义测速网址，对比统一延迟与首次请求。</span>
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#world" /></svg><b>系统代理</b
+              ><span hidden>用准星定位当前节点，只打开所在组。可自定义测速网址，对比统一延迟与首次请求。</span>
             </button>
-            <button data-image="rules" aria-pressed="false">
-              <b>系统规则</b><span>自定义规则优先匹配，可丢弃连接，也可指定当前订阅的代理组。</span>
-            </button>
-            <button data-image="subscriptions" aria-pressed="false">
-              <b>订阅管理</b><span>在「基本信息」更换链接或选择下载路线。在「配置文件」查看并导出本地副本。</span>
-            </button>
-            <button data-image="subscription-rules" aria-pressed="false">
-              <b>订阅规则</b><span>选择匹配条件和代理策略，拖动调整顺序。后置规则排在 MATCH 之前。</span>
-            </button>
-            <button data-image="subscription-groups" aria-pressed="false">
-              <b>代理组</b><span>搜索并选择节点、其他组和代理集合，设置健康检查和测速间隔。</span>
-            </button>
-            <button data-image="resources" aria-pressed="false">
-              <b>资源与检查</b><span>在订阅管理中刷新集合、检查配置，按需下载 GEOIP、GEOSITE 和 ASN 数据库。</span>
-            </button>
-            <button data-image="connections" aria-pressed="false">
-              <b>实时连接</b><span>按应用、端口或目标搜索，筛选 TCP 和 UDP。鼠标移入列表暂停刷新，移开后继续。</span>
-            </button>
-            <button data-image="connection-detail" aria-pressed="false">
-              <b>连接详情</b><span>点击连接查看进程、入口、命中规则和完整线路，复制域名、IP 或连接摘要。</span>
-            </button>
-            <button data-image="history" aria-pressed="false">
-              <b>历史流量</b><span>查看今日、本周或本月的流量趋势，按应用、节点、订阅和固定端口查看排行。</span>
-            </button>
-            <button data-image="logs" aria-pressed="false">
-              <b>运行日志</b><span>按时分秒查看应用、端口和代理组，支持暂停、筛选和清除。</span>
-            </button>
-            <button data-image="shortcuts" aria-pressed="false">
-              <b>全局快捷键</b><span>为常用操作设置组合键。即使主窗口已隐藏，也能切换模式、显示窗口或测试端口延迟。</span>
-            </button>
-            <button data-image="settings" aria-pressed="false">
-              <b>应用设置</b><span>用顶栏按钮切换浅色和深色。在「界面主题」中还可选择跟随系统、绿色或纯黑色。</span>
-            </button>
+            <details class="popup more">
+              <summary>
+                <span>更多</span><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#caret" /></svg>
+              </summary>
+              <div class="popover">
+                <button data-image="rules" aria-pressed="false">
+                  <b>系统规则</b><span hidden>自定义规则优先匹配，可丢弃连接，也可指定当前订阅的代理组。</span>
+                </button>
+                <button data-image="subscriptions" aria-pressed="false">
+                  <b>订阅管理</b><span hidden>在「基本信息」更换链接或选择下载路线。在「配置文件」查看并导出本地副本。</span>
+                </button>
+                <button data-image="subscription-rules" aria-pressed="false">
+                  <b>订阅规则</b><span hidden>选择匹配条件和代理策略，拖动调整顺序。后置规则排在 MATCH 之前。</span>
+                </button>
+                <button data-image="subscription-groups" aria-pressed="false">
+                  <b>代理组</b><span hidden>搜索并选择节点、其他组和代理集合，设置健康检查和测速间隔。</span>
+                </button>
+                <button data-image="resources" aria-pressed="false">
+                  <b>资源与检查</b><span hidden>在订阅管理中刷新集合、检查配置，按需下载 GEOIP、GEOSITE 和 ASN 数据库。</span>
+                </button>
+                <button data-image="connections" aria-pressed="false">
+                  <b>实时连接</b><span hidden>按应用、端口或目标搜索，筛选 TCP 和 UDP。鼠标移入列表暂停刷新，移开后继续。</span>
+                </button>
+                <button data-image="connection-detail" aria-pressed="false">
+                  <b>连接详情</b><span hidden>点击连接查看进程、入口、命中规则和完整线路，复制域名、IP 或连接摘要。</span>
+                </button>
+                <button data-image="history" aria-pressed="false">
+                  <b>历史流量</b><span hidden>查看今日、本周或本月的流量趋势，按应用、节点、订阅和固定端口查看排行。</span>
+                </button>
+                <button data-image="logs" aria-pressed="false">
+                  <b>运行日志</b><span hidden>按时分秒查看应用、端口和代理组，支持暂停、筛选和清除。</span>
+                </button>
+                <button data-image="shortcuts" aria-pressed="false">
+                  <b>全局快捷键</b
+                  ><span hidden>为常用操作设置组合键。即使主窗口已隐藏，也能切换模式、显示窗口或测试端口延迟。</span>
+                </button>
+                <button data-image="settings" aria-pressed="false">
+                  <b>应用设置</b><span hidden>用顶栏按钮切换浅色和深色。在「界面主题」中还可选择跟随系统、绿色或纯黑色。</span>
+                </button>
+              </div>
+            </details>
           </div>
-          <figure>
-            <p id="featureCopy" aria-live="polite"></p>
-            <a id="full" href="assets/ports.png?v=glass-083" target="_blank" rel="noopener"
-              ><img
+          <a id="zoom" href="assets/dashboard.png?v=pair-083" aria-label="查看大图"
+            ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#zoom" /></svg><span>查看大图</span></a
+          >
+        </div>
+        <figure>
+          <a id="full" class="shot" href="assets/dashboard.png?v=pair-083">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png?v=pair-083" />
+              <img
+                id="screen"
+                fetchpriority="high"
+                src="assets/dashboard.png?v=pair-083"
+                alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002"
                 width="1300"
                 height="1000"
-                id="screen"
-                loading="lazy"
-                src="assets/ports.png?v=glass-083"
-                alt="PortShunt 多端口代理界面"
-            /></a>
-            <figcaption>
-              <span id="caption">多端口代理 · 0.8.3 · 示例数据</span>
-              <a href="assets/ports.png?v=glass-083" target="_blank" rel="noopener" id="zoom">查看大图 ↗</a>
-            </figcaption>
-          </figure>
+              />
+            </picture> </a
+          ><noscript
+            ><a class="night-link shot" href="assets/dashboard-dark.png?v=pair-083"
+              ><img
+                fetchpriority="high"
+                src="assets/dashboard-dark.png?v=pair-083"
+                alt="PortShunt 多端口代理仪表盘，香港节点使用 20001，东京节点使用 20002"
+                width="1300"
+                height="1000" /></a
+          ></noscript>
+          <figcaption>
+            <span id="featureCopy" aria-live="polite"
+              >核对系统出口和固定端口。将指针移到曲线上，对照同一时刻的上传和下载速率。</span
+            >
+            <span id="caption">界面使用示例数据</span>
+          </figcaption>
+        </figure>
+      </section>
+      <section class="band" id="demo">
+        <div class="wrap split">
+          <div class="story">
+            <div class="eyebrow">
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#route" /></svg>分流演示
+            </div>
+            <h2 id="sceneTitle">两个浏览器，两条线路</h2>
+            <p id="sceneCopy">
+              浏览器 A 通过端口 20001 连接香港，浏览器 B 通过 20002 连接东京。试着切换系统出口，看看哪条线路会变。
+            </p>
+            <div class="stepper" role="group" aria-label="演示步骤">
+              <button aria-pressed="true">分配端口</button>
+              <button aria-pressed="false">切换出口</button>
+              <button aria-pressed="false">启用 TUN</button>
+            </div>
+          </div>
+          <div class="board">
+            <div class="lane a">
+              <strong
+                ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#browser" /></svg><span>浏览器 A</span></strong
+              >
+              <div class="track"><code>20001</code></div>
+              <span>香港 01</span>
+            </div>
+            <div class="lane b">
+              <strong
+                ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#browser" /></svg><span>浏览器 B</span></strong
+              >
+              <div class="track"><code>20002</code></div>
+              <span>东京 02</span>
+            </div>
+            <div class="lane sys">
+              <strong
+                ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#world" /></svg
+                ><span id="source">系统应用</span></strong
+              >
+              <div class="track"><code id="via">代理组</code></div>
+              <span id="exit">新加坡 03</span>
+            </div>
+            <div class="switch">
+              <div id="routes" role="group" aria-label="切换系统出口">
+                <button aria-pressed="true">新加坡</button>
+                <button aria-pressed="false">伦敦</button>
+                <button aria-pressed="false">直连</button>
+              </div>
+              <button id="demoTun" role="switch" aria-checked="false">TUN<i></i></button>
+            </div>
+            <p id="hint" aria-live="polite">仅在本页模拟，不会更改你的网络设置。</p>
+          </div>
         </div>
       </section>
-      <section id="guide">
-        <div class="wrap section">
-          <div class="kicker">快速上手</div>
-          <h2>如何用 Clash 订阅同时运行多个节点？</h2>
-          <div class="steps">
-            <article>
-              <em>01</em>
-              <h3>导入订阅</h3>
-              <p>打开「订阅管理」，粘贴订阅链接或选择本地配置。也可以在「多端口代理」直接导入分享链接。</p>
-            </article>
-            <article>
-              <em>02</em>
-              <h3>挑选节点</h3>
-              <p>
-                进入「多端口代理 →
-                全部节点」，展开订阅组，勾选需要的线路，点击「加入端口」。在「已选节点」确认地址，打开侧栏下方的「多端口代理」开关。
-              </p>
-            </article>
-            <article>
-              <em>03</em>
-              <h3>填入浏览器</h3>
-              <p>
-                在每个浏览器环境中选 HTTP 或
-                SOCKS5，填入本机地址和对应端口。下方示例请换成应用显示的实际端口。
-              </p>
-            </article>
-          </div>
-          <div class="example">
-            <span>浏览器 A</span><code>SOCKS5</code><code>127.0.0.1</code><code>20001</code
-            ><button id="copy" aria-live="polite">复制示例地址</button>
-          </div>
-          <p class="aside">
-            <a href="browser-proxy/">指纹浏览器代理设置</a>　<a href="clash-multiple-nodes/">跨订阅使用多个 Clash 节点</a>　<a href="macos/">Mac 安装与端口设置</a><br />
-            只需要系统代理时，在「系统代理」选择订阅和模式，打开侧栏下方的「系统代理」开关即可，无需分配固定端口。
+      <section class="wrap setup section" id="guide">
+        <div class="eyebrow">快速上手</div>
+        <h2>如何用 Clash 订阅同时运行多个节点？</h2>
+        <div class="steps">
+          <article>
+            <em>01</em>
+            <h3>导入订阅</h3>
+            <p>打开「订阅管理」，粘贴订阅链接或选择本地配置。也可以在「多端口代理」直接导入分享链接。</p>
+          </article>
+          <article>
+            <em>02</em>
+            <h3>挑选节点</h3>
+            <p>
+              进入「多端口代理 →
+              全部节点」，展开订阅组，勾选需要的线路，点击「加入端口」。在「已选节点」确认地址，打开侧栏下方的「多端口代理」开关。
+            </p>
+          </article>
+          <article>
+            <em>03</em>
+            <h3>填入浏览器</h3>
+            <p>在每个浏览器环境中选 HTTP 或 SOCKS5，填入本机地址和对应端口。下方示例请换成应用显示的实际端口。</p>
+          </article>
+        </div>
+        <div class="example">
+          <strong
+            ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#browser" /></svg>浏览器 A</strong
+          ><code>SOCKS5</code><code>127.0.0.1</code><code>20001</code>
+          <button id="copy" aria-live="polite">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#copy" /></svg><span>复制示例地址</span>
+          </button>
+        </div>
+        <p>只需要系统代理时，在「系统代理」选择订阅和模式，打开侧栏下方的「系统代理」开关即可，无需分配固定端口。</p>
+        <div class="tun-note">
+          <h3>没有代理选项，也能按规则分流</h3>
+          <p>
+            在<a href="assets/system.png?v=pair-083">「系统代理」</a
+            ><noscript><a class="night-link" href="assets/system-dark.png?v=pair-083">「系统代理」</a></noscript
+            >中单独开启 TUN 虚拟网卡，让不读取系统代理的应用也使用同一套代理组和规则。macOS
+            用户可在应用设置中授权安装网络服务，之后开关系统代理和 TUN 无需重复输入密码。
           </p>
         </div>
+        <nav class="directory" aria-label="设置指南">
+          <a href="browser-proxy/"
+            >指纹浏览器代理设置<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="clash-multiple-nodes/"
+            >跨订阅使用多个 Clash 节点<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="macos/"
+            >Mac 安装与端口设置<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="tun/"
+            >TUN 设置与恢复指南<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="providers/"
+            >外部集合与地理规则<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+          <a href="multiportproxy/"
+            >旧版配置迁移指南<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
+        </nav>
       </section>
       <section class="wrap section faq" id="faq">
         <div>
-          <h2>多端口代理<br />常见问题</h2>
-          <a class="text-link" href="multiportproxy/">旧版配置迁移指南 ↗</a>
+          <h2>多端口代理常见问题</h2>
+          <a class="text-link" href="multiportproxy/"
+            >旧版配置迁移指南 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+          ></a>
         </div>
         <div>
           <details>
             <summary>PortShunt、PortWeaver 和 MultiPortProxy 有什么关系？</summary>
-            <p>PortWeaver 是基于 MultiPortProxy 开发的衍生项目。PortShunt 是我们用 Rust 独立重写的后续版本，沿用一个节点一个端口的用法。老用户可先备份订阅和端口对应表，再按版本迁移。<a class="text-link" href="multiportproxy/">查看各版本迁移步骤 ↗</a></p>
+            <p>
+              PortWeaver 是基于 MultiPortProxy 开发的衍生项目。PortShunt 是我们用 Rust
+              独立重写的后续版本，沿用一个节点一个端口的用法。老用户可先备份订阅和端口对应表，再按版本迁移。<a
+                class="text-link"
+                href="multiportproxy/"
+                >查看各版本迁移步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
+            </p>
           </details>
           <details>
             <summary>两个浏览器怎样同时使用不同的代理节点？</summary>
-            <p>多端口代理让同一台电脑同时提供多个本地代理入口。比如把浏览器 A 设为 127.0.0.1 的 20001 端口，浏览器 B 设为 20002，两个环境就能分别使用不同节点。已指定本地端口的浏览器无需开启系统代理。</p>
+            <p>
+              多端口代理让同一台电脑同时提供多个本地代理入口。比如把浏览器 A 设为 127.0.0.1 的 20001 端口，浏览器 B 设为
+              20002，两个环境就能分别使用不同节点。已指定本地端口的浏览器无需开启系统代理。
+            </p>
           </details>
           <details>
             <summary>怎么查看局域网 IP，给另一台设备使用？</summary>
-            <p>在「多端口代理」点击「局域网 IP」查看并复制地址。在可信网络中开启「允许局域网访问」，保存后按提示重启端口，再选择网卡复制完整的代理地址。<a class="text-link" href="browser-proxy/#lan">查看设置步骤 ↗</a></p>
+            <p>
+              在「多端口代理」点击「局域网
+              IP」查看并复制地址。在可信网络中开启「允许局域网访问」，保存后按提示重启端口，再选择网卡复制完整的代理地址。<a
+                class="text-link"
+                href="browser-proxy/#lan"
+                >查看设置步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
+            </p>
           </details>
           <details open>
             <summary>两个端口一定对应两个不同的公网 IP 吗？</summary>
@@ -331,23 +429,43 @@
           </details>
           <details>
             <summary>刷新后找不到节点，端口还在吗？</summary>
-            <p>消失的节点会保留端口并阻断转发。点击「重新绑定」选择其他节点，浏览器里的端口号无需更改。<a class="text-link" href="browser-proxy/#manage">查看端口管理与导出 ↗</a></p>
+            <p>
+              消失的节点会保留端口并阻断转发。点击「重新绑定」选择其他节点，浏览器里的端口号无需更改。<a
+                class="text-link"
+                href="browser-proxy/#manage"
+                >查看端口管理与导出 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
+            </p>
           </details>
           <details>
             <summary>电脑唤醒后连不上，怎么判断原因？</summary>
-            <p>先看仪表盘的入口状态。本机入口无响应时可重启内核。若同一上游多个端口超时，建议换另一台服务器测试。<a class="text-link" href="tun/#restore">查看恢复步骤 ↗</a></p>
+            <p>
+              先看仪表盘的入口状态。本机入口无响应时可重启内核。若同一上游多个端口超时，建议换另一台服务器测试。<a
+                class="text-link"
+                href="tun/#restore"
+                >查看恢复步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
+            </p>
           </details>
           <details>
             <summary>在哪看各个应用用了多少流量？</summary>
-            <p>打开「历史流量」，选择今日、本周或本月。点击「固定端口」只看多端口代理的用量。仪表盘的「总用量」则显示本次运行的统计。采样前就已结束的短连接仍计入总量，无法确认来源时显示为「未识别」。</p>
+            <p>
+              打开「历史流量」，选择今日、本周或本月。点击「固定端口」只看多端口代理的用量。仪表盘的「总用量」则显示本次运行的统计。采样前就已结束的短连接仍计入总量，无法确认来源时显示为「未识别」。
+            </p>
           </details>
           <details>
             <summary>历史流量会记录我访问过哪些网站吗？</summary>
-            <p>历史流量只在本机保留最近 31 天的每日汇总，包括应用名、节点名、订阅名、端口和流量。访问目标、完整进程路径和连接摘要不会写入历史。你可以随时暂停记录或清空历史。实时连接和运行日志可能显示访问目标，分享截图前请检查。</p>
+            <p>
+              历史流量只在本机保留最近 31
+              天的每日汇总，包括应用名、节点名、订阅名、端口和流量。访问目标、完整进程路径和连接摘要不会写入历史。你可以随时暂停记录或清空历史。实时连接和运行日志可能显示访问目标，分享截图前请检查。
+            </p>
           </details>
           <details>
             <summary>刷新订阅会覆盖我的修改吗？</summary>
-            <p>在「订阅管理 → 编辑」中单独修改规则或代理组，刷新后仍会保留，也可以恢复原始内容。编辑远程订阅的完整文件后，定时刷新会暂停，手动刷新会先询问是否覆盖。文件可能含密钥，请勿公开分享。</p>
+            <p>
+              在「订阅管理 →
+              编辑」中单独修改规则或代理组，刷新后仍会保留，也可以恢复原始内容。编辑远程订阅的完整文件后，定时刷新会暂停，手动刷新会先询问是否覆盖。文件可能含密钥，请勿公开分享。
+            </p>
           </details>
           <details>
             <summary>已有 Clash 配置能导入吗？</summary>
@@ -355,8 +473,8 @@
               支持内联节点、proxy-providers、rule-providers、代理组和常用规则。引用本地文件时，请将对应附件与主配置一起导入。应用自行管理本地监听和控制接口。<a
                 class="text-link"
                 href="providers/"
-                >查看导入示例与排错方法 ↗</a
-              >
+                >查看导入示例与排错方法 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
             </p>
           </details>
           <details>
@@ -364,8 +482,8 @@
             <p>
               系统代理仅影响遵循系统代理设置的应用。TUN 可以单独开启，也能与系统代理同时开启。两者共用代理组与规则。TUN
               启停会短暂重连运行中的固定端口，原有端口号和节点保持不变。<a class="text-link" href="tun/"
-                >了解网卡与恢复流程 ↗</a
-              >
+                >了解网卡与恢复流程 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
             </p>
           </details>
           <details>
@@ -373,15 +491,14 @@
             <p>
               先关闭系统代理和 TUN，再前往「应用设置 → macOS 网络服务」，点击「安装服务」并完成系统授权。
               看到「服务已就绪」后，日常切换无需重复输入密码。PortShunt 不保存密码。
-              <a class="text-link" href="tun/#macos-service">查看安装与修复步骤 ↗</a>
+              <a class="text-link" href="tun/#macos-service"
+                >查看安装与修复步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+              ></a>
             </p>
           </details>
           <details>
             <summary>订阅里的所有节点都会占用端口吗？</summary>
-            <p>
-              只有加入「已选节点」的线路会分配固定端口。导入 230 个节点，选中 2 个，就会生成 2
-              个对外提供服务的固定入口。
-            </p>
+            <p>只有加入「已选节点」的线路会分配固定端口。导入 230 个节点，选中 2 个，就会生成 2 个对外提供服务的固定入口。</p>
           </details>
           <details>
             <summary>如何迁移订阅和固定端口？</summary>
@@ -392,57 +509,90 @@
           </details>
           <details>
             <summary>软件提供节点吗？</summary>
+            <p>需要自备订阅或节点。应用内置 mihomo 与 Xray，首次使用地理规则时会从 MetaCubeX 下载并校验相应数据库。</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="band" id="download">
+        <div class="wrap">
+          <div class="split">
+            <div>
+              <div class="eyebrow">Windows 和 macOS</div>
+              <h2>下载 PortShunt 0.8.3</h2>
+              <p>Windows 版无发布者签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
+              <a class="text-link" href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.3"
+                >发行说明与 SHA-256 校验值 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#out" /></svg
+              ></a>
+            </div>
+            <div class="packages">
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.3/PortShunt_0.8.3_windows_x64_setup.exe"
+                ><b>Windows</b><small>x64 · EXE</small
+                ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#down" /></svg
+              ></a>
+              <a href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.3/PortShunt_0.8.3_arm64_adhoc.dmg"
+                ><b>macOS</b><small>Apple Silicon · DMG</small
+                ><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#down" /></svg
+              ></a>
+            </div>
+          </div>
+          <p class="upgrade">
+            从 0.6.5 起，旧版用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.8.3。
+          </p>
+          <details class="notes">
+            <summary>0.8.3 功能与使用说明</summary>
+            <p>打开「订阅管理 → 编辑」，在表单里选择规则、策略和代理组成员。<a href="providers/#edit">查看编辑与恢复步骤</a></p>
             <p>
-              需要自备订阅或节点。应用内置 mihomo 与 Xray，首次使用地理规则时会从 MetaCubeX
-              下载并校验相应数据库。
+              <strong>同名节点调序，固定端口仍跟随原账号。</strong
+              >更新订阅时核对完整配置。账号消失或身份无法确认时，原端口保留并拒绝转发。<a href="browser-proxy/#manage"
+                >查看重绑步骤</a
+              >
+            </p>
+            <p>
+              固定入口和 Xray
+              桥接分别自检、限次恢复。端口列表会区分本机握手与上游拨号结果。修改一个普通节点时，其他固定端口可以继续传输。
+            </p>
+            <p>点击顶栏的外观按钮切换浅色界面和深色界面。若设置页还有修改，切换只会预览，确认后再保存。</p>
+            <p>
+              在<a href="assets/connection-detail.png?v=pair-083">连接详情</a
+              ><noscript><a class="night-link" href="assets/connection-detail-dark.png?v=pair-083">连接详情</a></noscript
+              >里核对应用、入口和出口。打开<a href="assets/history.png?v=pair-083">历史流量</a
+              ><noscript><a class="night-link" href="assets/history-dark.png?v=pair-083">历史流量</a></noscript
+              >，查看每个固定端口今天、本周或本月用了多少流量。
+            </p>
+            <p>单击 Mac 菜单栏图标或右键单击 Windows 托盘图标，即可切换订阅和节点。图标显示运行状态，悬停可看网速。</p>
+            <div class="tray-legend" role="group" aria-label="托盘图标说明">
+              <span><img src="assets/tray-system.png?v=glass-083" alt="" width="36" height="36" />系统代理</span>
+              <span><img src="assets/tray-tun.png?v=glass-083" alt="" width="36" height="36" />TUN</span>
+              <span><img src="assets/tray-ports.png?v=glass-083" alt="" width="36" height="36" />多端口</span>
+              <span><img src="assets/tray-all.png?v=glass-083" alt="" width="36" height="36" />同时运行</span>
+            </div>
+            <p>
+              在「应用设置」中为 9 项操作设置<a href="assets/shortcuts.png?v=pair-083">全局快捷键</a
+              ><noscript><a class="night-link" href="assets/shortcuts-dark.png?v=pair-083">全局快捷键</a></noscript
+              >，默认均未绑定。
+            </p>
+            <p>
+              新订阅默认直连。需要代理时可选择「仅用代理」，已有订阅保留「跟随系统」。<a href="providers/#route"
+                >如何选择下载路线</a
+              >
             </p>
           </details>
         </div>
       </section>
-      <section class="wrap end" id="download">
-        <div>
-          <div class="kicker">PortShunt 0.8.3 正式版</div>
-          <h2>选择你的桌面版本</h2>
-          <p>打开「订阅管理 → 编辑」，在表单里选择规则、策略和代理组成员。<a href="providers/#edit">查看编辑与恢复步骤</a></p>
-          <p><strong>同名节点调序，固定端口仍跟随原账号。</strong>更新订阅时核对完整配置。账号消失或身份无法确认时，原端口保留并拒绝转发。<a href="browser-proxy/#manage">查看重绑步骤</a></p>
-          <p>固定入口和 Xray 桥接分别自检、限次恢复。端口列表会区分本机握手与上游拨号结果。修改一个普通节点时，其他固定端口可以继续传输。</p>
-          <p>点击顶栏的外观按钮切换<a href="assets/dashboard.png?v=glass-083">浅色界面</a>和<a href="assets/dashboard-dark.png?v=glass-083">深色界面</a>。若设置页还有修改，切换只会预览，确认后再保存。</p>
-          <p>在<a href="assets/connection-detail.png?v=glass-083">连接详情</a>里核对应用、入口和出口。打开<a href="assets/history.png?v=glass-083">历史流量</a>，查看每个固定端口今天、本周或本月用了多少流量。</p>
-          <p>单击 Mac 菜单栏图标或右键单击 Windows 托盘图标，即可切换订阅和节点。图标显示运行状态，悬停可看网速。</p>
-          <div class="tray-legend" role="group" aria-label="托盘图标说明">
-            <span><img src="assets/tray-system.png?v=glass-083" alt="" width="36" height="36" />系统代理</span>
-            <span><img src="assets/tray-tun.png?v=glass-083" alt="" width="36" height="36" />TUN</span>
-            <span><img src="assets/tray-ports.png?v=glass-083" alt="" width="36" height="36" />多端口</span>
-            <span><img src="assets/tray-all.png?v=glass-083" alt="" width="36" height="36" />同时运行</span>
-          </div>
-          <p>在「应用设置」中为 9 项操作设置<a href="assets/shortcuts.png?v=glass-083">全局快捷键</a>，默认均未绑定。</p>
-          <p>新订阅默认直连。需要代理时可选择「仅用代理」，已有订阅保留「跟随系统」。<a href="providers/#route">如何选择下载路线</a></p>
-          <p>从 0.6.5 起，旧版用户可在「应用设置 → 软件更新」检查更新。从 0.6.5 之前的版本升级，请先退出应用，再手动安装 0.8.3。</p>
-          <p>Windows 版无发布者签名。Mac 版使用临时签名，尚未通过 Apple 公证。</p>
-          <a href="https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.3"
-            >发行说明与 SHA-256 校验值 ↗</a
-          >
-        </div>
-        <div class="packages">
-          <a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.3/PortShunt_0.8.3_windows_x64_setup.exe"
-            ><b>Windows</b><small>x64 · EXE</small><span>↓</span></a
-          ><a
-            href="https://github.com/JumeiSama/PortShunt/releases/download/v0.8.3/PortShunt_0.8.3_arm64_adhoc.dmg"
-            ><b>macOS</b><small>Apple Silicon · DMG</small><span>↓</span></a
-          >
-        </div>
-      </section>
     </main>
     <footer class="wrap">
-      <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" alt="" width="32" height="32" />PortShunt</a
-      ><a href="en/" hreflang="en">English</a><a href="tun/">TUN 设置与恢复</a><a href="providers/">外部集合与地理规则</a
-      ><a href="multiportproxy/">从 PortWeaver 迁移</a
-      ><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a
-      ><a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题 ↗</a
-      ><a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md">开源许可 ↗</a>
+      <a class="logo" href="./"><img src="assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+      <a href="en/" hreflang="en">English</a>
+      <a href="tun/">TUN 设置与恢复</a><a href="providers/">外部集合与地理规则</a>
+      <a href="multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues"
+        >反馈问题 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#out" /></svg
+      ></a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
+        >开源许可 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#out" /></svg
+      ></a>
     </footer>
-    <script src="site.js?v=glass-083"></script>
-    <script defer src="assets/glass.js?v=glass-083"></script>
   </body>
 </html>

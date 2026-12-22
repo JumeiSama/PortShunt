@@ -21,7 +21,6 @@
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-083" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083a" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -32,60 +31,206 @@
         ]
       }
     </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
+    <script src="../site.js?v=atlas-1"></script>
   </head>
   <body>
+    <a class="skip" href="#main">跳到正文</a>
     <header>
-      <nav class="wrap">
-        <a class="logo" href="../"
-          ><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a
-        ><a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
+          ><a href="../#faq">常见问题</a>
+          <details class="popup manuals">
+            <summary>
+              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
+            </summary>
+            <div class="popover">
+              <a href="../browser-proxy/" aria-current="page">浏览器代理设置</a>
+              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
+              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="../macos/">Mac 安装与端口设置</a>
+              <a href="../tun/">TUN 设置与网络恢复</a>
+              <a href="../providers/">外部集合与地理规则</a>
+            </div>
+          </details>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
+            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+          ></a>
+          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+        </div>
+        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
+            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="选择外观">
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </details>
+        <a class="navget" href="../#download">下载</a>
       </nav>
     </header>
-    <main class="guide-page">
-      <div class="kicker"><a href="../">PortShunt</a> / 浏览器代理设置</div>
-      <h1>指纹浏览器如何设置独立代理？</h1>
-      <p>在同一台电脑上，两个浏览器环境都可以填 <code>127.0.0.1</code>。要让它们使用不同节点，关键是分别填写节点对应的本地端口。只配置这两个环境时，无需打开系统代理或 TUN。</p>
-      <nav class="contents" aria-label="本页目录">
-        <a href="#assign">把两个节点加入固定端口</a>
-        <a href="#manage">保留端口更换节点</a>
-        <a href="#address">主机、协议和端口怎么填？</a>
-        <a href="#lan">如何让同一局域网的设备使用代理？</a>
-        <a href="#exit">端口不同，为什么出口 IP 一样？</a>
-        <a href="#troubleshooting">连接失败时怎么排查？</a>
-      </nav>
-      <h2 id="assign">把两个节点加入固定端口</h2>
-      <ol>
-        <li>在「订阅管理」导入 Clash 订阅。已有订阅时，直接进入「多端口代理 → 全部节点」。</li>
-        <li>展开订阅组，勾选两个节点，点击「加入端口」。可以从同一订阅选择，也可以<a href="../clash-multiple-nodes/">跨订阅选择</a>。</li>
-        <li>在「已选节点」记下节点名称和端口，打开侧栏下方的「多端口代理」开关。</li>
-      </ol>
-      <h2 id="manage">保留端口更换节点</h2>
-      <p>例如，账号 A 和 B 都叫「香港 01」，原端口分别为 20001、20002。订阅把 B 排到第一位，B 仍使用 20002。如果 A 消失，20001 会拒绝请求，直到你重新绑定或释放。</p>
-      <p>旧版已有的错绑无法从当前订阅追溯。升级后若发现同名账号，请逐个核对环境、端口和实际出口。身份无法确认时，先选中对应的待重绑端口，再明确选择目标节点。</p>
-      <p>在「已选节点」为入口填写环境备注和标签。需要换线时选择还未占用的节点，原端口号不变。订阅刷新后消失的节点会显示「待重绑」，原入口拒绝转发。浏览器如有代理失败后直连的选项，请一并关闭。</p>
-      <p>选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5 格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。</p>
-      <a href="../assets/fixed-ports.png?v=glass-083"><img src="../assets/fixed-ports.png?v=glass-083" alt="两个固定端口的环境备注、流量和活跃连接" width="1300" height="1000" loading="lazy" /></a>
-      <h2 id="address">主机、协议和端口怎么填？</h2>
-      <p>打开每个环境的手动代理设置。假设节点 A 和 B 分别监听 20001 和 20002，设置如下。请用「已选节点」里的实际端口替换示例数字。</p>
-      <ul>
-        <li>环境 A 选择 SOCKS5，主机填 <code>127.0.0.1</code>，端口填 <code>20001</code>。</li>
-        <li>环境 B 选择 HTTP，主机填 <code>127.0.0.1</code>，端口填 <code>20002</code>。</li>
-      </ul>
-      <p>两个环境也可以都选 SOCKS5。主机和端口分开填写时，主机栏只填 IP，端口栏只填数字。订阅中的远端服务器端口由 PortShunt 使用。</p>
-      <h2 id="lan">如何让同一局域网的设备使用代理？</h2>
-      <ol>
-        <li>在「多端口代理」点击「局域网 IP」，查看本机网卡。点击地址即可复制。</li>
-        <li>仅在可信网络中开启「允许局域网访问」并保存设置。端口已运行时，请按提示重启端口。</li>
-        <li>回到「多端口代理」，从顶部的「代理地址」选择与另一台设备同网段的网卡，点击节点的代理地址即可复制 IP 和端口。</li>
-      </ol>
-      <p>例如，另一台设备的代理主机填 <code>192.168.1.24</code>，端口填 <code>20001</code>。请替换为你复制的地址和端口。若无法连接，请检查防火墙和路由器的设备隔离设置。</p>
-      <h2 id="exit">端口不同，为什么出口 IP 一样？</h2>
-      <p>在「已选节点」点击「检测重复 IP」比较各入口的 IPv4 和 IPv6 回显，再分别运行浏览器环境里的代理检测。如果仪表盘显示不同 IP，但浏览器结果相同，先核对两个环境保存的端口和手动代理设置。如果仪表盘也显示相同 IP，两个节点可能共用一个公网出口，可换一个节点再测。</p>
-      <p>在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a href="../assets/history.png?v=glass-083">统计周期</a>，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。</p>
-      <h2 id="troubleshooting">连接失败时怎么排查？</h2>
-      <p>「监听中」表示本地入口已就绪。「拨号失败」表示最近一次连接上游失败，悬停可查看时间。若内核失去响应，应用会尝试恢复原入口。手动停止后不会继续重试。</p>
-      <p>只有一个环境失败时，在「已选节点」测试对应节点的延迟，检查是否改过端口。全部失败时先确认多端口代理已开启。云端浏览器或虚拟机中的 127.0.0.1 指向它自己，无法直接使用这组本机设置。</p>
-      <p><a href="../#download">下载 PortShunt</a>　<a href="../providers/">从外部集合选择节点</a>　<a href="../tun/">为其他应用配置 TUN</a></p>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / 浏览器代理设置</div>
+          <h1>指纹浏览器如何设置独立代理？</h1>
+          <p>
+            在同一台电脑上，两个浏览器环境都可以填
+            <code>127.0.0.1</code
+            >。要让它们使用不同节点，关键是分别填写节点对应的本地端口。只配置这两个环境时，无需打开系统代理或 TUN。
+          </p>
+        </div>
+        <nav class="contents" aria-label="本页目录">
+          <strong>本页目录</strong>
+          <a href="#assign">把两个节点加入固定端口</a>
+          <a href="#manage">保留端口更换节点</a>
+          <a href="#address">主机、协议和端口怎么填？</a>
+          <a href="#lan">如何让同一局域网的设备使用代理？</a>
+          <a href="#exit">端口不同，为什么出口 IP 一样？</a>
+          <a href="#troubleshooting">连接失败时怎么排查？</a>
+        </nav>
+        <article class="prose">
+          <h2 id="assign">把两个节点加入固定端口</h2>
+          <ol>
+            <li>在「订阅管理」导入 Clash 订阅。已有订阅时，直接进入「多端口代理 → 全部节点」。</li>
+            <li>
+              展开订阅组，勾选两个节点，点击「加入端口」。可以从同一订阅选择，也可以<a href="../clash-multiple-nodes/"
+                >跨订阅选择</a
+              >。
+            </li>
+            <li>在「已选节点」记下节点名称和端口，打开侧栏下方的「多端口代理」开关。</li>
+          </ol>
+          <h2 id="manage">保留端口更换节点</h2>
+          <p>
+            例如，账号 A 和 B 都叫「香港 01」，原端口分别为 20001、20002。订阅把 B 排到第一位，B 仍使用 20002。如果 A
+            消失，20001 会拒绝请求，直到你重新绑定或释放。
+          </p>
+          <p>
+            旧版已有的错绑无法从当前订阅追溯。升级后若发现同名账号，请逐个核对环境、端口和实际出口。身份无法确认时，先选中对应的待重绑端口，再明确选择目标节点。
+          </p>
+          <p>
+            在「已选节点」为入口填写环境备注和标签。需要换线时选择还未占用的节点，原端口号不变。订阅刷新后消失的节点会显示「待重绑」，原入口拒绝转发。浏览器如有代理失败后直连的选项，请一并关闭。
+          </p>
+          <p>
+            选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5
+            格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。
+          </p>
+          <a class="shot" href="../assets/fixed-ports.png?v=pair-083">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-083" />
+              <img
+                loading="lazy"
+                src="../assets/fixed-ports.png?v=pair-083"
+                alt="两个固定端口的环境备注、流量和活跃连接"
+                width="1300"
+                height="1000"
+              />
+            </picture> </a
+          ><noscript
+            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-083"
+              ><img
+                loading="lazy"
+                src="../assets/fixed-ports-dark.png?v=pair-083"
+                alt="两个固定端口的环境备注、流量和活跃连接"
+                width="1300"
+                height="1000" /></a
+          ></noscript>
+          <h2 id="address">主机、协议和端口怎么填？</h2>
+          <p>
+            打开每个环境的手动代理设置。假设节点 A 和 B 分别监听 20001 和
+            20002，设置如下。请用「已选节点」里的实际端口替换示例数字。
+          </p>
+          <ul>
+            <li>环境 A 选择 SOCKS5，主机填 <code>127.0.0.1</code>，端口填 <code>20001</code>。</li>
+            <li>环境 B 选择 HTTP，主机填 <code>127.0.0.1</code>，端口填 <code>20002</code>。</li>
+          </ul>
+          <p>
+            两个环境也可以都选 SOCKS5。主机和端口分开填写时，主机栏只填 IP，端口栏只填数字。订阅中的远端服务器端口由 PortShunt
+            使用。
+          </p>
+          <h2 id="lan">如何让同一局域网的设备使用代理？</h2>
+          <ol>
+            <li>在「多端口代理」点击「局域网 IP」，查看本机网卡。点击地址即可复制。</li>
+            <li>仅在可信网络中开启「允许局域网访问」并保存设置。端口已运行时，请按提示重启端口。</li>
+            <li>
+              回到「多端口代理」，从顶部的「代理地址」选择与另一台设备同网段的网卡，点击节点的代理地址即可复制 IP 和端口。
+            </li>
+          </ol>
+          <p>
+            例如，另一台设备的代理主机填 <code>192.168.1.24</code>，端口填
+            <code>20001</code>。请替换为你复制的地址和端口。若无法连接，请检查防火墙和路由器的设备隔离设置。
+          </p>
+          <h2 id="exit">端口不同，为什么出口 IP 一样？</h2>
+          <p>
+            在「已选节点」点击「检测重复 IP」比较各入口的 IPv4 和 IPv6
+            回显，再分别运行浏览器环境里的代理检测。如果仪表盘显示不同
+            IP，但浏览器结果相同，先核对两个环境保存的端口和手动代理设置。如果仪表盘也显示相同
+            IP，两个节点可能共用一个公网出口，可换一个节点再测。
+          </p>
+          <p>
+            在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a
+              href="../assets/history.png?v=pair-083"
+              >统计周期</a
+            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-083">统计周期</a></noscript
+            >，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。
+          </p>
+          <h2 id="troubleshooting">连接失败时怎么排查？</h2>
+          <p>
+            「监听中」表示本地入口已就绪。「拨号失败」表示最近一次连接上游失败，悬停可查看时间。若内核失去响应，应用会尝试恢复原入口。手动停止后不会继续重试。
+          </p>
+          <p>
+            只有一个环境失败时，在「已选节点」测试对应节点的延迟，检查是否改过端口。全部失败时先确认多端口代理已开启。云端浏览器或虚拟机中的
+            127.0.0.1 指向它自己，无法直接使用这组本机设置。
+          </p>
+          <p>
+            <a href="../#download">下载 PortShunt</a>　<a href="../providers/">从外部集合选择节点</a>　<a href="../tun/"
+              >为其他应用配置 TUN</a
+            >
+          </p>
+        </article>
+      </div>
     </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+      <a href="../en/" hreflang="en">English</a>
+      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
+      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues"
+        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
+        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+    </footer>
   </body>
 </html>

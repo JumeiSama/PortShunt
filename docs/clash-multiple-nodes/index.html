@@ -18,7 +18,6 @@
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/ports.png?v=glass-083" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
-    <link rel="stylesheet" href="../site.css?v=glass-083a" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -29,44 +28,166 @@
         ]
       }
     </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
+    <script src="../site.js?v=atlas-1"></script>
   </head>
   <body>
+    <a class="skip" href="#main">跳到正文</a>
     <header>
-      <nav class="wrap">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="40" height="40" alt="" />PortShunt</a>
-        <a class="repo" href="../">回到首页</a><a class="navget" href="../#download">下载</a>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
+          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
+          ><a href="../#faq">常见问题</a>
+          <details class="popup manuals">
+            <summary>
+              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
+            </summary>
+            <div class="popover">
+              <a href="../browser-proxy/">浏览器代理设置</a>
+              <a href="../clash-multiple-nodes/" aria-current="page">同时使用多个 Clash 节点</a>
+              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
+              <a href="../macos/">Mac 安装与端口设置</a>
+              <a href="../tun/">TUN 设置与网络恢复</a>
+              <a href="../providers/">外部集合与地理规则</a>
+            </div>
+          </details>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
+            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+          ></a>
+          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+        </div>
+        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
+            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="选择外观">
+            <button data-mode="system">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="light">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg></button
+            ><button data-mode="dark">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
+                class="icon"
+                aria-hidden="true"
+              >
+                <use href="../assets/icons.svg#check" />
+              </svg>
+            </button>
+          </div>
+        </details>
+        <a class="navget" href="../#download">下载</a>
       </nav>
     </header>
-    <main class="guide-page">
-      <div class="kicker"><a href="../">PortShunt</a> / 跨订阅使用多个节点</div>
-      <h1>多个 Clash 节点<br /><span>如何同时使用？</span></h1>
-      <p>假设浏览器 A 要用订阅一的香港节点，浏览器 B 要用订阅二的东京节点。把这两个节点分别加入 PortShunt 的固定端口，就能让两个环境同时在线。切换系统代理组时，浏览器各自的绑定保持不变。</p>
-      <nav class="contents" aria-label="本页目录">
-        <a href="#subscriptions">导入两份订阅</a>
-        <a href="#choose">从不同订阅选择节点</a>
-        <a href="#verify">核对两条连接的出口</a>
-        <a href="#refresh">刷新后保留原端口</a>
-      </nav>
-      <h2 id="subscriptions">分别导入两份订阅</h2>
-      <p>在「订阅管理」添加第一条订阅链接，再添加第二条。建议用容易区分的名字，例如「工作」和「测试」。如果两条线路在同一份订阅里，只需导入一次。</p>
-      <p>也可以导入本地 Clash YAML、V2Ray 分享链接或 Base64 订阅。若 YAML 里只列出 <code>proxy-providers</code>，请先在「资源与检查」确认节点集合已经加载。<a href="../providers/#import">查看本地附件和远程集合的导入步骤</a></p>
-      <h2 id="choose">从不同订阅选择节点</h2>
-      <ol>
-        <li>打开「多端口代理 → 全部节点」，展开「工作」，勾选香港节点。再展开「测试」，勾选东京节点。</li>
-        <li>点击「加入端口」，切换到「已选节点」，分别记录节点名和本地端口。为端口写上环境备注，便于之后核对。</li>
-        <li>打开侧栏的「多端口代理」开关。只需给手动指定代理的应用分配端口时，可以保持系统代理和 TUN 关闭。</li>
-      </ol>
-      <figure>
-        <a href="../assets/ports.png?v=glass-083"><img src="../assets/ports.png?v=glass-083" width="1300" height="1000" loading="lazy" alt="PortShunt 按订阅分组显示节点，可跨组勾选并分配本地端口" /></a>
-        <figcaption>只给选中的节点分配端口。截图中的节点和订阅为示例。</figcaption>
-      </figure>
-      <h2 id="verify">核对两条连接的出口</h2>
-      <p>假设香港节点分到 <code>20001</code>，东京节点分到 <code>20002</code>。在浏览器 A 的代理设置中填 <code>127.0.0.1:20001</code>，浏览器 B 填 <code>127.0.0.1:20002</code>。每个端口都能接受 HTTP 和 SOCKS5。以你实际看到的端口为准。</p>
-      <p>打开「实时连接」，先用浏览器 A 发起请求，按 20001 搜索并检查出口。再用浏览器 B 重复一次，搜索 20002。若入口和节点都正确，但检测结果显示同一个公网 IP，两个节点可能共用上游出口。</p>
-      <p><a href="../browser-proxy/#address">分开填写主机和端口</a>　<a href="../#demo">演示系统换线与固定端口的区别</a></p>
-      <h2 id="refresh">刷新订阅后，端口会变吗？</h2>
-      <p>刷新时能确认身份的节点会保留绑定。若某个节点消失或无法唯一匹配，原端口会显示「待重绑」并拒绝转发。请先核对订阅来源和账号，在「已选节点」为该端口重新选择线路，再检查实际出口。</p>
-      <p><a href="../browser-proxy/#manage">保留端口换节点</a>　<a href="../multiportproxy/">迁移旧版本配置</a>　<a href="../#download">下载 PortShunt</a></p>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / 跨订阅使用多个节点</div>
+          <h1>多个 Clash 节点<span>如何同时使用？</span></h1>
+          <p>
+            假设浏览器 A 要用订阅一的香港节点，浏览器 B 要用订阅二的东京节点。把这两个节点分别加入 PortShunt
+            的固定端口，就能让两个环境同时在线。切换系统代理组时，浏览器各自的绑定保持不变。
+          </p>
+        </div>
+        <nav class="contents" aria-label="本页目录">
+          <strong>本页目录</strong>
+          <a href="#subscriptions">导入两份订阅</a>
+          <a href="#choose">从不同订阅选择节点</a>
+          <a href="#verify">核对两条连接的出口</a>
+          <a href="#refresh">刷新后保留原端口</a>
+        </nav>
+        <article class="prose">
+          <h2 id="subscriptions">分别导入两份订阅</h2>
+          <p>
+            在「订阅管理」添加第一条订阅链接，再添加第二条。建议用容易区分的名字，例如「工作」和「测试」。如果两条线路在同一份订阅里，只需导入一次。
+          </p>
+          <p>
+            也可以导入本地 Clash YAML、V2Ray 分享链接或 Base64 订阅。若 YAML 里只列出
+            <code>proxy-providers</code>，请先在「资源与检查」确认节点集合已经加载。<a href="../providers/#import"
+              >查看本地附件和远程集合的导入步骤</a
+            >
+          </p>
+          <h2 id="choose">从不同订阅选择节点</h2>
+          <ol>
+            <li>打开「多端口代理 → 全部节点」，展开「工作」，勾选香港节点。再展开「测试」，勾选东京节点。</li>
+            <li>点击「加入端口」，切换到「已选节点」，分别记录节点名和本地端口。为端口写上环境备注，便于之后核对。</li>
+            <li>打开侧栏的「多端口代理」开关。只需给手动指定代理的应用分配端口时，可以保持系统代理和 TUN 关闭。</li>
+          </ol>
+          <figure>
+            <a class="shot" href="../assets/ports.png?v=pair-083">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/ports-dark.png?v=pair-083" />
+                <img
+                  loading="lazy"
+                  src="../assets/ports.png?v=pair-083"
+                  alt="PortShunt 按订阅分组显示节点，可跨组勾选并分配本地端口"
+                  width="1300"
+                  height="1000"
+                />
+              </picture> </a
+            ><noscript
+              ><a class="night-link shot" href="../assets/ports-dark.png?v=pair-083"
+                ><img
+                  loading="lazy"
+                  src="../assets/ports-dark.png?v=pair-083"
+                  alt="PortShunt 按订阅分组显示节点，可跨组勾选并分配本地端口"
+                  width="1300"
+                  height="1000" /></a
+            ></noscript>
+            <figcaption>只给选中的节点分配端口。截图中的节点和订阅为示例。</figcaption>
+          </figure>
+          <h2 id="verify">核对两条连接的出口</h2>
+          <p>
+            假设香港节点分到 <code>20001</code>，东京节点分到 <code>20002</code>。在浏览器 A 的代理设置中填
+            <code>127.0.0.1:20001</code>，浏览器 B 填 <code>127.0.0.1:20002</code>。每个端口都能接受 HTTP 和
+            SOCKS5。以你实际看到的端口为准。
+          </p>
+          <p>
+            打开「实时连接」，先用浏览器 A 发起请求，按 20001 搜索并检查出口。再用浏览器 B 重复一次，搜索
+            20002。若入口和节点都正确，但检测结果显示同一个公网 IP，两个节点可能共用上游出口。
+          </p>
+          <p><a href="../browser-proxy/#address">分开填写主机和端口</a>　<a href="../#demo">演示系统换线与固定端口的区别</a></p>
+          <h2 id="refresh">刷新订阅后，端口会变吗？</h2>
+          <p>
+            刷新时能确认身份的节点会保留绑定。若某个节点消失或无法唯一匹配，原端口会显示「待重绑」并拒绝转发。请先核对订阅来源和账号，在「已选节点」为该端口重新选择线路，再检查实际出口。
+          </p>
+          <p>
+            <a href="../browser-proxy/#manage">保留端口换节点</a>　<a href="../multiportproxy/">迁移旧版本配置</a>　<a
+              href="../#download"
+              >下载 PortShunt</a
+            >
+          </p>
+        </article>
+      </div>
     </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+      <a href="../en/" hreflang="en">English</a>
+      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
+      <a href="../multiportproxy/">从 PortWeaver 迁移</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues"
+        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
+        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
+      ></a>
+    </footer>
   </body>
 </html>

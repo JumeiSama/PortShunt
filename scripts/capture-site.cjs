@@ -86,24 +86,35 @@ async function main() {
         if (info.ratio < 4.5) errors.push([name, info.element, pair, info.ratio].join(' '));
       }
     }
-    async function save(name) {
+    async function snapshot(name) {
       await inspect(name);
       await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
       await page.screenshot({ path: path.join(assets, `${name}.png`), animations: 'disabled' });
       captured.push({ file: `${name}.png`, width: 1300, height: 1000, platform, version: await page.locator('#sideVersion').innerText() });
       console.log(`已重截 ${name} · ${platform} · ${fixture.version}`);
     }
+    async function systemColors(colorScheme) {
+      // 由客户端自己的系统主题监听器更新表格、图表和弹窗。等两帧让异步控件跟上，
+      // 避免给整张浅色截图套滤镜，或在切换过程中截到两套颜色混用的界面。
+      await page.emulateMedia({colorScheme});
+      await page.waitForFunction(theme => document.documentElement.dataset.theme === theme,
+        colorScheme === 'dark' ? 'black' : 'white');
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    }
+    async function save(name) {
+      await snapshot(name);
+      await systemColors('dark');
+      await snapshot(name + '-dark');
+      await systemColors('light');
+    }
     await page.locator('.rail .flip [role=switch]').first().waitFor();
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await systemColors('light');
     await save('dashboard');
-    // 用系统配色切换真实前端，深色预览与浅色图共享同一批采样。
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'black');
-    await save('dashboard-dark');
+    // 仓库 README 仍单独介绍客户端的纯黑主题。官网只使用同名的明暗配对。
     savedTheme = 'pure-black';
     await page.evaluate(() => refresh());
     await page.locator('html[data-theme=pure-black] .switch-tile [data-theme=dark]').first().waitFor();
-    await save('dashboard-black');
+    await snapshot('dashboard-black');
     savedTheme = 'system';
     await page.evaluate(() => refresh());
     await page.emulateMedia({ colorScheme: 'light' });
@@ -164,9 +175,7 @@ async function main() {
     await page.locator('[data-view="settings"]').click();
     await page.getByText('服务已就绪', { exact: true }).waitFor();
     await page.getByRole('button', {name:'保存设置'}).waitFor();
-    savedTheme = 'pure-black';
-    await page.evaluate(() => refresh());
-    await page.locator('[data-pick-theme=pure-black][aria-pressed=true]').waitFor();
+    await page.locator('html[data-theme-mode=system]').waitFor();
     await page.mouse.move(2,2);
     await save('settings');
     await page.locator('#shortcuts summary').click();
@@ -179,7 +188,6 @@ async function main() {
     // 真实悬停到更新开关，让官网大图也能展示文字、开关和高亮层的留白。
     await page.locator('.update-panel .flip.preference').hover();
     await save('settings-update');
-    savedTheme = 'system';
     await require('./check-settings.cjs')(page, artifacts);
     // TUN 指南原本展示 Windows；保留对应平台的实际标题栏和关闭系统代理的示例状态。
     platform = 'windows';
@@ -222,82 +230,6 @@ async function main() {
     await cover.screenshot({ path: path.join(assets, 'cover.png') });
     await cover.close();
 
-    await page.setViewportSize({ width: 1440, height: 1050 });
-    await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(origin + '/PortShunt/');
-    await page.evaluate(() => Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); })));
-    await page.screenshot({ path: path.join(artifacts, 'homepage.png'), fullPage: true });
-    const checks = [];
-    for (const button of await page.locator('#tabs button').all()) {
-      await button.click();
-      await page.locator('#screen').evaluate(img => img.decode());
-      const info = await page.locator('#screen').evaluate(img => ({ file: img.getAttribute('src'), width: img.naturalWidth, height: img.naturalHeight }));
-      if (info.width !== 1300 || info.height !== 1000) errors.push(`图库尺寸错误：${info.file}`);
-      checks.push(info);
-    }
-    await page.locator('[data-image="dashboard"]').click();
-    await page.locator('#screen').evaluate(img => img.decode());
-    await page.locator('.tour').screenshot({ path: path.join(artifacts, 'website-gallery.png') });
-    for (const pathname of ['/PortShunt/', '/PortShunt/tun/', '/PortShunt/providers/', '/PortShunt/browser-proxy/', '/PortShunt/en/']) {
-      for (const colorScheme of ['light','dark']) {
-        await page.emulateMedia({ colorScheme });
-        for (const width of [1440, 1024, 768, 390, 375, 320]) {
-          await page.setViewportSize({ width, height: 1000 });
-          await page.goto(origin + pathname);
-          await page.evaluate(() => Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); })));
-          await page.evaluate(() => document.querySelectorAll('details').forEach(el => el.open = true));
-          await inspect(pathname + width + colorScheme);
-          if (width === 390) {
-            const zoom = await page.addStyleTag({content:':root{font-size:200%!important}'});
-            await inspect(pathname + 'large-' + colorScheme);
-            await zoom.evaluate(el => el.remove());
-          }
-          if (pathname !== '/PortShunt/') continue;
-          await page.screenshot({path:path.join(artifacts, 'home-' + width + '-' + colorScheme + '.png')});
-          if (width < 500) {
-            await page.locator('#menu').click();
-            await page.locator('#links').waitFor();
-            await page.keyboard.press('Escape');
-            if (await page.locator('#links').isVisible()) errors.push('菜单未收起');
-          }
-          await page.locator('.stepper button').nth(1).click();
-          await page.locator('.choice [role=radio]').last().click({timeout:4000});
-          if (await page.locator('#exit').innerText() !== '本机直连') errors.push('出口切换失败');
-          await page.locator('.stepper button').last().click();
-          if (await page.locator('#via').innerText() !== 'TUN') errors.push('TUN 演示失败');
-          await page.locator('#demoTun [role=switch][aria-checked=true]').click({timeout:4000});
-          if (await page.locator('#via').innerText() !== '代理组' || await page.locator('#exit').innerText() !== '本机直连')
-            errors.push('关闭 TUN 演示时未保留所选出口');
-          if (width === 1440 && colorScheme === 'light') {
-            await page.locator('#demo').screenshot({path:path.join(artifacts,'demo.png')});
-            await page.locator('.actions .glass-primary').click();
-            if (!page.url().endsWith('#download')) errors.push('首屏下载入口失效');
-          }
-        }
-      }
-    }
-    // 双语首屏既要切换图片，也要同步大图链接。横屏打开动画、竖屏减少动态效果。
-    for (const lang of ['', 'en/']) {
-      for (const [width,height,colorScheme] of [[844,390,'light'],[375,812,'dark']]) {
-        await page.setViewportSize({width,height});
-        await page.emulateMedia({colorScheme,reducedMotion:width>height?'no-preference':'reduce'});
-        await page.goto(origin + '/PortShunt/' + lang);
-        const options = page.locator('#previewModes [role=radio]');
-        await options.first().waitFor({timeout:4000});
-        await inspect('preview-' + lang + width);
-        for (const index of [1,2,3,0]) {
-          await options.nth(index).click();
-          const expected = [colorScheme==='light'?'dashboard':'dashboard-dark','ports','system','dashboard-black'][index];
-          await page.waitForFunction(file => {
-            const image = document.querySelector('.showcase img');
-            return image.complete && image.naturalWidth === 1300 && image.currentSrc.includes('/'+file+'.png')
-              && image.closest('a').href === image.currentSrc;
-          }, expected, {timeout:4000});
-        }
-        await page.locator('.actions .glass-primary').click();
-        if (!page.url().endsWith('#download')) errors.push('站点下载链接失效 ' + lang);
-      }
-    }
     // 把 WebGL2 不可用与关闭脚本分开验证，前者仍可通过原生开关操作。
     const plain = await context.newPage();
     plain.on('pageerror', e => errors.push('无 WebGL ' + e.message));
@@ -315,10 +247,8 @@ async function main() {
     await plain.locator('.setting-toggle:has(#allowLan)').click();
     if (!await plain.locator('#allowLan').isChecked()) errors.push('无 WebGL 原生偏好开关失效');
     await require('./check-settings.cjs')(plain, artifacts, true);
-    await plain.goto(origin+'/PortShunt/');
-    await plain.locator('.stepper button').last().click();
-    if (await plain.locator('#via').innerText() !== 'TUN') errors.push('无 WebGL 演示失败');
     await plain.close();
+    const checks = await require('./check-site-ui.cjs')({page, origin, artifacts, inspect});
     fs.writeFileSync(path.join(artifacts,'appearance.json'),JSON.stringify(appearances,null,2));
     const hash = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
     const sourceFiles = fs.readdirSync(path.join(root, 'frontend')).filter(f => /\.(html|css|js|svg)$/.test(f));

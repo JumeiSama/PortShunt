@@ -115,7 +115,20 @@ def check(live):
     for name, digest in captures['images'].items():
         assert hashlib.sha256((ROOT / 'assets' / name).read_bytes()).hexdigest() == digest, name
         files.add('assets/' + name)
-    files.update({'assets/screenshots.json', 'assets/streams.svg', 'assets/glass-licenses.txt'})
+    files.update({'assets/screenshots.json', 'assets/atlas.svg'})
+    # 每个预览按钮和正文图片链接都要有真实的成对资源。只检测初始 HTML 的 img
+    # 会漏掉切换后的端口表格与指南内的原图，也无法避免把纯黑主题混入功能导航。
+    for url, page in pages.items():
+        gallery = [b['data-image'] for b in page.tags_for('button') if 'data-image' in b]
+        images = [Path(urlsplit(a['href']).path).stem.removesuffix('-dark')
+                  for a in page.tags_for('a') if '.png' in a.get('href', '')]
+        assert len(gallery) == len(set(gallery)), url
+        assert {b['data-mode'] for b in page.tags_for('button') if 'data-mode' in b} == {'system', 'light', 'dark'}, url
+        for key in set(gallery + images):
+            assert key != 'dashboard-black', url
+            assert {key + '.png', key + '-dark.png'} <= captures['images'].keys(), (url, key)
+    assert all((ROOT / f).exists() for f in files)
+
     # 校验 JSON-LD 可解析并与当前安装包版本一致，不依赖脚本执行后补写。
     site = pages[BASE].structured_data['WebSite']
     app = pages[BASE].structured_data['SoftwareApplication']
@@ -128,12 +141,18 @@ def check(live):
         version = captures['version']
         assert len(downloads) == 2 and all(f'/v{version}/PortShunt_{version}_' in u for u in downloads)
     if live:
-        for path in sorted(files):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def verify_file(path):
             local = ROOT / path
             if local.is_dir():
                 local = local / 'index.html'
             with urlopen(BASE + path + '?verify=' + hashlib.sha256(local.read_bytes()).hexdigest()[:12], timeout=30) as response:
                 assert response.status == 200 and response.read() == local.read_bytes(), path
+
+        # 仅并发读取同一站点的自有文件，逐个比对内容以发现 CDN 上新旧版本混用。
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(verify_file, sorted(files)))
     print(f'{len(pages)} pages, {len(files)} resources, live={live}: OK')
 
 
