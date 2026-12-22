@@ -203,6 +203,36 @@
       `data-index="${i}" aria-label="${tr(label)}" title="${tr(label)}"${disabled(off)}`);
     return `<div class="rs-order">${make('up','↑','上移',!i)}${make('down','↓','下移',i===size-1)}${make('remove','×','移除',scope==='group' && size===1)}</div>`;
   }
+  // 地区预设只根据订阅的节点名提供可编辑的正则，不把命名推断当作 IP 地理检测。
+  // 保存的仍是普通包含表达式，订阅更新、导入旧备份和后端预览共用同一个 Rust 匹配器。
+  // 短代码限制左右 ASCII 字母，允许 HK01、[US] 等常见命名，避免把 Austria 判为 US。
+  const regions = [
+    ['HK','香港','Hong Kong','HKG'],['TW','台湾|臺灣|台北|臺北','Taiwan','TPE|Taipei'],
+    ['JP','日本|东京|東京|大阪','Japan','Tokyo|Osaka|NRT|KIX'],['SG','新加坡|狮城|獅城','Singapore','SIN'],
+    ['US','美国|美國|洛杉矶|洛杉磯|纽约|紐約|西雅图','United States','USA|America|Los Angeles|Seattle|New York|LAX|SJC'],
+    ['KR','韩国|韓國|首尔|首爾','South Korea','Korea|Seoul|ICN'],['MO','澳门|澳門','Macao','Macau'],
+    ['GB','英国|英國|伦敦|倫敦','United Kingdom','UK|London|Britain|LHR'],
+    ['DE','德国|德國|法兰克福','Germany','Frankfurt|FRA'],['FR','法国|法國|巴黎','France','Paris'],
+    ['NL','荷兰|荷蘭|阿姆斯特丹','Netherlands','Amsterdam|AMS'],['CA','加拿大|多伦多|温哥华','Canada','Toronto|Vancouver'],
+    ['AU','澳大利亚|澳洲|悉尼|雪梨','Australia','Sydney|Melbourne'],['IN','印度','India','Mumbai'],
+    ['MY','马来西亚|馬來西亞|吉隆坡','Malaysia','Kuala Lumpur'],['TH','泰国|泰國|曼谷','Thailand','Bangkok'],
+    ['ID','印度尼西亚|印尼','Indonesia','Jakarta'],['VN','越南','Vietnam','Hanoi'],
+    ['PH','菲律宾|菲律賓','Philippines','Manila'],['TR','土耳其','Türkiye','Turkey|Istanbul'],
+    ['BR','巴西','Brazil','Sao Paulo'],['RU','俄罗斯|俄羅斯','Russia','Moscow'],
+    ['CH','瑞士','Switzerland','Zurich'],['IT','意大利|義大利','Italy','Milan'],['ES','西班牙','Spain','Madrid']
+  ].map(([code,names,english,aliases])=>{
+    const flag=String.fromCodePoint(...[...code].map(c=>c.charCodeAt(0)+127397));
+    const words=[code,english,aliases].filter(Boolean).join('|').replaceAll(' ','[ _-]?');
+    const local=code==='IN'?'印度(?:$|[^尼])':names;
+    return {code,english,zh:names.split('|')[0],pattern:'(?i)(?:'+local+'|'+flag+'|(?:^|[^a-z])(?:'+words+')(?:[^a-z]|$))'};
+  });
+  const regionId = value => !value ? '' : regions.find(r=>r.pattern===value)?.code || 'custom';
+  function regionOptions(value) {
+    const current = regionId(value), en = document.documentElement.lang === 'en';
+    return option('',t('不限地区'),current) +
+      regions.map(r=>option(r.code,(en ? r.english : r.zh)+' · '+r.code,current)).join('') +
+      '<option value="custom" disabled'+attrs(current==='custom','selected')+'>'+tr('自定义正则')+'</option>';
+  }
   function drawGroup() {
     const g = group(), index = draft.groups.indexOf(g);
     const origins = new Set([...sources.keys(), ...g.sources]);
@@ -222,7 +252,9 @@
       <div class="rs-chips">${[...origins].map(id =>
         `<label class="${sources.has(id)?'':'route-broken'}"><input type="checkbox" data-source-id="${h(id)}"${checked(g.sources.includes(id))}>${h(sources.get(id)||t('已失效来源'))}</label>`
       ).join('')}</div>
-      <div class="rs-halves"><label>${tr('包含正则')}<input id="rsInclude" maxlength="512" autocomplete="off" value="${h(g.include)}" placeholder="(?i)HK|香港"></label>
+      <div class="rs-halves rs-filters">
+      <label>${tr('地区预设')}<select id="rsRegion" title="${tr('按节点名匹配地区，实际出口请在端口健康中核对。')}">${regionOptions(g.include)}</select></label>
+      <label>${tr('包含正则')}<input id="rsInclude" maxlength="512" autocomplete="off" value="${h(g.include)}" placeholder="(?i)HK|香港"></label>
       <label>${tr('排除正则')}<input id="rsExclude" maxlength="512" autocomplete="off" value="${h(g.exclude)}" placeholder="(?i)试用|test"></label></div>
       <div id="rsMatches"></div></section>${nested}
       <section class="rs-block"><h3>${tr('手选成员')}</h3>${pickerHtml()}</section>`;
@@ -507,7 +539,11 @@
     if (mode!=='profile') return;
     if (el.id==='routeName') draft.name=value;
     else if (el.id==='rsGroupName') {group().name=value; renderGroupTabs();}
-    else if (el.id==='rsInclude') group().include=value;
+    else if (el.id==='rsInclude') {
+      group().include=value;
+      // 自定义内容一经变更立即同步预设状态，保留当前光标和排除条件。
+      $('rsRegion').value=regionId(value);
+    }
     else if (el.id==='rsExclude') group().exclude=value;
     else if (el.dataset.field==='value') draft.rules[Number(el.closest('[data-rule]').dataset.rule)].value=value;
     else return;
@@ -520,6 +556,15 @@
       if (await abandon()) startProfile(data.profiles.find(p=>p.id===value));
       else el.value=draft.id;
     } else if(el.id==='rsGroupKind') {group().kind=value; drawGroup(); renderGroupTabs(); schedulePreview();}
+    else if(el.id==='rsRegion') {
+      const g=group();
+      if (regionId(g.include)==='custom' && !await ask('要替换当前包含正则吗？排除条件和手选节点将保留。','替换正则')) {
+        el.value='custom'; return;
+      }
+      g.include=regions.find(r=>r.code===value)?.pattern || '';
+      $('rsInclude').value=g.include;
+      schedulePreview();
+    }
     else if(el.dataset.sourceId) {toggle(group().sources,el.dataset.sourceId,el.checked);schedulePreview();}
     else if(el.id==='rsOrigin') {picker.origin=value;picker.limit=48;fillPicker();$('rsOptions').scrollTop=0;}
     else if(el.dataset.memberId) {

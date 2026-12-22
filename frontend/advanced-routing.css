@@ -51,6 +51,12 @@
 .rs-body {min-width:0;flex:1;overflow:auto;padding:19px var(--rs-pad) 24px;overscroll-behavior:contain}
 .rs-group-head,.rs-halves,.rs-search,.rs-rule,.rs-select-pair {display:grid;align-items:end;gap:10px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
 .rs-halves {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:13px}
+.rs-filters {grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,1.2fr))}
+.rs-filters label {min-width:0}
+@media (max-width:870px) {
+  .rs-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rs-filters label:first-child {grid-column:1/-1}
+}
 .rs-search {grid-template-columns:minmax(95px,.8fr) minmax(110px,1.6fr);margin:10px 0}
 .rs-order {display:flex;gap:4px;align-items:center;min-height:34px}
 #routingContent p,#rsMatches {font-size:12px;color:var(--muted);margin:6px 0 10px;line-height:1.55;overflow-wrap:anywhere}
