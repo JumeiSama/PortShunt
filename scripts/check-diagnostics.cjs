@@ -5,7 +5,7 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
 (async()=>{
   const browser=await chromium.launch({executablePath:fs.existsSync(chromium.executablePath())?undefined:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   try{
-    const page=await browser.newPage({viewport:{width:920,height:640},colorScheme:'dark',reducedMotion:'reduce'});
+    const page=await browser.newPage({viewport:{width:920,height:640},locale:'en-US',colorScheme:'dark',reducedMotion:'reduce'});
     const errors=[],state=fixture.response('/api/state',{},'windows'),calls=[],now=Date.now();
     state.settings.network={...state.settings.network,dnsLog:true};
     let domains=false,archivePaused=false,bulkMode=false,batches=0,releaseClear;
@@ -117,6 +117,9 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     assert.equal(await page.locator('.live-row').count(),1);
     await click('.live-row');
     await page.locator('.timeline').filter({hasText:'确认已结束'}).waitFor();
+    // 系统使用 12 小时制时，毫秒要跟在秒后面。固定本地时间也验证小于 10ms 的前导零。
+    assert.match(await page.locator('.timeline time').first().innerText(),/:\d{2}\.\d{3}\s*(AM|PM)$/);
+    assert.match(await page.evaluate(()=>fullTime(new Date(2026,11,22,13,2,3,7).getTime())),/1:02:03\.007\s*PM$/);
     await page.locator('#relatedDns').filter({hasText:'dns.example'}).waitFor();
     assert.doesNotMatch(await text('#relatedDns'),/other\.example|late\.example/);
     assert.equal(await page.locator('[data-disconnect],#detailCut').count(),0);
@@ -138,6 +141,7 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     const dnsBefore=calls.filter(c=>c.action==='dns').length;
     await click('[data-detail=connection-3]');
     assert.equal(await text('#relatedDns'),'没有匹配的 DNS 记录。');
+    assert.match(await text('#detailBody'),/音乐（推断）/);
     assert.equal(calls.filter(c=>c.action==='dns').length,dnsBefore);
     assert.equal(await page.locator('[data-disconnect=app],[data-draft=process]').count(),0);
     await click('#dismissDetail');

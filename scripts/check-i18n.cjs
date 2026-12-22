@@ -55,6 +55,7 @@ const run = async () => {
       if (api==='/api/monitor' && body.action==='list') {
         data.connections[0].app='系统代理';
         data.connections[0].route=['已选节点 · 8','系统代理'];
+        data.connections[3].app='Music $& 系统代理';
       }
       if (api==='/api/subscriptions/document' && body.section==='file') data.text='# 规则\n' + data.text;
       return send(data);
@@ -274,6 +275,11 @@ const run = async () => {
     await click('[data-detail=connection-0]');
     assert.match(await text('#detailBody'),/Request timeline/);
     assert.match(await text('#detailBody'),/已选节点 · 8/);
+    await click('#dismissDetail');
+    const inferred='Music $& 系统代理 (inferred)';
+    assert.ok((await text('[data-detail=connection-3]')).includes(inferred));
+    await click('[data-detail=connection-3]');
+    assert.ok((await text('#detailBody')).includes(inferred));
     await click('#dismissDetail');
     await view('logs');
     await page.waitForFunction(()=>document.getElementById('logOutput').textContent==='连接失败');
