@@ -513,8 +513,9 @@ function SourcePage({ file, change, advanced, back, isRule, name, local, recover
           )
         ) : (
           <span>
-            {recovered ? '从本地重建，原注释和部分选项可能缺失。' : ''}文件可能含密钥，请勿分享。
-            {!local && '保存文件会暂停定时刷新，手动刷新可恢复。'}
+            {recovered && <>从本地重建，原注释和部分选项可能缺失。{' '}</>}
+            文件可能含密钥，请勿分享。
+            {!local && <>{' '}保存文件会暂停定时刷新，手动刷新可恢复。</>}
           </span>
         )}
       </div>
