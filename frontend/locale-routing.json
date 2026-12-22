@@ -176,5 +176,5 @@
   "[智能选路] 代理组切换未确认，将在下轮重新评估": "[Smart routing] Group switch unconfirmed. Will reevaluate next round.",
   "[智能选路] 保存选择失败，请检查可用磁盘空间": "[Smart routing] Couldn’t save the selection. Check available disk space.",
   "[智能选路] 已根据连通性、成功率和抖动调整 {0} 条线路": "[Smart routing] Updated {0} routes using connectivity, success rate and jitter.",
-  "[智能选路] 端口重载失败，已保留原选择": "[Smart routing] Port reload failed. The original selection is retained."
+  "[智能选路] 未能提交端口切换：{0}": "[Smart routing] Couldn’t apply the port switch. {0}"
 }

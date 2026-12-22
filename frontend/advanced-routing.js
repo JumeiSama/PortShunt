@@ -277,6 +277,11 @@
     const saved = data.ports?.[owner];
     draft = {owner,fixed,via:(fixed?saved?.via:data.links?.[owner]) || null,
       candidates:fixed ? [...(saved?.candidates||[])] : [], reset:false};
+    // 编辑期间智能策略仍可能换线。提交时按打开时的端口与实际出口复核，避免旧草稿覆盖新身份。
+    if (fixed) {
+      draft.expectedPort = map.get(owner)?.localPort;
+      draft.expectedExit = saved?.selected || owner;
+    }
     auto = draft.candidates.length>0;
     testId = fixed && draft.candidates.includes(saved?.selected) ? saved.selected : owner;
     original = JSON.stringify(draft);

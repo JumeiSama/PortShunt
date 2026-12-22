@@ -181,7 +181,7 @@ const fixture = require('./site-fixture.cjs');
     await field('routingStudio').waitFor({state:'hidden'});
     assert.equal(await field('portNote').inputValue(),'另存备注');
     const fixed=calls.filter(c=>c.action==='route').at(-1).route;
-    assert.deepEqual(fixed,{owner:'personal-0',fixed:true,via:'manual-0',candidates:['office-1'],reset:false});
+    assert.deepEqual(fixed,{owner:'personal-0',fixed:true,via:'manual-0',candidates:['office-1'],reset:false,expectedPort:20001,expectedExit:'personal-0'});
     await field('portCancel').click();
     await page.locator('[data-view=routing]').click();
     await field('editCompositeRules').click();

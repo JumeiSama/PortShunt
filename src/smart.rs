@@ -281,66 +281,152 @@ async fn select(ep: &Endpoint, group: &str, node: &str) -> Result<(), &'static s
         .map_err(|_| "智能组未能更新")
 }
 
+impl Change {
+    fn apply_port(&self, state: &mut AppState) -> Result<(), String> {
+        const STALE: &str = "线路配置已变更，请重新打开编辑器";
+        // 即使未来出现其他调度入口，也不能把任意 ID 写到已绑定号码上。只接收用户
+        // 明确授权、目前仍可解算完整链路的主节点或候选，缺少任何一跳均拒绝。
+        let owner = state
+            .nodes
+            .iter()
+            .position(|n| n.id == self.id && n.enabled && n.local_port != 0)
+            .ok_or(STALE)?;
+        let route = state.advanced.ports.get(&self.id).ok_or(STALE)?;
+        let primary = self.next == self.id;
+        if !state.running
+            || self.kernel != Kernel::Fixed
+            || route.candidates.is_empty()
+            || (!primary && !route.candidates.contains(&self.next))
+        {
+            return Err(STALE.into());
+        }
+        let exit = state
+            .nodes
+            .iter()
+            .find(|n| n.id == self.next)
+            .ok_or(STALE)?;
+        advanced::path(
+            state,
+            exit,
+            if primary { route.via.as_deref() } else { None },
+        )?;
+        state.advanced.ports.get_mut(&self.id).unwrap().selected =
+            (!primary).then(|| self.next.clone());
+        state.nodes[owner].delay_ms = None;
+        Ok(())
+    }
+}
+
 impl CoreManager {
-    // 在阻塞任务中执行短暂的提交事务，不将同步锁跨异步调度点携带。系统组原地
-    // 调用 Selector，不重启系统/TUN。多个端口变更合成一次带回滚能力的热重载。
-    fn apply_smart(&self, round: Round, changes: Vec<Change>) -> Vec<String> {
+    // 系统组的 selector 可以原地调整，无需重启规则内核或 TUN。只在所有选项确认、
+    // 配置原子替换成功后公布结果，否则回到操作前的选项，不能让重启前后看到两套选择。
+    fn apply_smart_groups(&self, round: &mut Round, changes: &[Change]) -> Vec<String> {
+        if !changes.iter().any(|c| c.kernel == Kernel::System) {
+            return vec![];
+        }
         let _guard = self.lifecycle.lock().unwrap();
+        let _writes = self.store.lock_writes();
         let mut state = self.store.data.write().unwrap();
         if !round.fresh(self, &state) {
             return vec![];
         }
-        let mut applied = Vec::new();
-        let source = state.selection.source.clone();
+        let Some(ep) = &round.system else {
+            return vec![];
+        };
+        let catalog = Catalog::new(&state);
+        let mut next = state.clone();
+        let choices = next
+            .selection
+            .choices
+            .entry(catalog.source.clone())
+            .or_default();
+        let mut actions = vec![];
         for change in changes.iter().filter(|c| c.kernel == Kernel::System) {
-            let ep = round.endpoint(change.kernel);
-            if tokio::runtime::Handle::current()
+            let Some(group) = catalog.groups.iter().find(|g| {
+                g.kind == "smart" && g.id == change.id && g.members.contains(&change.next)
+            }) else {
+                return vec![];
+            };
+            choices.insert(change.id.clone(), change.next.clone());
+            actions.push((change, group.selected.as_str()));
+        }
+        let Ok(staged) = self.store.prepare_snapshot(&next) else {
+            self.store
+                .log("[智能选路] 保存选择失败，请检查可用磁盘空间");
+            return vec![];
+        };
+        let runtime = tokio::runtime::Handle::current();
+        let mut attempted = vec![];
+        let mut confirmed = true;
+        for (change, prior) in actions {
+            // 即使是最后一次 PUT 超时，内核也可能已经应用了请求，同样要尝试撤销。
+            attempted.push((change, prior));
+            if runtime
                 .block_on(select(ep, &change.id, &change.next))
-                .is_ok()
+                .is_err()
             {
-                state
-                    .selection
-                    .choices
-                    .entry(source.clone())
-                    .or_default()
-                    .insert(change.id.clone(), change.next.clone());
-                applied.push(change.key.clone());
-            } else {
+                confirmed = false;
+                break;
+            }
+        }
+        if !confirmed || staged.commit().is_err() {
+            if confirmed {
+                self.store
+                    .log("[智能选路] 保存选择失败，请检查可用磁盘空间");
+            }
+            let mut restored = true;
+            for (change, prior) in attempted.into_iter().rev() {
+                restored &= runtime.block_on(select(ep, &change.id, prior)).is_ok();
+            }
+            if !confirmed || !restored {
                 self.store
                     .log("[智能选路] 代理组切换未确认，将在下轮重新评估");
             }
+            return vec![];
         }
+        *state = next;
+        // 固定端口另用自身事务提交。只在持锁期间更新指纹；两次提交之间发生的
+        // 订阅刷新或用户操作将被下一次 fresh 检出，不能覆盖新状态。
+        round.signature = Round::signature(&state);
+        attempted
+            .into_iter()
+            .map(|(change, _)| change.key.clone())
+            .collect()
+    }
+
+    fn apply_smart(self: &Arc<Self>, mut round: Round, changes: Vec<Change>) -> Vec<String> {
+        let mut applied = self.apply_smart_groups(&mut round, &changes);
         let fixed = changes
             .iter()
             .filter(|c| c.kernel == Kernel::Fixed)
             .collect::<Vec<_>>();
         if !fixed.is_empty() {
-            let mut next = state.clone();
-            for change in &fixed {
-                if let Some(port) = next.advanced.ports.get_mut(&change.id) {
-                    port.selected = (change.next != change.id).then(|| change.next.clone());
+            // 使用最新设置的副本和与手动编辑相同的落盘事务。配置文件写满、重命名失败
+            // 或控制器拒绝时，都由同一处恢复旧端口和旧凭据；不重新应用测速前的旧快照。
+            let mut stale = false;
+            let result = self.edit_nodes_saved(|next| {
+                if !round.fresh(self, next) {
+                    stale = true;
+                    return Err("线路配置已变更，请重新打开编辑器".into());
                 }
-                if let Some(owner) = next.nodes.iter_mut().find(|n| n.id == change.id) {
-                    owner.delay_ms = None;
+                for change in &fixed {
+                    change.apply_port(next)?;
                 }
-            }
-            if self.reload_fixed(&next).is_ok() {
-                *state = next;
-                applied.extend(fixed.into_iter().map(|c| c.key.clone()));
-            } else {
-                self.store.log("[智能选路] 端口重载失败，已保留原选择");
+                Ok(())
+            });
+            match result {
+                Ok(()) => applied.extend(fixed.into_iter().map(|c| c.key.clone())),
+                Err(error) if !stale => self
+                    .store
+                    .log(format!("[智能选路] 未能提交端口切换：{error}")),
+                Err(_) => {}
             }
         }
-        drop(state);
         if !applied.is_empty() {
             self.store.log(format!(
                 "[智能选路] 已根据连通性、成功率和抖动调整 {} 条线路",
                 applied.len()
             ));
-            if self.store.save().is_err() {
-                self.store
-                    .log("[智能选路] 保存选择失败，请检查可用磁盘空间");
-            }
         }
         applied
     }
@@ -642,3 +728,11 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 }
+
+#[cfg(all(
+    test,
+    any(windows, all(target_os = "macos", target_arch = "aarch64")),
+    not(feature = "signed-helpers")
+))]
+#[path = "smart_live_tests.rs"]
+mod live_tests;

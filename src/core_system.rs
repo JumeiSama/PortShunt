@@ -16,6 +16,21 @@ pub(super) struct SystemRun {
     relay: Relay,
     engine: SystemEngine,
 }
+// 仅用于真实内核的智能组选路测试。直接挂接本机回环服务，绝不进入系统代理或网卡授权路径。
+#[cfg(all(
+    test,
+    any(windows, all(target_os = "macos", target_arch = "aarch64")),
+    not(feature = "signed-helpers")
+))]
+impl SystemRun {
+    pub(super) fn loopback_for_tests(engine: SystemEngine) -> Self {
+        Self {
+            relay: Relay::open(engine.port).unwrap(),
+            engine,
+        }
+    }
+}
+
 pub(super) struct ProbeRun {
     revision: Vec<u8>,
     last_used: Instant,

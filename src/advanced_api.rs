@@ -17,6 +17,10 @@ pub(super) struct Route {
     candidates: Vec<String>,
     #[serde(default)]
     reset: bool,
+    // 固定入口编辑期间，自动切换可以独立更新当前出口，端口号亦可被另一窗口改动。
+    // 只对当前绑定做乐观校验，避免另一条端口选路使所有配置草稿集体失效。
+    expected_port: Option<u16>,
+    expected_exit: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +127,22 @@ fn edit_route(state: &mut AppState, revision: &str, route: &Route) -> Result<(),
     if route.fixed {
         if !owner.enabled || owner.local_port == 0 {
             return Err("绑定已解除，请重新选择固定端口".into());
+        }
+        let current = state
+            .advanced
+            .ports
+            .get(&owner.id)
+            .and_then(|p| p.selected.as_deref())
+            .unwrap_or(&owner.id);
+        if route
+            .expected_port
+            .is_some_and(|port| port != owner.local_port)
+            || route
+                .expected_exit
+                .as_deref()
+                .is_some_and(|id| id != current)
+        {
+            return Err("线路配置已变更，请重新打开编辑器".into());
         }
         if route.candidates.len() > 32 {
             return Err("每个固定端口最多可选 32 个候选出口".into());
@@ -276,14 +296,14 @@ async fn run(context: &AppContext, command: Command) -> Result<Value, String> {
             tokio::task::spawn_blocking(move || cores.validate_snapshot(snapshot, source))
                 .await
                 .map_err(|_| "内核检查中断")??;
-            context.cores.edit_nodes(|state| {
+            context.cores.edit_nodes_saved(|state| {
                 install(state, &revision, profile, activate)?;
                 state.databases = databases;
                 Ok(())
             })?;
         }
         Command::Remove { revision, id } => {
-            context.cores.edit_nodes(|state|{
+            context.cores.edit_nodes_saved(|state|{
                 guard(state,&revision)?;
                 if state.selection.source==id {
                     if context.cores.system_endpoint().is_some() {
@@ -302,7 +322,7 @@ async fn run(context: &AppContext, command: Command) -> Result<Value, String> {
             })?;
         }
         Command::Route { revision, route } => {
-            context.cores.edit_nodes(|state| {
+            context.cores.edit_nodes_saved(|state| {
                 // 改动上游也可能让使用该节点的下游超过八跳，或使端口特有前置形成环路。
                 // 对之前有效的整张依赖图复查，已有失效项允许逐条修复。
                 let before = state.clone();
@@ -328,7 +348,6 @@ async fn run(context: &AppContext, command: Command) -> Result<Value, String> {
             context.cores.tray_delays.lock().unwrap().clear();
         }
     }
-    context.store.save()?;
     Ok(json!({"saved":true}))
 }
 
@@ -362,6 +381,8 @@ mod tests {
             via: Some("node-b".into()),
             candidates: vec![],
             reset: false,
+            expected_port: Some(22001),
+            expected_exit: Some("node-a".into()),
         };
         edit_route(&mut state, "", &route).unwrap();
         assert!(state.advanced.links.is_empty());
@@ -374,6 +395,12 @@ mod tests {
         let rev = state.advanced.revision.clone();
         state.advanced.ports.get_mut("node-a").unwrap().selected = Some("node-b".into());
         route.reset = true;
+        // 打开草稿后正好发生了一次自动切换。不能让旧的“恢复主节点”操作落到新出口。
+        assert!(edit_route(&mut state, &rev, &route).is_err());
+        route.expected_exit = Some("node-b".into());
+        route.expected_port = Some(22002);
+        assert!(edit_route(&mut state, &rev, &route).is_err());
+        route.expected_port = Some(22001);
         edit_route(&mut state, &rev, &route).unwrap();
         assert!(state.advanced.ports["node-a"].selected.is_none());
     }
