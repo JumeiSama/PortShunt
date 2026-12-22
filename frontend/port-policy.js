@@ -5,7 +5,7 @@
 (() => {
   const dialog = $("policyDialog"), confirmDialog = $("policyConfirm");
   const text = s => window.psT?.(s) || s;
-  const post = body => api("/ports/policy",{method:"POST",body});
+  const post = body => api("/ports/policy",{method:"POST",body,signal:AbortSignal.timeout(30000)});
   const alerts = {
     limit:"已用完配额，已停止转发", warning:"已达到预警比例",
     storage:"无法读取或保存用量，已停止转发。请检查磁盘或重置用量。",
@@ -141,7 +141,7 @@
       if (turn !== ticket || !dialog.open) return;
       models = list;
       choices(port);
-      $("policyFields").hidden = false;
+      $("policyFields").hidden = !current;
     } catch (e) { notice(e.message,true); }
     finally {
       if (turn === ticket) {

@@ -227,12 +227,24 @@ $('previewEffective').onclick=()=>{
   });
 };
 
+// 架构以安装包内已校验的清单为准。浏览器的 UA 在模拟运行时可能报告宿主架构，
+// 缺少清单或系统名不符时只显示系统，避免用户按错误的架构下载更新。
+function desktopPlatformLabel(platform,target){
+  const [os,arch]=String(target||'').split('-');
+  if(platform==='macos')return os==='darwin' && arch==='arm64'?'macOS · Apple Silicon':
+    os==='darwin' && arch==='amd64'?'macOS · Intel':'macOS';
+  const label=platform==='windows'?'Windows':platform==='linux'?'Linux':'';
+  if(!label || os!==platform)return label;
+  return label+(arch==='arm64'?' · ARM64':arch==='amd64'?' · x64':'');
+}
+
 // Windows 标题栏点击与原生窗口行为共用关闭事件，保留“关闭到托盘”偏好。
 let windowsReady=false;
 function syncPlatform(){
+  const label=desktopPlatformLabel(appState.platform,appState.cores?.target);
+  if($('platformLabel').textContent!==label)$('platformLabel').textContent=label;
   if(appState.platform!=='windows'||windowsReady)return;
   windowsReady=true;
-  $('platformLabel').textContent='Windows · x64';
   $('titlebar').hidden=false;
   document.body.classList.add('windows');
   const control=async action=>{

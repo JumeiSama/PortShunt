@@ -107,10 +107,13 @@ function syncClosePreference() {
   if (savingClose) return;
   closeToggle.checked = appState.settings.hideOnClose ?? true;
   closeToggle.disabled = false;
-  const windows = appState.platform === "windows";
-  const hint = closeToggle.checked
-    ? windows ? "代理继续运行。左键单击托盘图标打开窗口，右键选择退出。"
-              : "代理继续运行，程序坞图标隐藏。可从菜单栏打开窗口或退出。"
+  // Linux 桌面未必安装了托盘扩展。第二次打开会把请求交给原有进程并显示窗口。
+  const backgroundHint = {
+    windows: "代理继续运行。左键单击托盘图标打开窗口，右键选择退出。",
+    linux: "代理继续运行。可通过托盘菜单或再次启动 PortShunt 打开窗口。",
+    macos: "代理继续运行，程序坞图标隐藏。可从菜单栏打开窗口或退出。"
+  };
+  const hint = closeToggle.checked ? backgroundHint[appState.platform] || ""
     : "关闭窗口将退出 PortShunt 并停止代理。";
   if ($("closeHint").textContent !== hint) $("closeHint").textContent = hint;
   const button = document.querySelector('[data-window="close"]');

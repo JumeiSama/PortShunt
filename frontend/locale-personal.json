@@ -32,5 +32,6 @@
   "无法启动 PAC 服务": "Unable to start the PAC service.",
   "无法注册 PAC 端口": "Unable to register the PAC port.",
   "请先关闭系统代理，再修改 PAC": "Turn off the system proxy before editing PAC.",
-  "请选择支持的显示语言": "Choose a supported language."
+  "请选择支持的显示语言": "Choose a supported language.",
+  "代理继续运行。可通过托盘菜单或再次启动 PortShunt 打开窗口。": "The proxy stays active. Use the tray menu or launch PortShunt again to open the window."
 }

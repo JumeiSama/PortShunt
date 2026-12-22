@@ -22,6 +22,7 @@ const run = async () => {
     const errors=[], calls=[], state=structuredClone(fixture.response('/api/state',{},'windows'));
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
     // 故意让用户数据与静态、动态 UI 文案重名，且让 WebView 语言和宿主语言相反。
+    state.cores.target='windows-arm64';
     state.display={language:'system',dashboard:[]};
     state.subscriptions[0].name='系统代理';
     state.nodes[0].name='连接失败';
@@ -103,6 +104,13 @@ const run = async () => {
     await shown('.optics [role=radio]');
     assert.equal(await $('html').getAttribute('lang'),'en');
     assert.equal(await text('#viewName'),'Dashboard');
+    assert.equal(await text('#platformLabel'),'Windows · ARM64');
+    assert.deepEqual(await page.evaluate(()=>[
+      ['macos','darwin-arm64'],['macos','darwin-amd64'],['windows','windows-amd64'],
+      ['linux','linux-amd64'],['linux','linux-arm64'],['windows','darwin-arm64'],['linux',null]
+    ].map(args=>desktopPlatformLabel(...args))),[
+      'macOS · Apple Silicon','macOS · Intel','Windows · x64','Linux · x64','Linux · ARM64','Windows','Linux'
+    ]);
     assert.equal(await text('#systemOverview'),'连接失败');
     assert.equal(await text('#quotaOverview>div:last-child b'),'系统代理');
     assert.equal(await text('#systemSource option[value=personal]'),'系统代理');

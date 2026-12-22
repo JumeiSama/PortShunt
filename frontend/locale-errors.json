@@ -374,7 +374,7 @@
   "公开入口返回异常响应，当前无法确认可用性。": "The public endpoint returned an unexpected response. Availability remains unknown.",
   "片目可见": "Title visible",
   "无需登录即可查看该片目；这不能确认会员播放权益或其他片目的可用性。": "This title is visible without signing in. Playback rights and other titles were not checked.",
-  "订阅页可见": "Subscription page visible",
+  "订阅页可见": "Premium page",
   "无需登录即可查看 YouTube Premium 页面；不代表账号可订阅或已获得会员权益。": "The YouTube Premium page is visible without signing in. This does not verify eligibility or membership.",
   "已识别服务官方公开页面，免登录检测完成；不代表地区、账号或付费功能全部可用。": "The official public page is reachable. Regional access, account benefits, and paid features were not verified.",
   "页面超出读取上限且尚无明确证据；不是登录要求，也不能判定为地区限制。": "The page exceeded the read limit before access could be confirmed. This does not indicate a sign-in requirement or regional restriction.",

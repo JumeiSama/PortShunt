@@ -101,7 +101,12 @@ function drawLayout(visible) {
   const deck = document.querySelector("#view-dashboard .deck");
   const key = visible.join("/");
   if (savedLayout === key) return;
+  const wasVisible = id => savedLayout.split("/").includes(id);
+  // 交换两个统计卡片不改变检测线路。只有展示的检测项目发生变化时才重新调度，
+  // 防止用户每次拖动卡片都触发 IP 或流媒体请求。
+  const changedChecks = ["quality","services"].some(id => wasVisible(id) !== visible.includes(id));
   savedLayout = key;
+  let pendingTile;
   // 移动完整节点，保留画布、事件监听器和状态。禁用的卡片不参与布局。
   // 只在布局确实变化时移动，避免周期刷新打断焦点或打开中的菜单。
   for (const id of [...new Set([...visible,...defaultCards])]) {
@@ -109,14 +114,24 @@ function drawLayout(visible) {
     const node = deck.querySelector(dashboardCards[id][0]);
     node.hidden = !visible.includes(id);
     deck.append(node);
+    node.classList.remove("expand-card");
+    if (node.hidden) continue;
+    // 半宽卡片遇到新的整行区域或列表末尾时填满当前行，保持拖放的顺序。
+    if (!node.classList.contains("wide")) {
+      pendingTile?.classList.add("expand-card");
+      pendingTile = null;
+    } else {
+      pendingTile = pendingTile ? null : node;
+    }
   }
+  pendingTile?.classList.add("expand-card");
   // 检测入口原本位于 IP 卡片中。用户只保留服务检测时，将同一个控件
   // 移到服务标题栏，这样两种布局都能更换检测出口，不会误操作本机网络。
   const onlyService = !visible.includes("quality") && visible.includes("services");
   const slot = onlyService ? $("refreshServices") : $("inspectExit");
   slot.before($("exitScope"));
   $("serviceScope").hidden = onlyService;
-  if (typeof exitSignature !== "undefined") exitSignature = undefined;
+  if (changedChecks && typeof exitSignature !== "undefined") exitSignature = undefined;
 }
 function syncPersonalization() {
   const value = screenSettings();
@@ -133,6 +148,8 @@ async function persistDisplay(change) {
   if (displayBusy) throw new Error("正在保存，请稍后再试");
   displayBusy = true;
   $("displayLanguage").disabled = $("dashboardSave").disabled = true;
+  $("dashboardDefault").disabled = $("dashboardCancel").disabled = true;
+  layoutList.inert = true;
   try {
     const result = await api("/settings/display",{method:"POST",body:{...screenSettings(),...change}});
     appState.display = result;
@@ -141,6 +158,8 @@ async function persistDisplay(change) {
   } finally {
     displayBusy = false;
     $("displayLanguage").disabled = $("dashboardSave").disabled = false;
+    $("dashboardDefault").disabled = $("dashboardCancel").disabled = false;
+    layoutList.inert = false;
     syncPersonalization();
   }
 }
@@ -207,6 +226,7 @@ $("editDashboard").onclick = () => {
   layoutEditor(screenSettings().dashboard);
   $("dashboardDialog").showModal();
 };
+$("dashboardDialog").oncancel = event => { if (displayBusy) event.preventDefault(); };
 $("dashboardDefault").onclick = () => layoutEditor(defaultCards);
 $("dashboardCancel").onclick = () => $("dashboardDialog").close();
 $("dashboardForm").onsubmit = async event => {

@@ -31,3 +31,17 @@ button.subscription-icon:hover{outline:2px solid var(--primary)}
 #shareQr .button-row,#importDraft .button-row{justify-content:flex-end;flex-wrap:wrap}
 #qrCanvas{width:min(100%,320px,48vh);height:auto;image-rendering:pixelated;margin:auto}
 #qrCanvas:not([hidden]){display:block}
+
+#view-dashboard .deck>.expand-card{grid-column:1/-1}
+#dashboardItems>div::before{
+  content:"";width:10px;height:16px;flex:none;opacity:.8;
+  background:radial-gradient(circle,var(--muted) 1.25px,transparent 1.45px) 0 0/5px 5px;
+}
+/* 窄窗口保留标题与窗口操作在同一行，网络范围选择在第二行独立换行。 */
+@media(max-width:1000px){
+  .topbar #pageActions:has(.traffic-controls:not([hidden])){order:3;flex-basis:100%}
+  .topbar .scope-picker{margin-left:auto}
+}
+@container (min-width:650px){
+  .service-tile.expand-card #serviceResults{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

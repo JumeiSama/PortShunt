@@ -1,7 +1,7 @@
 /* 较长的英文标签允许在词间换行。只调整英文布局，不改变中文页面密度。
    WebGL 开关有额外的画布外沿，不能在按钮上直接 overflow:hidden。 */
 html[lang=en] .nav-item {overflow-wrap:normal}
-html[lang=en] .sidebar .entry-switches {margin-inline:1px;padding-inline:5px}
+html[lang=en] .sidebar .entry-switches {margin-inline:1px;padding-inline:5px 10px}
 html[lang=en] .sidebar .rail > [data-goto] {font-size:12px;padding-inline:4px}
 html[lang=en] .sidebar .rail small {font-size:11px}
 html[lang=en] .sidebar .nav-count {font-size:11px}

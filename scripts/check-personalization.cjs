@@ -124,6 +124,7 @@ async function main() {
     await page.reload();
     await ready('.service-tile #exitScope');
     await fit('only-services','.deck,.service-tile,.topbar');
+    assert(await $('.service-tile').evaluate(el=>el.clientWidth>=el.parentElement.clientWidth-3));
     await click('#editDashboard');
     await click('#dashboardDefault');
     await click('#dashboardSave');
