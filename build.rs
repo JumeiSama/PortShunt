@@ -57,13 +57,16 @@ fn main() {
     #[cfg(windows)]
     {
         println!("cargo:rerun-if-changed=src/app_icon_windows.cpp");
-        for lib in ["shell32", "gdi32", "user32"] {
+        println!("cargo:rerun-if-changed=src/tun_windows.cpp");
+        for lib in ["shell32", "gdi32", "user32", "iphlpapi", "ole32"] {
             println!("cargo:rustc-link-lib={lib}");
         }
         cc::Build::new()
             .cpp(true)
             .std("c++14")
+            .flag_if_supported("/utf-8")
             .file("src/app_icon_windows.cpp")
+            .file("src/tun_windows.cpp")
             .compile("app_icon");
     }
     tauri_build::build();

@@ -32,29 +32,21 @@ pub fn bind_outbound(cfg: &mut Value, interface: Option<&str>) {
         }
     }
 }
-#[cfg(windows)]
-fn powershell() -> Command {
-    use std::os::windows::process::CommandExt;
-    let mut cmd = Command::new(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
-        .creation_flags(0x08000000);
-    cmd
-}
 
+#[cfg(any(windows, test))]
+#[path = "tun_windows.rs"]
+mod platform_windows;
+#[cfg(windows)]
+use platform_windows::{Launcher, launcher, route};
+#[cfg(not(windows))]
+type Launcher = Child;
+
+#[cfg(not(windows))]
 /// 只查路由表，不发送探测包。用两个不同 /1 网段的保留地址检测已有 VPN 的接管冲突。
 fn route(target: &str) -> Result<String, String> {
     #[cfg(target_os = "macos")]
     let result = Command::new("/sbin/route")
         .args(["-n", "get", "-inet", target])
-        .output();
-    #[cfg(windows)]
-    let result = powershell()
-        .arg(concat!(
-            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ",
-            "(Find-NetRoute -RemoteIPAddress $env:PS_TUN_TARGET -ErrorAction Stop | ",
-            "Select-Object -First 1).InterfaceAlias"
-        ))
-        .env("PS_TUN_TARGET", target)
         .output();
     #[cfg(target_os = "linux")]
     let result = {
@@ -104,15 +96,7 @@ pub fn active_uplink(device: &str) -> Result<String, String> {
     #[cfg(target_os = "macos")]
     let physical = route("default")?;
     #[cfg(windows)]
-    let physical = {
-        let result=powershell().arg(concat!(
-            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ",
-            "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -PolicyStore ActiveStore | ",
-            "Where-Object { $_.InterfaceAlias -ne 'PortShunt' } | ",
-            "Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1).InterfaceAlias"
-        )).output().map_err(|_|"无法检查默认网络")?;
-        String::from_utf8_lossy(&result.stdout).trim().to_owned()
-    };
+    let physical = platform_windows::default_route()?;
     #[cfg(target_os = "linux")]
     let physical = route("default")?;
     if physical.is_empty()
@@ -126,6 +110,7 @@ pub fn active_uplink(device: &str) -> Result<String, String> {
     Ok(physical)
 }
 
+#[cfg(not(windows))]
 fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
     let exe = std::env::current_exe().map_err(|_| "无法定位 PortShunt")?;
     let args = ["--tun-session", &port.to_string(), nonce];
@@ -140,19 +125,6 @@ fn launcher(port: u16, nonce: &str) -> Result<Child, String> {
             end repeat
             do shell script commandLine with prompt "PortShunt 需要创建临时虚拟网卡。关闭 TUN 或退出应用时释放。" with administrator privileges
         end run"#,"--"]).arg(exe).args(args);
-        cmd
-    };
-    #[cfg(windows)]
-    let mut cmd = {
-        let mut cmd = powershell();
-        // 参数经环境变量传给固定脚本。路径含空格时 Start-Process 仍只启动当前程序。
-        cmd.arg(concat!(
-            "$ErrorActionPreference='Stop'; ",
-            "$p=Start-Process -FilePath $env:PS_TUN_APP -ArgumentList $env:PS_TUN_ARGS ",
-            "-Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode"
-        ))
-        .env("PS_TUN_APP", exe)
-        .env("PS_TUN_ARGS", args.join(" "));
         cmd
     };
     #[cfg(target_os = "linux")]
@@ -193,7 +165,7 @@ session_io!(std::os::unix::net::UnixStream);
 
 pub struct Session {
     stream: Box<dyn SessionIo>,
-    launcher: Option<Child>,
+    launcher: Option<Launcher>,
     pub warning: Option<String>,
     pub device: String,
     pub uplink: String,
@@ -224,6 +196,9 @@ impl Session {
             .set_nonblocking(true)
             .map_err(|_| "无法设置授权通道")?;
         let nonce = new_id();
+        #[cfg(windows)]
+        let mut launcher = launcher(&listener, &nonce)?;
+        #[cfg(not(windows))]
         let mut launcher = launcher(
             listener
                 .local_addr()
@@ -248,12 +223,19 @@ impl Session {
                 return Err("管理员授权已取消或未通过，系统线路保持原状".into());
             }
             if start.elapsed() > Duration::from_secs(100) {
-                let _ = launcher.kill();
-                let _ = launcher.wait();
+                // Windows 的 UAC 对话框由系统拥有。交给授权线程保留原端口，
+                // 迟到的助手收不到会话参数，会自行退出，无需强杀高权限进程。
+                #[cfg(not(windows))]
+                {
+                    let _ = launcher.kill();
+                    let _ = launcher.wait();
+                }
                 return Err("管理员授权超时，请重试".into());
             }
             thread::sleep(Duration::from_millis(50));
         };
+        #[cfg(windows)]
+        launcher.connected();
         Self::attach(
             Box::new(stream),
             Some(launcher),
@@ -265,7 +247,7 @@ impl Session {
     }
     fn attach(
         mut stream: Box<dyn SessionIo>,
-        launcher: Option<Child>,
+        launcher: Option<Launcher>,
         port: u16,
         uplink: String,
         ipv6: bool,
