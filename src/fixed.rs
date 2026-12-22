@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-type Reserved = (TcpListener, UdpSocket);
+pub(super) type Reserved = (TcpListener, UdpSocket);
 #[derive(Default)]
 pub(super) struct Runtime {
     pub(super) config: Value,
@@ -17,6 +17,8 @@ pub(super) struct Runtime {
     bridges: HashMap<u16, u16>,
     tags: HashMap<u16, String>,
     held: Vec<Reserved>,
+    backend: HashMap<u16, u16>,
+    backend_held: Vec<Reserved>,
     token: String,
 }
 fn routes(s: &AppState) -> HashMap<u16, &ProxyNode> {
@@ -106,11 +108,7 @@ pub(super) fn plan(
         .map(|n| n.local_port)
         .collect::<Vec<_>>();
     let mut has_xray = false;
-    let bind = if state.settings.allow_lan {
-        "0.0.0.0"
-    } else {
-        "127.0.0.1"
-    };
+    let bind = "127.0.0.1";
     let modified = previous
         .map(|(old, _)| changes(old, state))
         .unwrap_or_default();
@@ -134,6 +132,17 @@ pub(super) fn plan(
             .cloned()
             .unwrap_or_else(|| format!("listener-{p}-{}", crate::state::new_id()));
         next.tags.insert(*p, tag);
+        let backend = if let Some(internal) = previous
+            .and_then(|(_, r)| r.backend.get(p))
+            .filter(|_| !modified.contains(p))
+        {
+            *internal
+        } else {
+            let (internal, pair) = bridge(&occupied_ports)?;
+            next.backend_held.push(pair);
+            internal
+        };
+        next.backend.insert(*p, backend);
     }
 
     for node in enabled_nodes {
@@ -183,7 +192,7 @@ pub(super) fn plan(
         }
 
         proxies.push(proxy);
-        listeners.push(json!({"name":next.tags[&node.local_port],"type":"mixed","listen":bind,"port":node.local_port}));
+        listeners.push(json!({"name":next.tags[&node.local_port],"type":"mixed","listen":bind,"port":next.backend[&node.local_port]}));
     }
 
     // 固定入口只按自身编号路由。即使系统模式为直连或订阅中有 MATCH，也没有共享的规则表。
@@ -193,7 +202,7 @@ pub(super) fn plan(
         .collect::<Vec<_>>();
     // 缺失节点继续占住原入口，显式拒绝请求。其他代理、系统规则和自动分配均不能接管它。
     for port in state.blocked() {
-        listeners.push(json!({"name":next.tags[&port],"type":"mixed","listen":bind,"port":port}));
+        listeners.push(json!({"name":next.tags[&port],"type":"mixed","listen":bind,"port":next.backend[&port]}));
         routes.push(format!("IN-NAME,{},REJECT", next.tags[&port]));
     }
     routes.push("MATCH,REJECT".into());
@@ -266,39 +275,13 @@ impl Runtime {
             .collect()
     }
     fn check(&self) -> bool {
-        self.tags.keys().all(|p| system_runtime::handshake(*p))
-    }
-    fn intermediate(&self, changed: &HashSet<u16>) -> Value {
-        // 先停用被换绑的监听，防止内核先创建同端口新监听导致 EADDRINUSE。
-        // 剩余入口及其规则保持原样。没有匹配规则的请求一律拒绝。
-        let mut cfg = self.config.clone();
-        cfg["listeners"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|v| !changed.contains(&(v["port"].as_u64().unwrap() as u16)));
-        let removed = changed
-            .iter()
-            .filter_map(|p| self.tags.get(p).map(String::as_str))
-            .collect::<HashSet<_>>();
-        cfg["rules"].as_array_mut().unwrap().retain(|v| {
-            v.as_str()
-                .unwrap()
-                .split(',')
-                .nth(1)
-                .is_none_or(|tag| !removed.contains(tag))
-        });
-        cfg
+        self.backend.values().all(|p| system_runtime::handshake(*p))
     }
 }
 
 // 只访问本次实例的私有控制通道。控制器从自己的运行目录读配置，HTTP 请求不携带订阅内容。
 // 在独立线程进入短生命周期运行时，兼容来自异步 API、托盘与同步恢复线程的调用。
-fn control(
-    ep: &Endpoint,
-    dir: &Path,
-    config: &Value,
-    disconnect: &HashSet<u16>,
-) -> Result<(), String> {
+fn control(ep: &Endpoint, dir: &Path, config: &Value) -> Result<(), String> {
     let file = dir.join(format!("{}.json", crate::state::new_id()));
     write_private(&file, &config.to_string())?;
     let result = thread::scope(|scope| {
@@ -336,52 +319,6 @@ fn control(
                             .await
                             .and_then(|r| r.error_for_status())
                             .map_err(|_| "内核拒绝更新或控制通道未响应")?;
-                        if !disconnect.is_empty() {
-                            let list: Value = request(Method::GET, "connections")
-                                .send()
-                                .await
-                                .and_then(|r| r.error_for_status())
-                                .map_err(|_| "获取连接列表失败")?
-                                .json()
-                                .await
-                                .map_err(|_| "连接列表格式错误")?;
-                            let ids = list["connections"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .filter_map(|c| {
-                                    let p = &c["metadata"]["inboundPort"];
-                                    let port = p
-                                        .as_str()
-                                        .and_then(|v| v.parse::<u16>().ok())
-                                        .or_else(|| u16::try_from(p.as_u64()?).ok())
-                                        .or_else(|| {
-                                            c["chains"].as_array()?.iter().find_map(|s| {
-                                                s.as_str()?.strip_prefix("ps-")?.parse().ok()
-                                            })
-                                        })?;
-                                    if disconnect.contains(&port) {
-                                        c["id"].as_str()
-                                    } else {
-                                        None
-                                    }
-                                });
-                            // 只关闭已换绑或撤销的连接。限制并发，避免大量长连接拖住管理界面。
-                            use futures_util::{StreamExt, TryStreamExt, stream};
-                            stream::iter(
-                                ids.map(|id| request(Method::DELETE, &format!("connections/{id}"))),
-                            )
-                            .map(|r| async move {
-                                r.send()
-                                    .await
-                                    .and_then(|r| r.error_for_status())
-                                    .map(|_| ())
-                                    .map_err(|_| "旧连接断开失败")
-                            })
-                            .buffer_unordered(16)
-                            .try_collect::<Vec<_>>()
-                            .await?;
-                        }
                         Ok::<_, String>(())
                     })
             })
@@ -476,7 +413,10 @@ impl CoreManager {
         )?;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.stop_processes();
-        let held = next.reserve_new(None, state.settings.allow_lan)?;
+        let opened = self
+            .front
+            .prepare(next.reserve_new(None, state.settings.allow_lan)?)?;
+        let held = std::mem::take(&mut next.backend_held);
         let mut children = Vec::new();
         if let Some(x) = self.boot_xray(&mut next)? {
             children.push(x);
@@ -492,6 +432,11 @@ impl CoreManager {
         }
         *self.children.lock().unwrap() = children;
         self.traffic.lock().unwrap().channel = Some(channel);
+        self.front.install(opened, &next.backend);
+        if !next.tags.keys().all(|p| system_runtime::handshake(*p)) {
+            self.stop_processes();
+            return Err("固定端口回环中继未响应".into());
+        }
         self.install_fixed(&state, next);
         self.store.data.write().unwrap().running = true;
         self.fixed_health.lock().unwrap().checked = Some(Instant::now());
@@ -525,34 +470,36 @@ impl CoreManager {
             replace_xray,
         )?;
         let modified = changes(old, &applied);
-        let held = next.reserve_new(Some(&current), applied.settings.allow_lan)?;
+        let opened = self
+            .front
+            .prepare(next.reserve_new(Some(&current), applied.settings.allow_lan)?)?;
         let swap = next.token != current.token;
         let candidate = if swap {
             self.boot_xray(&mut next)?
         } else {
             None
         };
-        let middle = current.intermediate(&modified);
-        let result = (|| {
-            if modified.iter().any(|p| current.tags.contains_key(p)) {
-                control(&ep, &dir, &middle, &modified)?;
+        // 入口由应用持有，内核只监听回环临时端口。每个变更的绑定都使用全新的
+        // 后端端口和标签，因此一次更新即可，不存在同端口先绑后关的冲突窗口。
+        let _gate = self.front.pause().inspect_err(|_| {
+            if let Some(c) = &candidate {
+                terminate(c);
             }
-            drop(held);
-            control(&ep, &dir, &next.config, &HashSet::new())?;
-            if !next.check() {
-                return Err("新入口本机握手失败".to_owned());
+        })?;
+        next.backend_held.clear();
+        let result = control(&ep, &dir, &next.config).and_then(|_| {
+            if next.check() {
+                Ok(())
+            } else {
+                Err("新入口本机握手失败".to_owned())
             }
-            Ok(())
-        })();
+        });
         if let Err(e) = result {
             if let Some(child) = candidate {
                 terminate(&child);
             }
-            // 控制器可能只成功绑定了一部分端口。撤掉候选后再恢复旧标签，恢复不全则
-            // 主动隔离整个旧实例，交给带限次的监控从最后一次成功快照恢复。
-            let rollback = control(&ep, &dir, &middle, &modified)
-                .and_then(|_| control(&ep, &dir, &current.config, &HashSet::new()));
-            if rollback.is_err() || !current.check() {
+            if control(&ep, &dir, &current.config).is_err() || !current.check() {
+                self.front.isolate(|_| true);
                 self.stop_child("mihomo");
                 self.listeners.lock().unwrap().clear();
                 return Err(format!("{e}，已隔离异常内核，等待自动恢复"));
@@ -565,6 +512,7 @@ impl CoreManager {
                 self.children.lock().unwrap().insert(0, child);
             }
         }
+        self.publish_fixed(opened, &next);
         *self.listeners.lock().unwrap() = applied
             .nodes
             .iter()
@@ -651,18 +599,41 @@ impl CoreManager {
         }
     }
 
+    // Xray 在退避期间即使普通入口重载也要保持隔离，不能把已释放的桥接端口当作出口。
+    fn publish_fixed(&self, opened: HashMap<u16, super::fixed_relay::Entry>, runtime: &Runtime) {
+        let mut target = runtime.backend.clone();
+        if !runtime.bridges.is_empty()
+            && !self
+                .children
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.name == "Xray" && alive(c))
+        {
+            for p in runtime.bridges.keys() {
+                target.insert(*p, 0);
+            }
+        }
+        self.front.install(opened, &target);
+    }
+
     fn restore_mihomo(&self) -> Result<(), String> {
         self.stop_child("mihomo");
         let applied = self.applied.lock().unwrap();
-        let state = applied.as_ref().ok_or("固定端口已关闭")?;
+        applied.as_ref().ok_or("固定端口已关闭")?;
         let mut current = self.fixed.lock().unwrap();
-        let held = current.reserve_new(None, state.settings.allow_lan)?;
+        let held = current
+            .backend
+            .values()
+            .map(|p| reserve("127.0.0.1", *p))
+            .collect::<Result<Vec<_>, _>>()?;
         let channel = crate::traffic::Channel::new()?;
         channel.0.configure(&mut current.config);
         let child = self.boot("mihomo", &current.config.to_string(), held, || {
             current.check()
         })?;
         self.children.lock().unwrap().push(child);
+        self.publish_fixed(HashMap::new(), &current);
         let mut meter = self.traffic.lock().unwrap();
         *meter = Default::default();
         meter.channel = Some(channel);
@@ -714,7 +685,14 @@ impl CoreManager {
                             .take(ports.len().min(8))
                             .all(|p| {
                                 if index == 0 {
-                                    system_runtime::handshake(*p)
+                                    // 隔离 Xray 时它的外层监听主动拒绝。直接探测内部 mixed
+                                    // 端口，以免将该拒绝误判为普通固定入口也已失效。
+                                    let target = if runtime.bridges.contains_key(p) {
+                                        runtime.backend[p]
+                                    } else {
+                                        *p
+                                    };
+                                    system_runtime::handshake(target)
                                 } else {
                                     bridge_ready(*p, &runtime.token)
                                 }
@@ -739,10 +717,17 @@ impl CoreManager {
                     } else {
                         "握手连续失败"
                     });
+                    {
+                        let fixed = manager.fixed.lock().unwrap();
+                        let affected = |p| index == 0 || fixed.bridges.contains_key(&p);
+                        manager.front.isolate(affected);
+                        manager
+                            .listeners
+                            .lock()
+                            .unwrap()
+                            .retain(|_, p| !affected(*p));
+                    }
                     manager.stop_child(name);
-                    manager.listeners.lock().unwrap().retain(|_, p| {
-                        index == 1 && !manager.fixed.lock().unwrap().bridges.contains_key(p)
-                    });
                     if !budget.permit(Instant::now()) {
                         manager.mark_fixed(
                             index,
@@ -834,9 +819,8 @@ mod tests {
         assert_eq!(before.tags[&20002], next.tags[&20002]);
         assert!(!next.config.to_string().contains(&before.tags[&20001]));
         assert_eq!(next.config["rules"][2], "MATCH,REJECT");
-        let mid = before.intermediate(&changes(&s, &after));
-        assert_eq!(mid["listeners"].as_array().unwrap().len(), 1);
-        assert_eq!(mid["listeners"][0]["port"], 20002);
+        assert_ne!(before.backend[&20001], next.backend[&20001]);
+        assert_eq!(before.backend[&20002], next.backend[&20002]);
     }
 
     #[cfg(all(

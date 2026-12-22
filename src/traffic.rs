@@ -796,6 +796,27 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
         };
         let (a, b, apps) = tokio::join!(ports.read(path), system.read(ep), apps);
         if let Some((path, mut data)) = a {
+            // 回环中继改变了源端口。先恢复真实客户端地址和固定入口，再沿用进程归属、
+            // 端口流量及历史统计，不把本程序自己记成浏览器。
+            for c in data.connections.iter_mut().flatten() {
+                let m = &mut c.metadata;
+                let public = c
+                    .chains
+                    .iter()
+                    .find_map(|s| s.strip_prefix("ps-")?.parse::<u16>().ok());
+                m.process.clear();
+                m.process_path.clear();
+                let original = public.and_then(|p| {
+                    manager.front.client(
+                        p,
+                        port(&m.source_port)?,
+                        m.network.eq_ignore_ascii_case("udp"),
+                    )
+                });
+                m.inbound_port = serde_json::json!(public);
+                m.source_ip = original.map(|a| a.ip().to_string()).unwrap_or_default();
+                m.source_port = serde_json::json!(original.map(|a| a.port()));
+            }
             data.identify(None, &ports.1);
             data.log_connections(&manager.store, &ports.1, None, None);
             let mut meter = manager.traffic.lock().unwrap();

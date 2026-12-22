@@ -1,5 +1,7 @@
 #[path = "fixed.rs"]
 mod fixed;
+#[path = "fixed_relay.rs"]
+mod fixed_relay;
 #[path = "core_system.rs"]
 mod system_runtime;
 use crate::{
@@ -64,6 +66,7 @@ pub struct CoreManager {
     pub testing: tokio::sync::Mutex<()>,
     pub refreshing: tokio::sync::Mutex<()>,
     applied: Mutex<Option<AppState>>,
+    pub(crate) front: fixed_relay::Front,
     fixed: Mutex<fixed::Runtime>,
     fixed_health: Mutex<fixed::Health>,
     pub(crate) store: Arc<StateStore>,
@@ -95,6 +98,7 @@ impl CoreManager {
             testing: Default::default(),
             refreshing: Default::default(),
             applied: Mutex::default(),
+            front: Default::default(),
             fixed: Mutex::default(),
             fixed_health: Mutex::default(),
             store: store.clone(),
@@ -241,6 +245,7 @@ impl CoreManager {
 
     fn stop_processes(&self) {
         *self.applied.lock().unwrap() = None;
+        self.front.clear();
         *self.fixed.lock().unwrap() = Default::default();
         *self.fixed_health.lock().unwrap() = Default::default();
         *self.traffic.lock().unwrap() = Default::default();

@@ -1898,7 +1898,7 @@ async fn monitor(
             Some((listen,clients)) if port(&m["sourcePort"]).is_some_and(|p|clients.contains_key(&p))=>format!("系统代理 :{listen}"),
             Some(_) if tun=>"TUN".into(),
             Some((listen,_))=>format!("系统代理 :{listen}"),
-            _=>port(&m["inboundPort"]).map_or("固定端口".into(),|p|format!("固定端口 :{p}")),
+            _=>c["chains"].as_array().into_iter().flatten().find_map(|v|v.as_str()?.strip_prefix("ps-")?.parse::<u16>().ok()).map_or("固定端口".into(),|p|format!("固定端口 :{p}")),
         };
         // 网络入口和实时列表异步刷新。没有同一 ID 的可靠记录时等待下轮采样，
         // 不能直接把中继进程（PortShunt 或 mihomo）当成来源应用。
