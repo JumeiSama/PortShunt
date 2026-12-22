@@ -9,7 +9,7 @@
       "endpoints": ["https://github.com/JumeiSama/PortShunt/releases/latest/download/latest.json"]
     }
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "io.jumeisama.portweaver.rust",
   "build": {
     "frontendDist": "frontend"

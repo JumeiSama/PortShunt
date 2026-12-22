@@ -13,12 +13,49 @@
 #pacForm .button-row,#dashboardDialog .button-row{align-items:center;flex-wrap:wrap}
 #pacForm #savePac,#dashboardDialog #dashboardCancel{margin-inline-start:auto}
 #pacForm .setting-toggle b{font-size:14px}
-#dashboardDialog{width:min(460px,92vw);max-height:90vh;overflow:auto}
-#dashboardDialog p{color:var(--muted);font-size:13px}
-#dashboardDialog #dashboardError{color:var(--red)}
-#dashboardItems>div{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);cursor:grab}
-#dashboardItems label{display:flex;align-items:center;gap:8px;flex:auto;cursor:pointer;min-height:32px}
-#dashboardItems input{width:16px;height:16px}
+/* 复用编辑对话框的外框与操作栏；仅卡片列表独立滚动，低矮窗口中
+   标题、保存按钮和校验消息始终可见。 */
+#dashboardDialog {
+  width:min(484px,94vw); max-height:calc(100vh - 32px); overflow:hidden;
+  padding:0;
+}
+#dashboardForm {
+  display:flex; flex-direction:column; max-height:calc(100vh - 34px);
+  padding:22px 24px 0;
+}
+#dashboardDialog p { color:var(--muted); font-size:13px; margin:6px 0 16px; }
+#dashboardDialog #dashboardError { color:var(--red); margin:10px 0 0; max-height:15vh; overflow:auto; overflow-wrap:anywhere; }
+#dashboardError:empty { display:none; }
+#dashboardDialog #dashboardForm .button-row {
+  position:static; flex:none; margin:18px -24px 0; background:var(--surface-soft);
+}
+#dashboardItems {
+  overflow:auto; min-height:0; overscroll-behavior:contain;
+  border:1px solid var(--line); background:var(--surface); border-radius:14px;
+}
+#dashboardItems>div {
+  display:flex; align-items:center; gap:8px; padding:8px 12px;
+  min-height:50px; cursor:grab; transition:background-color var(--feedback);
+}
+#dashboardItems>div+div { border-top:1px solid var(--line); }
+#dashboardItems>div:is(:hover,:focus-within) { background:var(--surface-soft); }
+#dashboardItems [data-over] { box-shadow:inset 0 var(--drop-line) var(--primary); }
+#dashboardItems label { display:flex; align-items:center; gap:10px; flex:auto; cursor:pointer; min-height:32px; }
+#dashboardItems input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--fill); }
+#dashboardItems input:not(:checked)+span { color:var(--muted); }
+#dashboardItems button {
+  width:32px; height:32px; flex:none; padding:0; font-size:16px; border:none;
+  box-shadow:none; background:none; color:var(--secondary);
+}
+#dashboardItems button:disabled { opacity:.4; cursor:default; }
+#dashboardItems button:enabled:hover { color:var(--primary); background:var(--primary-soft); }
+#dashboardDefault { padding-inline:0; text-align:left; }
+@media(max-width:480px),(max-height:500px) {
+  #dashboardForm { padding:14px 16px 0; }
+  #dashboardItems>div { padding:6px 8px; gap:4px; }
+  #dashboardDialog #dashboardForm .button-row { padding:10px 16px; margin:10px -16px 0; }
+  #dashboardDialog #dashboardForm .button { min-width:64px; padding-inline:12px; }
+}
 #editDashboard{flex:none;background:var(--surface);border:1px solid var(--line);color:var(--ink);width:32px;height:32px;border-radius:9px}
 #editDashboard svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;fill:none}
 #view-dashboard .deck>[hidden]{display:none!important}
@@ -45,3 +82,27 @@ button.subscription-icon:hover{outline:2px solid var(--primary)}
 @container (min-width:650px){
   .service-tile.expand-card #serviceResults{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* 目录是同一页内的定位链接，使用下划线表示滚动位置，不让人误以为
+   点按目录会切走表单。焦点与分组标题始终落在两层固定栏的下方。 */
+#settingsIndex {
+  position:sticky; top:var(--header-height,80px); z-index:4;
+  display:flex; flex-wrap:wrap; gap:0 clamp(10px,2vw,28px); align-items:center;
+  background:var(--bg); padding:0 4px 12px;
+}
+#settingsIndex button {
+  padding:6px 1px 9px; color:var(--muted); border:0; background:none; position:relative;
+  font:inherit; font-size:13px; font-weight:550; transition:color var(--feedback);
+}
+#settingsIndex button:is(:hover,[aria-current]) { color:var(--primary); }
+#settingsIndex button::after {
+  content:""; position:absolute; inset:auto 0 2px; height:2px; background:currentColor;
+  border-radius:2px; opacity:0; transition:opacity var(--feedback);
+}
+#settingsIndex button[aria-current]::after { opacity:1; }
+#view-settings :is(.panel,input,select,textarea,button,summary) {
+  scroll-margin-top:calc(var(--header-height,80px) + var(--index-height,48px) + 8px);
+}
+#view-settings .settings-panel h2:focus-visible { outline-offset:3px; border-radius:6px; }
+#view-settings .look-box { margin-bottom:12px; }
+@media(max-height:460px) { #settingsIndex { position:static; } }

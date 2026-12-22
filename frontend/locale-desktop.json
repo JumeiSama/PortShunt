@@ -376,5 +376,12 @@
   "请选择": "Choose",
   "解除绑定": "Unbind",
   "应用快捷键": "Apply shortcut",
-  "无法初始化滑动开关": "Could not initialize toggle switches"
+  "无法初始化滑动开关": "Could not initialize toggle switches",
+  "跳转到设置分组": "Jump to settings",
+  "常规": "General",
+  "外观与语言": "Appearance and language",
+  "启动与后台运行": "Startup and background activity",
+  "DNS 与 Fake-IP": "DNS and Fake-IP",
+  "DNS 与 PAC": "DNS and PAC",
+  "备份与更新": "Backup and updates"
 }

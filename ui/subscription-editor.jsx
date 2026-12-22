@@ -1759,7 +1759,7 @@ function Editor({ sub, services, close }) {
   return (
     <dialog
       id="renameDialog"
-      className={'editor ' + (section === 'info' ? 'compact' : managed ? 'managed' : '')}
+      className="editor"
       ref={ref}
       aria-labelledby="renameHeading"
       onCancel={(e) => {
@@ -1782,7 +1782,6 @@ function Editor({ sub, services, close }) {
             aria-label="订阅编辑选项"
             size="md"
             className="switcher"
-            highlightClassName="lens"
             options={tabs.map(([value, label, Icon]) => ({ value, label, icon: icon(Icon) }))}
             value={managed ? 'manage' : section}
             onValueChange={(v) => {

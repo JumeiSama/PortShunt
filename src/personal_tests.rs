@@ -7,6 +7,46 @@ use crate::{
 };
 use std::{fs, process::Command};
 
+// 用不存在的状态文件走正式启动路径。官网截图刻意开启了多个服务和定时任务，
+// 不能把演示响应当作新装设置。这里也验证前端实际拿到的字段名和可选值。
+#[test]
+fn first_run_preferences() {
+    let path = std::env::temp_dir().join(new_id()).join("state.json");
+    let store = StateStore::from_file(path);
+    let state = store.snapshot();
+    assert!(!state.running && state.nodes.is_empty() && state.subscriptions.is_empty());
+    assert!(
+        state.ports.is_empty() && state.port_policies.is_empty() && state.port_templates.is_empty()
+    );
+    assert_eq!(store.quality.lock().unwrap().watch_minutes(), 0);
+    assert!(!state.pac.enabled && state.pac.script.is_empty());
+    assert!(state.selection.source.is_empty() && state.selection.choices.is_empty());
+    assert_eq!(serde_json::json!(state.selection.mode), "rule");
+    assert_eq!(
+        serde_json::json!(state.display),
+        serde_json::json!({
+            "language":"zh-CN",
+            "dashboard":["routes","monitor","quality","services","usage","subscription"]
+        })
+    );
+    // wakeRestart 缺省值由界面和守护任务解释为开启，不能按布尔值 false 处理。
+    assert_eq!(
+        serde_json::json!(state.settings),
+        serde_json::json!({
+            "theme":"system", "appearance":{"accent":"", "fontSize":14, "blur":18, "glass":65},
+            "hideOnClose":true, "basePort":20001, "allowLan":false,
+            "refreshMinutes":0, "testMinutes":0, "rules":[],
+            "network":{
+                "guard":false, "wakeRestart":null, "ipv6":false, "tcpConcurrent":false,
+                "unifiedDelay":false, "sniff":false, "geoAuto":false, "dnsLog":false,
+                "bypass":"", "dns":"", "dnsPolicy":"", "fakeIp":false, "fakeFilter":"",
+                "tun":{"stack":"mixed", "mtu":1500, "strictRoute":false, "interface":"",
+                       "excludeAddress":"", "dnsHijack":true}
+            }
+        })
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 #[ignore = "需要本机 Playwright 浏览器，运行 cargo test personalization_live_browser -- --ignored"]
 async fn personalization_live_browser() {

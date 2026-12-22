@@ -4,9 +4,9 @@
   <g stroke="#078a79" stroke-width="1.6" stroke-dasharray="3 2">
     <path d="M178 59Q215 16 251 46M178 59Q174 109 107 149"/>
   </g>
-  <path d="M178 59Q141 32 149 86" stroke="#2576ef" stroke-width="1.6"/>
+  <path d="M110 78Q137 37 178 59" stroke="#2576ef" stroke-width="1.6"/>
   <g fill="#2576ef">
-    <circle cx="178" cy="59" r="4"/><circle cx="149" cy="86" r="3" stroke="#2576ef" stroke-opacity=".2" stroke-width="5" paint-order="stroke"/>
+    <circle cx="178" cy="59" r="4"/><circle cx="110" cy="78" r="3" stroke="#2576ef" stroke-opacity=".2" stroke-width="5" paint-order="stroke"/>
   </g>
   <g fill="#078a79" stroke="#078a79" stroke-opacity=".2" stroke-width="5" paint-order="stroke">
     <circle cx="251" cy="46" r="3"/><circle cx="107" cy="149" r="3"/>

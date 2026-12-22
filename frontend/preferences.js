@@ -179,6 +179,25 @@ function layoutEditor(visible) {
   $("dashboardError").textContent = "";
   layoutList.replaceChildren();
   let moving;
+  // 拖放和按钮共用排序逻辑，只平移真正发生换位的行。快速连续操作从
+  // 画面里的当前位置接续，不等动画结束，也不推迟键盘焦点或表单提交。
+  function reorder(row, target, after) {
+    const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const positions = new Map();
+    if (animate) for (const item of layoutList.children) positions.set(item,item.getBoundingClientRect().top);
+    if (after) target.after(row);
+    else target.before(row);
+    updateArrows();
+    for (const [item, top] of positions) {
+      item.slide?.cancel();
+      const dy = top - item.getBoundingClientRect().top;
+      if (dy) item.slide = item.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],
+        {duration:200,easing:getComputedStyle(item).getPropertyValue("--ease").trim()});
+    }
+  }
+  function clearDrop() {
+    layoutList.querySelector("[data-over]")?.removeAttribute("data-over");
+  }
   for (const id of new Set([...visible,...defaultCards])) {
     if (!Object.hasOwn(dashboardCards,id)) continue;
     const name = dashboardCards[id][1];
@@ -197,9 +216,8 @@ function layoutEditor(visible) {
       button.title = delta < 0 ? "上移" : "下移";
       button.setAttribute("aria-label", (window.psT?.(button.title) || button.title) + " " + (window.psT?.(name) || name));
       button.onclick = () => {
-        if (delta < 0) row.previousElementSibling?.before(row);
-        else row.nextElementSibling?.after(row);
-        updateArrows();
+        const target = delta < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (target) reorder(row, target, delta > 0);
         (button.disabled ? row.querySelector("input") : button).focus();
       };
       row.append(button);
@@ -209,21 +227,33 @@ function layoutEditor(visible) {
       event.dataTransfer.setData("text/plain",id);
       event.dataTransfer.effectAllowed = "move";
     };
-    row.ondragover = event => { if (moving) event.preventDefault(); };
+    row.ondragover = event => {
+      if (!moving || moving === row) return;
+      event.preventDefault();
+      clearDrop();
+      const after = moving.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING;
+      row.style.setProperty("--drop-line", after ? "-2px" : "2px");
+      row.setAttribute("data-over","");
+    };
+    row.ondragleave = event => { if (!row.contains(event.relatedTarget)) clearDrop(); };
     row.ondrop = event => {
       if (!moving || row===moving) return;
       event.preventDefault();
-      if (moving.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) row.after(moving);
-      else row.before(moving);
-      updateArrows();
+      clearDrop();
+      reorder(moving, row, moving.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+      moving = null;
     };
-    row.ondragend = () => { moving = null; };
+    row.ondragend = () => { clearDrop(); moving = null; };
     layoutList.append(row);
   }
   updateArrows();
 }
+layoutList.onchange = () => { $("dashboardError").textContent = ""; };
 $("editDashboard").onclick = () => {
   layoutEditor(screenSettings().dashboard);
+  // WebKit 的鼠标点击不会自动聚焦按钮。打开前指定触发源，让原生对话框
+  // 在取消、Esc 和保存后都能把键盘焦点交回同一处。
+  $("editDashboard").focus({preventScroll:true});
   $("dashboardDialog").showModal();
 };
 $("dashboardDialog").oncancel = event => { if (displayBusy) event.preventDefault(); };
@@ -239,3 +269,50 @@ $("dashboardForm").onsubmit = async event => {
     if (appState.catalog) syncExitSelection(appState.catalog);
   } catch (e) { $("dashboardError").textContent = e.message; }
 };
+
+// 分组目录只负责定位。保留原表单和各自的保存按钮，切换分组时不重建字段，
+// 这样未保存的输入、浏览器校验及“查看局域网 IP”等跨页定位仍然有效。
+function setupSettingsIndex() {
+  const page = $("view-settings"), index = $("settingsIndex");
+  const header = document.querySelector(".topbar");
+  const groups = [...index.querySelectorAll("[data-section]")].map(button => {
+    const title = $(button.dataset.section);
+    const panel = title.closest(".panel");
+    if (title.tagName === "H2") title.tabIndex = -1;
+    button.addEventListener("click", () => {
+      panel.scrollIntoView({block:"start", behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+      title.focus({preventScroll:true});
+    });
+    return {button,panel};
+  });
+  let frame = 0;
+  function sync() {
+    if (frame || !page.classList.contains("active")) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      // Windows 在标题栏下的容器里滚动，其余平台滚动窗口本身。接近页尾时
+      // 最后一组可能无法贴顶，避免此时仍然显示上一组。
+      const scroller = document.querySelector(".windows .app-shell") || document.scrollingElement;
+      const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      const edge = index.getBoundingClientRect().bottom + 12;
+      let current = groups[0];
+      for (const group of groups) {
+        if (bottom || group.panel.getBoundingClientRect().top <= edge) current = group;
+      }
+      for (const group of groups) {
+        if (group === current) group.button.setAttribute("aria-current", "location");
+        else group.button.removeAttribute("aria-current");
+      }
+    });
+  }
+  // 英文、放大字体和窄窗口可能让标题或目录换行，实时按实际高度预留空间。
+  const resize = new ResizeObserver(() => {
+    if (!page.classList.contains("active")) return;
+    page.style.setProperty("--header-height", header.offsetHeight + "px");
+    page.style.setProperty("--index-height", index.offsetHeight + "px");
+    sync();
+  });
+  for (const el of [header,index,page]) resize.observe(el);
+  document.addEventListener("scroll", sync, {capture:true, passive:true});
+}
+setupSettingsIndex();

@@ -61,14 +61,7 @@ function navigate(view) {
   const page = $(`view-${view}`);
   if (!page) return;
   document.querySelectorAll(".view").forEach((element) => element.classList.toggle("active", element === page));
-  document.querySelectorAll(".nav-item").forEach((item) => {
-    const selected = item.dataset.view === view;
-    item.classList.toggle("active", selected);
-    if (selected) item.setAttribute("aria-current", "page");
-    else item.removeAttribute("aria-current");
-  });
-  const nav = document.querySelector('.nav-item.active');
-  $("viewName").textContent = nav.title;
+  selectNavigation(view);
   for(const heading of pageActions.values()) heading.hidden = heading !== pageActions.get(page.id);
   if(view==='dashboard') refreshTraffic();
   if(appState.catalog) syncExitSelection(appState.catalog);
@@ -788,10 +781,58 @@ document.querySelectorAll("[data-pick-theme]").forEach((button) => button.addEve
 }));
 
 // 侧栏折叠只改变窗口布局，保留导航按钮、所有业务状态以及页面上的编辑内容。
-for (const item of document.querySelectorAll(".nav-item")) {
-  // 文本和计数分开读取。折叠时仍保留完整的读屏名称和鼠标提示。
+const menu = document.querySelector(".nav-list");
+const menuItems = [...menu.querySelectorAll(".nav-item")];
+const menuMark = document.createElement("span");
+menuMark.setAttribute("aria-hidden", "true");
+menuMark.setAttribute("data-glass-highlight", "");
+for (const item of menuItems) {
+  // 数字角标随轮询变化，名称只读原文字。图标模式仍可用鼠标提示和读屏查找入口。
   item.title = [...item.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()).textContent.trim();
+  item.id = "nav-" + item.dataset.view;
+  const panel = $("view-" + item.dataset.view);
+  item.setAttribute("role", "tab");
+  item.setAttribute("aria-controls", panel.id);
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", item.id);
 }
+function selectNavigation(view) {
+  // 只移动一片选中底色。鼠标、快捷入口、方向键和无 WebGL 的界面都从同一个
+  // 当前页读取状态，动画完成与否不会影响业务操作或窗口焦点。
+  for (const item of menuItems) {
+    const selected = item.dataset.view === view;
+    item.classList.toggle("active", selected);
+    item.tabIndex = selected ? 0 : -1;
+    item.setAttribute("aria-selected", String(selected));
+    if (selected) {
+      item.setAttribute("aria-current", "page");
+      $("viewName").textContent = item.title;
+      if (menuMark.parentElement !== item) {
+        item.append(menuMark);
+        menu.dispatchEvent(new Event("portshunt:view"));
+      }
+    } else item.removeAttribute("aria-current");
+  }
+}
+selectNavigation(menu.querySelector(".active").dataset.view);
+const wideMenu = matchMedia("(min-width:821px)");
+function orientMenu() {
+  menu.setAttribute("aria-orientation", wideMenu.matches ? "vertical" : "horizontal");
+}
+orientMenu();
+wideMenu.addEventListener?.("change", orientMenu);
+menu.addEventListener("keydown", event => {
+  if (event.altKey || event.metaKey || event.ctrlKey) return;
+  const index = menuItems.indexOf(event.target);
+  if (index < 0) return;
+  const step = wideMenu.matches ? {ArrowUp:-1, ArrowDown:1} : {ArrowLeft:-1, ArrowRight:1};
+  const next = event.key === "Home" ? 0 : event.key === "End" ? menuItems.length - 1
+    : (index + step[event.key] + menuItems.length) % menuItems.length;
+  if (!menuItems[next]) return;
+  event.preventDefault();
+  menuItems[next].focus();
+  menuItems[next].click();
+});
 function setRailCollapsed(collapsed) {
   document.documentElement.classList.toggle("rail-collapsed",collapsed);
   $("toggleRail").setAttribute("aria-expanded", String(!collapsed));

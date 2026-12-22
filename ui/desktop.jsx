@@ -1,10 +1,25 @@
 import './subscription-editor';
+import { createPortal } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { getGlassRuntime } from '@/components/liquid-glass/controls/glass/runtime';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { enhance, choices, action } from './controls';
 
 const byId = id => document.getElementById(id);
+// 主导航包含分组标题、动态计数和原生页面入口。用同一套 GlassTabs 内部的
+// GlassLens 直接挂到现有列表，React 只负责画布，避免复制或重建原有按钮。
+// 窄窗口的横向布局由列表的 aria-orientation 通知镜片。
+const navigation = document.querySelector('.nav-list');
+const lensRoot = createRoot(document.createDocumentFragment());
+function syncLens() {
+  const value = navigation.querySelector('[aria-selected=true]').dataset.view;
+  lensRoot.render(createPortal(<GlassLens value={value} />, navigation));
+}
+navigation.addEventListener('portshunt:view', syncLens);
+syncLens();
+
 const settings = [];
 function toggle(source, label, kind) {
   const field = source.querySelector('input');

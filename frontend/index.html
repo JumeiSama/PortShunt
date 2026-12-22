@@ -45,47 +45,49 @@
         <strong>PortShunt</strong>
       </a>
 
-      <nav class="nav-list" aria-label="主菜单">
-        <!-- 使用同尺寸的线性图标，避免系统字体回退让图标错位或显示成方框。 -->
-        <span class="nav-group">网络</span>
-        <button class="nav-item active" data-view="dashboard" aria-current="page">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
-          仪表盘
-        </button>
-        <button class="nav-item" data-view="nodes">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
-          多端口代理<span id="nodeCountNav" class="nav-count" title="已选节点">0</span>
-        </button>
-        <button class="nav-item" data-view="system">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
-          系统代理
-        </button>
-        <button class="nav-item" data-view="routing">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg>
-          系统规则<span class="nav-count" id="ruleCount" title="自定义规则" hidden></span>
-        </button>
-        <button class="nav-item" data-view="subscriptions">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="18.5" r="1.5"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4a15.5 15.5 0 0 1 15.5 15.5"/></svg>
-          订阅管理<span id="subscriptionCountNav" class="nav-count" title="订阅数量">0</span>
-        </button>
-        <span class="nav-group">监控</span>
-        <button class="nav-item" data-view="connections">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3.5-8L15 20l3-8h4"/></svg>
-          实时连接
-        </button>
-        <button class="nav-item" data-view="history">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V4m5 12V8"/></svg>
-          历史流量
-        </button>
-        <button class="nav-item" data-view="logs">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>
-          运行日志
-        </button>
-        <span class="nav-group">偏好</span>
-        <button class="nav-item" data-view="settings">
-          <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 18h10m5 0h3M3 12h9m5 0h4"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="14.5" cy="12" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></svg>
-          应用设置
-        </button>
+      <nav class="nav-window" aria-label="主菜单">
+        <div class="nav-list" role="tablist" aria-label="主菜单" data-glass-host>
+          <!-- 使用同尺寸的线性图标，避免系统字体回退让图标错位或显示成方框。 -->
+          <span class="nav-group" aria-hidden="true">网络</span>
+          <button class="nav-item active" data-view="dashboard" aria-current="page">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
+            仪表盘
+          </button>
+          <button class="nav-item" data-view="nodes">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
+            多端口代理<span id="nodeCountNav" class="nav-count" title="已选节点">0</span>
+          </button>
+          <button class="nav-item" data-view="system">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
+            系统代理
+          </button>
+          <button class="nav-item" data-view="routing">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg>
+            系统规则<span class="nav-count" id="ruleCount" title="自定义规则" hidden></span>
+          </button>
+          <button class="nav-item" data-view="subscriptions">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="18.5" r="1.5"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4a15.5 15.5 0 0 1 15.5 15.5"/></svg>
+            订阅管理<span id="subscriptionCountNav" class="nav-count" title="订阅数量">0</span>
+          </button>
+          <span class="nav-group" aria-hidden="true">监控</span>
+          <button class="nav-item" data-view="connections">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3.5-8L15 20l3-8h4"/></svg>
+            实时连接
+          </button>
+          <button class="nav-item" data-view="history">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V4m5 12V8"/></svg>
+            历史流量
+          </button>
+          <button class="nav-item" data-view="logs">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>
+            运行日志
+          </button>
+          <span class="nav-group" aria-hidden="true">偏好</span>
+          <button class="nav-item" data-view="settings">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 18h10m5 0h3M3 12h9m5 0h4"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="14.5" cy="12" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></svg>
+            应用设置
+          </button>
+        </div>
       </nav>
       <div class="sidebar-bottom">
         <!-- 开关与导航分区，始终显示实际运行状态。系统入口和固定端口分别由不同内核管理。 -->
@@ -441,10 +443,18 @@
           <span id="settingsNotice" role="status"></span>
           <button id="saveSettings" form="settingsForm" class="button button-primary" type="submit">保存设置</button>
         </div>
+        <nav id="settingsIndex" aria-label="跳转到设置分组">
+          <button type="button" data-section="generalTitle">常规</button>
+          <button type="button" data-section="portsTitle">多端口代理</button>
+          <button type="button" data-section="timerTitle">定时任务</button>
+          <button type="button" data-section="networkTitle">系统代理与 TUN</button>
+          <button type="button" data-section="dnsTitle">DNS 与 PAC</button>
+          <button type="button" data-section="backupTitle">备份与更新</button>
+        </nav>
         <form id="settingsForm">
           <!-- 每组独立排版，说明文字可以随窗口宽度换行，不依赖控件的顺序或固定行号。 -->
           <section class="panel settings-panel" aria-labelledby="generalTitle">
-            <h2 id="generalTitle">外观与启动</h2>
+            <h2 id="generalTitle">外观与语言</h2>
             <div class="preference-row">
               <label for="themeMode"><b>界面主题</b><small>跟随系统时，在白色和深色之间自动切换。</small></label>
               <div class="appearance-options">
@@ -467,6 +477,9 @@
               </div>
               <button class="link-button" type="button" id="resetLook">恢复主题默认值</button>
             </details>
+          </section>
+          <section class="panel settings-panel" aria-labelledby="startupTitle">
+            <h2 id="startupTitle">启动与后台运行</h2>
             <label class="setting-toggle"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">仅启动应用，不自动开启代理。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
             <label class="setting-toggle"><span><b>关闭窗口后继续在后台运行</b><small id="closeHint">代理和定时任务继续运行。切换后立即生效。</small></span><input id="hideOnClose" type="checkbox" checked disabled><i></i></label>
           </section>
@@ -476,16 +489,6 @@
             <div id="keyGrid"></div>
             <div id="keyStatus" role="status"></div>
           </details>
-          <section class="panel settings-panel" id="networkService" hidden>
-            <h2>macOS 网络服务</h2>
-            <div class="preference-row">
-              <span><b id="serviceState">正在检查服务</b><small id="serviceHint" role="status">安装时授权一次，之后开关系统代理和 TUN 无需重复输入密码。</small></span>
-              <div class="service-buttons">
-                <button type="button" class="button" id="removeService" hidden>移除服务</button>
-                <button type="button" class="button" id="installService" disabled>安装服务</button>
-              </div>
-            </div>
-          </section>
           <section class="panel settings-panel" aria-labelledby="portsTitle">
             <h2 id="portsTitle">多端口代理</h2>
             <label class="preference-row"><span><b>端口起始值</b><small>只用于新加入的节点，已分配的端口保持不变。</small></span><input id="basePort" type="number" min="1024" max="60000" value="20001" required></label>
@@ -510,12 +513,6 @@
             <label class="setting-toggle"><span><b>TCP 并发连接</b><small>同时尝试多个解析地址，使用最先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label>
             <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速可在系统代理页单独切换。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
             <label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 的域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label>
-            <label class="preference-row dns-field"><span><b>系统代理 DNS</b><small>每行填写一个 IP 或 DoH / DoT 地址，留空使用默认解析。</small></span><textarea id="dns" rows="3" placeholder="使用默认解析"></textarea></label>
-            <label class="preference-row dns-field"><span><b>分流 DNS</b><small>每行一个域名和服务器，+. 匹配域名及其子域。</small></span><textarea id="dnsPolicy" rows="3" placeholder="+.example.org=1.1.1.1"></textarea></label>
-            <label class="setting-toggle"><span><b>Fake-IP</b><small>在系统代理规则内核启用虚拟地址解析。</small></span><input type="checkbox" id="fakeIp"><i></i></label>
-            <label class="preference-row dns-field"><span><b>Fake-IP 排除</b><small>每行一个域名，支持 *. 和 +. 前缀。</small></span><textarea id="fakeFilter" rows="3" placeholder="+.example.org"></textarea></label>
-            <label class="setting-toggle"><span><b>DNS 查询记录</b><small>仅系统代理规则内核。最近 200 条保留在内存中，关闭并保存后清除。</small></span><input type="checkbox" id="dnsLog"><i></i></label>
-            <div class="dns-actions"><button type="button" class="button button-small" id="openDns">查看记录</button><button type="button" class="button button-small" id="flushDns">清理 DNS 缓存</button><button type="button" class="button button-small" id="flushFake">清理 Fake-IP</button><small id="dnsActionNote" role="status"></small></div>
             <label class="preference-row dns-field"><span><b>系统代理绕过列表</b><small>保留原系统例外。每行一个域名、*.域名或 IP，下次开启系统代理生效。</small></span><textarea id="bypass" rows="3" placeholder="*.example.org"></textarea></label>
             <div id="bypassPills"></div>
             <details class="look-box" id="tunOptions"><summary>高级 TUN 设置</summary>
@@ -531,6 +528,25 @@
               <small id="tunFieldHint" role="status"></small>
             </details>
           </section>
+          <section class="panel settings-panel" id="networkService" hidden>
+            <h2>macOS 网络服务</h2>
+            <div class="preference-row">
+              <span><b id="serviceState">正在检查服务</b><small id="serviceHint" role="status">安装时授权一次，之后开关系统代理和 TUN 无需重复输入密码。</small></span>
+              <div class="service-buttons">
+                <button type="button" class="button" id="removeService" hidden>移除服务</button>
+                <button type="button" class="button" id="installService" disabled>安装服务</button>
+              </div>
+            </div>
+          </section>
+          <section class="panel settings-panel" aria-labelledby="dnsTitle">
+            <h2 id="dnsTitle">DNS 与 Fake-IP</h2>
+            <label class="preference-row dns-field"><span><b>系统代理 DNS</b><small>每行填写一个 IP 或 DoH / DoT 地址，留空使用默认解析。</small></span><textarea id="dns" rows="3" placeholder="使用默认解析"></textarea></label>
+            <label class="preference-row dns-field"><span><b>分流 DNS</b><small>每行一个域名和服务器，+. 匹配域名及其子域。</small></span><textarea id="dnsPolicy" rows="3" placeholder="+.example.org=1.1.1.1"></textarea></label>
+            <label class="setting-toggle"><span><b>Fake-IP</b><small>在系统代理规则内核启用虚拟地址解析。</small></span><input type="checkbox" id="fakeIp"><i></i></label>
+            <label class="preference-row dns-field"><span><b>Fake-IP 排除</b><small>每行一个域名，支持 *. 和 +. 前缀。</small></span><textarea id="fakeFilter" rows="3" placeholder="+.example.org"></textarea></label>
+            <label class="setting-toggle"><span><b>DNS 查询记录</b><small>仅系统代理规则内核。最近 200 条保留在内存中，关闭并保存后清除。</small></span><input type="checkbox" id="dnsLog"><i></i></label>
+            <div class="dns-actions"><button type="button" class="button button-small" id="openDns">查看记录</button><button type="button" class="button button-small" id="flushDns">清理 DNS 缓存</button><button type="button" class="button button-small" id="flushFake">清理 Fake-IP</button><small id="dnsActionNote" role="status"></small></div>
+          </section>
         </form>
         <details class="panel extra" id="pacPanel"><summary>自动代理配置 (PAC) <span id="pacState"></span></summary>
           <p>关闭系统代理后可编辑。PAC 仅影响遵循系统代理设置的应用，不改变固定端口和 TUN。</p>
@@ -541,7 +557,7 @@
             <div class="button-row"><button type="button" id="pacExample" class="link-button">填入示例</button><button type="button" id="pacDefault" class="link-button">使用默认脚本</button><button id="savePac" type="submit" class="button button-primary">保存 PAC</button></div>
           </fieldset></form><p id="pacNotice" role="status"></p>
         </details>
-        <details class="panel extra"><summary>加密备份与恢复</summary><p>备份包括订阅、节点、端口、规则、集合和偏好。恢复前请先关闭多端口代理、系统代理和 TUN。地理库会按需重新下载。</p>
+        <details class="panel extra"><summary id="backupTitle">加密备份与恢复</summary><p>备份包括订阅、节点、端口、规则、集合和偏好。恢复前请先关闭多端口代理、系统代理和 TUN。地理库会按需重新下载。</p>
           <label class="setting-field">备份口令<input id="passphrase" type="password" autocomplete="off" placeholder="至少 10 个字符，请妥善保管"></label>
           <div class="file-row"><button class="button" data-backup="export">备份到下载目录</button><input type="file" id="backupFile" accept=".psbackup" aria-label="选择备份文件"><button class="button" data-backup="restore">从文件恢复</button></div>
           <h3>WebDAV</h3><div class="file-row"><label class="setting-field">远程文件<input id="davUrl" placeholder="https://example.org/backup.psbackup"></label><label class="setting-field">用户名<input id="davUser" autocomplete="off"></label><label class="setting-field">密码<input id="davPass" type="password" autocomplete="off"></label></div>
@@ -571,10 +587,10 @@
     <p id="shareStatus" role="status"></p>
     <div class="button-row"><button class="button" id="shareClose" autofocus>关闭</button><button class="button button-primary" id="shareShow">显示二维码</button></div>
   </dialog>
-  <dialog id="dashboardDialog" aria-labelledby="dashboardTitle">
+  <dialog id="dashboardDialog" aria-labelledby="dashboardTitle" aria-describedby="dashboardHint">
     <form id="dashboardForm">
       <h2 id="dashboardTitle">自定义仪表盘</h2>
-      <p>勾选要显示的卡片，拖动或使用箭头按钮调整顺序。</p>
+      <p id="dashboardHint">勾选要显示的卡片，拖动或使用箭头按钮调整顺序。</p>
       <div id="dashboardItems"></div>
       <p id="dashboardError" role="alert"></p>
       <div class="button-row"><button type="button" id="dashboardDefault" class="link-button">恢复默认布局</button><button type="button" id="dashboardCancel" class="button">取消</button><button type="submit" class="button button-primary" id="dashboardSave">保存布局</button></div>
