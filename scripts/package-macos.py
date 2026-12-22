@@ -24,6 +24,14 @@ def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
 
+def verify_arch(binary, expected):
+    # Xcode 的不同版本对 -verify_arch 后续参数的解析顺序不同，可能把绝对路径
+    # 当成第二个架构名。直接核对 Mach-O 的全部切片，防止打出混入其他架构的单架构包。
+    slices = subprocess.check_output(['lipo', '-archs', binary], text=True).split()
+    if slices != [expected]:
+        raise RuntimeError(f'{binary.name} 需要 {expected}，实际架构为 {slices}')
+
+
 def compile_icons(output):
     # Icon Composer 的光影烘焙依赖图形设备。在有 Metal 的开发机生成一次，
     # CI 各架构复用完全相同的资源，保留旧系统 icns 与新系统的各外观图层。
@@ -120,11 +128,13 @@ def main():
         path = helpers / name
         path.write_bytes(binary)
         path.chmod(0o755)
-        run('lipo', '-verify_arch', arch, path)
+        verify_arch(path, arch)
         # 先验原始内容，再签辅助程序，最后签主应用。重新签名后文件摘要会改变。
         run(*signature, path)
         run(path, '-v')
-    run('lipo', '-verify_arch', arch, app / 'Contents/MacOS' / merged['CFBundleExecutable'])
+    verify_arch(app / 'Contents/MacOS' / merged['CFBundleExecutable'], arch)
+    if {p.name for p in helpers.iterdir()} != {'mihomo'}:
+        raise SystemExit('辅助程序目录包含额外内核或残留文件，拒绝打包')
     directory = BUNDLE / 'dmg'
     directory.mkdir(exist_ok=True)
     suffix = '' if args.identity else '_adhoc'
@@ -161,9 +171,10 @@ def main():
         run('hdiutil', 'verify', dmg)
         # 保留之前验证通过的文件，直到新镜像已生成并通过全部必需检查。
         dmg.replace(output)
-    checksum = hashlib.sha256(output.read_bytes()).hexdigest()
-    output.with_suffix('.dmg.sha256').write_text(f'{checksum}  {output.name}\n')
-    print(output, checksum)
+    for asset in (output, archive):
+        checksum = hashlib.sha256(asset.read_bytes()).hexdigest()
+        asset.with_name(asset.name + '.sha256').write_text(f'{checksum}  {asset.name}\n')
+        print(asset, checksum)
 
 
 if __name__ == '__main__':
