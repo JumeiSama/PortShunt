@@ -1,7 +1,7 @@
 // 只构建客户端的离线控件。官网使用原生 HTML，不再重复打包 React 和玻璃渲染器。
 // 版本固定在 lockfile，上游组件按原样保留。
 const { buildSync } = require('esbuild');
-const { readFileSync, writeFileSync } = require('node:fs');
+const { readFileSync, readdirSync, writeFileSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
 process.chdir(join(__dirname, '..'));
@@ -11,7 +11,27 @@ buildSync({entryPoints:['ui/qr.js'],outfile:'frontend/qr.js',bundle:true,minify:
   target:['safari14','chrome100'],banner:{js:'/*! npm run build:ui | See qr-licenses.txt */'}});
 writeFileSync('frontend/qr-licenses.txt', [
   ['jsQR','jsqr/LICENSE'],['qrcode','qrcode/license'],['dijkstrajs','dijkstrajs/LICENSE.md']
-].map(([name,file])=>name+'\\n'+read('node_modules/'+file)).join('\\n'));
+].map(([name,file])=>name+'\n'+read('node_modules/'+file)).join('\n'));
+
+// 每个模块可独立维护词典。构建时一次合并到随应用分发的脚本，启动无需额外
+// 读取 JSON、连接翻译服务或提交任何页面内容。文件名排序保证 Windows/macOS/Linux
+// 生成完全相同的包。共用词在短按钮和长错误里经常译法不同，优先采用桌面短标签。
+const locales = readdirSync('frontend').filter(name => /^locale-[a-z0-9-]+\.json$/.test(name)).sort();
+const priority = ['locale-errors.json', 'locale-desktop.json'];
+const dictionary = Object.create(null);
+const slots = value => [...new Set(value.match(/\{\d+\}/g) || [])].sort().join(',');
+for (const file of [priority[0], ...locales.filter(f => !priority.includes(f)), priority[1]]) {
+  const words = JSON.parse(read(join('frontend', file)));
+  for (const [key, value] of Object.entries(words)) {
+    // 例如把端口号 {0} 或组名 {1} 漏译会让确认提示失去关键信息，应在构建中发现。
+    if (!key.trim() || typeof value !== 'string' || !value.trim() || slots(key) !== slots(value))
+      throw new Error(file + ' 存在空文案或占位符不一致，检查 ' + key);
+    dictionary[key] = value;
+  }
+}
+writeFileSync('frontend/locales.js', '/*! npm run build:ui | frontend/locale-*.json */\n' +
+  'window.__PORTSHUNT_WORDS__=' + JSON.stringify(dictionary) + ';\n');
+
 const license = [
   'Liquid Glass UI\n' + read('ui/components/liquid-glass/LICENSE'),
   'React, React DOM, Scheduler\n' + read('node_modules/react/LICENSE'),

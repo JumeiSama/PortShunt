@@ -190,5 +190,12 @@
   "{0} 分 {1} 秒": "{0} min {1} s",
   "{0} 秒": "{0} s",
   "· {0} 个节点": "· {0} nodes",
-  "{0} 个节点": "{0} nodes"
+  "{0} 个节点": "{0} nodes",
+  "网络属性": "Network data",
+  "网段名单": "IP range lists",
+  "近期记录": "Recent history",
+  "更新于 {0} · {1} 个代理组 · 已回滚，自动更新已暂停": "Updated {0} · {1} groups · Rolled back, auto-refresh paused",
+  "MATCH · 兜底": "MATCH · Catch-all",
+  "(?i)HK|香港": "(?i)HK|Hong Kong",
+  "(?i)试用|test": "(?i)trial|test"
 }

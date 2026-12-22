@@ -29,6 +29,8 @@ function renderDashboard(menu,sub,status) {
   $('outState').textContent = warning ? '需检查' : ready ? (tun.enabled?'TUN 运行中':'已开启') : '已关闭';
   $('outState').classList.toggle('online',ready&&!warning);
   $('outState').title = warning || '';
+  // 节点名称来自订阅，即使与“连接失败”等界面词完全重名也不可翻译。
+  $('systemOverview').translate = !route.node;
   $('systemOverview').textContent = menu.mode === 'direct' ? '直接连接' : route.names.at(-1) || '未选择节点';
   $('systemOverview').title = route.text;
   $('routeDetail').textContent = [menu.mode==='rule'?'规则兜底':modeNames[menu.mode]+'模式',...route.names.slice(0,-1)].filter(Boolean).join(' · ');
@@ -49,7 +51,7 @@ function renderDashboard(menu,sub,status) {
   const percent = remaining===null ? null : Math.round(100*remaining/total);
   const expired = expire && expire*1000 <= Date.now();
   $('quotaOverview').innerHTML = `<div class="ring" style="--progress:${percent||0}%"><b>${percent===null?'—':percent+'%'}</b></div>
-    <div><b>${escapeHtml(sub?.name || (menu.source==='manual'?'手动导入':'暂无订阅'))}</b><p>${remaining===null?'未提供用量':`剩余 ${bytes(remaining)} / ${bytes(total)}`}</p><small>${expired?'已到期':'到期'} · ${formatDate(expire*1000)}</small></div>`;
+    <div><b${sub?.name?' translate="no"':''}>${escapeHtml(sub?.name || (menu.source==='manual'?'手动导入':'暂无订阅'))}</b><p>${remaining===null?'未提供用量':`剩余 ${bytes(remaining)} / ${bytes(total)}`}</p><small>${expired?'已到期':'到期'} · ${formatDate(expire*1000)}</small></div>`;
   syncExitSelection(menu);
   syncTraffic();
 }
@@ -89,7 +91,10 @@ function syncExitSelection(menu) {
   const offline = id==='offline';
   $('offlineCheck').hidden = !offline;
   $('inspectExit').hidden = offline;
-  const key = offline ? 'offline' : JSON.stringify([id,revision,select.selectedOptions[0]?.text,node?.server,node?.remotePort,
+  // 下拉框呈现的语言与线路身份无关。只比较原始标签，切换界面语言不会
+  // 重置缓存、取消正在进行的检测或多发一次第三方 IP 请求。
+  const scopeLabel = choices.find(([key])=>key===id)?.[1] || '';
+  const key = offline ? 'offline' : JSON.stringify([id,revision,scopeLabel,node?.server,node?.remotePort,
     id!=='local' && [appState.advanced?.revision,appState.advanced?.ports?.[id]?.selected],
     id==='system' && [source,menu.mode,menu.groups.map(g=>[g.id,g.selected,liveGroups.groups?.[g.id]]),menu.catchall,
       currentRoute.leaf,appState.settings.rules,appState.tun?.enabled,appState.systemProxy?.port]]);
@@ -102,7 +107,8 @@ function syncExitSelection(menu) {
     $('refreshServices').removeAttribute('aria-busy');
     $('inspectExit').removeAttribute('aria-busy');
     $('refreshServices').disabled = !!closed || offline;
-    $('serviceScope').textContent = select.selectedOptions[0]?.text || '';
+    $('serviceScope').translate = !node;
+    $('serviceScope').textContent = scopeLabel;
     $('serviceScope').title = $('serviceScope').textContent;
     $('serviceResults').textContent = closed?'入口已关闭':offline?'离线模式':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
     $('serviceNote').textContent = '';
@@ -278,7 +284,7 @@ function showUsage() {
   $('usageNote').textContent=onDevice?'本次运行 · 上传与下载，含直连':`本次运行 · ${totals.size} 个应用 · 上传与下载`;
   line.hidden=!onDevice && !device?.available;
   line.textContent=onDevice?'以上排行仅统计代理流量 · '+bytes(total):'Mac 网卡合计（含直连） · '+deviceTotal;
-  const ranking=entries.map(([label,size],i)=>`<div class="usage-row"><span>${i+1}</span><b title="${escapeHtml(label)}">${escapeHtml(label)}</b><div class="usage-track"><i style="width:${100*size/total}%"></i></div><span>${bytes(size)}</span></div>`).join('') || '<small>暂无代理流量</small>';
+  const ranking=entries.map(([label,size],i)=>`<div class="usage-row"><span>${i+1}</span><b${totals.has(label)?' translate="no"':''} title="${escapeHtml(label)}">${escapeHtml(label)}</b><div class="usage-track"><i style="width:${100*size/total}%"></i></div><span>${bytes(size)}</span></div>`).join('') || '<small>暂无代理流量</small>';
   if (lastRanking!==ranking) {
     lastRanking=ranking;
     const list=$('usageRanking'), position=list.scrollTop;

@@ -1,0 +1,42 @@
+/* 较长的英文标签允许在词间换行。只调整英文布局，不改变中文页面密度。
+   WebGL 开关有额外的画布外沿，不能在按钮上直接 overflow:hidden。 */
+html[lang=en] .nav-item {overflow-wrap:normal}
+html[lang=en] .sidebar .entry-switches {margin-inline:1px;padding-inline:5px}
+html[lang=en] .sidebar .rail > [data-goto] {font-size:12px;padding-inline:4px}
+html[lang=en] .sidebar .rail small {font-size:11px}
+html[lang=en] .sidebar .nav-count {font-size:11px}
+html[lang=en] #portsTable th {white-space:normal;line-height:1.25}
+html[lang=en] #portsTable .port-live {white-space:normal;overflow-wrap:anywhere}
+html[lang=en] #ruleRows .rule-row {grid-template-columns:22px minmax(146px,.9fr) minmax(85px,1fr) minmax(126px,25%) repeat(3,28px)}
+html[lang=en] #ruleRows select {padding-inline:6px;font-size:13px}
+html[lang=en] .topbar {align-items:center}
+html[lang=en] .topbar .window-tools {flex:none}
+html[lang=en] .group-head {padding-right:9px}
+html[lang=en] .toolbar-actions {flex-wrap:wrap}
+html[lang=en] .panel-foot {gap:12px;flex-wrap:wrap}
+html[lang=en] dialog .button-row {flex-wrap:wrap}
+html[lang=en] #portStats {grid-template-columns:repeat(4,minmax(0,1fr))}
+html[lang=en] #portStats small {overflow-wrap:anywhere}
+html[lang=en] .subscription-card .subscription-details {min-width:0}
+html[lang=en] #profileEditor .infoPage .label {line-height:1.5;padding-block:9px}
+html[lang=en] #profileEditor .editorBrand span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:821px) {
+  html[lang=en]:not(.rail-collapsed) .sidebar .nav-item {padding-inline:9px;gap:9px;font-size:13px}
+  html[lang=en]:not(.rail-collapsed) .sidebar .nav-count {margin-left:auto}
+}
+@media (max-width:1110px) {
+  /* 标题和窗口动作留在首行，操作区在窄窗口独占下一行，避免三个控件各占一行。 */
+  html[lang=en] .topbar #pageActions:has(.traffic-controls:not([hidden])) {order:3;flex-basis:100%}
+  html[lang=en] .topbar .traffic-controls {justify-content:flex-start}
+  html[lang=en] .topbar .scope-picker {margin-left:auto}
+  html[lang=en] .topbar .scope-picker [role=radio] {padding-inline:9px}
+  html[lang=en] .topbar .page-heading {gap:8px;flex-wrap:wrap}
+  html[lang=en] .topbar .settings-actions {justify-content:end}
+  html[lang=en] .sidebar .nav-list {gap:3px}
+  html[lang=en] .env-row {gap:6px}
+  html[lang=en] .env-row .link-button {padding-inline:5px}
+}
+@media(max-width:820px) {
+  /* Windows 缩放后可能低于常规桌面宽度，横向导航只占内容高度，正文仍留在首屏。 */
+  .windows .sidebar {height:auto}
+}

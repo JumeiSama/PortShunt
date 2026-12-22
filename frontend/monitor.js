@@ -118,9 +118,9 @@ function drawLive(){
     const extra=failed?'':(r.endedBy?monitorText('末次采样')+' · ':'')+'↑ '+bytes(r.upload);
     const status=active?'<button class="button button-small" data-cut="'+esc(r.id)+'">'+monitorText('断开')+'</button>':'<span class="journal-state">'+stateText(r.status)+'</span>';
     return '<div class="connection" data-status="'+r.status+'"><button class="live-row" data-detail="'+esc(r.id)+'">'+
-      badge(r)+'<span><b>'+esc(appLabel(r))+'</b>'+(r.process&&r.process!==r.app?'<small title="'+esc(r.process)+'">'+esc(r.process)+'</small>':'')+'<small>'+esc(r.entry)+'</small></span>'+
-      '<span><b>'+esc(targetLabel(r))+'</b><small>'+esc([r.network?.toUpperCase(),failed?null:ruleLabel(r)].filter(Boolean).join(' · '))+'</small></span>'+
-      '<span><b title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+
+      badge(r)+'<span><b'+(r.app?' translate="no"':'')+'>'+esc(appLabel(r))+'</b>'+(r.process&&r.process!==r.app?'<small title="'+esc(r.process)+'">'+esc(r.process)+'</small>':'')+'<small>'+esc(r.entry)+'</small></span>'+
+      '<span><b translate="no">'+esc(targetLabel(r))+'</b><small>'+esc([r.network?.toUpperCase(),failed?null:ruleLabel(r)].filter(Boolean).join(' · '))+'</small></span>'+
+      '<span><b'+(!failed&&r.route[0]?' translate="no"':'')+' title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+
       '<span class="live-bytes"><b>'+sizes+'</b><small>'+extra+'</small></span></button>'+status+'</div>';
   }).join('')||'<div class="empty-state">'+monitorText(d.error?'暂时无法读取连接':!liveData?'正在读取…':
     state!=='active'?'暂无匹配记录':d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理或 TUN':'请先启动多端口代理')+'</div>';
@@ -296,7 +296,7 @@ function openDetail(r){
     const failed=r.status==='failed', active=r.status==='active';
     const observations=[['开始时间',Date.parse(r.start)],['首次采样',r.firstSeen],['末次采样',r.lastSeen],['确认已结束',r.endedBy],['收到失败日志',r.at]]
       .filter(([,at])=>Number.isFinite(at)&&at>0).map(([name,at])=>[t(name),fullTime(at)]);
-    const items=[['状态',stateText(r.status)],['应用',appLabel(r)],['进程',r.process||t('未识别')],['入口',r.entry],['域名',r.host,'host'],['目标 IP',r.ip,'ip'],['目标端口',r.port],['传输协议',r.network?.toUpperCase()]];
+    const items=[['状态',stateText(r.status)],['应用',appLabel(r)],['进程',r.process||t('未识别')],['入口',t(r.entry)],['域名',r.host,'host'],['目标 IP',r.ip,'ip'],['目标端口',r.port],['传输协议',r.network?.toUpperCase()]];
     if(failed)items.push(['失败原因',t(r.cause)]);
     else items.push(['命中规则',ruleLabel(r)],['出口节点',r.route[0]],['完整线路',routeLabel(r)],['连接时长',elapsed(r)],['下载 / 上传',bytes(r.download)+' / '+bytes(r.upload)]);
     const fields=items.map(([name,value,key])=>[t(name),value,key]);
@@ -306,7 +306,7 @@ function openDetail(r){
     $('detailBody').innerHTML='<div class="detail-app">'+badge(r)+'<strong>'+esc(targetLabel(r))+'</strong></div>'+
       '<h3>'+t('请求时间线')+'</h3><ol class="timeline">'+observations.map(([name,at])=>'<li>'+name+'<time>'+at+'</time></li>').join('')+'</ol><p>'+t(note)+'</p>'+
       (r.host&&liveScope==='system'?'<h3>'+t('关联 DNS')+'</h3><div id="relatedDns" class="related-dns"><p>'+t('正在读取…')+'</p></div>':'')+
-      '<dl>'+fields.map(([name,value,key])=>'<dt>'+name+'</dt><dd>'+esc(value||'—')+(value&&key?'<button class="link-button" data-field="'+key+'">'+t('复制')+'</button>':'')+'</dd>').join('')+'</dl>'+
+      '<dl>'+fields.map(([name,value,key])=>'<dt>'+name+'</dt><dd translate="no">'+esc(value||'—')+(value&&key?'<button class="link-button" data-field="'+key+'">'+t('复制')+'</button>':'')+'</dd>').join('')+'</dl>'+
       (candidates.length?'<div class="detail-actions">'+candidates.map(([kind,,label])=>'<button class="button button-small" data-draft="'+kind+'">'+t(label)+'</button>').join('')+'</div>':'')+
       (groups.length?'<h3>'+t('批量断开')+'</h3><div class="detail-actions">'+groups.map(group=>'<button class="button button-small danger" data-disconnect="'+group.key+'">'+t(group.label)+' · '+group.ids.length+'</button>').join('')+'</div>':'')+
       '<div class="button-row"><button class="button button-primary" data-field="summary">'+t('复制连接摘要')+'</button>'+(active?'<button class="button danger" id="detailCut">'+t('断开连接')+'</button>':'')+'</div>';
@@ -342,6 +342,11 @@ liveRows.onclick=e=>{
   const row=requestRows(liveData,requestState()).find(r=>r.id===id);if(row)openDetail(row);
 };
 setInterval(pollConnections,1500);
+// 纯展示切换复用本次快照，暂停状态下也能立即刷新，不重新查询连接或历史接口。
+document.addEventListener('portshunt:language',()=>{
+  if(liveData&&!detailDialog.open)drawLive();
+  renderHistory();
+});
 
 // 历史只在页面可见时查询。固定端口排行只读取多端口内核，避免把系统出口混入分母。
 let historic=null, historyRevision=0, historySaving=false;
@@ -374,7 +379,7 @@ function renderHistory(){
   $('rankHint').textContent=monitorText(isDomain?'本次运行 · 开启后统计':rank==='ports'?'仅统计多端口代理':'按上传与下载合计排序');
   const html=entries.map(([label,value],index)=>{
     const share=100*value/Math.max(denominator,1);
-    return '<div class="history-row"><small>'+(index+1)+'</small><b>'+escapeHtml(label)+'</b><span><i style="width:'+share+'%"></i></span><small>'+share.toFixed(1)+'%</small><strong>'+bytes(value)+'</strong></div>';
+    return '<div class="history-row"><small>'+(index+1)+'</small><b'+(Object.hasOwn(t[rank]||{},label)?' translate="no"':'')+'>'+escapeHtml(label)+'</b><span><i style="width:'+share+'%"></i></span><small>'+share.toFixed(1)+'%</small><strong>'+bytes(value)+'</strong></div>';
   }).join('')||'<div class="empty-state">'+monitorText(isDomain&&!historic.trackDomains?'域名统计默认关闭':'这个时段暂无流量')+'</div>';
   if($('historyRows').innerHTML!==html)$('historyRows').innerHTML=html;
   $('historyNote').textContent=error||monitorText(paused?'历史记录已暂停。实时统计仍在运行。':'本机仅保存近 31 天的流量汇总，域名不写入磁盘。极短连接可能无法识别。');

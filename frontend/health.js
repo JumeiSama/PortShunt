@@ -113,6 +113,7 @@ function renderHealthNotice(notice){
     for(const a of row.reading?.addresses||[])fields.push(a.ip,a.country,a.asn?'AS'+a.asn:'');
     return fields.join(' ').toLowerCase().includes(query);
   }
+  document.addEventListener('portshunt:language',()=>{if(dlg.open)render()});
   function render(){
     if(!data)return;
     const {ports,issues,repeated,counts,history}=collect(),mode=$('healthMode').value;
