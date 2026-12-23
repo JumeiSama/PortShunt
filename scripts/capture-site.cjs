@@ -304,7 +304,7 @@ async function main() {
 
       await require('./check-rail.cjs')(page);
       await require('./check-controls.cjs')(page);
-      // 把 WebGL2 不可用与关闭脚本分开验证，前者仍可通过原生开关操作。
+      // 把 WebGL2 不可用与关闭脚本分开验证，平移开关在无图形加速时仍可操作。
       const plain = await context.newPage();
       plain.on('pageerror', e => errors.push('无 WebGL ' + e.message));
       await plain.addInitScript(() => {
@@ -315,12 +315,12 @@ async function main() {
       });
       await plain.goto(origin);
       await plain.locator('.scope-picker [role=radio]').first().waitFor({timeout:4000});
-      await plain.locator('#serviceButton:enabled').waitFor({timeout:4000});
+      await plain.locator('.rail .flip [role=switch]:enabled >> nth=1').waitFor({timeout:4000});
       await require('./check-rail.cjs')(plain);
       await plain.locator('[data-view=settings]').click();
-      await plain.locator('.setting-toggle:has(#allowLan)').click();
-      if (!await plain.locator('#allowLan').isChecked()) errors.push('无 WebGL 原生偏好开关失效');
-      await require('./check-settings.cjs')(plain, artifacts, true);
+      await plain.locator('.setting-toggle:has(#allowLan) + .flip [role=switch]').click();
+      if (!await plain.locator('#allowLan').isChecked()) errors.push('无 WebGL 偏好开关失效');
+      await require('./check-settings.cjs')(plain, artifacts, false);
       await plain.close();
       const checks = await require('./check-site-ui.cjs')({page, origin, artifacts, inspect});
       fs.writeFileSync(path.join(artifacts,'appearance.json'),JSON.stringify(appearances,null,2));

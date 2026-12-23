@@ -1,30 +1,14 @@
 import './subscription-editor';
-import { createPortal } from 'react-dom';
-import { createRoot } from 'react-dom/client';
-import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
-import { getGlassRuntime } from '@/components/liquid-glass/controls/glass/runtime';
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { enhance, choices, action } from './controls';
 
 const byId = id => document.getElementById(id);
-// 主导航包含分组标题、动态计数和原生页面入口。用同一套 GlassTabs 内部的
-// GlassLens 直接挂到现有列表，React 只负责画布，避免复制或重建原有按钮。
-// 窄窗口的横向布局由列表的 aria-orientation 通知镜片。
-const navigation = document.querySelector('.nav-list');
-const lensRoot = createRoot(document.createDocumentFragment());
-function syncLens() {
-  const value = navigation.querySelector('[aria-selected=true]').dataset.view;
-  lensRoot.render(createPortal(<GlassLens value={value} />, navigation));
-}
-navigation.addEventListener('portshunt:view', syncLens);
-syncLens();
-
 const settings = [];
 function toggle(source, label, kind) {
   const field = source.querySelector('input');
   const note = source.querySelector('small');
-  // WebGL 可能晚于首轮翻译完成挂载。每次同步都从原始控件读取当前显示文案，
+  // 增强控件可能晚于首轮翻译完成挂载。每次同步都从原始控件读取当前显示文案，
   // 避免首次加载英文后切回中文，沿用初始化时捕获的英文标题。
   const heading = field && source.querySelector('b');
   const rail = kind === 'rail' || kind === 'lan-switch' || kind === 'switch-tile';
@@ -34,7 +18,7 @@ function toggle(source, label, kind) {
   let requested, revision = 0;
   const sync = enhance(source, kind === 'rail' ? 'flip' : 'flip ' + kind, () => {
     const checked = read();
-    // 滑块在松手时先响应。若后端拒绝请求或用户取消授权，按实际值重置其内部弹簧。
+    // 滑块在松手时先响应。若后端拒绝请求或用户取消授权，按实际值恢复开关位置。
     // 托盘操作也从同一个状态源回读，防止出现两个互相矛盾的开关。
     if (requested !== undefined && !disabled()) {
       if (checked !== requested) revision++;
@@ -57,8 +41,7 @@ function toggle(source, label, kind) {
   return sync;
 }
 
-// Switch 只把轨道绘在共享画布上。先初始化上游渲染器，初始化异常时保留现有原生控件，
-// 避免禁用硬件加速的 WebView 出现看不见的网络开关。
+// CSS 滑块无需 WebGL。若脚本未能挂载，增强逻辑会保留可操作的原生控件。
 function mountSwitches() {
   const switches = [
     toggle(byId('proxyButton'), '系统代理', 'rail'),
@@ -75,9 +58,7 @@ function mountSwitches() {
     {attributes:true, attributeFilter:['data-theme']});
 }
 
-// 初始化返回 Promise。同步 try/catch 无法捕获 WebGL2 不可用导致的异步拒绝。
-// 成功前不挂载画布开关，保留原生的键盘、点击和无障碍状态。
-getGlassRuntime().then(mountSwitches).catch(error => console.warn('无法初始化滑动开关',error));
+mountSwitches();
 for (const id of ['dashModes','modes']) choices(byId(id), 'sm');
 for (const id of ['nodeTabs', 'subscriptionTabs', 'connectionScopes', 'periods', 'rankBy']) choices(byId(id), 'md');
 for (const id of ['dashDelay', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
@@ -87,7 +68,7 @@ for (const id of ['saveSettings', 'addSubscription']) action(byId(id), 'md');
 // 由原生 change 统一清空历史曲线和重新采样，键盘、鼠标都只触发一次。
 const scope = byId('trafficScope');
 const syncScope = enhance(scope, 'choice scope-picker', () =>
-  <GlassTabs size="md" aria-label="流量范围" value={scope.value}
+  <GlassTabs size="md" aria-label={scope.getAttribute('aria-label')} value={scope.value}
     options={Array.from(scope.options, item => ({value: item.value, label: item.text}))}
     onValueChange={value => {
       if (value === scope.value) return;

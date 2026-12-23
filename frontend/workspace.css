@@ -34,11 +34,24 @@
 }
 .nav-item .nav-symbol { color:inherit; width:17px; height:17px; flex:none; }
 .sidebar .nav-item.active { background:none; color:var(--selection-label); box-shadow:none; }
-.nav-item [data-glass-highlight] { position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; }
-.nav-list[data-glass-moving] [data-glass-highlight] { opacity:0; }
-/* 镜片按颜色缓存 SVG。移动时让镜片统一处理前景变色，避免每帧的新颜色
-   触发图片解码，导致文字已经出现而图标仍在等待绘制。 */
-.nav-list[data-glass-moving] .nav-item { transition-property:background-color; }
+/* 单一磨砂底片在文字下方移动，图标与文字始终由 WebView 原样绘制。
+   只让 transform 参与动画，不拉伸边缘，也不采样文字生成第二层图像。 */
+.nav-list > .rail-glass {
+  position:absolute; top:0; left:0; pointer-events:none; z-index:-1; border-radius:12px;
+  background:linear-gradient(120deg, #ffffffad, #f4f9ff75), #c5ddfa80;
+  border:1px solid #ffffffc4;
+  -webkit-backdrop-filter:saturate(145%) blur(14px); backdrop-filter:saturate(145%) blur(14px);
+  box-shadow:inset 0 1px 0 #ffffffa6,0 1px 2px #1738621a,0 3px 9px #1738620c;
+}
+:root:is([data-theme=black],[data-theme=pure-black]) .nav-list > .rail-glass {
+  background:linear-gradient(125deg,#b4d6ff29,#a8cbff13),#324b6b61;
+  border-color:#b3d6ff29;
+  box-shadow:inset 0 1px 0 #ffffff12,0 2px 5px #0002;
+}
+:root[data-theme=green] .nav-list > .rail-glass {background:linear-gradient(115deg,#ffffffe0,#edfff7a8),#9ed8c177}
+@media(prefers-reduced-motion:no-preference) {
+  .nav-list > .rail-glass.ready { transition:transform 220ms cubic-bezier(.22,.72,.24,1); }
+}
 .sidebar .nav-item:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 @media(max-width:820px) {
   .nav-window { overflow:auto hidden; }
@@ -124,7 +137,7 @@
 :is(.button,.copy-address,.icon-action,.link-button,.segments button,button.switch-tile,.theme-swatches button):enabled:active {
   /* 固定 24px 的内阴影在两行以上的按钮中间会留下空带。整块背景叠色
      不依赖控件高度，字体放大、长组名换行和按住鼠标时都连续覆盖。 */
-  scale:.98; transition-duration:75ms; background-image:linear-gradient(#7298da21,#7298da21);
+  transition-duration:75ms; background-image:linear-gradient(#7298da21,#7298da21);
 }
 /* 组头全宽，按压时不缩放文字和计数器，避免 WebKit 合成边界闪烁。 */
 .group-summary:enabled:active { background:var(--primary-soft); box-shadow:none; scale:1; }
@@ -143,10 +156,9 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .node-toggle:checked { background:#087f65; }
 .node-toggle:after,.node-toggle:checked:after {
   left:3px; transform:translateX(var(--slide,var(--rest,0px)));
-  transition:transform .25s var(--spring),scale .14s; box-shadow:0 2px 6px #132e5255;
+  transition:transform .2s var(--ease); box-shadow:0 2px 6px #132e5255;
 }
 .node-toggle:checked { --rest:18px; }
-.node-toggle:active:after { scale:1.14; transition-duration:40ms; }
 .node-toggle:disabled { cursor:wait; opacity:.65; }
 
 /* 原控件继续处理 API 和表单，视觉层只保留一个可聚焦入口。 */
@@ -182,27 +194,30 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .rail:has(> [aria-checked=true]) small { color:var(--green); }
 .rail:has(> .warning) small { color:var(--amber); }
 .choice { display:flex; }
-/* 主菜单与订阅页签使用同一个 GlassLens。移动时隐藏静态高亮，防止
-   目标处先冒出第二片底色，等镜片到达后才恢复选中的文字色。 */
+/* 所有分段按钮共用同一组前景色与底色，文字在平移中保持清晰。 */
 .choice [role=radiogroup],#profileEditor .switcher { background:var(--selection-track); }
 .choice [role=radio],#profileEditor .switcher [role=radio] {
   color:var(--selection-text); transition:color var(--feedback);
 }
 .choice [role=radio]:is([aria-checked=true],:hover),
 #profileEditor .switcher [role=radio]:is([aria-checked=true],:hover) { color:var(--selection-label); }
-.nav-list [data-glass-highlight],.choice [data-glass-highlight],#profileEditor .switcher [data-glass-highlight] {
+.choice [data-glass-highlight],#profileEditor .switcher [data-glass-highlight] {
   background:var(--selection-face); box-shadow:var(--selection-shadow);
 }
-.sidebar [data-glass-traveling] .nav-item.active,
-.choice [data-glass-traveling] [role=radio],#profileEditor .switcher[data-glass-traveling] [role=radio] {
-  color:var(--selection-text); transition:none;
+/* 分段标签宽度由真实内容决定，切换只过渡位移，没有额外的缩放阶段。 */
+.tab-face { position:absolute; top:0; left:0; border-radius:999px; pointer-events:none; }
+.optics button[role=switch] { background-color:#858c9957; }
+.switch-thumb { position:absolute; border-radius:999px; background:linear-gradient(#fff,#f8f9fb); box-shadow:0 1px 3px #0002; }
+@media (prefers-reduced-motion:no-preference) {
+  .tab-face,.switch-thumb { transition:transform 200ms var(--ease); }
+  .optics button[role=switch] { transition:background-color var(--feedback); }
 }
 .choice[inert] { cursor:wait; }
 .press { display:flex; align-self:center; }
 .press .glass-primary { --button-fill:var(--fill); color:#fff; background:var(--button-fill); }
-/* macOS WebView 可能让逐字动画停在透明的首帧。操作状态必须立即可读，
-   仅关闭桌面按钮的文字动画，保留玻璃背景和按压反馈。 */
-.press [data-glass-letter] { animation:none; }
+.press .glass-primary { box-shadow:inset 0 1px 1px #ffffff50,0 2px 5px #06214e1c; }
+.press .glass-primary:enabled:hover { background:color-mix(in srgb,var(--fill) 94%,#000); }
+.press .glass-primary:enabled:active { background:color-mix(in srgb,var(--fill) 86%,#000); }
 @media(prefers-reduced-motion:reduce) {
   .view.active { animation:none; }
   .app-shell button:active { scale:1; }
@@ -307,7 +322,7 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .choice [role=radio] { font-variant-numeric:tabular-nums; }
 .node-toggle { margin:0; transition:background-color .18s,box-shadow .18s; }
 .node-toggle:not(:disabled):hover { box-shadow:0 0 0 4px var(--primary-soft); }
-.node-toggle[data-drag]::after { transition:none; scale:1.12; }
+.node-toggle[data-drag]::after { transition:none; }
 .node-toggle[data-drag=on] { background:#087f65; }
 .node-toggle[data-drag=off] { background:var(--faint); }
 .node-toggle:focus-visible { outline-offset:3px; }
@@ -317,7 +332,7 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
 .subscription-icon svg { width:21px; height:21px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; }
 @media(prefers-reduced-motion:no-preference) {
   .star { transition:scale .18s var(--spring); }
-  .star:active { scale:.96; }
+  .star:active { opacity:.8; }
   .choice [role=radio]:active { opacity:.72; }
   .icon-action[aria-busy=true] svg { animation:check-spin 1.3s linear infinite; }
   @keyframes check-spin { to { rotate:360deg; } }

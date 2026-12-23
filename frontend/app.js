@@ -808,7 +808,23 @@ const menu = document.querySelector(".nav-list");
 const menuItems = [...menu.querySelectorAll(".nav-item")];
 const menuMark = document.createElement("span");
 menuMark.setAttribute("aria-hidden", "true");
-menuMark.setAttribute("data-glass-highlight", "");
+menuMark.className = "rail-glass";
+menu.append(menuMark);
+// 只测量布局坐标，导航滚动不会改变相对偏移。缩放、折叠和切换语言时直接校准
+// 尺寸，动画只改变位置。快速连点由 CSS 从当前帧接续，不排队播放旧页面。
+function positionMenuMark(animate) {
+  const item = menu.querySelector(".nav-item.active");
+  if (!item) return;
+  const {offsetWidth,offsetHeight,offsetTop,offsetLeft} = item;
+  menuMark.classList.toggle("ready", animate);
+  Object.assign(menuMark.style, {
+    width:offsetWidth+"px", height:offsetHeight+"px",
+    transform:`translate3d(${offsetLeft}px,${offsetTop}px,0)`
+  });
+}
+const menuObserver = new ResizeObserver(() => positionMenuMark(false));
+menuObserver.observe(menu);
+for (const item of menuItems) menuObserver.observe(item);
 for (const item of menuItems) {
   // 数字角标随轮询变化，名称只读原文字。图标模式仍可用鼠标提示和读屏查找入口。
   item.title = [...item.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()).textContent.trim();
@@ -830,12 +846,9 @@ function selectNavigation(view) {
     if (selected) {
       item.setAttribute("aria-current", "page");
       $("viewName").textContent = item.title;
-      if (menuMark.parentElement !== item) {
-        item.append(menuMark);
-        menu.dispatchEvent(new Event("portshunt:view"));
-      }
     } else item.removeAttribute("aria-current");
   }
+  positionMenuMark(!!menuMark.style.transform);
 }
 selectNavigation(menu.querySelector(".active").dataset.view);
 const wideMenu = matchMedia("(min-width:821px)");

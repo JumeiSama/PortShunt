@@ -59,8 +59,8 @@ async function check(browser, platform, language, native) {
     return route.fulfill({path:path.join(__dirname,'../frontend', key === '/' ? 'index.html' : path.basename(key))});
   });
   await page.goto(origin);
-  await page.locator(native ? '#serviceButton:enabled' : '.rail .flip button').first().waitFor();
-  await page.locator('.nav-list canvas').waitFor({state:'attached'});
+  await page.locator('.rail .flip button:enabled').first().waitFor();
+  await page.locator('.nav-list .rail-glass').waitFor({state:'attached'});
   await checkNavIcons(page);
   const choose = view => page.locator('[data-view=' + view + ']').click();
   const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -89,12 +89,14 @@ async function check(browser, platform, language, native) {
   await page.click('#toggleRail');
   await fits(1280,840);
 
-  // 用可观察的镜片状态验证实际 WebGL 动效，不能只检查选中项的静态底色。
+  // 验证运动过程中的真实矩阵。任何额外缩放、回弹变形、重复底片都应失败。
   await page.evaluate(() => {
     window.travel = [];
-    new MutationObserver(records => {
-      for (const record of records) window.travel.push(record.target.className);
-    }).observe(document.body, {subtree:true,attributes:true,attributeFilter:['data-glass-moving']});
+    document.addEventListener('transitionrun', e => {
+      if (e.propertyName !== 'transform' || !e.target.matches('.rail-glass,.switcher .tab-face')) return;
+      const m = new DOMMatrixReadOnly(getComputedStyle(e.target).transform);
+      window.travel.push([e.target.classList[0],m.a,m.d]);
+    });
   });
   await choose('subscriptions');
   await page.locator('[data-sub-action=edit]').first().click();
@@ -106,11 +108,14 @@ async function check(browser, platform, language, native) {
   await page.locator('.ruleWork').waitFor();
   await frames();
   assert.deepEqual(await tabs.boundingBox(),initial);
-  if (!native) await page.waitForFunction(() => ['nav-list','switcher'].every(name => window.travel.some(value => value.includes(name))));
-  const faces = await page.locator('.nav-list [data-glass-highlight],.switcher [data-glass-highlight]').evaluateAll(items =>
-    items.map(el => [getComputedStyle(el).backgroundColor,getComputedStyle(el).boxShadow]));
-  assert.equal(faces.length,2);
-  assert.deepEqual(faces[0],faces[1]);
+  await page.waitForFunction(() => ['rail-glass','tab-face'].every(name => window.travel.some(([item]) => item===name)));
+  assert.ok(await page.evaluate(() => window.travel.every(([,x,y])=>x===1 && y===1)));
+  await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.transitionProperty==='transform').map(a=>a.finished)));
+  for(const [face,item] of [['.nav-list .rail-glass','.nav-item.active'],['.switcher .tab-face','.switcher [role=radio][aria-checked=true]']]){
+    assert.equal(await page.locator(face).count(),1);
+    const rect=await page.locator(face).boundingBox(), expected=await page.locator(item).boundingBox();
+    assert.ok(Object.keys(rect).every(key=>Math.abs(rect[key]-expected[key])<1.2), JSON.stringify({rect,expected}));
+  }
   await page.keyboard.press('Escape');
   await page.locator('#renameDialog').waitFor({state:'detached'});
   await page.emulateMedia({reducedMotion:'reduce'});

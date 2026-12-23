@@ -47,9 +47,8 @@
       </a>
 
       <nav class="nav-window" aria-label="主菜单">
-        <div class="nav-list" role="tablist" aria-label="主菜单" data-glass-host>
-          <!-- 玻璃镜片会去掉 class，把每个 SVG 当独立图片绘制。描边和透明填充随图标保存，
-               让动画和静止时都能用 currentColor 跟随标签颜色，避免默认黑色填满图形。 -->
+        <div class="nav-list" role="tablist" aria-label="主菜单">
+          <!-- 图标只由 DOM 绘制，保留 currentColor 以跟随焦点与主题切换。 -->
           <span class="nav-group" aria-hidden="true">网络</span>
           <button class="nav-item active" data-view="dashboard" aria-current="page">
             <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>

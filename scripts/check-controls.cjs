@@ -3,14 +3,9 @@ const assert = require('node:assert/strict');
 module.exports = async function checkControls(page) {
   await page.evaluate(() => { document.documentElement.style.fontSize=''; });
   await page.emulateMedia({reducedMotion:'no-preference'});
-  // 模拟 WebView 停在动画首帧。原生按钮和读屏副本都有文字，只有检查
-  // 玻璃按钮中实际绘制的字符，才能发现「请求成功、按钮空白」的回归。
-  const pause = await page.addStyleTag({content:'.out-buttons [data-glass-letter] { animation-play-state:paused!important }'});
+  // 核实用户看到的按钮文案，不能只检查隐藏的原生按钮。
   const delay = page.locator('.out-buttons .press button');
-  const visibleLabel = () => delay.evaluate(button => Array.from(
-    button.querySelectorAll('[data-glass-letter]'),
-    letter => getComputedStyle(letter).opacity === '1' ? letter.textContent : ''
-  ).join(''));
+  const visibleLabel = () => delay.innerText();
   // 控制响应时机，避免快速返回时跳过测速中的禁用状态。
   const probe = '**/api/diagnostics/delay';
   const requests = [];
@@ -34,7 +29,6 @@ module.exports = async function checkControls(page) {
   } finally {
     finish();
     await page.unroute(probe, respond);
-    await pause.evaluate(style => style.remove());
   }
   const calls = [];
   const fake = async route => {
