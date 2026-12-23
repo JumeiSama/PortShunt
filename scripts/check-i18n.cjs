@@ -120,8 +120,8 @@ const run = async () => {
     assert.match(await $('#toggleRail').getAttribute('aria-label'),/sidebar/i);
     assert.match(await $('.service-line').getAttribute('title'),/signing in/);
     // 成功时主界面只保留服务回显的地区，英文解释移到悬停提示。
-    assert.match(await text('#serviceResults'),/NetflixSGChatGPTJPDisney\+LimitedClaude—YouTubeHKGeminiUS/);
-    assert.doesNotMatch(await text('#serviceResults'),/Reachable|入口可达/);
+    assert.match(await text('#serviceResults'),/NetflixSGChatGPTJPDisney\+LimitedClaudeTW · VerifyYouTubeHKGeminiUSTikTokReachableGitHubReachable/);
+    assert.doesNotMatch(await text('#serviceResults'),/入口可达/);
     // 检查原始模板的所有静态文本和可访问性特性。不修改作为业务标识的 value。
     const untranslated=await page.evaluate(html=>{
       const doc=new DOMParser().parseFromString(html,'text/html'),missing=new Set();

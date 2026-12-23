@@ -147,6 +147,32 @@ function selectedEntry() {
 function checkedAt() {
   return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
 }
+// 标识随页面分发，避免在仪表盘打开或离线时向图标服务泄露检测目标。
+// 统一 24 单位画布和光学尺寸，只把本地静态路径放进 SVG，服务名仍按文本转义。
+function serviceSymbol(name) {
+  const repeat=(path,count)=>Array.from({length:count},(_,i)=>`<path d="${path}" transform="rotate(${i*360/count} 12 12)"/>`).join('');
+  const logos={
+    Netflix:['#e50924','<path d="M5 22V2h4v19.5l-4 .5Zm10-.5V2h4v20z"/><path d="M5 2h4l10 20-4-.5z" fill="#ff334c"/>'],
+    'Disney+':['#3174eb','<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2 7Q10-2 19 6M2 10C13 6 23 20 9 20 0 20 1 14 11 15M7 11v10M19 8v6m-3-3h6"/>'],
+    YouTube:['#f42534','<rect x="1" y="4.5" width="22" height="15" rx="4.5"/><path d="m10 8 6 4-6 4z" fill="white"/>'],
+    TikTok:['var(--ink)','<path d="M13 2h4q.2 5 5 5.5v4Q19 11 17 9.6V16a7 7 0 1 1-8-7v4.3a2.9 2.9 0 1 0 4 2.7Z"/>'],
+    ChatGPT:['var(--green)','<g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round">'+repeat('M9 13.7V6.9a5.1 5.1 0 0 1 9.7-2.2L19 5.6',6)+'</g>'],
+    Claude:['#da7550','<g stroke="currentColor" stroke-width="2" stroke-linecap="round">'+repeat('M12 12 11 2M12 12l3.8-8.2',7)+'</g>'],
+    Gemini:['#4f84ff','<path d="M12 0C13.2 7 17 10.8 24 12 17 13.2 13.2 17 12 24 10.8 17 7 13.2 0 12 7 10.8 10.8 7 12 0Z"/><path d="M12 0C11 7 7 11 0 12c7 1 11 5 12 12-2-11 4-13 0-24" fill="#a686f4"/>'],
+    GitHub:['var(--ink)','<path d="M12 1a11 11 0 0 0-3.5 21.4v-2.7c-3.2.7-3.8-1.8-3.8-1.8-.5-1.1-1.4-1.4-1.2-1.7 1.7-.3 2.1 1.8 3.5 1.9l1.6-.2q.1-1 .8-1.5C5 16 3.5 12.5 5 9.1L6.1 8Q5.5 6.4 6.3 5q1.5 0 3 1.1 2.7-.7 5.4 0Q16.6 5 18 5q.5 1.4-.1 3c3.8 4.2.6 8-3.1 8.4q.9 1 .8 2.8v3.2A11 11 0 0 0 12 1"/>']
+  };
+  if(!Object.hasOwn(logos,name))return '';
+  const [color,paths]=logos[name];
+  return `<svg class="service-symbol" aria-hidden="true" viewBox="0 0 24 24" style="color:${color}" fill="currentColor">${paths}</svg>`;
+}
+// 站点回显只说明该站看到的地区。即使能取得回显，挑战页也不能标绿。
+// 同理，正常入口没有返回地区时仍可报告可达，不能用通用 IP 查询替它填地区。
+function serviceLabel(tone,status,country) {
+  if(tone==='reachable')return country || '可达';
+  if(tone==='limited')return '受限';
+  const reason={'超时':'超时','连接失败':'失败','检测受阻':'需验证','已限流':'限流','服务异常':'异常','页面不存在':'未找到'}[status] || '待确认';
+  return country && status==='检测受阻' ? country+' · '+reason : reason;
+}
 async function inspectServices() {
   if (document.querySelector('.service-tile').hidden || !canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
   const run = serviceRequest = new AbortController();
@@ -161,11 +187,10 @@ async function inspectServices() {
       const tone=['reachable','limited'].includes(state)?state:'uncertain';
       // 分流时不同服务看到的 IP 可能不同，缺少地区证据时不能填入通用出口。
       const country=[region,observed?.region].find(v=>/^[A-Z]{2}$/.test(v||'')) || '';
-      const failed=status==='超时'||status==='连接失败';
-      const label=failed?'超时':tone==='reachable'?country||'—':tone==='limited'?'受限':'—';
+      const label=serviceLabel(tone,status,country);
       const actual=observed?.ip?[monitorText('服务回显'),observed.ip,observed.region].filter(Boolean).join(' · '):'';
       const evidence=[status,detail||'暂无检测依据。',actual].filter(Boolean).join('\n');
-      return `<div class="service-line ${failed?'uncertain':tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(name+' · '+label+'\n'+evidence)}"><b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
+      return `<div class="service-line ${tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(name+' · '+label+'\n'+evidence)}">${serviceSymbol(name)}<b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
     }).join('');
     nextServices=Date.now()+1800000;
   } catch(e) {
@@ -239,7 +264,7 @@ async function inspectExit(manual=true) {
   const choice=$('exitScope').value, offline=choice==='offline';
   const body = selectedEntry();
   $('exitResult').title='';
-  // 服务检查和评分独立刷新；普通自动刷新不反复下载六个站点的页面。
+  // 服务检查和评分独立刷新；普通自动刷新不反复下载八个站点的页面。
   if (!offline && (manual || Date.now()>=nextServices)) void inspectServices();
   const run = exitRequest = new AbortController();
   $('inspectExit').disabled = true;

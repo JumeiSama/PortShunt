@@ -1,4 +1,11 @@
 {
   "复制出口 IP": "Copy exit IP",
-  "出口 IP 已复制": "Exit IP copied"
+  "出口 IP 已复制": "Exit IP copied",
+  "可达": "Reachable",
+  "需验证": "Verify",
+  "待确认": "Unknown",
+  "异常": "Error",
+  "未找到": "Missing",
+  "限流": "Limited",
+  "失败": "Failed"
 }

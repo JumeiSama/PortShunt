@@ -57,7 +57,7 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
         if(key==='/api/diagnostics/exit' && b.scope==='local')data.reports[0].country='CN';
         if(key==='/api/diagnostics/services'){
           Object.assign(data.services[2],{status:'入口可达',state:'reachable',region:'HK'});
-          Object.assign(data.services[3],{status:'连接失败',state:'uncertain'});
+          Object.assign(data.services[6],{status:'连接失败',state:'uncertain'});
         }
         if(key==='/api/history'){
           // 只提供一份有效 PNG，其余条目应按进程用途选择不同的内联 SVG。
@@ -104,7 +104,11 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     assert.doesNotMatch(await visibleText('.outlet'),/规则兜底/);
     assert.equal(await visibleText('.service-line:first-child span'),'SG');
     assert.equal(await visibleText('.service-line:nth-child(3).reachable span'),'HK');
-    assert.equal(await visibleText('.service-line:nth-child(4).uncertain span'),'超时');
+    assert.equal(await page.locator('.service-line .service-symbol').count(),8);
+    assert.equal(await visibleText('.service-line:nth-child(4).uncertain span'),'TW · 需验证');
+    assert.equal(await visibleText('.service-line:nth-child(7).uncertain span'),'失败');
+    assert.equal(await visibleText('.service-line:nth-child(8).reachable span'),'可达');
+    assert.deepEqual(await page.evaluate(()=>['超时','已限流','检测受阻','无法确认'].map(status=>serviceLabel('uncertain',status,''))),['超时','限流','需验证','待确认']);
     assert.doesNotMatch(await visibleText('.service-tile'),/片目可见|入口可达|免登录|服务回显/);
     // 关闭时仍给出完整地址，不允许把任何固定端口插入系统地址栏。
     assert.equal(await visibleText('#dashIp'),ips[0].ip+':7890');

@@ -13,6 +13,8 @@ enum Service {
     Claude,
     Youtube,
     Gemini,
+    TikTok,
+    GitHub,
 }
 impl Service {
     fn name(self) -> &'static str {
@@ -23,6 +25,8 @@ impl Service {
             Self::Claude => "Claude",
             Self::Youtube => "YouTube",
             Self::Gemini => "Gemini",
+            Self::TikTok => "TikTok",
+            Self::GitHub => "GitHub",
         }
     }
     fn url(self) -> &'static str {
@@ -36,6 +40,8 @@ impl Service {
             Self::Youtube => "https://www.youtube.com/premium?hl=en",
             // 根页面提供游客入口；不把 /app 跳转账号页误判为网络不可用。
             Self::Gemini => "https://gemini.google.com/?hl=en",
+            Self::TikTok => "https://www.tiktok.com/",
+            Self::GitHub => "https://github.com/",
         }
     }
     fn marker(self) -> &'static str {
@@ -46,6 +52,8 @@ impl Service {
             Self::Netflix => "netflix",
             Self::Claude => "claude",
             Self::Gemini => "gemini",
+            Self::TikTok => "tiktok",
+            Self::GitHub => "github",
         }
     }
     fn auth_host(self, host: Option<&str>) -> bool {
@@ -80,6 +88,13 @@ impl Assessment {
             "地区限制",
             "limited",
             "服务返回了明确的地区限制；无需登录即可识别。",
+        )
+    }
+    fn challenge() -> Self {
+        Self::new(
+            "检测受阻",
+            "uncertain",
+            "匿名请求遇到站点验证，无法确认服务可用性；检测不会要求登录或绕过验证。",
         )
     }
     fn login() -> Self {
@@ -268,6 +283,8 @@ fn classify(
             "服务暂时限制请求频率，请稍后再试；不能据此判断地区可用性。",
         );
     }
+    // 正常公开页也可能装载后台浏览器检测脚本。只有明确的验证界面、
+    // 挑战流程或拒绝响应中的验证标记才应盖过真实标题。
     if [
         "just a moment",
         "verify you are human",
@@ -278,12 +295,12 @@ fn classify(
     .iter()
     .any(|s| visible.contains(s))
         || text.contains("/cdn-cgi/challenge-platform/")
+            && (code == 403 || text.contains("/orchestrate") || text.contains("_cf_chl_opt"))
+        || (service == Service::TikTok
+            && (text.contains("id=\"captcha-verify-container\"")
+                || text.contains("class=\"_wafchallengeid\"")))
     {
-        return Assessment::new(
-            "检测受阻",
-            "uncertain",
-            "匿名请求遇到站点验证，无法确认服务可用性；检测不会要求登录或绕过验证。",
-        );
+        return Assessment::challenge();
     }
     if code == 401 {
         return Assessment::new(
@@ -424,6 +441,11 @@ async fn probe_at(
             .send()
             .await?;
         let code = response.status().as_u16();
+        // 即使挑战页没有可读标题，仍按响应头区分站点验证与明确的地区封锁。
+        let challenge = response
+            .headers()
+            .get("cf-mitigated")
+            .is_some_and(|v| v == "challenge");
         let location = if service == Service::Disney {
             disney_location(response.headers())
         } else {
@@ -467,6 +489,9 @@ async fn probe_at(
         }
         let body = String::from_utf8_lossy(&body);
         let mut result = classify(service, &target, code, &body, truncated);
+        if challenge && !matches!(result.status, "地区限制" | "已限流") {
+            result = Assessment::challenge();
+        }
         if service == Service::Disney && result.state == "reachable" {
             // 即使本地化路径含地区，也优先采用服务对这次连接的判断。
             result.region = location
@@ -550,6 +575,8 @@ pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
         Service::Claude,
         Service::Youtube,
         Service::Gemini,
+        Service::TikTok,
+        Service::GitHub,
     ];
     futures_util::future::join_all(services.map(|service| async move {
         let (probe, observed) = tokio::join!(
@@ -776,6 +803,74 @@ mod tests {
         );
     }
     #[test]
+    fn eight_public_pages_keep_network_and_region_evidence_separate() {
+        for service in [
+            Service::Netflix,
+            Service::ChatGpt,
+            Service::Disney,
+            Service::Claude,
+            Service::Youtube,
+            Service::Gemini,
+            Service::TikTok,
+            Service::GitHub,
+        ] {
+            let page = format!(
+                "<title>{}</title><script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>",
+                service.name()
+            );
+            let result = assess(service, 200, &page);
+            assert_eq!(result.state, "reachable");
+            assert_eq!(result.region, None);
+            for (code, body, status) in [
+                (403, "Just a moment", "检测受阻"),
+                (451, "", "地区限制"),
+                (429, "", "已限流"),
+                (502, "", "服务异常"),
+            ] {
+                assert_eq!(assess(service, code, body).status, status);
+            }
+            let url = reqwest::Url::parse(service.url()).unwrap();
+            assert_eq!(
+                redirect(service, &url, &url.join("/login").unwrap())
+                    .unwrap()
+                    .state,
+                "reachable"
+            );
+            assert_eq!(
+                redirect(
+                    service,
+                    &url,
+                    &url.join("https://unrelated.example/login").unwrap()
+                )
+                .unwrap()
+                .state,
+                "uncertain"
+            );
+        }
+        assert_eq!(
+            assess(
+                Service::TikTok,
+                200,
+                r#"<title>TikTok</title><div id="captcha-verify-container">"#
+            )
+            .status,
+            "检测受阻"
+        );
+        assert_eq!(
+            assess(
+                Service::TikTok,
+                200,
+                r#"<p id="wci" class="_wafchallengeid"></p>"#
+            )
+            .status,
+            "检测受阻"
+        );
+        assert_eq!(
+            service_echo("h=claude.ai\nip=1.1.1.1\nloc=TW", "claude.ai").unwrap()["region"],
+            "TW"
+        );
+    }
+    #[test]
     fn challenges_errors_and_unidentified_pages_never_report_success() {
         for (code, text, expected) in [
             (403, "<title>Just a moment...</title>", "检测受阻"),
@@ -957,18 +1052,25 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "需联网请求六个公开页面，输出匿名检测结果，不使用账户"]
+    #[ignore = "需联网请求八个公开页面，输出匿名检测结果，不使用账户"]
     async fn live_anonymous_service_observation() {
         // 使用与应用完全相同的超时、User-Agent 和禁止系统代理回退配置。
         // 站点可能限制当前出口，因此在线检查记录证据，不强求所有服务都成功。
-        let client = super::super::diagnostic_client(None)
+        // 显式指定回环端口即可复查所选系统入口，测试不需要读取订阅或修改选路。
+        let port = std::env::var("PORTSHUNT_TEST_LOCAL_PROXY")
+            .ok()
+            .map(|v| v.parse::<u16>().unwrap());
+        let client = super::super::diagnostic_client(port)
             .map_err(|e| e.message)
             .unwrap();
         let rows = check(&client).await;
-        assert_eq!(rows.len(), 6);
+        assert_eq!(rows.len(), 8);
         for row in rows {
             // 在线观察只报告状态和地区，不在构建日志中保留当前访问者的公网 IP。
-            eprintln!("{} {} {}", row["name"], row["status"], row["region"]);
+            eprintln!(
+                "{} {} {} echo={}",
+                row["name"], row["status"], row["region"], row["observed"]["region"]
+            );
             assert!(matches!(
                 row["state"].as_str(),
                 Some("reachable" | "limited" | "uncertain")
