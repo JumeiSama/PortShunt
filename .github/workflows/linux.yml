@@ -31,7 +31,9 @@ jobs:
       - name: Test native engine in an isolated desktop session
         run: |
           python3 scripts/prepare-core.py linux-${{ matrix.arch }}
-          dbus-run-session -- xvfb-run -a cargo test --locked
+          # 真实内核用例会各自启动子进程、交接回环端口。让不同用例依次运行，
+          # 避免它们在同一台虚拟机上争用资源。用例内部仍并发探测 32 条线路。
+          dbus-run-session -- xvfb-run -a cargo test --locked -- --test-threads=1
           GSETTINGS_BACKEND=memory cargo test --locked gnome_proxy_and_pac_restore_in_memory -- --ignored
       - name: Check kernel forwarding and route restoration on a disposable runner
         run: |
