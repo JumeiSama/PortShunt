@@ -835,9 +835,26 @@ mod tests {
             );
         }
     }
+    // 测试上游只接收无正文的 GET。TCP 可能将请求头拆成多个片段，等到完整空行
+    // 再回复，既不会提前关闭连接，也不会漏检后到的 Cookie 或 Authorization。
+    async fn read_test_headers(stream: &mut tokio::net::TcpStream) -> String {
+        use tokio::io::AsyncReadExt;
+        let mut buffer = [0; 8192];
+        let mut end = 0;
+        loop {
+            assert!(end < buffer.len(), "测试请求头超出缓冲区");
+            let count = stream.read(&mut buffer[end..]).await.unwrap();
+            assert!(count > 0, "请求头未发送完整就关闭了连接");
+            end += count;
+            if buffer[..end].windows(4).any(|v| v == b"\r\n\r\n") {
+                return String::from_utf8_lossy(&buffer[..end]).to_ascii_lowercase();
+            }
+        }
+    }
+
     #[tokio::test]
     async fn disney_uses_visitor_location_and_preserves_restrictions() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -878,8 +895,7 @@ mod tests {
         ] {
             let server = async {
                 let (mut stream, _) = listener.accept().await.unwrap();
-                let mut request = [0; 4096];
-                stream.read(&mut request).await.unwrap();
+                read_test_headers(&mut stream).await;
                 let reply = format!(
                     "HTTP/1.1 {status} Test\r\n{headers}region: us\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
@@ -898,7 +914,7 @@ mod tests {
 
     #[tokio::test]
     async fn reads_late_metadata_without_cookies_or_authorization_and_caps_response() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::io::AsyncWriteExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -910,9 +926,7 @@ mod tests {
                 "x".repeat(BODY_LIMIT + 4096),
             ] {
                 let (mut stream, _) = listener.accept().await.unwrap();
-                let mut request = vec![0; 8192];
-                let size = stream.read(&mut request).await.unwrap();
-                let headers = String::from_utf8_lossy(&request[..size]).to_ascii_lowercase();
+                let headers = read_test_headers(&mut stream).await;
                 assert!(!headers.contains("authorization:") && !headers.contains("cookie:"));
                 let header = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
