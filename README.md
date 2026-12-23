@@ -4,12 +4,12 @@
 
 PortShunt 是面向 **Windows、macOS 和 Linux 桌面** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
 
-PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-109) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
+PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-110) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
 
 ## 如何同时使用两个 Clash 节点
 
-1. 在「订阅管理」中导入自己的订阅。应用仅内置 mihomo，需要自备节点。
-2. 打开「多端口代理 → 全部节点」，跨订阅选择两个节点，点击「加入端口」。也可以拖动节点旁的开关逐个加入。
+1. 在「订阅」中导入自己的订阅。应用仅内置 mihomo，需要自备节点。
+2. 打开「端口代理 → 全部节点」，跨订阅选择两个节点，点击「加入端口」。也可以拖动节点旁的开关逐个加入。
 3. 在「已选节点」查看实际分配的端口，开启侧栏「多端口代理」右侧的开关。将下面的示例端口替换成你看到的数字。
 
 | 浏览器环境 | 代理协议 | 主机 | 本地端口 | 示例节点 |
@@ -31,7 +31,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 ## 下载与升级
 
-[PortShunt 1.0.9 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.9) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
+[PortShunt 1.0.10 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.10) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
 
 > **Linux（amd64、arm64）、Intel Mac 和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
 >
@@ -39,15 +39,22 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 | 平台 | Intel / AMD x64 | ARM64 | 安装说明 |
 | --- | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.9/PortShunt_1.0.9_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.9/PortShunt_1.0.9_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
-| macOS | [Intel DMG · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.9/PortShunt_1.0.9_x86_64_adhoc.dmg) | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.9/PortShunt_1.0.9_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
-| Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.9/PortShunt_1.0.9_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.9/PortShunt_1.0.9_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
+| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
+| macOS | [Intel DMG · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_x86_64_adhoc.dmg) | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
+| Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
 
 **升级之前**，建议在「应用设置 → 加密备份与恢复」导出 `.psbackup`，记录重要端口与账号的对应关系。0.6.5 及以上版本可以检查应用内更新，更早版本请退出后手动安装。macOS 曾经安装过网络服务的用户，若提示应用签名已变化，请先关闭系统代理和 TUN，再到「应用设置 → macOS 网络服务」点击「修复服务」。
 
 **1.0 已移除内置 Xray**，VLESS XHTTP 由 mihomo v1.19.35 原生处理。启动和恢复备份时会转换可以确认的旧记录。参数不全时保留原端口并阻止转发，请刷新订阅或重新导入原始链接，再检查账号和出口。[XHTTP 迁移说明](https://portshunt.luxsylva.tech/multiportproxy/#xhttp) · [Mac 安装指南](https://portshunt.luxsylva.tech/macos/) · [Upgrade guide](https://portshunt.luxsylva.tech/en/#migration)
 
-## 1.0.9 更新
+## 1.0.10 更新
+
+- **规则**页可以单独编辑端口代理规则，也可以复制系统自定义规则，或从订阅列表逐条添加兼容规则。搜 `ai` 时仅按内容、策略和类型前缀匹配。
+- **系统代理**页改用四个快捷图标，支持按延迟排序、隐藏超时和搜索。「订阅 → 我的订阅」右侧的调色盘可切换单色线框、双色剪影和浅色圆角底。可以为每个订阅单独选择。
+- **端口代理**页把搜索和批量操作放到首行，导出格式可选 TXT 和 CSV。检测失败且订阅已到期时，可以保留本地端口并更换节点。端口模板增加首次保存提示。新建端口策略默认仅本机。
+- **仪表盘**的 TUN 在左，局域网代理在右。订阅页新增本地文件导入窗口，下载路线说明移到问号提示。详见[逐项实施与验证记录](development/1.0.10.md)。
+
+### 1.0.9 更新
 
 - **仪表盘**将局域网代理、TUN 和实时状态放在一起，显示运行中内核的实际内存。右上角切换代理模式，流量卡内切换统计范围。点击固定端口卡片进入多端口代理页。
 - **系统代理**压缩订阅工具栏。每个组的准星定位本组选择，闪电测试本组，箭头展开或收起成员。每个节点测完立即着色，低于 300 ms 为绿色，300–499 ms 为琥珀色，500 ms 起和超时为红色。
@@ -73,10 +80,10 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 ### 1.0.5 的仪表盘与延迟改进
 
-- [仪表盘](docs/assets/dashboard-dark.png?v=glass-109)可选择网卡、切换局域网代理、复制地址和测速。1.0.9 起从固定端口卡进入完整列表搜索。
+- [仪表盘](docs/assets/dashboard-dark.png?v=glass-110)可选择网卡、切换局域网代理、复制地址和测速。1.0.9 起从固定端口卡进入完整列表搜索。
 - IP 纯净度的环形图和分数统一为满分 90 分。出口地区变化时会切换旗帜。系统代理、局域网代理与 TUN 均关闭时，默认检测本机网络。流媒体与 AI 卡片按各服务的反馈显示地区、受限或超时，证据不足时显示「—」。
 - 测速主读数只显示同一连接的第二次请求耗时。把鼠标停在结果上可查看首连耗时。未能确认连接复用时显示「仅首连」。
-- [历史流量](docs/assets/history.png?v=glass-109)优先显示应用原图标，缺失时按类别显示内置图标。修复了按下代理组时出现黑条的问题。
+- [历史流量](docs/assets/history.png?v=glass-110)优先显示应用原图标，缺失时按类别显示内置图标。修复了按下代理组时出现黑条的问题。
 
 ### 1.0.4 的端口冲突修复
 
@@ -87,7 +94,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 - Windows 桌面快捷方式与任务栏从同一份应用图标中选择合适的尺寸。多端口页的星标改用 SVG 绘制，收藏、取消和筛选均保留原有操作。
 - 搜索框、本地抽检、端口汇总和页脚使用相同缩进。节点名称、来源和管理按钮按列对齐。
-- [多端口代理](docs/assets/fixed-ports.png?v=glass-109)开始区分首连和复用延迟。应用设置的默认值见[首次安装说明](DEFAULTS.md)。
+- [多端口代理](docs/assets/fixed-ports.png?v=glass-110)开始区分首连和复用延迟。应用设置的默认值见[首次安装说明](DEFAULTS.md)。
 
 ### 为什么端口延迟会达到几秒？
 
@@ -103,16 +110,16 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 | 你想做的事 | 从哪里开始 |
 | --- | --- |
-| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-109)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-109)，从目标创建规则，或按应用、端口和出口批量断开连接 |
-| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-109)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
+| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-110)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-110)，从目标创建规则，或按应用、端口和出口批量断开连接 |
+| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-110)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
 | 配置固定端口 | [端口模板](https://portshunt.luxsylva.tech/browser-proxy/#templates)可保存多套组合，套用前核对差异。「端口策略」可为每个端口设置局域网访问、认证、流量上限和预警 |
 | 组合多条订阅 | 在「系统代理 → 自定义配置」手选节点，按来源、地区预设或正则添加动态成员，还可嵌套代理组并独立配置规则。地区预设匹配节点名称，实际位置请检查出口 |
-| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-109)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
+| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-110)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
 | 跟踪订阅变化 | 在[订阅编辑器](https://portshunt.luxsylva.tech/providers/#edit)为规则、代理组选择增量修改或整段替换，单独覆写 DNS 和 TUN 参数。「管理」可查看脱敏生效配置、版本历史和回滚入口。手动刷新前预览差异和受影响端口 |
 | 调整桌面 | 在仪表盘调整卡片顺序、显隐和宽度，设置中选择简体中文、English 或跟随系统。支持 PAC、TUN 协议栈、MTU、指定网卡、DNS 接管和排除网段 |
 | 导入和分享 | 从二维码图片或 `portshunt://import` 链接填入待确认草稿，确认前不下载订阅。二维码含完整地址和访问凭据，请只向可信设备展示 |
 
-![PortShunt 1.0.9 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-109)
+![PortShunt 1.0.10 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-110)
 
 ### 端口策略、监控与隐私
 
@@ -141,7 +148,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 ### [0.8.2 · 固定端口绑定与故障恢复](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.2)
 
-- **同名账号分开匹配**。订阅中的账号 A、B 即使使用同一个服务器、协议、名称和远端端口，也会按完整配置匹配。若刷新后只剩 B，B 继续使用原端口，A 的端口保留备注并拒绝转发。无法唯一确认时，到「多端口代理 → 已选节点」手动重绑或释放。
+- **同名账号分开匹配**。订阅中的账号 A、B 即使使用同一个服务器、协议、名称和远端端口，也会按完整配置匹配。若刷新后只剩 B，B 继续使用原端口，A 的端口保留备注并拒绝转发。无法唯一确认时，到「端口代理 → 已选节点」手动重绑或释放。
 - **更新时保留无关连接**。增删和换绑先检查候选端口，撤销旧规则并断开受影响的连接。未改动的普通固定入口无需重启。
 - **本机故障自动恢复**。固定端口检查进程和 SOCKS5 握手。每个内核一分钟最多自动尝试三次，间隔至少六秒。关闭开关后停止重试。上游拨号失败会显示在对应端口，不会触发自动换线。
 - **分享链接**。修复 Trojan 密码转义、VLESS 的 flow 和 XHTTP 的 REALITY 设置。旧记录会尝试从本地原文补回可唯一确认的字段。若提示凭据缺失，请刷新或重新导入。
@@ -149,7 +156,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 ### [0.8.1 · 新版仪表盘与浅深色界面](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1)
 
-- [浅色仪表盘](docs/assets/dashboard.png?v=glass-109)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-109)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
+- [浅色仪表盘](docs/assets/dashboard.png?v=glass-110)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-110)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
 - 上传与下载共用一条时间轴。把鼠标移到曲线上，或用 Tab 聚焦后按左右方向键，查看同一时刻的上下行速率。Home 和 End 可跳到最早和最新的采样点。
 - 可收起侧栏为列表腾出空间。展开后仍可单独控制系统代理和多端口代理。
 
@@ -167,9 +174,9 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 - **仅用代理**通过系统或环境中匹配的 HTTP(S) 代理下载。代理不可用时停止，不自动切换到直连。
 - **跟随系统**沿用旧版行为，没有配置代理或命中代理例外时可直连。已有订阅升级后保留此选项。
 
-在「订阅管理 → 编辑 → 基本信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
+在「订阅 → 编辑 → 基本信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
 
-[实时连接](docs/assets/connections.png?v=glass-109) · [连接详情](docs/assets/connection-detail.png?v=glass-109) · [历史流量](docs/assets/history.png?v=glass-109)
+[实时连接](docs/assets/connections.png?v=glass-110) · [连接详情](docs/assets/connection-detail.png?v=glass-110) · [历史流量](docs/assets/history.png?v=glass-110)
 
 </details>
 
@@ -181,21 +188,21 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-109) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-109)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-110) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-110)
 
 ### 界面主题
 
 点击窗口上方的外观按钮可在浅色与深色之间切换。若设置页还有未保存的修改，切换只会预览，请回到「应用设置」确认并保存。也可以在「界面主题」中选择跟随系统、绿色或纯黑色。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-109)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-110)
 
-[查看主题选择](docs/assets/settings.png?v=glass-109) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-109)
+[查看主题选择](docs/assets/settings.png?v=glass-110) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-110)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
 ## 仪表盘与网络诊断
 
-- 首页固定端口卡最多显示四条摘要。点击卡片进入「多端口代理」，可搜索名称、端口、备注和标签，或复制地址。没有绑定端口时，点击卡片进入「全部节点」。终端命令保留在系统代理页。
+- 首页固定端口卡最多显示四条摘要。点击卡片进入「端口代理」，可搜索名称、端口、备注和标签，或复制地址。没有绑定端口时，点击卡片进入「全部节点」。终端命令保留在系统代理页。
 - 实时流量卡中的「流量范围」同时切换速度、累计和总用量。默认选择「系统代理 / TUN」。仅使用固定端口时，切换到「多端口」或「全部代理」。Mac 还可选择「Mac 网卡」。系统代理与 TUN 共用同一份总量，转发时只计一次。切换节点或重启内核保留本次运行已采集的用量，完全退出应用后清零。
 - 首页准星定位实际出口。各代理组的准星独立定位本组当前选项，保留其他已展开的组。大组可以单独滚动。规则模式按订阅中第一条有效的 `MATCH` 或 `FINAL` 定位兜底线路，实际请求可能匹配其他规则，可在「实时连接」核对。负载均衡没有唯一出口时会定位到组。
 - 系统代理页支持单节点、整组、全部节点和搜索结果测速。优先使用有效的代理组目标，未设置时使用 `https://www.gstatic.com/generate_204`，手动填写其他公开的 HTTP 或 HTTPS 网址可覆盖组目标。地址含查询参数时仅在本次会话使用。测试通过独立临时内核执行，关闭系统代理时也能测。
@@ -217,17 +224,25 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 | 适合的应用 | 能指定 HTTP 或 SOCKS5 地址 | 遵循系统代理设置 | 通过虚拟网卡路由的应用 |
 | 选择范围 | 可以跨订阅挑选多个节点 | 订阅、手动节点或跨订阅配置 | 与系统代理共用来源和代理组 |
 | 出口 | 默认固定，允许单独配置候选 | 规则、全局或直连 | 与系统代理共用模式和规则 |
-| 启停 | 侧栏「多端口代理」开关 | 侧栏「系统代理」开关 | 「系统代理」或托盘菜单，macOS 支持一次授权安装网络服务 |
+| 启停 | 侧栏「多端口代理」开关 | 侧栏「系统代理」开关 | 「仪表盘」或托盘菜单，macOS 支持一次授权安装网络服务 |
 
 ## 多端口代理
 
-「多端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会更新相关监听，移出或换绑会关闭该入口的已有连接。仅切换系统代理时不会重启固定端口。
+### 端口规则
 
-在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可按 TXT、CSV、HTTP 或 SOCKS5 导出。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
+打开「规则 → 端口代理」添加规则，按从上到下的顺序匹配所有固定端口。也可以在系统规则中选择「应用到端口代理」，核对复制的草稿后保存。进程名规则会跳过，系统代理组会转换为各端口的绑定节点。原始订阅规则中的兼容条目可以单独加入，订阅更新后不会自动同步。最多保存 128 条。
 
-![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-109)
+选择「直连」会让命中的请求使用本机出口 IP。选择「端口绑定节点」或未命中时，请求继续走各自的固定线路。清空并保存即可取消分流。为避免误把直连或拦截结果算作节点质量，启用独立规则时，端口测试只显示该端口的实测结果，节点测速历史仍可通过系统代理页更新。
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-109)
+### 节点与端口管理
+
+「端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会更新相关监听，移出或换绑会关闭该入口的已有连接。仅切换系统代理时不会重启固定端口。
+
+在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可导出 TXT 或 CSV。TXT 可选普通地址、HTTP 或 SOCKS5 链接。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
+
+![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-110)
+
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-110)
 
 ## 订阅管理
 
@@ -240,7 +255,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 - 为启用的代理节点提供独立 HTTP 与 SOCKS5 本地端口。
 - 导入 Clash YAML、V2Ray 分享链接与 Base64 订阅内容。
 - 同时管理多个订阅，并自由组合其中的节点。
-- 在「订阅管理 → 编辑 → 基本信息」修改名称和链接。单独修改规则或代理组后，刷新订阅会保留这些修改，也可恢复原始内容。
+- 在「订阅 → 编辑 → 基本信息」修改名称和链接。单独修改规则或代理组后，刷新订阅会保留这些修改，也可恢复原始内容。
 - 编辑远程订阅的完整文件后，定时刷新会暂停。手动刷新前请确认是否覆盖本地修改。文件可能包含密钥，请勿分享。
 - 「实时连接」可查看活动、已结束或失败请求。鼠标悬停或键盘焦点位于列表时暂停刷新。打开详情可复制域名、IP 和摘要，分享前请核对访问目标。
 - 批量断开会包含当前筛选隐藏的匹配连接，确认后只处理当时的连接编号。内核日志没有提供的目标、规则或错误原因会保留为未知。
@@ -258,7 +273,7 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 1. 在「系统代理」选择来源，展开代理组后选择节点或其他组。支持 `select`、`url-test`、`fallback`、`load-balance` 等内联分组。各订阅独立保存手动选择。订阅有代理组时只列出这些组，只有节点时显示「全部节点」。
 2. 在规则模式中，按顺序匹配系统自定义规则、当前订阅的规则覆写、订阅原始规则，没有 MATCH 时使用兜底出口。全局模式可在上方选择全局出口。直连模式跳过所有代理组。未导入的规则或组会提示数量。支持外置 `proxy-providers`、`rule-providers`、`use`、筛选、重命名、HTTP / inline / file 集合、YAML / text / MRS 规则、RULE-SET、GEOIP、GEOSITE、IP-ASN，以及按 SHA-256 校验和缓存回退。
 3. 系统代理的资源更新与固定端口的节点选择互不影响。多端口代理只为「已选节点」分配端口，代理组由系统代理独立管理。
-4. 在「订阅管理 → 资源与检查」可单项或批量更新集合、刷新地理数据库，点击「检查配置」可在不开启系统代理的情况下运行 mihomo 配置检查，在「实时连接」查看命中的规则、线路、请求流量并断开连接。
+4. 在「订阅 → 资源与检查」可单项或批量更新集合、刷新地理数据库，点击「检查配置」可在不开启系统代理的情况下运行 mihomo 配置检查，在「实时连接」查看命中的规则、线路、请求流量并断开连接。
 5. 打开侧栏下方的「系统代理」开关。仅使用系统网络设置的应用会受影响。macOS 修改当前网络服务，Windows 修改当前用户的 WinINet 代理，Linux 使用 GNOME 设置。修改 PAC 前请先关闭系统代理，使用自定义脚本时脚本会替代绕过列表。切换时先启动新线路，已有系统代理连接可能重新建立。关闭系统代理、退出或系统内核异常时尝试恢复原设置。异常关机后下次启动重试恢复。
 
 ## TUN 虚拟网卡
@@ -269,15 +284,15 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![仪表盘示例，局域网代理和 TUN 并排显示在实时状态下方](docs/assets/dashboard.png?v=glass-109)
+![仪表盘示例，局域网代理和 TUN 并排显示在实时状态下方](docs/assets/dashboard.png?v=glass-110)
 
 ## 外部集合和地理规则
 
-在「订阅管理」导入远程订阅或本地 YAML。使用 `type: file` 时，同时选择同名的集合附件。配置可以只列出 `proxy-providers`，代理组通过 `use` 选择集合。应用按订阅声明顺序合并同名节点。远程集合按各自的 `interval` 刷新，最小周期 60 秒。更新失败且有可用缓存时，界面会标记回退状态。
+在「订阅」导入远程订阅或本地 YAML。使用 `type: file` 时，同时选择同名的集合附件。配置可以只列出 `proxy-providers`，代理组通过 `use` 选择集合。应用按订阅声明顺序合并同名节点。远程集合按各自的 `interval` 刷新，最小周期 60 秒。更新失败且有可用缓存时，界面会标记回退状态。
 
-系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅管理 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
+系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-109)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-110)
 
 ## 网络与备份
 

@@ -15,7 +15,7 @@
     <meta property="og:title" content="MultiPortProxy 和 PortShunt 功能对比 | 代理端口迁移指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-109" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-110" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -184,8 +184,8 @@
               先备份原程序的订阅和配置。退出旧程序，确认它已经释放端口。
             </li>
             <li>
-              安装 PortShunt，在「订阅管理」中重新导入原来的订阅链接或 Clash
-              YAML。只有节点分享链接时，可在「多端口代理」页面直接导入。
+              安装 PortShunt，在「订阅」中重新导入原来的订阅链接或 Clash
+              YAML。只有节点分享链接时，可在「端口代理」页面直接导入。
             </li>
             <li>进入「全部节点」，按记录选择线路，点击「加入端口」。先核对「已选节点」里的本地端口，再开启多端口代理。</li>
           </ol>
@@ -208,7 +208,7 @@
               如果凭据或传输参数缺失，原端口会保留并拒绝转发。请刷新订阅或重新导入原链接，核对账号后手动重绑。
             </li>
             <li>
-              在「订阅管理 → 资源与检查」运行「检查配置」，然后单独验证每条线路。已有的规则和代理组整段覆写继续保留。
+              在「订阅 → 资源与检查」运行「检查配置」，然后单独验证每条线路。已有的规则和代理组整段覆写继续保留。
               想接收服务商新增的内容时，可在编辑器里改用<a href="../providers/#edit">增量覆写</a>。
             </li>
           </ol>
@@ -222,22 +222,22 @@
             空闲，可在「已选节点」点击端口号改回 20001。若已被占用，则保留 20003，并同步修改浏览器 A 的代理端口。
           </p>
           <figure>
-            <a class="shot" href="../assets/fixed-ports.png?v=pair-109">
+            <a class="shot" href="../assets/fixed-ports.png?v=pair-110">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-109" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-110" />
                 <img
                   loading="lazy"
-                  src="../assets/fixed-ports.png?v=pair-109"
+                  src="../assets/fixed-ports.png?v=pair-110"
                   alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-109"
+              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-110"
                 ><img
                   loading="lazy"
-                  src="../assets/fixed-ports-dark.png?v=pair-109"
+                  src="../assets/fixed-ports-dark.png?v=pair-110"
                   alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
                   width="1300"
                   height="1000" /></a

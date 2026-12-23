@@ -18,7 +18,7 @@
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-109" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-110" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -125,7 +125,7 @@
         <article class="prose">
           <h2 id="assign">把两个节点加入固定端口</h2>
           <ol>
-            <li>在「订阅管理」导入 Clash 订阅。已有订阅时，直接进入「多端口代理 → 全部节点」。</li>
+            <li>在「订阅」导入 Clash 订阅。已有订阅时，直接进入「端口代理 → 全部节点」。</li>
             <li>
               展开订阅组，勾选两个节点，点击「加入端口」。可以从同一订阅选择，也可以<a href="../clash-multiple-nodes/"
                 >跨订阅选择</a
@@ -145,32 +145,31 @@
             在「已选节点」为入口填写环境备注和标签。需要换线时选择还未占用的节点，原端口号不变。订阅刷新后消失的节点会显示「待重绑」，原入口拒绝转发。浏览器如有代理失败后直连的选项，请一并关闭。
           </p>
           <p>
-            选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5
-            格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。
+            选中所需端口，导出 TXT 或 CSV 文件。TXT 支持普通地址、HTTP 和 SOCKS5 链接。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。
           </p>
-          <a class="shot" href="../assets/fixed-ports.png?v=pair-109">
+          <a class="shot" href="../assets/fixed-ports.png?v=pair-110">
             <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-109" />
+              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-110" />
               <img
                 loading="lazy"
-                src="../assets/fixed-ports.png?v=pair-109"
+                src="../assets/fixed-ports.png?v=pair-110"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000"
               />
             </picture> </a
           ><noscript
-            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-109"
+            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-110"
               ><img
                 loading="lazy"
-                src="../assets/fixed-ports-dark.png?v=pair-109"
+                src="../assets/fixed-ports-dark.png?v=pair-110"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000" /></a
           ></noscript>
           <h2 id="templates">怎样保存和切换一组端口？</h2>
           <p>
-            在「多端口代理 → 端口模板」为当前组合取名，例如「工作」，点击「保存当前组合」。
+            在「端口代理 → 端口模板」为当前组合取名，例如「工作」，点击「保存当前组合」。
             模板会记录全部已选端口和对应的线路、备注、标签及自动切换设置。搜索、筛选和勾选状态不会缩小保存范围。
             模板不复制节点凭据，最多保存 64 份。
           </p>
@@ -225,9 +224,9 @@
           </p>
           <p>
             在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a
-              href="../assets/history.png?v=pair-109"
+              href="../assets/history.png?v=pair-110"
               >统计周期</a
-            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-109">统计周期</a></noscript
+            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-110">统计周期</a></noscript
             >，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。
           </p>
           <h2 id="troubleshooting">连接失败时怎么排查？</h2>

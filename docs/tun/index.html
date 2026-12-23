@@ -18,7 +18,7 @@
     <meta property="og:title" content="PortShunt · TUN 设置与网络恢复指南" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/tun/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-109" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-110" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -132,7 +132,7 @@
           <h2 id="enable">从哪里开启？</h2>
           <ol>
             <li>
-              在「订阅管理」导入订阅或节点。在「系统代理」选择来源、模式与代理组。选「规则」时按目标分流，选「全局」时使用全局出口，选「直连」时跳过代理组。
+              在「订阅」导入订阅或节点。在「系统代理」选择来源、模式与代理组。选「规则」时按目标分流，选「全局」时使用全局出口，选「直连」时跳过代理组。
             </li>
             <li>
               回到「仪表盘」，在实时状态下方打开「虚拟网卡 TUN」，按系统提示授权。无需先打开系统代理或分配固定端口。Mac 用户可先<a
@@ -147,22 +147,22 @@
             </li>
           </ol>
           <figure>
-            <a class="shot" href="../assets/dashboard.png?v=pair-109">
+            <a class="shot" href="../assets/dashboard.png?v=pair-110">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=pair-109" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=pair-110" />
                 <img
                   loading="lazy"
-                  src="../assets/dashboard.png?v=pair-109"
+                  src="../assets/dashboard.png?v=pair-110"
                   alt="仪表盘的实时状态与开关，TUN 和多端口代理均在运行"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/dashboard-dark.png?v=pair-109"
+              ><a class="night-link shot" href="../assets/dashboard-dark.png?v=pair-110"
                 ><img
                   loading="lazy"
-                  src="../assets/dashboard-dark.png?v=pair-109"
+                  src="../assets/dashboard-dark.png?v=pair-110"
                   alt="仪表盘的实时状态与开关，TUN 和多端口代理均在运行"
                   width="1300"
                   height="1000" /></a
@@ -216,22 +216,22 @@
             <li>看到「服务已就绪」后，按需重新打开系统代理或 TUN。通过仪表盘、侧栏或菜单栏切换也无需重复授权。</li>
           </ol>
           <figure>
-            <a class="shot" href="../assets/settings.png?v=pair-109">
+            <a class="shot" href="../assets/settings.png?v=pair-110">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/settings-dark.png?v=pair-109" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/settings-dark.png?v=pair-110" />
                 <img
                   loading="lazy"
-                  src="../assets/settings.png?v=pair-109"
+                  src="../assets/settings.png?v=pair-110"
                   alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/settings-dark.png?v=pair-109"
+              ><a class="night-link shot" href="../assets/settings-dark.png?v=pair-110"
                 ><img
                   loading="lazy"
-                  src="../assets/settings-dark.png?v=pair-109"
+                  src="../assets/settings-dark.png?v=pair-110"
                   alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪"
                   width="1300"
                   height="1000" /></a
@@ -255,8 +255,8 @@
               href="../clash-multiple-nodes/#candidates">候选出口</a>，请另行检查该端口当前使用的节点。
           </p>
           <p>
-            点击一条连接打开<a href="../assets/connection-detail.png?v=pair-109">连接详情</a
-            ><noscript><a class="night-link" href="../assets/connection-detail-dark.png?v=pair-109">连接详情</a></noscript
+            点击一条连接打开<a href="../assets/connection-detail.png?v=pair-110">连接详情</a
+            ><noscript><a class="night-link" href="../assets/connection-detail-dark.png?v=pair-110">连接详情</a></noscript
             >。TUN 入口与系统代理共用规则内核，应用名标有「推断」时，仅表示目标与网卡记录匹配。无法确认来源时会显示「未识别」。
           </p>
           <h2 id="restore">切换网络或连接失败时怎么办？</h2>
@@ -279,7 +279,7 @@
             </li>
             <li>
               <strong>网卡已开启，但请求失败。</strong>
-              检查节点延迟、订阅到期时间和「运行日志」。在「订阅管理 → 资源与检查」检查集合与地理库。UDP
+              检查节点延迟、订阅到期时间和「运行日志」。在「订阅 → 资源与检查」检查集合与地理库。UDP
               需要节点和上游网络支持。调整 IPv6 前请先关闭 TUN。
             </li>
             <li>
