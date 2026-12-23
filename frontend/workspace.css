@@ -180,9 +180,10 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
   content:""; position:absolute; z-index:-1; pointer-events:none;
   inset:2px max(-14px, calc(8px - var(--inset))); border-radius:12px;
 }
-#view-settings :is(.setting-toggle, .flip.preference):is(:hover, :has(:focus-visible))::before {
+#view-settings :is(.setting-toggle, .flip.preference):not(:has(:disabled)):is(:hover, :has(:focus-visible))::before {
   background:var(--primary-soft);
 }
+#view-settings .setting-toggle:has(:disabled), #view-settings .flip:has(:disabled) label { cursor:default; }
 @media(prefers-reduced-motion:no-preference) {
   #view-settings :is(.setting-toggle, .flip.preference)::before { transition:background-color .15s; }
 }
@@ -353,16 +354,6 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
   background:var(--surface); color:var(--ink); max-width:220px; height:35px;
   border:1px solid var(--line); border-radius:12px; padding-inline:9px; margin-left:4px;
 }
-#lanRow:focus { outline:2px solid var(--primary); outline-offset:4px; border-radius:10px; }
-#lanAddresses { display:grid; gap:6px; min-width:0; }
-.lan-copy {
-  display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:36px;
-  padding:5px 12px; border:1px solid var(--line); border-radius:12px;
-  background:var(--surface-soft); color:var(--primary); font-size:13px;
-}
-.lan-copy span:first-child { color:var(--muted); overflow-wrap:anywhere; }
-.lan-copy:hover { background:var(--primary-soft); }
-.lan-copy code { font-weight:600; user-select:text; }
 #confirmDetails,.subscription-status { overflow-wrap:anywhere; }
 .subscription-status { color:var(--green); font-size:13px; margin-top:6px; font-variant-numeric:tabular-nums; }
 .subscription-status:empty { display:none; }

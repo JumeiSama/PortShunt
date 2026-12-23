@@ -194,14 +194,20 @@ function setLook(a={}){
 for(const id of ["accent","fontSize","railBlur","glassLevel"])$(id).oninput=()=>{if(id==="accent")customAccent=true;previewLook();};
 $("resetLook").onclick=()=>{setLook();$("fontSize").dispatchEvent(new Event("input",{bubbles:true}));};
 function drawBypass(){
-  $("bypassPills").replaceChildren();
   const hosts=[...new Set($("bypass").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))];
+  // 常规轮询不能替换用户正在按下或用键盘聚焦的按钮。
+  const pills=$("bypassPills"), signature=JSON.stringify(hosts);
+  if(pills.dataset.signature===signature)return;
+  pills.dataset.signature=signature;
+  pills.replaceChildren();
   for(const host of hosts.slice(0,128)){
     const pill=document.createElement("button");
     pill.type="button";pill.textContent=host+" ×";pill.title="移除 "+host;
-    pill.onclick=()=>{
+    pill.onclick=event=>{
+      const index=[...pills.children].indexOf(pill);
       $("bypass").value=hosts.filter(h=>h!==host).join("\n");
       $("bypass").dispatchEvent(new Event("input",{bubbles:true}));
+      if(event.detail===0)(pills.children[index] || pills.lastElementChild || $("bypass")).focus({preventScroll:true});
     };
     $("bypassPills").append(pill);
   }
@@ -212,7 +218,13 @@ function loadAdvanced(){
   setLook(appState.settings.appearance);
   drawBypass();
 }
-$("openDns").onclick=()=>{navigate("logs");$("dnsJournal").open=true;};
+$("openDns").onclick=event=>{
+  navigate("logs");
+  const journal=$("dnsJournal");
+  if(journal.open)void showDns();
+  else journal.open=true;
+  if(event.detail===0)journal.querySelector("summary").focus({preventScroll:true});
+};
 let dnsSeq=0;
 async function showDns(clear=false){
   if(!onPage("logs")||!$("dnsJournal").open)return;
@@ -223,8 +235,9 @@ async function showDns(clear=false){
     $("dnsCount").textContent=rows.length+" / 200";
     const markup=rows.map(r=>'<div class="dns-item"><small>'+escapeHtml(r.time)+'</small><span><b>'+escapeHtml(r.host)+'</b><small>'+escapeHtml(r.kind+" · "+(r.addresses.join(", ")||"无结果"))+'</small></span><span>'+escapeHtml(r.server)+'</span><b>'+(r.cached?"命中缓存":r.ms==null?"—":Number(r.ms)+" ms")+'</b></div>').join("");
     const target=$("dnsRows");
-    if(target.dataset.seq!==JSON.stringify(rows)){
-      target.dataset.seq=JSON.stringify(rows);
+    const content=JSON.stringify([appState.settings.network?.dnsLog,rows]);
+    if(target.dataset.seq!==content){
+      target.dataset.seq=content;
       target.innerHTML=markup||'<p>'+(appState.settings.network?.dnsLog?"等待系统代理规则内核的 A / AAAA 应答":"请在应用设置开启 DNS 查询记录并保存")+'</p>';
     }
   }catch(e){$("dnsMessage").textContent=e.message;}
@@ -241,12 +254,24 @@ $("dnsTest").onsubmit=async e=>{
     showDns();
   }catch(err){$("dnsMessage").textContent=err.message;}
 };
-for(const [id,action] of [["flushDns","dns-flush"],["flushFake","fake-flush"]]){
-  $(id).onclick=async()=>{
-    if(action==="fake-flush"&&!confirm("清除虚拟地址映射可能中断已有连接，继续？"))return;
+const flushButtons=[$("flushDns"),$("flushFake")];
+for(const button of flushButtons){
+  button.onclick=async()=>{
+    const fake=button.id==="flushFake";
+    if(fake&&!await confirmInApp("清理 Fake-IP","清除虚拟地址映射可能中断已有连接，继续？","清理 Fake-IP"))return;
+    // 两个清理动作共用一个反馈位置。请求完成前不允许交叉提交，以免旧响应覆盖新状态。
+    const note=$("dnsActionNote"), focused=document.activeElement===button;
+    for(const control of flushButtons)control.disabled=true;
+    button.setAttribute("aria-busy","true");
+    note.textContent="正在处理…";
     try{
-      const reply=await monitor("system",action);
-      $("dnsActionNote").textContent=reply.active?"已清理 "+(id==="flushDns"?"DNS 缓存":"Fake-IP 映射"):"请先开启系统代理或 TUN";
-    }catch(e){$("dnsActionNote").textContent=e.message;}
+      const reply=await monitor("system",fake?"fake-flush":"dns-flush");
+      note.textContent=reply.active?(fake?"已清理 Fake-IP 映射":"已清理 DNS 缓存"):"请先开启系统代理或 TUN";
+    }catch(e){note.textContent=e.message;}
+    finally{
+      button.removeAttribute("aria-busy");
+      for(const control of flushButtons)control.disabled=false;
+      if(focused&&document.activeElement===document.body&&onPage("settings"))button.focus({preventScroll:true});
+    }
   };
 }

@@ -138,7 +138,7 @@ document.querySelectorAll("[data-goto]").forEach((button) => button.addEventList
 // 网卡可能在睡眠、换 Wi-Fi 后改变。只在相关页面随状态轮询读取，不把地址写进配置或备份。
 let readingLan = false;
 async function refreshLan() {
-  if (readingLan || !document.querySelector("#view-settings.active, #view-nodes.active, #view-dashboard.active")) return;
+  if (readingLan || !document.querySelector("#view-nodes.active, #view-dashboard.active")) return;
   readingLan = true;
   let entries = [], error = "";
   try { entries = await api("/lan"); }
@@ -146,7 +146,7 @@ async function refreshLan() {
   finally { readingLan = false; }
 
   syncDashboardLan(entries, error);
-  const list = $("lanAddresses"), select = $("addressHost"), previous = select.value;
+  const select = $("addressHost"), previous = select.value;
   const choices = [["127.0.0.1", "本机 · 127.0.0.1"]];
   if (appState.settings.allowLan) {
     for (const item of entries) choices.push([item.ip, item.interface + " · " + item.ip]);
@@ -155,24 +155,13 @@ async function refreshLan() {
   $("addressPicker").hidden = choices.length === 1;
   // 选中的地址消失或关闭共享时，表格回到回环地址，不能静默换成另一块网卡。
   if (previous !== select.value) renderNodes();
-  const signature = JSON.stringify(entries);
-  if (list.dataset.signature !== signature) {
-    list.dataset.signature = signature;
-    list.innerHTML = entries.map(item =>
-      `<button type="button" class="lan-copy" data-copy="${escapeHtml(item.ip)}" title="复制局域网 IP">
-        <span>${escapeHtml(item.interface)}</span><code>${escapeHtml(item.ip)}</code><span aria-hidden="true">⧉</span>
-      </button>`).join("");
-  }
-  $("lanHint").textContent = error || (!entries.length ? "未找到私有 IPv4，请检查 Wi-Fi 或有线网络。"
-    : !appState.settings.allowLan ? "点击复制。仅在可信网络中开启访问并保存设置。"
-    : appState.pendingRestart ? "请重启多端口代理，使端口设置生效。"
-    : "点击复制。可在多端口代理页选择网卡，复制带端口的地址。");
 }
 $("addressHost").onchange = () => renderNodes();
-$("showLan").onclick = () => {
-  navigate("settings");
-  $("lanRow").scrollIntoView({block:"center"});
-  $("lanRow").focus({preventScroll:true});
+$("showLan").onclick = event => {
+  // 首页会随用户布局移动网卡控件。始终定位到同一个可复制地址，避免改动共享状态。
+  navigate("dashboard");
+  $("dashIp").scrollIntoView({block:"nearest"});
+  if (event.detail === 0) $("dashIp").focus({preventScroll:true});
 };
 function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
 // 部分节点允许自动切到别的订阅。用当前出口的到期时间解释实测失败，
@@ -435,7 +424,7 @@ document.querySelector('.main-area').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
     button.classList.add('copied');
-    notify(button.matches('.lan-copy') ? '局域网 IP 已复制' : '代理地址已复制');
+    notify('代理地址已复制');
     setTimeout(() => button.classList.remove('copied'), 1200);
   } catch { notify(`代理地址：${button.dataset.copy}`); }
 });
@@ -997,7 +986,13 @@ settingsForm.addEventListener("submit", async (event) => {
 (() => {
   const toggle=$('autoUpdate'), check=$('checkUpdate'), dialog=$('updateDialog'), result=$('updateResult');
   const post=(path,body,signal)=>api('/update/'+path,{method:'POST',body,signal});
-  let current, active, pendingPrompt=false, installing=false;
+  let current, active, scheduled, pendingPrompt=false, installing=false;
+  function updateError(error){
+    // WebKit 对中断的回环请求只报告 Load failed。保留后端可操作的下载 / 验签错误，
+    // 仅在根本没收到响应时提示本机连接中断，避免误导用户去调整 GitHub 代理。
+    result.dataset.state='error';
+    result.textContent=error instanceof TypeError ? '与本机更新服务的连接中断，请重新检查更新' : error.message;
+  }
   function promptInstall(){
     if(!pendingPrompt || !current || installing || dialog.open || document.hidden || document.querySelector('dialog[open]'))return;
     $('newVersion').textContent='安装 PortShunt '+current.version+'？';
@@ -1008,19 +1003,23 @@ settingsForm.addEventListener("submit", async (event) => {
   async function prepare(manual=false){
     if(active||installing||(!manual&&(!toggle.checked||toggle.disabled)))return;
     if(current){if(manual){pendingPrompt=true;promptInstall();}return;}
-    const run=active=new AbortController();
+    const run=active={manual, controller:new AbortController()};
     check.disabled=true;
+    delete result.dataset.state;
     result.textContent='正在检查并准备更新…';
     try{
-      const info=await post('prepare',{manual},run.signal);
-      if(run!==active || info.disabled || (!manual&&!toggle.checked))return;
-      if(!info.available){result.textContent='当前已是最新版本';return;}
+      const info=await post('prepare',{manual},run.controller.signal);
+      if(run!==active || (!manual&&!toggle.checked))return;
+      if(info?.disabled){result.textContent='自动更新已关闭';return;}
+      if(info?.available===false){result.textContent='当前已是最新版本';return;}
+      // 空响应既不能表示已经是最新版，也不能触发安装询问。
+      if(info?.available!==true || !info.version || !info.ticket || !(info.size>0))throw Error('更新服务返回的数据不完整，请重试');
       current=info;
       pendingPrompt=true;
       check.textContent='安装更新';
       result.textContent='版本 '+info.version+' 已就绪';
       promptInstall();
-    }catch(e){if(!run.signal.aborted)result.textContent='更新失败：'+e.message;}
+    }catch(e){if(run===active)updateError(e);}
     finally{if(run===active){active=null;check.disabled=false;}}
   }
   check.onclick=()=>prepare(true);
@@ -1043,10 +1042,21 @@ settingsForm.addEventListener("submit", async (event) => {
     try{
       const saved=await post('preference',{enabled});
       toggle.checked=saved.enabled===true;
-      if(!toggle.checked){pendingPrompt=false;active?.abort();active=null;check.disabled=false;if(!current)result.textContent='自动更新已关闭';}
-    }catch(e){toggle.checked=enabled===false;result.textContent=e.message;}
+      // 关掉自动检查只取消自动任务，手动点下的检查仍应走完并保留验签结果。
+      if(!toggle.checked && !active?.manual){
+        pendingPrompt=false;
+        active?.controller.abort();
+        active=null;
+        check.disabled=false;
+        if(!current){delete result.dataset.state;result.textContent='自动更新已关闭';}
+      }
+    }catch(e){toggle.checked=enabled===false;updateError(e);}
     finally{toggle.disabled=false;}
-    if(toggle.checked)setTimeout(()=>prepare(),5000);
+    clearTimeout(scheduled);
+    if(toggle.checked){
+      if(!current && !active && !result.dataset.state)result.textContent='';
+      scheduled=setTimeout(()=>prepare(),5000);
+    }
   }
   toggle.onchange=()=>preference(toggle.checked);
   preference();

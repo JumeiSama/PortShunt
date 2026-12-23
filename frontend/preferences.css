@@ -1,9 +1,10 @@
 /* 网络偏好和仪表盘编辑共用已有颜色变量，避免透明度和亮色主题下提示失去对比度。 */
 #pacFields,#tunFields{border:0;min-inline-size:0;margin:0;padding:0}
 #pacForm .setting-field{grid-template-columns:minmax(0,1fr)}
-/* 玻璃开关使用比轨道宽 56px 的画布。只裁掉多余的透明绘制区，保留焦点框和光晕，
-   防止窄窗口的设置表单横向滚动，也不改变滑块可操作范围。 */
-#view-settings :is(#pacFields,#tunFields) .flip.preference{overflow:clip;padding-inline:8px}
+/* fieldset 会把越界的伪元素计入滚动宽度。高亮完整绘制在控件内部，
+   用内边距容纳圆角与键盘焦点环，避免截断或撑开窄窗口。 */
+#view-settings :is(#pacFields,#tunFields) :is(.setting-toggle,.flip.preference){padding-inline:8px}
+#view-settings :is(#pacFields,#tunFields) :is(.setting-toggle,.flip.preference)::before{inset-inline:0}
 #pacFields:disabled,#tunFields:disabled{opacity:.7}
 #pacState{font-size:12px;color:var(--muted);margin-inline-start:6px;font-weight:400}
 #tunInterface,#pacScript{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 12px;max-width:100%}
@@ -103,6 +104,28 @@ button.subscription-icon:hover{outline:2px solid var(--primary)}
 #view-settings :is(.panel,input,select,textarea,button,summary) {
   scroll-margin-top:calc(var(--header-height,80px) + var(--index-height,48px) + 8px);
 }
+#view-settings .settings-panel h2 { width:fit-content; }
 #view-settings .settings-panel h2:focus-visible { outline-offset:3px; border-radius:6px; }
 #view-settings .look-box { margin-bottom:12px; }
 @media(max-height:460px) { #settingsIndex { position:static; } }
+
+/* 按下时只改变颜色。避免胶囊边缘移动、变形或挤到相邻按钮的焦点环。 */
+#view-settings :is(.button:not(.button-primary),.link-button,#keyGrid button):enabled:hover {
+  background-color:var(--primary-soft); color:var(--primary); border-color:transparent;
+}
+#view-settings :is(.button:not(.button-primary),.link-button,#keyGrid button,#bypassPills button):enabled:active {
+  background:color-mix(in srgb,var(--primary) 20%,var(--surface)); color:var(--primary);
+}
+#view-settings :is(.link-button,summary,#settingsIndex button) { border-radius:6px; }
+#view-settings summary:hover { color:var(--primary); }
+#view-settings .theme-swatches button:focus-visible { box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink); outline-offset:6px; }
+#view-settings #updateResult { min-height:50px; }
+#updateResult[data-state=error] { color:var(--red); }
+@media(prefers-reduced-motion:no-preference) {
+  #view-settings :is(.button,.link-button,summary,#keyGrid button,#bypassPills button),
+  .settings-actions button { transition:background-color var(--feedback),border-color var(--feedback),color var(--feedback); }
+}
+@media(prefers-reduced-motion:reduce) {
+  #view-settings button, #settingsIndex button::after, #view-settings .setting-toggle i::after,
+  .settings-actions button { transition:none; }
+}

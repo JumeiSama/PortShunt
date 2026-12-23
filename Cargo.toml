@@ -1,6 +1,6 @@
 [package]
 name = "portshunt"
-version = "1.0.10"
+version = "1.0.11"
 edition = "2024"
 description = "Independent Rust desktop application for managing per-node proxy ports"
 license = "MIT"
@@ -41,6 +41,8 @@ uuid = { version = "1", features = ["v4"] }
 plist = "1"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
+# 复用更新插件已经使用的 rustls 与 ring，给离线恢复的更新显式初始化 TLS。
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-deep-link = "2"
 
@@ -57,6 +59,10 @@ windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper"
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 tauri-plugin-single-instance = "2"
+
+[dev-dependencies]
+# 在无窗口的测试中走真实更新插件的清单恢复、下载与验签路径。
+tauri = { version = "2", features = ["test"] }
 
 [build-dependencies]
 cc = "1"

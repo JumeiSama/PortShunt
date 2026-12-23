@@ -2972,7 +2972,7 @@ dependencies = [
 
 [[package]]
 name = "portshunt"
-version = "1.0.10"
+version = "1.0.11"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2997,6 +2997,7 @@ dependencies = [
  "reqwest 0.12.28",
  "ring",
  "rust-embed",
+ "rustls",
  "semver",
  "serde",
  "serde_json",

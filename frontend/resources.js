@@ -230,8 +230,9 @@ for(const button of backupButtons)button.onclick=async()=>{
   const req={action,passphrase:$('passphrase').value};
   if(req.passphrase.length<10)return notify('备份口令至少需要 10 个字符');
   if(action==='restore'&&!$('backupFile').files.length)return notify('请先选择备份文件');
-  if(['restore','pull'].includes(action)&&!confirm('用备份替换当前配置？会用本次口令在应用数据目录保留恢复前的加密快照。'))return;
-  if(action==='push'&&!confirm('将加密备份上传至指定 WebDAV 文件？同名文件会被覆盖。'))return;
+  // 沿用应用内确认框。WebView 不显示系统 confirm 时，仍可明确选择取消或继续。
+  if(['restore','pull'].includes(action)&&!await confirmInApp('加密备份与恢复','用备份替换当前配置？会用本次口令在应用数据目录保留恢复前的加密快照。',button.textContent))return;
+  if(action==='push'&&!await confirmInApp('上传备份','将加密备份上传至指定 WebDAV 文件？同名文件会被覆盖。','上传备份'))return;
   if(['push','pull'].includes(action))Object.assign(req,{url:$('davUrl').value,user:$('davUser').value,password:$('davPass').value});
   backupButtons.forEach(b=>b.disabled=true);$('backupStatus').textContent='正在处理…';
   try{

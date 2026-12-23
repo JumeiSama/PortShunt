@@ -65,9 +65,11 @@ async function check() {
     await page.locator('#nodeRows [data-copy]').first().click();
     assert.match(await page.evaluate(() => window.testCopy), /^10\.0\.0\.2:\d+$/);
     await click('#showLan');
-    await click('.lan-copy[data-copy="192.168.1.24"]');
-    assert.equal(await page.evaluate(() => window.testCopy),'192.168.1.24');
+    await page.locator('#view-dashboard.active #dashIp[data-copy="192.168.1.24:7890"]').click();
+    assert.equal(await page.evaluate(() => window.testCopy),'192.168.1.24:7890');
+    assert.equal(await page.locator('#lanRow,#lanAddresses,.lan-copy').count(),0);
     assert.equal(await page.locator('#settingsForm.dirty').count(),0);
+    await navigate('settings');
     await page.evaluate(() => document.querySelector('.app-shell').scrollTo(0,0));
     const width = await page.evaluate(() => innerWidth - document.querySelector('.app-shell').clientWidth);
     assert.equal(width,14);
@@ -81,8 +83,9 @@ async function check() {
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector('.app-shell').scrollTop > 0);
     addresses = [];
+    await navigate('nodes');
     await refresh();
-    await page.waitForFunction(() => !document.querySelector('.lan-copy'));
+    await page.waitForFunction(() => document.querySelector('#addressHost').value === '127.0.0.1');
     assert.equal(await page.inputValue('#addressHost'),'127.0.0.1');
     await navigate('subscriptions');
     assert.equal(await page.inputValue('#subscriptionRoute'),'direct');

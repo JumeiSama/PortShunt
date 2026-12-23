@@ -70,7 +70,13 @@
   #view-nodes .panel{--port-inset:14px}
 }
 [hidden]{display:none!important}
-.env-row,#portCommands,.dns-actions,#bypassPills{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.env-row,#portCommands,.dns-actions,#bypassPills{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.env-row,#portCommands,#dnsTest{margin:10px 0}
+#view-settings .dns-actions,#bypassPills{padding-bottom:15px}
+#bypassPills:empty{display:none}
+/* 留出独立的状态位置，清理反馈换行时三个按钮仍保持原来的起点和尺寸。 */
+#view-settings .dns-actions{align-items:flex-start}
+.dns-actions #dnsActionNote{margin:0;flex:1 1 130px;min-width:0;line-height:1.5;padding-block:7px}
 #portCommands{justify-content:flex-start}
 .env-row small,.dns-actions small,#dnsJournal small,#dnsJournal p{color:var(--muted);font-size:12px}
 #dnsJournal,.look-box{padding:14px 18px;margin-bottom:14px}

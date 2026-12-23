@@ -266,7 +266,6 @@
   "只用于新加入的节点，已分配的端口保持不变。": "Applies to new nodes only. Existing port assignments are kept.",
   "允许局域网访问": "Allow LAN access",
   "允许同一网络的设备通过本机 IP 使用端口。运行中修改需重启端口。": "Devices on the same network can access ports using this computer’s IP. Restart active ports to apply changes.",
-  "正在读取本机网卡…": "Reading network interfaces…",
   "定时任务": "Scheduled tasks",
   "定时刷新订阅": "Refresh subscriptions",
   "按各订阅上次更新时间计算，保留匹配的节点和收藏。": "Based on each subscription’s last update. Matching nodes and favorites are kept.",

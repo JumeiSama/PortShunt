@@ -532,10 +532,6 @@
             <h2 id="portsTitle">多端口代理</h2>
             <label class="preference-row"><span><b>端口起始值</b><small>只用于新加入的节点，已分配的端口保持不变。</small></span><input id="basePort" type="number" min="1024" max="60000" value="20001" required></label>
             <label class="setting-toggle"><span><b>共享固定端口</b><small>仅控制多端口代理，独立于仪表盘的局域网代理。运行中修改需重启端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
-            <div class="preference-row" id="lanRow" tabindex="-1">
-              <span><b>局域网 IP</b><small id="lanHint">正在读取本机网卡…</small></span>
-              <div id="lanAddresses"></div>
-            </div>
           </section>
           <section class="panel settings-panel" aria-labelledby="timerTitle">
             <h2 id="timerTitle">定时任务</h2>
@@ -585,7 +581,12 @@
             <label class="setting-toggle"><span><b>Fake-IP</b><small>在系统代理规则内核启用虚拟地址解析。</small></span><input type="checkbox" id="fakeIp"><i></i></label>
             <label class="preference-row dns-field"><span><b>Fake-IP 排除</b><small>每行一个域名，支持 *. 和 +. 前缀。</small></span><textarea id="fakeFilter" rows="3" placeholder="+.example.org"></textarea></label>
             <label class="setting-toggle"><span><b>DNS 查询记录</b><small>仅系统代理规则内核。最近 200 条保留在内存中，关闭并保存后清除。</small></span><input type="checkbox" id="dnsLog"><i></i></label>
-            <div class="dns-actions"><button type="button" class="button button-small" id="openDns">查看记录</button><button type="button" class="button button-small" id="flushDns">清理 DNS 缓存</button><button type="button" class="button button-small" id="flushFake">清理 Fake-IP</button><small id="dnsActionNote" role="status"></small></div>
+            <div class="dns-actions">
+              <button type="button" class="button button-small" id="openDns">查看记录</button>
+              <button type="button" class="button button-small" id="flushDns">清理 DNS 缓存</button>
+              <button type="button" class="button button-small" id="flushFake">清理 Fake-IP</button>
+              <small id="dnsActionNote" role="status"></small>
+            </div>
           </section>
         </form>
         <details class="panel extra" id="pacPanel"><summary>自动代理配置 (PAC) <span id="pacState"></span></summary>

@@ -17,6 +17,8 @@ function readTunOptions() {
 }
 $("tunDefaults").onclick = () => {
   fillTunOptions();
+  // 直接写 checked 不会触发 change；即使草稿阻止了下一轮回填，也要马上同步滑块。
+  document.dispatchEvent(new Event("portshunt:settings"));
   $("tunStack").dispatchEvent(new Event("change", {bubbles:true}));
 };
 $("tunOptions").ontoggle = async () => {
@@ -144,7 +146,11 @@ function syncPersonalization() {
     window.psSetLanguage?.(value.language);
     drawLayout(value.dashboard);
   }
-  $("tunFields").disabled = !!appState.tun?.enabled;
+  const tunLocked = !!appState.tun?.enabled;
+  if ($("tunFields").disabled !== tunLocked) {
+    $("tunFields").disabled = tunLocked;
+    document.dispatchEvent(new Event("portshunt:settings"));
+  }
   lockPac();
   $("tunFieldHint").textContent = $("tunFields").disabled ? "请先关闭 TUN 再修改参数。" : "";
 }
@@ -274,26 +280,42 @@ $("dashboardForm").onsubmit = async event => {
   } catch (e) { $("dashboardError").textContent = e.message; }
 };
 
-// 分组目录只负责定位。保留原表单和各自的保存按钮，切换分组时不重建字段，
-// 这样未保存的输入、浏览器校验及“查看局域网 IP”等跨页定位仍然有效。
+// 目录在原表单中定位，保留未保存的输入和浏览器校验。平滑滚动期间直接标出目标，
+// 避免下划线逐个闪过中途经过的分组。手动滚动结束后按实际位置重新计算。
 function setupSettingsIndex() {
   const page = $("view-settings"), index = $("settingsIndex");
   const header = document.querySelector(".topbar");
+  let frame = 0, settling = 0;
+  function mark(button) {
+    const previous = index.querySelector("[aria-current]");
+    if (previous === button) return;
+    previous?.removeAttribute("aria-current");
+    button.setAttribute("aria-current", "location");
+  }
+  function settle() {
+    clearTimeout(settling);
+    settling = setTimeout(() => { settling = 0; sync(); }, 160);
+  }
   const groups = [...index.querySelectorAll("[data-section]")].map(button => {
     const title = $(button.dataset.section);
     const panel = title.closest(".panel");
     if (title.tagName === "H2") title.tabIndex = -1;
-    button.addEventListener("click", () => {
-      panel.scrollIntoView({block:"start", behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
-      title.focus({preventScroll:true});
+    button.addEventListener("click", event => {
+      const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      mark(button);
+      if (smooth) settle();
+      panel.scrollIntoView({block:"start", behavior:smooth ? "smooth" : "instant"});
+      // 键盘操作后可以继续 Tab 到该组字段；鼠标点击不应给整行标题画焦点框。
+      if (event.detail === 0) title.focus({preventScroll:true});
     });
     return {button,panel};
   });
-  let frame = 0;
   function sync() {
     if (frame || !page.classList.contains("active")) return;
+    if (settling) return settle();
     frame = requestAnimationFrame(() => {
       frame = 0;
+      if (settling || !page.classList.contains("active")) return;
       // Windows 在标题栏下的容器里滚动，其余平台滚动窗口本身。接近页尾时
       // 最后一组可能无法贴顶，避免此时仍然显示上一组。
       const scroller = document.querySelector(".windows .app-shell") || document.scrollingElement;
@@ -303,10 +325,7 @@ function setupSettingsIndex() {
       for (const group of groups) {
         if (bottom || group.panel.getBoundingClientRect().top <= edge) current = group;
       }
-      for (const group of groups) {
-        if (group === current) group.button.setAttribute("aria-current", "location");
-        else group.button.removeAttribute("aria-current");
-      }
+      mark(current.button);
     });
   }
   // 英文、放大字体和窄窗口可能让标题或目录换行，实时按实际高度预留空间。

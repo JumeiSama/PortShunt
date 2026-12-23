@@ -129,7 +129,8 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px 24px; position: relative; padding: 15px 0; min-width: 0;
 }
-.settings-panel > :is(label,div) + :is(label,div) { border-top: 1px solid var(--line); }
+/* 只在独立的设置行之间画线。DNS 操作与绕过标签属于上一行，不能紧贴分隔线。 */
+.settings-panel > :is(label,div) + :is(.preference-row,.setting-toggle,.flip.preference) { border-top: 1px solid var(--line); }
 :is(.settings-panel, .update-panel .setting-toggle) :is(b,small) { display: block; overflow-wrap: anywhere; }
 :is(.settings-panel, .update-panel .setting-toggle) b { font-size: 14px; font-weight: 600; }
 :is(.settings-panel, .update-panel .setting-toggle) small { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.6; }

@@ -20,6 +20,36 @@ pub struct Pending(Arc<tokio::sync::Mutex<Option<Ready>>>);
 
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
 
+async fn download_verified(update: &mut Update) -> Result<Vec<u8>, String> {
+    use tauri_plugin_updater::Error;
+    // 2.14.1 仅在 check() 中注册 TLS 提供程序。我们直接复用已校验的清单，
+    // restore_update() 不经过那一步，reqwest 0.13 首次创建客户端时会 panic，
+    // 导致回环请求断开。安装只会成功一次，已有的进程级提供程序始终优先。
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // 与锁定的更新插件选用同一个 ring 实现，仅在此处兼容其上游弃用提示。
+        #[allow(deprecated, reason = "沿用 tauri-plugin-updater 2.14.1 的 TLS 后端")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    // 恢复的包不继承 builder 的超时。保留下载期限和插件内置的内容、版本验签，
+    // 任何阶段出错都不能发放安装凭据，也不向界面泄露 GitHub 临时链接的参数。
+    update.timeout = Some(UPDATE_TIMEOUT);
+    update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|error| match error {
+            Error::Reqwest(e) if e.is_timeout() => "下载更新包超时，请检查网络后重试".into(),
+            Error::Reqwest(e) => format!("下载更新包失败：{}", e.without_url()),
+            Error::Network(reason) => format!("下载更新包失败：{reason}"),
+            Error::SignedVersionMismatch { .. } | Error::MissingSignedVersion => {
+                "更新包签名与发布版本不符".into()
+            }
+            Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) => {
+                "更新包签名验证失败，请重新检查更新".into()
+            }
+            other => format!("准备更新包失败：{other}"),
+        })
+}
+
 // 发布清单按「系统 + 当前程序架构」分包。清单的多项资源可以拥有同一版本的有效签名，
 // 仍需独立核对文件名，以免人工整理发布资产时把另一架构的应用装进当前目录。
 fn official_asset(target: &str, version: &str, url: &url::Url) -> bool {
@@ -140,10 +170,7 @@ pub async fn prepare(
             return Ok(Json(json!({"disabled":true})));
         }
         // 明确指定刚才检查的系统和架构，避免插件优先选取另一条带安装器后缀的记录。
-        let builder = app
-            .updater_builder()
-            .target(info.target)
-            .timeout(UPDATE_TIMEOUT);
+        let builder = app.updater_builder().target(info.target);
         // 默认钩子在 ShellExecuteW 之前销毁窗口资源和托盘。NSIS 启动被拒绝时
         // 当前进程仍在运行，因此仅暂时隐藏图标；失败可原样显示并允许再次确认。
         #[cfg(windows)]
@@ -163,11 +190,8 @@ pub async fn prepare(
         {
             return Err(failure("更新清单与正式发布版本不符"));
         }
-        // 插件在 download 返回之前校验包签名；保持在内存中避免确认后再读取可能变化的文件。
-        // updater 2.14.1 在生成 Update 时会清空 builder 的超时。显式覆盖下载请求，
-        // 避免网络中途停传导致准备锁永久占用，用户也能在超时后重新检查。
-        update.timeout = Some(UPDATE_TIMEOUT);
-        let bytes = update.download(|_, _| {}, || {}).await.map_err(failure)?;
+        // 直接缓存验签后的字节，避免用户确认后又去读取可被替换的磁盘文件。
+        let bytes = download_verified(&mut update).await.map_err(failure)?;
         if !req.manual && !enabled(&ctx) {
             return Ok(Json(json!({"disabled":true})));
         }
@@ -628,7 +652,9 @@ fn manifest_info(manifest: Value, current: &Version, target: String) -> Result<U
     })
 }
 
-pub async fn check_update(app: &tauri::AppHandle) -> Result<UpdateInfo, String> {
+pub async fn check_update<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<UpdateInfo, String> {
     // 自动、手动和只读查询共用应用内置的 latest.json 地址。直接访问发布附件，
     // 共享出口的 GitHub REST API 配额用尽时也可以检查更新，不需要用户提供令牌。
     let endpoint = app
@@ -858,5 +884,110 @@ mod tests {
             );
         }
         server.abort();
+    }
+
+    // 只用临时密钥签过的固定样本。测试中没有私钥，不访问 GitHub 或调用安装入口。
+    #[tokio::test]
+    async fn restored_update_downloads_and_verifies_without_plugin_check() {
+        use axum::{Router, routing::get};
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM1Qzc3ODQ4RDRDOTRFMzAKUldRd1RzblVTSGpITlc5MGVxOTUrVXNTQm5ib09lWG8xUVcycFRncFUxenJxK1dIdUFhdzN1VWoK";
+        const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRd1RzblVTSGpITlRLbTBrN1dZVkE3ZTBocVBOWCtiSE5HUzM3M1YrMGZjV0VuK1hhazgzc2RQY3p3VFZsWG9lbzRqZmd0cEVKUDIvd09reEdvQTNqOGdpYWJuTVZEaFE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDIyNDc5CWZpbGU6cGF5bG9hZAl2ZXJzaW9uOjIuMC4wCkYyUVlXRUtGNVZZS3ZaUSs2VG84aFMrREt4KzVRSUladUo5MTdFRkhmc3JWTXNLa1dLSVhpMW9JdTMrM1YxT1VzSnRRcTVzUWkvZ1lXdFgxM05RcUNnPT0K";
+        const PAYLOAD: &str = "PortShunt updater fixture";
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let router = Router::new()
+            .route("/package", get(|| async { PAYLOAD }))
+            .route("/damaged", get(|| async { "bad" }));
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let mut context = mock_context(noop_assets());
+        context.config_mut().plugins.0.insert(
+            "updater".into(),
+            json!({
+                "pubkey": KEY, "requireSignedVersion":true,
+                "endpoints":["https://example.invalid/latest.json"]
+            }),
+        );
+        let app = mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .unwrap();
+        let updater = app
+            .updater_builder()
+            .target("test")
+            .no_proxy()
+            .build()
+            .unwrap();
+        // 直接 restore_update 是实际应用的顺序。若先调用插件的 check，测试会漏掉
+        // 首次下载尚未初始化 TLS 的故障。这里仅在测试内使用回环地址。
+        let restore = |path: &str, version: &str| {
+            updater
+                .restore_update(json!({
+                    "version": version,
+                    "platforms": {"test": {"signature":SIG,"url":format!("{origin}/{path}")}}
+                }))
+                .unwrap()
+                .unwrap()
+        };
+        let mut update = restore("package", "2.0.0");
+        let bytes = download_verified(&mut update).await.unwrap();
+        assert_eq!(bytes, PAYLOAD.as_bytes());
+        assert_eq!(update.timeout, Some(UPDATE_TIMEOUT));
+        for (path, version, message) in [
+            ("damaged", "2.0.0", "签名验证失败"),
+            ("package", "2.0.1", "版本不符"),
+            ("missing", "2.0.0", "404"),
+        ] {
+            let error = download_verified(&mut restore(path, version))
+                .await
+                .unwrap_err();
+            assert!(error.contains(message), "{error}");
+        }
+        server.abort();
+    }
+
+    // 仅显式运行。模拟从旧版首次升级，使用正式清单、真实网络和应用公钥，
+    // 但不启动主窗口、不读取用户配置、不执行安装，也不会触碰当前系统代理。
+    #[tokio::test]
+    #[ignore = "下载当前平台的正式更新包"]
+    async fn live_update_from_previous_release() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let mut context = mock_context(noop_assets());
+        context
+            .config_mut()
+            .plugins
+            .0
+            .insert("updater".into(), config["plugins"]["updater"].clone());
+        context.package_info_mut().version = Version::new(1, 0, 9);
+        let app = mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .unwrap();
+        let info = check_update(app.handle()).await.unwrap();
+        assert!(info.update_available);
+        let mut update = app
+            .updater_builder()
+            .target(info.target)
+            .build()
+            .unwrap()
+            .restore_update(info.manifest)
+            .unwrap()
+            .unwrap();
+        assert_eq!(update.version, info.latest_version);
+        assert!(official_asset(
+            &update.target,
+            &update.version,
+            &update.download_url
+        ));
+        let bytes = download_verified(&mut update).await.unwrap();
+        assert!(!bytes.is_empty());
+        println!(
+            "已验签 {} {}，{} 字节",
+            update.target,
+            update.version,
+            bytes.len()
+        );
     }
 }
