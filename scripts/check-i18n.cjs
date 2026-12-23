@@ -107,10 +107,10 @@ const run = async () => {
     assert.equal(await text('#viewName'),'Dashboard');
     assert.equal(await text('#platformLabel'),'Windows · ARM64');
     assert.deepEqual(await page.evaluate(()=>[
-      ['macos','darwin-arm64'],['macos','darwin-amd64'],['windows','windows-amd64'],
+      ['macos','darwin-arm64'],['macos',null],['windows','windows-amd64'],
       ['linux','linux-amd64'],['linux','linux-arm64'],['windows','darwin-arm64'],['linux',null]
     ].map(args=>desktopPlatformLabel(...args))),[
-      'macOS · Apple Silicon','macOS · Intel','Windows · x64','Linux · x64','Linux · ARM64','Windows','Linux'
+      'macOS · Apple Silicon','macOS','Windows · x64','Linux · x64','Linux · ARM64','Windows','Linux'
     ]);
     assert.equal(await text('#systemOverview'),'连接失败');
     assert.equal(await text('#quotaOverview>div:last-child b'),'系统代理');

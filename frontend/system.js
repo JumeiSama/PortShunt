@@ -334,8 +334,7 @@ $('previewEffective').onclick=()=>{
 // 缺少清单或系统名不符时只显示系统，避免用户按错误的架构下载更新。
 function desktopPlatformLabel(platform,target){
   const [os,arch]=String(target||'').split('-');
-  if(platform==='macos')return os==='darwin' && arch==='arm64'?'macOS · Apple Silicon':
-    os==='darwin' && arch==='amd64'?'macOS · Intel':'macOS';
+  if(platform==='macos')return os==='darwin' && arch==='arm64'?'macOS · Apple Silicon':'macOS';
   const label=platform==='windows'?'Windows':platform==='linux'?'Linux':'';
   if(!label || os!==platform)return label;
   return label+(arch==='arm64'?' · ARM64':arch==='amd64'?' · x64':'');

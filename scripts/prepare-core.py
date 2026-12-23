@@ -55,7 +55,7 @@ def prepare(target, local):
         data = gzip.decompress(blob)
         if system == 'darwin':
             magic, machine = struct.unpack_from('<II', data)
-            valid = magic == 0xfeedfacf and machine == (0x100000c if arm else 0x1000007)
+            valid = arm and magic == 0xfeedfacf and machine == 0x100000c
         else:
             machine, = struct.unpack_from('<H', data, 18)
             valid = data.startswith(b'\x7fELF\x02') and machine == (183 if arm else 62)
@@ -80,4 +80,7 @@ if __name__ == '__main__':
     parser.add_argument('target', nargs='?', default=native(), choices=PINS['targets'].keys())
     parser.add_argument('--archive', type=Path, help='使用同样校验的本地归档')
     args = parser.parse_args()
+    # argparse 对省略的可选位置参数不会总是校验 choices，默认宿主也要受发布列表约束。
+    if args.target not in PINS['targets']:
+        parser.error(f'不支持的目标 {args.target}，macOS 仅支持 Apple Silicon (arm64)')
     prepare(args.target, args.archive)

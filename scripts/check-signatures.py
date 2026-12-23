@@ -12,7 +12,6 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     'darwin-aarch64': 'aarch64.app.tar.gz',
-    'darwin-x86_64': 'x86_64.app.tar.gz',
     'windows-x86_64': 'windows_x64_setup.exe',
     'windows-aarch64': 'windows_arm64_setup.exe',
     'linux-x86_64': 'linux_amd64.deb',
@@ -42,7 +41,7 @@ def check(root):
     output.mkdir(parents=True)
     prefix = 'PortShunt_' + version + '_'
     files = [output / (prefix + suffix) for suffix in
-             [*TARGETS.values(), 'arm64_adhoc.dmg', 'x86_64_adhoc.dmg']]
+             [*TARGETS.values(), 'arm64_adhoc.dmg']]
 
     def run(*args, rejection=None):
         result = subprocess.run(['node', script, *args], cwd=root, env=env, text=True, capture_output=True)
@@ -56,15 +55,17 @@ def check(root):
         item.write_bytes(item.name.encode())
         digest = hashlib.sha256(item.read_bytes()).hexdigest()
         Path(str(item) + '.sha256').write_text(f'{digest}  {item.name}\n')
+    # 单独传入已停止分发的安装包，也必须在签名前被拒绝。
+    run('--verify', output / (prefix + 'x86_64_adhoc.dmg'), rejection='不支持的安装包名')
     a, b = files[:2]
     a.write_bytes(b'changed')
     run('--release', rejection='SHA-256')
-    assert len(list(output.iterdir())) == 16
+    assert len(list(output.iterdir())) == 2 * len(files)
     a.write_bytes(a.name.encode())
     run('--release')
     manifest = output / 'latest.json'
     published = json.loads(manifest.read_text())
-    assert set(published['platforms']) == set(TARGETS) and len(list(output.iterdir())) == 25
+    assert set(published['platforms']) == set(TARGETS) and len(list(output.iterdir())) == 3 * len(files) + 1
     assert published['version'] == version
     for target, suffix in TARGETS.items():
         asset = published['platforms'][target]
@@ -91,10 +92,10 @@ def check(root):
     run('--verify', a, rejection='签名与应用公钥')
     a.write_bytes(original)
     signature.write_bytes(good)
-    published['platforms']['darwin-aarch64']['url'] = published['platforms']['darwin-x86_64']['url']
+    published['platforms']['darwin-aarch64']['url'] = published['platforms']['windows-x86_64']['url']
     manifest.write_text(json.dumps(published))
     run('--verify', *files, rejection='更新清单与已签名产物不一致')
-    print('OK · 8 个文件、6 个升级目标、仅公钥验证、摘要、内容、版本、架构、重复目标和清单不一致检查')
+    print('OK · 6 个文件、5 个升级目标、仅公钥验证、摘要、内容、版本、架构、重复目标和清单不一致检查')
 
 
 if __name__ == '__main__':

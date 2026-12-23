@@ -1,10 +1,6 @@
 {
   "version": "v1.19.35",
   "targets": {
-    "darwin-amd64": [
-      "mihomo-darwin-amd64-v1-v1.19.35.gz",
-      "567882f7d0d037947046a572c5c89e647f9e1fb4d66274f6ecb3d31e880acc4d"
-    ],
     "darwin-arm64": [
       "mihomo-darwin-arm64-v1.19.35.gz",
       "82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7"

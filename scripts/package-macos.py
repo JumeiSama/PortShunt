@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在原生 Apple Silicon 或 Intel Mac 上构建安装包，或使用钥匙串中的 Developer ID 完成公证。"""
+"""在原生 Apple Silicon Mac 上构建安装包，或使用钥匙串中的 Developer ID 完成公证。"""
 import argparse
 import gzip
 import hashlib
@@ -34,7 +34,7 @@ def verify_arch(binary, expected):
 
 def compile_icons(output):
     # Icon Composer 的光影烘焙依赖图形设备。在有 Metal 的开发机生成一次，
-    # CI 各架构复用完全相同的资源，保留旧系统 icns 与新系统的各外观图层。
+    # CI 复用完全相同的资源，保留旧系统 icns 与新系统的各外观图层。
     output.mkdir(parents=True, exist_ok=True)
     run('xcrun', 'actool', '--compile', output, '--platform', 'macosx',
         '--minimum-deployment-target', '11.0', '--app-icon', NAME,
@@ -84,11 +84,11 @@ def main():
         return
     if bool(args.identity) != bool(args.profile):
         parser.error('正式打包需同时指定 --identity 和 --profile')
-    arch = platform.machine()
-    if platform.system() != 'Darwin' or arch not in ('arm64','x86_64'):
-        parser.error('仅在原生 macOS 上构建')
-    target = 'darwin-arm64' if arch == 'arm64' else 'darwin-amd64'
-    updater_arch = 'aarch64' if arch == 'arm64' else arch
+    # 限定原生宿主，同时在签名前检查应用与内核的全部 Mach-O 切片。
+    arch = 'arm64'
+    if platform.system() != 'Darwin' or platform.machine() != arch:
+        parser.error('仅在原生 Apple Silicon Mac 上构建')
+    target = 'darwin-arm64'
     if args.identity:
         identities = subprocess.check_output(['security', 'find-identity', '-p', 'codesigning', '-v'], text=True)
         if not any(args.identity in line and 'Developer ID Application:' in line for line in identities.splitlines()):
@@ -115,8 +115,6 @@ def main():
     helpers = app / 'Contents/Helpers'
     helpers.mkdir(exist_ok=True)
     cores = ROOT / 'resources/cores'
-    if arch == 'x86_64':
-        cores /= target
     manifest = json.loads((cores / 'manifest.json').read_text())
     if {e['name'] for e in manifest['cores']} != {'mihomo'} or manifest['target'] != target:
         raise SystemExit('内核清单不匹配')
@@ -148,7 +146,7 @@ def main():
         run(*signature, staged_app)
         run('codesign', '--verify', '--deep', '--strict', '--verbose=2', staged_app)
         # 不能使用 Tauri 提前生成的归档，因为其中尚未包含已签名的辅助程序。
-        archive = directory / f'PortShunt_{VERSION}_{updater_arch}.app.tar.gz'
+        archive = directory / f'PortShunt_{VERSION}_aarch64.app.tar.gz'
         package_update(staged_app, archive)
         # 同时保留已签名的本地 .app，便于开发者直接验证。镜像始终读取临时目录的副本。
         run('ditto', staged_app, app)
