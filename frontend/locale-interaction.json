@@ -11,7 +11,7 @@
   "定位「{0}」当前节点": "Locate selection in “{0}”",
   "测试「{0}」延迟": "Test latency of “{0}”",
   "展开或收起「{0}」": "Expand or collapse “{0}”",
-  "第二次请求未完成，显示从首连起的耗时": "Second request unavailable. Showing elapsed time since the first attempt.",
+  "未确认连接复用，显示首次请求耗时": "Connection reuse unconfirmed. Showing the first request time.",
   "默认使用代理组网址或下方地址。优先显示第二次请求，星号表示回退。": "Uses the group URL or the default below. Shows the second request time when possible. An asterisk marks a fallback.",
   "测速任务中断": "Latency test interrupted",
   "此组没有可测节点": "No testable nodes in this group",

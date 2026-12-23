@@ -103,10 +103,6 @@ function drawLayout(visible) {
   const deck = document.querySelector("#view-dashboard .deck");
   const key = visible.join("/");
   if (savedLayout === key) return;
-  const wasVisible = id => savedLayout.split("/").includes(id);
-  // 交换两个统计卡片不改变检测线路。只有展示的检测项目发生变化时才重新调度，
-  // 防止用户每次拖动卡片都触发 IP 或流媒体请求。
-  const changedChecks = ["quality","services"].some(id => wasVisible(id) !== visible.includes(id));
   // 隐藏出口卡时让开关留在首页，避免移除系统代理页的重复 TUN 后失去入口。
   const fallback = $("networkFallback");
   fallback.hidden = visible.includes("routes");
@@ -137,7 +133,6 @@ function drawLayout(visible) {
   const slot = onlyService ? $("refreshServices") : $("inspectExit");
   slot.before($("exitScope"));
   $("serviceScope").hidden = onlyService;
-  if (changedChecks && typeof exitSignature !== "undefined") exitSignature = undefined;
 }
 function syncPersonalization() {
   const value = screenSettings();

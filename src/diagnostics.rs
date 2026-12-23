@@ -14,8 +14,42 @@ pub(super) struct Delay {
 }
 
 // WebView 的 HTTP/1.1 连接池通常只有少数并行槽位。让一个请求承载整轮结果，
-// 每轮只创建一次配置快照和测速内核。断开响应会直接释放未完成的探测 future。
-const MAX_IN_FLIGHT: usize = 32;
+// 每轮只创建一次配置快照和测速内核。先控制同时拨号的数量，避免冷启动时
+// 一次挤入大量 DNS、TLS 和上游连接，让同一接入点上的线路互相拖慢。
+const START_IN_FLIGHT: usize = 8;
+const MAX_IN_FLIGHT: usize = 24;
+
+struct ProbeWindow {
+    limit: usize,
+    completed: usize,
+    quick: usize,
+}
+impl ProbeWindow {
+    fn new() -> Self {
+        Self {
+            limit: START_IN_FLIGHT,
+            completed: 0,
+            quick: 0,
+        }
+    }
+
+    // 窗口只影响下一批入队，不改变已记录的时间，不因一条坏线路惩罚所有节点。
+    // 以首连（含握手）判断当前负载，避免第二次 HEAD 很快时继续放大拨号压力。
+    fn observe(&mut self, first_ms: Option<u64>) {
+        self.completed += 1;
+        self.quick += usize::from(first_ms.is_some_and(|ms| ms <= 1500));
+        if self.completed < START_IN_FLIGHT {
+            return;
+        }
+        if self.quick * 4 >= self.completed * 3 {
+            self.limit = (self.limit + 4).min(MAX_IN_FLIGHT);
+        } else if self.quick * 2 < self.completed {
+            self.limit = (self.limit / 2).max(START_IN_FLIGHT);
+        }
+        self.completed = 0;
+        self.quick = 0;
+    }
+}
 #[derive(Deserialize)]
 pub(super) struct Batch {
     source: String,
@@ -183,28 +217,46 @@ pub(super) async fn delays(
     State(context): State<AppContext>,
     Json(request): Json<Batch>,
 ) -> Result<Response, ApiError> {
-    use futures_util::{StreamExt, stream};
+    use tokio::task::JoinSet;
     let (ep, plans) = prepare(&context, request).await?;
-    // 不按输入顺序等待慢节点，先完成者立即写一行；用原始索引匹配，响应中不包含测速网址。
-    let results = stream::iter(plans)
-        .map(move |mut plan| {
-            let indices = std::mem::take(&mut plan.indices);
+    // 一个节点一个独立任务。即使 WebView 暂停读取，已经在途的 HEAD 仍会及时
+    // 收取响应、停止计时。JoinSet 跟随响应释放，用户取消后不会继续排队或重试。
+    let batch = (plans.into_iter(), JoinSet::new(), ProbeWindow::new());
+    let results =
+        futures_util::stream::try_unfold(batch, move |(mut pending, mut tasks, mut window)| {
             let context = context.clone();
             let ep = ep.clone();
             async move {
-                let mut data = run_one(&context, &ep, plan)
-                    .await
-                    .unwrap_or_else(|error| json!({"error":error.message}));
-                let mut lines = String::new();
-                for index in indices {
-                    data["index"] = json!(index);
-                    lines.push_str(&data.to_string());
-                    lines.push('\n');
+                while tasks.len() < window.limit {
+                    let Some(mut plan) = pending.next() else {
+                        break;
+                    };
+                    let indices = std::mem::take(&mut plan.indices);
+                    let context = context.clone();
+                    let ep = ep.clone();
+                    tasks.spawn(async move {
+                        let mut data = run_one(&context, &ep, plan)
+                            .await
+                            .unwrap_or_else(|error| json!({"error":error.message}));
+                        let first = data["firstDelayMs"].as_u64();
+                        // 同一目标只拨号一次，返回所有原始索引。慢节点不阻塞先完成的结果。
+                        let mut lines = String::new();
+                        for index in indices {
+                            data["index"] = json!(index);
+                            lines.push_str(&data.to_string());
+                            lines.push('\n');
+                        }
+                        (first, lines)
+                    });
                 }
-                Ok::<_, std::convert::Infallible>(lines)
+                let Some(done) = tasks.join_next().await else {
+                    return Ok::<_, tokio::task::JoinError>(None);
+                };
+                let (first, lines) = done?;
+                window.observe(first);
+                Ok(Some((lines, (pending, tasks, window))))
             }
-        })
-        .buffer_unordered(MAX_IN_FLIGHT);
+        });
     Ok((
         [
             (header::CONTENT_TYPE, "application/x-ndjson"),
@@ -217,6 +269,33 @@ pub(super) async fn delays(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn probe_window_ramps_up_and_backs_off_in_bounded_steps() {
+        let mut window = ProbeWindow::new();
+        assert_eq!(window.limit, 8);
+        for _ in 0..64 {
+            window.observe(Some(300));
+        }
+        assert_eq!(window.limit, 24);
+        for first in [
+            None,
+            None,
+            None,
+            Some(2000),
+            Some(2400),
+            Some(1),
+            Some(50),
+            Some(250),
+        ] {
+            window.observe(first);
+        }
+        assert_eq!(window.limit, 12);
+        for _ in 0..32 {
+            window.observe(None);
+        }
+        assert_eq!(window.limit, 8);
+    }
+
     // 本机模拟一个 HTTP 上游，真实内核只与它通信。读取隧道内的请求行，验证自定义
     // 路径与查询字符串保持原样，并确认没有启用系统代理或为候选节点分配固定端口。
     #[cfg(all(
@@ -383,8 +462,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    // 每个上游绑定独立端口，只有八个 CONNECT 同时到齐后才响应。第一个节点额外
-    // 等待放行，验证 NDJSON 可提前消费、重复节点只拨一次，且返回索引仍指向原请求。
+    // 用 48 个独立回环上游穿过真实内核。第一批八个 CONNECT 到齐后才响应，
+    // 留一个慢节点到最后，验证扩窗、重复节点合并和流式结果的原始索引。
     #[cfg(all(
         any(windows, target_os = "macos", target_os = "linux"),
         not(feature = "signed-helpers")
@@ -401,9 +480,12 @@ mod tests {
         };
         let barrier = Arc::new(tokio::sync::Barrier::new(8));
         let gate = Arc::new(tokio::sync::Notify::new());
+        let resume = Arc::new(tokio::sync::Notify::new());
+        let reused = Arc::new(tokio::sync::Notify::new());
+        const COUNT: usize = 48;
         let mut config = String::from("proxies:\n");
         let mut servers = tokio::task::JoinSet::new();
-        for pos in 0..8 {
+        for pos in 0..COUNT {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
             config.push_str(&format!(
@@ -411,6 +493,8 @@ mod tests {
             ));
             let ready = barrier.clone();
             let start = gate.clone();
+            let resume = resume.clone();
+            let reused = reused.clone();
             servers.spawn(async move {
                 let mut conn = BufReader::new(listener.accept().await.unwrap().0);
                 for step in 0..3 {
@@ -422,13 +506,20 @@ mod tests {
                     }
                     let reply = if step == 0 {
                         assert!(first.starts_with("CONNECT example.org:80 "));
-                        ready.wait().await;
+                        if pos < 8 {
+                            ready.wait().await;
+                        }
                         if pos == 0 {
                             start.notified().await;
+                        } else if pos == 2 {
+                            resume.notified().await;
                         }
                         "HTTP/1.1 200 Connection Established\r\n\r\n"
                     } else {
                         assert!(first.starts_with("HEAD /probe "));
+                        if pos == 2 && step == 2 {
+                            reused.notify_one();
+                        }
                         assert!(
                             headers
                                 .to_lowercase()
@@ -441,8 +532,9 @@ mod tests {
             });
         }
         let nodes = parse_import(&config, None).unwrap();
-        let targets = [0, 1, 1, 2, 3, 4, 5, 6, 7]
+        let targets = [0, 1]
             .into_iter()
+            .chain(1..COUNT)
             .map(|i| Target {
                 id: nodes[i].id.clone(),
                 group: None,
@@ -462,6 +554,14 @@ mod tests {
         let mut indices = Vec::new();
         tokio::time::timeout(Duration::from_secs(15), async {
             while let Some(chunk) = body.next().await {
+                if indices.is_empty() {
+                    // 暂停消费结果。即使 UI 还没有读取第二行，已连接的上游也必须
+                    // 能完成第二次 HEAD。旧版所有探测依赖外层流的下一次轮询。
+                    resume.notify_one();
+                    tokio::time::timeout(Duration::from_secs(5), reused.notified())
+                        .await
+                        .unwrap();
+                }
                 for line in std::str::from_utf8(&chunk.unwrap()).unwrap().lines() {
                     let result: Value = serde_json::from_str(line).unwrap();
                     assert!(
@@ -470,7 +570,7 @@ mod tests {
                     );
                     indices.push(result["index"].as_u64().unwrap());
                 }
-                if indices.len() == 8 {
+                if indices.len() == COUNT {
                     gate.notify_one();
                 }
             }
@@ -483,7 +583,7 @@ mod tests {
         println!("streamed indices={indices:?}");
         assert_eq!(indices.last(), Some(&0));
         indices.sort_unstable();
-        assert_eq!(indices, (0..9).collect::<Vec<_>>());
+        assert_eq!(indices, (0..=COUNT as u64).collect::<Vec<_>>());
         assert!(ctx.cores.system_endpoint().is_none());
         drop((ctx, body));
         let _ = std::fs::remove_dir_all(root);

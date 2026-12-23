@@ -72,13 +72,25 @@ function renderDashboard(menu,sub,status) {
 
 // 仅检测仪表盘选择的入口。自动检测与手动刷新共用一个请求，切换入口立即清空旧值。
 // 只在内存中保留本轮结果。轮询刷新状态时不会每隔几秒向外部服务重复发送请求。
-let exitSignature, exitRequest, exitTimer, serviceRequest, nextExit = 0, nextServices = 0;
+let exitSignature, confirmedLeaf, exitRequest, exitTimer, serviceRequest, nextExit = 0, nextServices = 0;
+// 同一线路直接保留已渲染的结果和时间戳。避免把 IP 或检测记录写入持久化存储，
+// 切页、切换语言、卡片重排都不会丢失上一次结果，换线时再一起清除。
+function cancelChecks() {
+  clearTimeout(exitTimer); exitTimer=null;
+  exitRequest?.abort(); exitRequest=null;
+  serviceRequest?.abort(); serviceRequest=null;
+  for (const id of ['refreshServices','inspectExit']) {
+    $(id).removeAttribute('aria-busy');
+    $(id).disabled=false;
+  }
+}
 let offlinePreferred = localStorage.getItem('portshunt-offline-exit') === 'on';
 const autoExit = $('autoExit');
 autoExit.checked = localStorage.getItem('portshunt-auto-exit') !== 'off';
 autoExit.onchange = () => {
   localStorage.setItem('portshunt-auto-exit',autoExit.checked?'on':'off');
-  exitSignature = undefined;
+  // 关闭自动检测立即取消在途联网，保留已完成的结果，也不打断本地名单查询。
+  if (!autoExit.checked && !offlinePreferred) cancelChecks();
   syncExitSelection(appState.catalog);
 };
 function canInspect() {
@@ -104,41 +116,56 @@ function syncExitSelection(menu) {
   const offline = id==='offline';
   $('offlineCheck').hidden = !offline;
   $('inspectExit').hidden = offline;
-  // 下拉框呈现的语言与线路身份无关。只比较原始标签，切换界面语言不会
-  // 重置缓存、取消正在进行的检测或多发一次第三方 IP 请求。
   const scopeLabel = choices.find(([key])=>key===id)?.[1] || '';
-  const key = offline ? 'offline' : JSON.stringify([id,revision,scopeLabel,node?.server,node?.remotePort,
-    id!=='local' && [appState.advanced?.revision,appState.advanced?.ports?.[id]?.selected],
-    id==='system' && [source,menu.mode,menu.groups.map(g=>[g.id,g.selected,liveGroups.groups?.[g.id]]),menu.catchall,
-      currentRoute.leaf,appState.settings.rules,appState.tun?.enabled,appState.systemProxy?.port]]);
-  if (key !== exitSignature) {
-    exitSignature = key;
-    clearTimeout(exitTimer); exitTimer = null;
-    exitRequest?.abort(); exitRequest = null; nextExit = 0;
-    serviceRequest?.abort(); serviceRequest=null; nextServices=0;
-    // 请求被换线取消时立即撤下忙碌提示，旧请求的 finally 不能清除新请求的状态。
-    $('refreshServices').removeAttribute('aria-busy');
-    $('inspectExit').removeAttribute('aria-busy');
-    $('refreshServices').disabled = !!closed || offline;
-    $('serviceScope').translate = !node;
-    $('serviceScope').textContent = scopeLabel;
-    $('serviceScope').title = $('serviceScope').textContent;
-    $('serviceResults').textContent = closed?'入口已关闭':offline?'离线模式':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
-    $('exitNote').hidden = !offline;
-    $('inspectExit').disabled = !!closed;
-    $('exitNote').title = '';
-    $('exitResult').title = '';
-    $('exitResult').textContent = closed?'请选择可用入口':offline?'仅在本地查询':autoExit.checked?'等待线路就绪…':'自动检测已关闭';
-    $('exitNote').textContent = offline?'支持 drop_v4.json 或 drop_v6.json':'';
-  }
-  if (offline || closed || !autoExit.checked || !canInspect() || exitTimer || exitRequest || Date.now()<nextExit) return;
-  if (document.querySelector('.quality').hidden) {
-    // 只保留服务卡片时不查询 IP 风险名单，也不产生隐藏卡片的后台流量。
-    if (Date.now() >= nextServices) void inspectServices();
-    return;
-  }
-  // 连续切换节点时只测最终稳定的线路，避免自动组选路与首屏状态同步造成重复请求。
-  exitTimer = setTimeout(()=>{ exitTimer=null; if (canInspect()) inspectExit(false); },650);
+  // 入口身份只取稳定的配置和当前路径。规则可能指定其他手选组，要保留这些选择；
+  // 无关测速组的轮询变化、显示文案、暂时拿不到内核结果都不代表当前线路改变。
+  const key = offline ? 'offline' : JSON.stringify([id,!!closed,source,revision,
+    node && [node.server,node.remotePort,node.localPort,appState.advanced?.ports?.[id]?.selected,appState.portRules],
+    id!=='local' && appState.advanced?.revision,
+    id==='system' && [menu.mode,menu.catchall,menu.groups.filter(g=>['select','smart'].includes(g.kind)).map(g=>[g.id,g.selected]),
+      appState.settings.rules,appState.tun?.enabled,appState.tun?.uplink,appState.systemProxy?.port]]);
+  const leaf = id==='system' ? currentRoute.leaf : undefined;
+  const changed = key!==exitSignature || (leaf!=null && confirmedLeaf!=null && leaf!==confirmedLeaf);
+  if (changed) {
+    exitSignature=key;
+    confirmedLeaf=leaf;
+    cancelChecks();
+    nextExit=nextServices=0;
+    $('exitResult').textContent=$('serviceResults').textContent='';
+    $('exitResult').title='';
+    $('exitNote').hidden=!offline;
+    $('exitNote').title='';
+    $('exitNote').textContent=offline?'支持 drop_v4.json 或 drop_v6.json':'';
+    $('serviceNote').hidden=true;
+    $('serviceNote').title='';
+    if (offline || closed) {
+      $('exitResult').textContent=offline?'仅在本地查询':'请选择可用入口';
+      $('serviceResults').textContent=offline?'离线模式':'入口已关闭';
+    }
+  } else if (leaf!=null) confirmedLeaf=leaf;
+  $('serviceScope').translate = !node;
+  // 使用选项的已翻译文本，防止多语言轮询每五秒重新写一次订阅名。
+  const label = select.selectedOptions[0]?.text || scopeLabel;
+  if ($('serviceScope').textContent!==label) $('serviceScope').textContent=$('serviceScope').title=label;
+  $('inspectExit').disabled=!!closed || !!exitRequest;
+  $('refreshServices').disabled=!!closed || offline || !!serviceRequest;
+  if (offline || closed) return;
+  const pending = autoExit.checked?'等待线路就绪…':'自动检测已关闭';
+  if (!exitRequest && !nextExit && $('exitResult').textContent!==pending) $('exitResult').textContent=pending;
+  if (!serviceRequest && !nextServices && $('serviceResults').textContent!==pending) $('serviceResults').textContent=pending;
+  if (!autoExit.checked || !canInspect() || exitTimer) return;
+
+  // 两张卡片有独立的刷新周期。只调度到期且可见的卡片，延迟后再次确认，
+  // 避免快速切页、重新显示卡片或用户已手动刷新时多发请求。
+  const dueExit=()=>!document.querySelector('.quality').hidden && !exitRequest && Date.now()>=nextExit;
+  const dueServices=()=>!document.querySelector('.service-tile').hidden && !serviceRequest && Date.now()>=nextServices;
+  if (!dueExit() && !dueServices()) return;
+  exitTimer = setTimeout(()=>{
+    exitTimer=null;
+    if (!canInspect() || !autoExit.checked) return;
+    if (dueExit()) void inspectExit(false);
+    if (dueServices()) void inspectServices();
+  },650);
 }
 function selectedEntry() {
   const scope=$('exitScope').value;
@@ -163,20 +190,27 @@ function serviceSymbol(name) {
   const paths=serviceSymbols.get(name);
   return paths?`<svg class="service-symbol" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`:'';
 }
-// 站点回显只说明该站看到的地区。即使能取得回显，挑战页也不能标绿。
-// 同理，正常入口没有返回地区时仍可报告可达，不能用通用 IP 查询替它填地区。
+// 地区只来自该服务。能连接时直接显示地区或可达，保留明确的网络错误和限制。
 function serviceLabel(tone,status,country) {
   if(tone==='reachable')return country || '可达';
   if(tone==='limited')return '受限';
-  const reason={'超时':'超时','连接失败':'失败','检测受阻':'需验证','已限流':'限流','服务异常':'异常','页面不存在':'未找到'}[status] || '待确认';
-  return country && status==='检测受阻' ? country+' · '+reason : reason;
+  return {'超时':'超时','连接失败':'失败','已限流':'限流','服务异常':'异常','页面不存在':'未找到'}[status] || '待确认';
+}
+function refreshFailed(result,note,error) {
+  if (!result.firstElementChild) {
+    result.textContent=error.message;
+    return;
+  }
+  note.hidden=false;
+  note.textContent='刷新失败，保留上次结果';
+  note.title=error.message;
 }
 async function inspectServices() {
   if (document.querySelector('.service-tile').hidden || !canInspect() || serviceRequest || $('refreshServices').disabled || $('exitScope').value==='offline') return;
   const run = serviceRequest = new AbortController();
   $('refreshServices').disabled=true;
   $('refreshServices').setAttribute('aria-busy','true');
-  $('serviceResults').textContent='正在检测服务…';
+  if (!$('serviceResults').firstElementChild) $('serviceResults').textContent='正在检测服务…';
   try {
     const {services}=await api('/diagnostics/services',{method:'POST',body:selectedEntry(),signal:run.signal});
     if (run!==serviceRequest) return;
@@ -190,10 +224,11 @@ async function inspectServices() {
       const evidence=[status,detail||'暂无检测依据。',actual].filter(Boolean).join('\n');
       return `<div class="service-line ${tone}" role="group" tabindex="0" title="${escapeHtml(evidence)}" aria-label="${escapeHtml(name+' · '+label+'\n'+evidence)}">${serviceSymbol(name)}<b>${escapeHtml(name)}</b><span>${escapeHtml(label)}</span></div>`;
     }).join('');
+    $('serviceNote').hidden=true;
     nextServices=Date.now()+1800000;
   } catch(e) {
     if (run!==serviceRequest) return;
-    $('serviceResults').textContent=e.message;
+    refreshFailed($('serviceResults'),$('serviceNote'),e);
     nextServices=Date.now()+300000;
   } finally {
     if (run===serviceRequest) {serviceRequest=null; $('refreshServices').disabled=false; $('refreshServices').removeAttribute('aria-busy');}
@@ -261,14 +296,16 @@ async function inspectExit(manual=true) {
   clearTimeout(exitTimer); exitTimer=null;
   const choice=$('exitScope').value, offline=choice==='offline';
   const body = selectedEntry();
-  $('exitResult').title='';
-  // 服务检查和评分独立刷新；普通自动刷新不反复下载八个站点的页面。
-  if (!offline && (manual || Date.now()>=nextServices)) void inspectServices();
+  // 手动点击 IP 刷新按按钮说明同时检测服务。自动刷新由各自的到期时间控制。
+  if (!offline && manual) void inspectServices();
   const run = exitRequest = new AbortController();
   $('inspectExit').disabled = true;
   $('inspectExit').setAttribute('aria-busy','true');
-  $('exitResult').textContent = offline ? '正在查询本地网段库…' : '正在检测出口…';
-  $('exitNote').textContent = offline ? '仅在本机处理' : '';
+  if (offline || !$('exitResult').firstElementChild) {
+    $('exitResult').title='';
+    $('exitResult').textContent = offline ? '正在查询本地网段库…' : '正在检测出口…';
+    $('exitNote').textContent = offline ? '仅在本机处理' : '';
+  }
   try {
     if (offline) {
       body.address = $('offlineAddress').value.trim();
@@ -285,8 +322,8 @@ async function inspectExit(manual=true) {
     nextExit = Date.now()+300000;
   } catch(e) {
     if (run !== exitRequest) return;
-    $('exitResult').textContent = e.message;
-    $('exitNote').textContent = offline?'地址不会发送给外部服务':'';
+    refreshFailed($('exitResult'),$('exitNote'),e);
+    if (offline) $('exitNote').textContent='地址不会发送给外部服务';
     nextExit = Date.now()+60000;
   } finally {
     if (run === exitRequest) { exitRequest=null; $('inspectExit').disabled=false; $('inspectExit').removeAttribute('aria-busy'); }

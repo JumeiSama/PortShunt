@@ -90,12 +90,23 @@ impl Assessment {
             "服务返回了明确的地区限制；无需登录即可识别。",
         )
     }
-    fn challenge() -> Self {
-        Self::new(
-            "检测受阻",
-            "uncertain",
-            "匿名请求遇到站点验证，无法确认服务可用性；检测不会要求登录或绕过验证。",
-        )
+    // 只判断可否到达官方入口。站点自己返回的交互页已经证明网络可达，
+    // 到此即停止，不执行脚本或提交表单，地区仍须来自该服务自己的信号。
+    fn entry() -> Self {
+        Self::new("入口可达", "reachable", "所选线路已连接到服务入口。")
+    }
+    fn with_echo(mut self, observed: Option<&Value>) -> Self {
+        // 只有同一 HTTPS 主机返回的有效回显能补足无法识别的首页。服务已明确
+        // 拒绝、限流或出现错误时保留原结论，不能用另一个端点掩盖故障。
+        if let Some(echo) = observed {
+            if self.status == "无法确认" {
+                self = Self::entry();
+            }
+            if self.state == "reachable" && self.region.is_none() {
+                self.region = echo["region"].as_str().map(str::to_owned);
+            }
+        }
+        self
     }
     fn login() -> Self {
         Self::new(
@@ -285,7 +296,7 @@ fn classify(
     }
     // 正常公开页也可能装载后台浏览器检测脚本。只有明确的验证界面、
     // 挑战流程或拒绝响应中的验证标记才应盖过真实标题。
-    if [
+    let interactive = [
         "just a moment",
         "verify you are human",
         "verify you're human",
@@ -298,16 +309,9 @@ fn classify(
             && (code == 403 || text.contains("/orchestrate") || text.contains("_cf_chl_opt"))
         || (service == Service::TikTok
             && (text.contains("id=\"captcha-verify-container\"")
-                || text.contains("class=\"_wafchallengeid\"")))
-    {
-        return Assessment::challenge();
-    }
-    if code == 401 {
-        return Assessment::new(
-            "无法确认",
-            "uncertain",
-            "匿名请求返回认证限制；不需要为此登录，当前证据不足以判断可用性。",
-        );
+                || text.contains("class=\"_wafchallengeid\"")));
+    if code == 401 || (interactive && matches!(code, 200..=299 | 403)) {
+        return Assessment::entry();
     }
     if code == 403 {
         return Assessment::new(
@@ -399,23 +403,20 @@ fn redirect(service: Service, current: &reqwest::Url, next: &reqwest::Url) -> Op
         return Some(Assessment::new(
             "入口可达",
             "reachable",
-            "官方入口返回登录跳转，免登录检测完成；未验证登录后的地区或账号权益。",
+            "官方入口返回登录跳转，已连接到服务入口。",
         ));
     }
     if same_origin {
         return None;
     }
     if matches!(service, Service::Youtube | Service::Gemini)
+        && next.port_or_known_default() == Some(443)
         && matches!(
             next.host_str(),
             Some("consent.google.com" | "consent.youtube.com")
         )
     {
-        return Some(Assessment::new(
-            "无法确认",
-            "uncertain",
-            "公开入口跳转到隐私同意页，尚不能确认服务可用性；检测不自动提交同意。",
-        ));
+        return Some(Assessment::entry());
     }
     Some(Assessment::new(
         "无法确认",
@@ -489,8 +490,8 @@ async fn probe_at(
         }
         let body = String::from_utf8_lossy(&body);
         let mut result = classify(service, &target, code, &body, truncated);
-        if challenge && !matches!(result.status, "地区限制" | "已限流") {
-            result = Assessment::challenge();
+        if challenge && matches!(code, 200..=299 | 403) && result.status != "地区限制" {
+            result = Assessment::entry();
         }
         if service == Service::Disney && result.state == "reachable" {
             // 即使本地化路径含地区，也优先采用服务对这次连接的判断。
@@ -599,15 +600,11 @@ pub(super) async fn check(client: &reqwest::Client) -> Vec<Value> {
                 "所选入口未在时限内返回结果，请稍后重试。",
             ),
         };
-        let mut result = result;
-        if result.state == "reachable" && result.region.is_none() {
+        let mut result = result.with_echo(observed.as_ref());
+        if service == Service::Netflix && result.state == "reachable" && result.region.is_none() {
             // Netflix 普通片目不总是跳转到带地区的路径。只读官方 HTTPS 页面
             // 的 Location，不跟随外站，也不以默认美区等固定值补齐缺失信息。
-            if service == Service::Netflix {
-                result.region = netflix_redirect_region(client).await;
-            } else if let Some(code) = observed.as_ref().and_then(|v| v["region"].as_str()) {
-                result.region = Some(code.to_owned());
-            }
+            result.region = netflix_redirect_region(client).await;
         }
         let mut row = json!(result);
         row["name"] = json!(service.name());
@@ -720,7 +717,7 @@ mod tests {
         let result = assess(Service::Claude, 200, "<title>Log in - Claude</title>");
         assert_eq!((result.status, result.state), ("入口可达", "reachable"));
         assert!(result.detail.contains("不代表"));
-        assert_eq!(assess(Service::Gemini, 401, "").state, "uncertain");
+        assert_eq!(assess(Service::Gemini, 401, "").state, "reachable");
         let current = reqwest::Url::parse(Service::Gemini.url()).unwrap();
         let auth = reqwest::Url::parse("https://accounts.google.com/ServiceLogin").unwrap();
         assert_eq!(
@@ -822,7 +819,7 @@ mod tests {
             assert_eq!(result.state, "reachable");
             assert_eq!(result.region, None);
             for (code, body, status) in [
-                (403, "Just a moment", "检测受阻"),
+                (403, "Just a moment", "入口可达"),
                 (451, "", "地区限制"),
                 (429, "", "已限流"),
                 (502, "", "服务异常"),
@@ -854,7 +851,7 @@ mod tests {
                 r#"<title>TikTok</title><div id="captcha-verify-container">"#
             )
             .status,
-            "检测受阻"
+            "入口可达"
         );
         assert_eq!(
             assess(
@@ -863,7 +860,7 @@ mod tests {
                 r#"<p id="wci" class="_wafchallengeid"></p>"#
             )
             .status,
-            "检测受阻"
+            "入口可达"
         );
         assert_eq!(
             service_echo("h=claude.ai\nip=1.1.1.1\nloc=TW", "claude.ai").unwrap()["region"],
@@ -871,14 +868,36 @@ mod tests {
         );
     }
     #[test]
-    fn challenges_errors_and_unidentified_pages_never_report_success() {
+    fn same_origin_echo_confirms_an_unknown_page_but_never_overrides_failures() {
+        let echo = service_echo("h=claude.ai\nip=1.1.1.1\nloc=US", "claude.ai").unwrap();
+        let result = assess(Service::Claude, 200, "").with_echo(Some(&echo));
+        assert_eq!(
+            (result.state, result.region.as_deref()),
+            ("reachable", Some("US"))
+        );
+        for code in [403, 429, 451, 503] {
+            let result = assess(Service::Claude, code, "").with_echo(Some(&echo));
+            assert_ne!(result.state, "reachable");
+            assert!(result.region.is_none());
+        }
+    }
+    #[test]
+    fn interactive_entries_are_reachable_but_errors_and_unknown_pages_are_not() {
         for (code, text, expected) in [
-            (403, "<title>Just a moment...</title>", "检测受阻"),
+            (403, "<title>Just a moment...</title>", "入口可达"),
             (
                 200,
                 "<title>Claude</title><script src='/cdn-cgi/challenge-platform/h/g/orchestrate'></script>",
-                "检测受阻",
+                "入口可达",
             ),
+            (403, "Access denied", "访问受限"),
+            (
+                403,
+                "Just a moment. Not available in your country",
+                "地区限制",
+            ),
+            (429, "Just a moment", "已限流"),
+            (503, "Just a moment", "服务异常"),
             (429, "<title>Claude</title>", "已限流"),
             (503, "<title>Gemini</title>", "服务异常"),
             (200, "<script>gemini</script>", "无法确认"),
@@ -985,6 +1004,20 @@ mod tests {
                 "physical-location: HK\r\n",
                 "/",
                 "<title>Just a moment</title>",
+                Some("HK"),
+            ),
+            (
+                403,
+                "cf-mitigated: challenge\r\nphysical-location: HK\r\n",
+                "/",
+                "",
+                Some("HK"),
+            ),
+            (
+                451,
+                "cf-mitigated: challenge\r\nphysical-location: HK\r\n",
+                "/",
+                "",
                 None,
             ),
         ] {

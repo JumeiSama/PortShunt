@@ -625,3 +625,68 @@ button svg { pointer-events:none; }
 #rulesForm [data-sync-port] svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rulesForm [data-sync-port][aria-pressed=true] {color:white;background:var(--fill);border-color:var(--fill)}
 #rulesForm [data-sync-port]:disabled {opacity:.4;cursor:not-allowed}
+
+/* Windows 的原生下拉层有独立配色。旧 WebView2 先让选项继承当前主题，
+   支持自定义选择器时在浏览器顶层绘制菜单，保留键盘、读屏和表单的原生行为。
+   不改多选框及列表框，避免影响编辑器中同时展示的多行内容。 */
+.windows select:not([multiple], [size]) :is(option, optgroup) {
+  background-color:var(--surface);
+  color:var(--ink);
+}
+.windows select:not([multiple], [size]) option:disabled { color:var(--muted); }
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  /* 设置和编辑器原有的箭头分别来自背景图与独立 SVG。统一绘制一次，
+     不在刷新选项或切换页面时创建另一份选择状态。 */
+  .windows select:not([multiple], [size]),
+  .windows select:not([multiple], [size])::picker(select) { appearance:base-select !important; }
+  .windows select:not([multiple], [size]) {
+    align-items:center; gap:8px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+    background-image:none !important;
+  }
+  .windows .settings-panel select, .windows #assetSource,
+  .windows #profileEditor .select select { padding-inline-end:12px; }
+  .windows #profileEditor .select:has(select:not([multiple], [size])) > svg { display:none; }
+  .windows select:not([multiple], [size])::picker-icon {
+    content:""; width:7px; height:7px; flex:none; margin-inline:auto 2px;
+    border:solid currentColor; border-width:0 1.5px 1.5px 0; color:var(--secondary);
+    transform:translateY(-2px) rotate(45deg);
+  }
+  .windows select:not([multiple], [size]):open::picker-icon {
+    color:var(--primary); transform:translateY(2px) rotate(225deg);
+  }
+  .windows select:enabled:hover { border-color:color-mix(in srgb,var(--primary) 46%,var(--line)); }
+  .windows select:open { border-color:var(--primary); }
+  .windows select:not([multiple], [size])::picker(select) {
+    padding:5px; margin-block:5px; border:1px solid color-mix(in srgb,var(--ink) 14%,var(--surface));
+    border-radius:14px; background:var(--surface); color:var(--ink);
+    box-shadow:0 4px 10px #06132612,0 14px 32px #06132624;
+    min-inline-size:anchor-size(width); max-inline-size:min(34rem,calc(100vw - 24px));
+    max-block-size:min(22rem,48vh); overflow:auto; overscroll-behavior:contain;
+    font:inherit; font-size:max(13px,1em);
+  }
+  .windows #systemSource::picker(select) { inline-size:anchor-size(width); }
+  .windows select:not([multiple], [size]) option {
+    display:flex; align-items:center; gap:12px; min-height:36px; padding:7px 11px;
+    border-radius:9px; white-space:normal; overflow-wrap:anywhere; line-height:1.45;
+    font-weight:450; cursor:pointer;
+  }
+  .windows select:not([multiple], [size]) option::checkmark {
+    order:1; margin-inline-start:auto; flex:none; content:"";
+    width:6px; height:11px; margin-block-end:3px; transform:rotate(45deg);
+    border:solid currentColor; border-width:0 2px 2px 0;
+  }
+  .windows select:not([multiple], [size]) option:enabled:hover { background:var(--surface-soft); }
+  .windows select:not([multiple], [size]) option:checked {
+    color:var(--primary); background:var(--primary-soft); font-weight:600;
+  }
+  .windows select:not([multiple], [size]) option:enabled:active {
+    background:color-mix(in srgb,var(--primary) 20%,var(--surface));
+  }
+  .windows select:not([multiple], [size]) option:focus-visible {
+    outline:2px solid var(--primary); outline-offset:-2px;
+  }
+  .windows select:not([multiple], [size]) option:disabled { cursor:default; color:var(--muted); }
+  @media (forced-colors:active) {
+    .windows select:not([multiple], [size]) option:checked { background:Highlight; color:HighlightText; }
+  }
+}

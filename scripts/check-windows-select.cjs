@@ -1,0 +1,86 @@
+'use strict';
+// 用 Windows 平台状态加载真实客户端，确认打开的是可命中、可滚动的顶层选项。
+// 只检查收起时的边框无法发现深色主题下系统弹出的白底列表。
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
+const origin='http://127.0.0.1:23456', out=process.env.PORTSHUNT_SELECT_PREVIEW;
+(async()=>{
+  const browser=await chromium.launch({executablePath:fs.existsSync(chromium.executablePath())?
+    undefined:process.env.PORTSHUNT_BROWSER||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:860},locale:'zh-CN',colorScheme:'dark'});
+    const state=structuredClone(fixture.response('/api/state',{},'windows')),changes=[],errors=[];
+    state.cores.target='windows-amd64';
+    page.setDefaultTimeout(5000);
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.route('**/*',route=>{
+      const req=route.request(),url=new URL(req.url()),key=url.pathname;
+      if(url.origin!==origin)return route.abort();
+      if(key==='/window')return route.fulfill({json:{}});
+      if(key==='/api/state')return route.fulfill({json:state});
+      if(key==='/api/system-proxy'){
+        const body=req.postDataJSON();
+        changes.push(body);
+        state.catalog.source=body.source;
+        return route.fulfill({json:{}});
+      }
+      if(key.startsWith('/api/'))return route.fulfill({json:fixture.response(key,req.postDataJSON(),'windows')});
+      return route.fulfill({path:path.join(__dirname,'../frontend',key==='/'?'index.html':path.basename(key))});
+    });
+    await page.goto(origin);
+    const source=page.locator('#systemSource');
+    await page.locator('.windows [data-view=system]').click();
+    const shot=async name=>{if(out)await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'})};
+    const open=async()=>{
+      await source.click();
+      await page.waitForSelector('#systemSource:open');
+      assert.equal(await source.evaluate(el=>getComputedStyle(el).appearance),'base-select');
+      const style=await source.evaluate(el=>{
+        const item=el.selectedOptions[0], menu=getComputedStyle(el,'::picker(select)');
+        const b=item.getBoundingClientRect();
+        return {bg:menu.backgroundColor,radius:parseFloat(menu.borderRadius),item:getComputedStyle(item).backgroundColor,
+          fits:b.x>=0 && b.right<=innerWidth && b.height>=32 && b.bottom<=innerHeight};
+      });
+      assert.ok(style.fits && style.radius>=10,JSON.stringify(style));
+      assert.notEqual(style.item,style.bg);
+      return style.bg;
+    };
+    const dark=await open();
+    await page.evaluate(()=>refresh());
+    await page.waitForSelector('#systemSource:open');
+    await shot('dark');
+    await page.keyboard.press('Escape');
+    assert.equal(await source.inputValue(),'personal');
+    assert.equal(changes.length,0);
+    await page.emulateMedia({colorScheme:'light'});
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==='white');
+    assert.notEqual(dark,await open());
+    await shot('light');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>!systemBusy && $('systemSource').value==='office');
+    assert.deepEqual(changes,[{action:'source',source:'office'}]);
+    // 收起时限制超长名称，展开允许换行。长列表用真实键盘滚到最后再选择。
+    for(let i=0;i<80;i++){
+      const id='extra-'+i;
+      state.subscriptions.push({id,name:'订阅 '+i+' '+'long'.repeat(i===0?35:1)});
+      state.nodes.push({...state.nodes[0],id:'n-'+id,subscriptionId:id});
+    }
+    await page.setViewportSize({width:920,height:640});
+    await page.evaluate(()=>refresh());
+    await open();
+    await page.keyboard.press('End');
+    await shot('narrow');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>!systemBusy && $('systemSource').value==='extra-79');
+    assert.equal(changes.length,2);
+    assert.equal(await page.evaluate(()=>document.querySelector('.app-shell').scrollWidth<=innerWidth),true);
+    await page.locator('[data-view=settings]').click();
+    await page.locator('#testMinutes').click();
+    await page.waitForSelector('#testMinutes:open');
+    await shot('settings');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(errors,[]);
+    console.log('Windows 布局 · 原生下拉面板、深浅主题、轮询、键盘、长列表与窄窗口通过');
+  } finally {await browser.close()}
+})().catch(error=>{console.error(error);process.exitCode=1});

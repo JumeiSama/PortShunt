@@ -126,7 +126,7 @@ function delayTone(result) {
 }
 function delayHint(result, fallback) {
   if (result?.error) return result.error;
-  if (result?.fallback) return '第二次请求未完成，显示从首连起的耗时';
+  if (result?.fallback) return '未确认连接复用，显示首次请求耗时';
   return result?.firstDelayMs != null ? '首连 '+result.firstDelayMs+' ms' : fallback;
 }
 function delayText(key, fallback='测速') {

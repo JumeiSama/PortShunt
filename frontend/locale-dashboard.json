@@ -2,7 +2,7 @@
   "复制出口 IP": "Copy exit IP",
   "出口 IP 已复制": "Exit IP copied",
   "可达": "Reachable",
-  "需验证": "Verify",
+  "刷新失败，保留上次结果": "Refresh failed. Showing previous results.",
   "待确认": "Unknown",
   "异常": "Error",
   "未找到": "Missing",

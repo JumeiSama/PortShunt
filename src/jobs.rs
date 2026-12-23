@@ -114,8 +114,9 @@ async fn measure_proxy(
     // 从发起请求到收到 HTTP 响应头计时，不包含任务排队或创建客户端的时间。
     // 两次请求共用原有的 8 秒预算，慢节点不会把整批测试的超时上限翻倍。
     let start = Instant::now();
-    let request = || async {
-        let remaining = budget.saturating_sub(start.elapsed());
+    let client = &client;
+    let request = |limit: Duration| async move {
+        let remaining = budget.saturating_sub(start.elapsed()).min(limit);
         let timeout = || "连接超时（8 秒）".to_string();
         if remaining.is_zero() {
             return Err(timeout());
@@ -167,10 +168,17 @@ async fn measure_proxy(
         ))
     };
 
-    let (first, connection, closing, first_ok) = request().await?;
+    let (first, connection, closing, first_ok) = request(budget).await?;
+    // 已经收到有效响应后，复用探测不应占满余下的整个窗口。按首连耗时留出
+    // 抖动余量；固定端口、智能组仍沿用原预算和严格的状态码校验。
+    let reuse_limit = if policy == ResponsePolicy::AnyHeaders {
+        Duration::from_millis((first * 3).clamp(1500, 3500))
+    } else {
+        budget
+    };
     if !closing
         && connection.is_some()
-        && let Ok((second, reused, _, second_ok)) = request().await
+        && let Ok((second, reused, _, second_ok)) = request(reuse_limit).await
         && connection == reused
     {
         return Ok(Latency {
@@ -179,16 +187,10 @@ async fn measure_proxy(
             verified_204: first_ok && second_ok,
         });
     }
-    if policy == ResponsePolicy::AnyHeaders && start.elapsed() >= budget {
-        return Err("测速超时".into());
-    }
-    // 手动测试在第二轮失败时从首连开始计时。后台检测只保留首次验证的耗时。
+    // 二次请求失败、超时或被迫换连接时，首个响应依然有效。只返回那次真实耗时，
+    // 不能把第二次等待累加给首连，也不能把成功的首连变成整条线路超时。
     Ok(Latency {
-        ms: if policy == ResponsePolicy::AnyHeaders {
-            start.elapsed().as_millis().max(1) as u64
-        } else {
-            first
-        },
+        ms: first,
         first_ms: None,
         verified_204: false,
     })
@@ -369,6 +371,13 @@ mod tests {
     // 保留域名不能直连。让回环 HTTP 代理直接模拟 204，检查请求目标和 TCP 复用，
     // 无需依赖外网、用户的任何订阅或特定的测试机器响应速度。
     async fn simulate(rounds: &[(u64, u16)], budget: Duration) -> Result<Latency, String> {
+        simulate_policy(rounds, budget, ResponsePolicy::NoContent).await
+    }
+    async fn simulate_policy(
+        rounds: &[(u64, u16)],
+        budget: Duration,
+        policy: ResponsePolicy,
+    ) -> Result<Latency, String> {
         let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = server.local_addr().unwrap().port();
         let fixture = async {
@@ -390,12 +399,39 @@ mod tests {
                 let _ = reader.get_mut().write_all(response.as_bytes()).await;
             }
         };
+        let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).unwrap();
         let (sample, ()) = tokio::time::timeout(Duration::from_secs(6), async {
-            tokio::join!(measure(port, "http://test.invalid/probe", budget), fixture)
+            tokio::join!(
+                measure_proxy(proxy, "http://test.invalid/probe", budget, policy),
+                fixture
+            )
         })
         .await
         .unwrap();
         sample
+    }
+
+    #[tokio::test]
+    async fn slow_second_head_keeps_the_first_reading_without_inflating_it() {
+        // 首次返回 204，第二次拖过总预算。手动结果必须保留首连，不能报超时，
+        // 也不能把等待时间写入复用延迟或智能选路样本。
+        let sample = simulate_policy(
+            &[(40, 204), (1000, 204)],
+            Duration::from_millis(750),
+            ResponsePolicy::AnyHeaders,
+        )
+        .await
+        .unwrap();
+        assert!((35..600).contains(&sample.ms), "{sample:?}");
+        assert!(sample.first_ms.is_none() && !sample.verified_204);
+        let timeout = simulate_policy(
+            &[(800, 204)],
+            Duration::from_millis(500),
+            ResponsePolicy::AnyHeaders,
+        )
+        .await
+        .unwrap_err();
+        assert!(timeout.contains("超时"));
     }
 
     #[tokio::test]

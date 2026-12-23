@@ -592,6 +592,15 @@ impl CoreManager {
         if catalog.source != source || catalog.issue.is_some() {
             return Err("测速来源已失效，请重新选择".into());
         }
+        // 下方会清除订阅，先取出用户实际配置的 DNS、分域解析及 IP 协议族。
+        // 仅修改测速快照。新装和升级都走同一条拨号路径，多个解析地址可并行建连，
+        // 旧配置中的嗅探和自动组计时开关不参与手动 HEAD，也不改写日常流量的设置。
+        let mut network = crate::profile_patch::effective_network(&state, source)?;
+        network.tcp_concurrent = true;
+        network.sniff = false;
+        network.unified_delay = false;
+        network.dns_log = false;
+        state.settings.network = network;
         // 保留所有实际出口及它们的拨号依赖。临时统一归入手动来源，既支持跨订阅链，
         // 也不会意外启动服务商的健康检查组或把其他订阅的节点加入本次探测。
         let mut ids = std::collections::HashSet::<String>::new();
@@ -611,9 +620,12 @@ impl CoreManager {
         state.selection.choices.clear();
         state.subscriptions.clear();
         let uplink = self.uplink.lock().unwrap().clone();
+        // 固定端口的上次测速、收藏和本地端口号都不参与本次拨号。只以节点身份、
+        // 实际代理配置和中转关系判定是否需要重新启动，避免丢失热 DNS 缓存。
+        let dialers: Vec<_> = state.nodes.iter().map(|n| (&n.id, &n.proxy)).collect();
         let revision = Sha256::digest(
             serde_json::to_vec(&(
-                &state.nodes,
+                &dialers,
                 &state.advanced.links,
                 &state.settings.network,
                 &uplink,
@@ -789,6 +801,12 @@ impl CoreManager {
         }
         crate::tun::bind_outbound(&mut config, uplink);
         engine.channel.0.configure(&mut config);
+        if probe_secret.is_some() {
+            // 控制通道通常为应用排行开启进程查询。测速只走 IN-USER，Windows
+            // 无需为每条探测连接枚举系统 TCP 表；普通系统代理仍保留进程归属。
+            config["find-process-mode"] = json!("off");
+            config.as_object_mut().unwrap().remove("sniffer");
+        }
         let cfg = engine.dir.join("system.yaml");
         fs::write(
             &cfg,
@@ -1065,6 +1083,26 @@ async fn effective_preview_matches_local_engine_and_resolves_tun_per_source() {
         let engine = manager.prepare_system(&s).unwrap();
         let actual: Value =
             serde_yaml::from_slice(&fs::read(engine.dir.join("system.yaml")).unwrap()).unwrap();
+        assert_eq!(actual["find-process-mode"], "always");
+        // 用真实隔离内核分别模拟全新默认值和升级保留的网络开关。DNS 以所选
+        // 来源为准，改变收藏、端口测速值、自动组参数不应触发重新启动。
+        let probe = manager.probe_endpoint(s.clone(), source).unwrap();
+        let cfg: Value =
+            serde_yaml::from_slice(&fs::read(probe.engine.dir.join("system.yaml")).unwrap())
+                .unwrap();
+        assert_eq!(cfg["find-process-mode"], "off");
+        assert_eq!(cfg["tcp-concurrent"], true);
+        assert_eq!(cfg["dns"], actual["dns"]);
+        assert!(cfg.get("sniffer").is_none());
+        let mut upgraded = s.clone();
+        upgraded.settings.network.sniff = true;
+        upgraded.settings.network.tcp_concurrent = true;
+        upgraded.settings.network.unified_delay = true;
+        upgraded.nodes[0].favorite = true;
+        upgraded.nodes[0].delay_ms = Some(87);
+        let warm = manager.probe_endpoint(upgraded, source).unwrap();
+        assert!(Arc::ptr_eq(&probe.engine, &warm.engine));
+        assert!(!s.settings.network.tcp_concurrent);
         assert!(actual["mixed-port"].as_u64().unwrap() > 0);
         assert_eq!(shown["mixed-port"], 0);
         assert!(shown.get("asset-revisions").is_none());
@@ -1113,6 +1151,7 @@ async fn effective_preview_matches_local_engine_and_resolves_tun_per_source() {
         drop(engine);
     }
     assert!(!manager.tun_active() && manager.system_endpoint().is_none());
+    drop(manager);
     fs::remove_dir_all(root).unwrap();
 }
 

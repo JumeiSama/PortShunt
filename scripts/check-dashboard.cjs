@@ -12,6 +12,8 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     const page=await browser.newPage({viewport:{width:1280,height:920},colorScheme:'dark',locale:'zh-CN'});
     const errors=[], calls=[],state=structuredClone(fixture.response('/api/state',{},'macos'));
     let failLan=true,firstOnly=false,failDelay=false;
+    let groupState={auto:'personal-0'}, holdChecks, failChecks=false;
+    const requests=()=>calls.filter(c=>/diagnostics\/(exit|services)/.test(c.key)).length;
     const ips=[{interface:'en0',ip:'192.168.1.24'},{interface:'en1',ip:'10.0.1.55'}];
     state.display={language:'zh-CN',dashboard:[]};
     state.tun.enabled=false;
@@ -42,6 +44,14 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
       if(key==='/window')return send({});
       if(key==='/api/state')return send(state);
       if(key.startsWith('/api/')&&b)calls.push({key,...b});
+      if(key==='/api/monitor' && b.action==='groups'){
+        if(!groupState)return r.fulfill({status:503,json:{error:'临时失去连接'}});
+        return send({active:true,source:'personal',groups:groupState,delays:{}});
+      }
+      if(['/api/diagnostics/exit','/api/diagnostics/services'].includes(key)){
+        if(holdChecks)await holdChecks;
+        if(failChecks)return r.fulfill({status:503,json:{error:'模拟断网'}});
+      }
       if(key==='/api/lan'){
         if(!b)return send(ips);
         if(failLan)return r.fulfill({status:400,json:{error:'模拟端口已占用'}});
@@ -113,11 +123,69 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     assert.equal(await page.locator('.quality-ticks').evaluate(el=>el.clientHeight),18);
     assert.ok(await page.locator('.quality-mark strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=35));
     await shot('检测深色',page.locator('.service-tile'));
-    assert.equal(await visibleText('.service-line:nth-child(4).uncertain span'),'TW · 需验证');
+    assert.equal(await visibleText('.service-line:nth-child(4).reachable span'),'TW');
+    assert.doesNotMatch(await page.innerHTML('#serviceResults'),/需验证|检测受阻|站点验证/);
     assert.equal(await visibleText('.service-line:nth-child(7).uncertain span'),'失败');
     assert.equal(await visibleText('.service-line:nth-child(8).reachable span'),'可达');
-    assert.deepEqual(await page.evaluate(()=>['超时','已限流','检测受阻','无法确认'].map(status=>serviceLabel('uncertain',status,''))),['超时','限流','需验证','待确认']);
+    assert.deepEqual(await page.evaluate(()=>['超时','已限流','无法确认'].map(status=>serviceLabel('uncertain',status,''))),['超时','限流','待确认']);
     assert.doesNotMatch(await visibleText('.service-tile'),/片目可见|入口可达|免登录|服务回显/);
+    // 首页切走再返回会立刻轮询。无关自动组改变、轮询报错及恢复均不能清空
+    // 卡片或发起新的外部检测。通过真实导航和请求计数同时验证。
+    const initial=requests();
+    assert.equal(initial,2);
+    for(const groups of [{auto:'personal-2'},null,{auto:'personal-1'}]){
+      groupState=groups;
+      await click('[data-view=system]');
+      await page.evaluate(()=>pollGroups());
+      await click('[data-view=dashboard]');
+      await page.evaluate(()=>pollGroups());
+      assert.equal(await visibleText('.quality-mark strong'),'70');
+      assert.equal(await page.locator('.service-line').count(),8);
+    }
+    await page.waitForTimeout(800);
+    assert.equal(requests(),initial);
+    // 刻意让刷新跨过切页，观察旧结果不闪空、重复进入不再发一批请求。
+    let resume;
+    holdChecks=new Promise(resolve=>{resume=resolve});
+    await click('#inspectExit');
+    await page.waitForFunction(()=>exitRequest && serviceRequest);
+    await click('[data-view=system]');
+    await click('[data-view=dashboard]');
+    assert.equal(await visibleText('.quality-mark strong'),'70');
+    assert.equal(await page.locator('.service-line').count(),8);
+    failChecks=true;
+    resume();
+    await page.waitForFunction(()=>!exitRequest && !serviceRequest);
+    assert.equal(requests(),initial+2);
+    assert.equal(await visibleText('.quality-mark strong'),'70');
+    assert.equal(await page.locator('.service-line').count(),8);
+    for(const id of ['#serviceNote','#exitNote'])assert.match(await visibleText(id),/保留上次结果/);
+    holdChecks=null;
+    failChecks=false;
+    await click('#inspectExit');
+    await page.waitForFunction(()=>!exitRequest && !serviceRequest && $('exitNote').hidden && $('serviceNote').hidden);
+    assert.equal(requests(),initial+4);
+    // 只有服务到期，IP 不重测，服务检测完成前旧结果继续显示。
+    await page.evaluate(()=>{nextServices=Date.now()-1;syncExitSelection(appState.catalog)});
+    await page.waitForFunction(()=>!serviceRequest && nextServices>Date.now());
+    assert.equal(requests(),initial+5);
+    assert.equal(calls.filter(c=>c.key.endsWith('/exit')).length,3);
+    // 切换到自动组再模拟其真实换线。空轮询保留旧值，确认换线后必须清空。
+    state.catalog.catchall='auto';
+    await refresh();
+    await wait('.service-line');
+    const afterRoute=requests();
+    groupState=null;
+    await page.evaluate(()=>pollGroups());
+    assert.equal(await visibleText('.quality-mark strong'),'70');
+    groupState={auto:'personal-2'};
+    await page.evaluate(()=>pollGroups());
+    assert.equal(await page.locator('.service-line').count(),0);
+    await wait('.service-line');
+    assert.equal(requests(),afterRoute+2);
+    state.catalog.catchall='asia';
+    await refresh();
+    await wait('.service-line');
     // 关闭时仍给出完整地址，不允许把任何固定端口插入系统地址栏。
     assert.equal(await visibleText('#dashIp'),ips[0].ip+':7890');
     assert.equal(await page.locator('#dashPort').count(),0);
@@ -287,7 +355,6 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     assert.match(await page.locator('#exitResult .exit-flag').evaluate(el=>getComputedStyle(el).backgroundImage),/svg\+xml/);
     assert.equal(calls.filter(c=>c.key.endsWith('/exit')).at(-1).scope,'local');
     // 离线以及关闭自动检测时，即使系统入口变化也不能发送网络检查。
-    const requests=()=>calls.filter(c=>/diagnostics\/(exit|services)/.test(c.key)).length;
     const before=requests();
     await page.selectOption('#exitScope','offline');
     state.systemProxy={nodeId:'personal-0',port:7890};
