@@ -147,23 +147,21 @@ function selectedEntry() {
 function checkedAt() {
   return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
 }
-// 标识随页面分发，避免在仪表盘打开或离线时向图标服务泄露检测目标。
-// 统一 24 单位画布和光学尺寸，只把本地静态路径放进 SVG，服务名仍按文本转义。
+// 八个标识用同一画布、线宽、端点与主题色重绘。仅内联本地静态路径，
+// 不向第三方图标服务器发请求，也不将接口返回的名字作为路径或 SVG 代码。
+const serviceSymbols=new Map([
+  ['Netflix','<path d="M5 21V3h3.5L19 21l-3.5-.6L5 3m3.5 6v11.4L5 21m14 0V3h-3.5v12"/>'],
+  ['Disney+','<path d="M3 7Q10 0 18 6M3 10C13 6 23 20 9 20 0 20 1 14 11 15M7 11v10M19 8v6m-3-3h6"/>'],
+  ['YouTube','<rect x="2" y="5" width="20" height="14" rx="4.5"/><path d="m10 9 5 3-5 3z"/>'],
+  ['TikTok','<path d="M13 3h3q.6 4.5 5 5v3.4a9 9 0 0 1-5-1.7v5.7a6.4 6.4 0 1 1-7.4-6.3v3.4a3 3 0 1 0 4.4 2.9Z"/>'],
+  ['ChatGPT',Array.from({length:6},(_,i)=>`<path d="M9 13.7V7.4a4.9 4.9 0 0 1 9.3-2.2l.3.7" transform="rotate(${i*60} 12 12)"/>`).join('')],
+  ['Claude',Array.from({length:6},(_,i)=>`<path d="M12 12 11 2.5M12 12l3.8-7.7" transform="rotate(${i*60} 12 12)"/>`).join('')],
+  ['Gemini','<path d="M12 2c1.3 5.8 4.2 8.7 10 10-5.8 1.3-8.7 4.2-10 10C10.7 16.2 7.8 13.3 2 12 7.8 10.7 10.7 7.8 12 2Z"/>'],
+  ['GitHub','<path d="M9 21v-3c-3.9 1.2-4.1-1.7-6-2.2M15 21v-2.8c0-1.2-.2-2-1-2.5 3.4-.4 6-1.6 6-6a5 5 0 0 0-1.5-3.6c.4-1.2.4-2.4.1-3.6-1.4 0-3 .9-4.1 1.6a13 13 0 0 0-5 0C8.4 3.4 6.8 2.5 5.4 2.5c-.3 1.2-.3 2.4.1 3.6A5 5 0 0 0 4 9.7c0 4.4 2.6 5.6 6 6-.8.5-1 1.3-1 2.5"/>']
+]);
 function serviceSymbol(name) {
-  const repeat=(path,count)=>Array.from({length:count},(_,i)=>`<path d="${path}" transform="rotate(${i*360/count} 12 12)"/>`).join('');
-  const logos={
-    Netflix:['#e50924','<path d="M5 22V2h4v19.5l-4 .5Zm10-.5V2h4v20z"/><path d="M5 2h4l10 20-4-.5z" fill="#ff334c"/>'],
-    'Disney+':['#3174eb','<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2 7Q10-2 19 6M2 10C13 6 23 20 9 20 0 20 1 14 11 15M7 11v10M19 8v6m-3-3h6"/>'],
-    YouTube:['#f42534','<rect x="1" y="4.5" width="22" height="15" rx="4.5"/><path d="m10 8 6 4-6 4z" fill="white"/>'],
-    TikTok:['var(--ink)','<path d="M13 2h4q.2 5 5 5.5v4Q19 11 17 9.6V16a7 7 0 1 1-8-7v4.3a2.9 2.9 0 1 0 4 2.7Z"/>'],
-    ChatGPT:['var(--green)','<g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round">'+repeat('M9 13.7V6.9a5.1 5.1 0 0 1 9.7-2.2L19 5.6',6)+'</g>'],
-    Claude:['#da7550','<g stroke="currentColor" stroke-width="2" stroke-linecap="round">'+repeat('M12 12 11 2M12 12l3.8-8.2',7)+'</g>'],
-    Gemini:['#4f84ff','<path d="M12 0C13.2 7 17 10.8 24 12 17 13.2 13.2 17 12 24 10.8 17 7 13.2 0 12 7 10.8 10.8 7 12 0Z"/><path d="M12 0C11 7 7 11 0 12c7 1 11 5 12 12-2-11 4-13 0-24" fill="#a686f4"/>'],
-    GitHub:['var(--ink)','<path d="M12 1a11 11 0 0 0-3.5 21.4v-2.7c-3.2.7-3.8-1.8-3.8-1.8-.5-1.1-1.4-1.4-1.2-1.7 1.7-.3 2.1 1.8 3.5 1.9l1.6-.2q.1-1 .8-1.5C5 16 3.5 12.5 5 9.1L6.1 8Q5.5 6.4 6.3 5q1.5 0 3 1.1 2.7-.7 5.4 0Q16.6 5 18 5q.5 1.4-.1 3c3.8 4.2.6 8-3.1 8.4q.9 1 .8 2.8v3.2A11 11 0 0 0 12 1"/>']
-  };
-  if(!Object.hasOwn(logos,name))return '';
-  const [color,paths]=logos[name];
-  return `<svg class="service-symbol" aria-hidden="true" viewBox="0 0 24 24" style="color:${color}" fill="currentColor">${paths}</svg>`;
+  const paths=serviceSymbols.get(name);
+  return paths?`<svg class="service-symbol" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`:'';
 }
 // 站点回显只说明该站看到的地区。即使能取得回显，挑战页也不能标绿。
 // 同理，正常入口没有返回地区时仍可报告可达，不能用通用 IP 查询替它填地区。
