@@ -70,7 +70,7 @@ const fixture = require('./site-fixture.cjs');
         write(body);
         return send({saved:true});
       }
-      if(live && ['/api/state','/api/rules','/api/subscriptions/document'].includes(key))return route.continue();
+      if(live && ['/api/state','/api/rules','/api/subscriptions/document','/api/settings/rules','/api/settings/port-rules'].includes(key))return route.continue();
       if(key==='/api/state')return send(state);
       if(key==='/api/rules' && plans.profiles.length) return send({source:state.catalog.source,custom:true,rules:['DOMAIN-SUFFIX,example.org,低抖动']});
       return send(fixture.response(key, body));
@@ -212,6 +212,42 @@ const fixture = require('./site-fixture.cjs');
     assert.equal(await page.locator('.rs-rule input').inputValue(),'example.org');
     await action('delete').click();await field('routingDiscard').click();
     await field('routingStudio').waitFor({state:'hidden'});
+    if (live) {
+      // 在 Rust 测试创建的随机回环服务上走一次真实提交，避免模拟响应与
+      // serde 请求格式各自正确，连在一起却无法提交。该实例不接管系统网络。
+      const add = async (value,action) => {
+        await field('addRule').click();
+        const row=page.locator('#ruleRows .rule-row').last();
+        await row.locator('input').fill(value);
+        await row.locator('[data-field=action]').selectOption(action);
+        return row;
+      };
+      const submit = async () => {
+        const done=page.waitForResponse(r=>r.url()===origin+'/api/settings/rules');
+        await page.click('#rulesForm [type=submit]');
+        const response=await done;
+        assert.ok(response.ok(),await response.text());
+        await page.waitForFunction(()=>!savingRules);
+      };
+      await add('first.example','drop');
+      const sync=await add('second.example','reject');
+      await sync.locator('[data-sync-port]').click();
+      await sync.locator('[data-move="-1"]').click();
+      await submit();
+      const read=()=>page.evaluate(async()=>{
+        const state=await api('/state');
+        return [state.settings.rules,state.portRules].map(rows=>rows.map(r=>[r.value,r.action]));
+      });
+      const first=['first.example','drop'], second=['second.example','reject'];
+      assert.deepEqual(await read(),[[second,first],[second]]);
+      await page.click('#savedRuleList summary');
+      await page.locator('#savedRuleRows [data-sync-port]').first().click();
+      await submit();
+      assert.deepEqual(await read(),[[second,first],[second]]);
+      await page.locator('#savedRuleRows [data-move="0"]').first().click();
+      await submit();
+      assert.deepEqual(await read(),[[first],[second]]);
+    }
     assert.deepEqual(errors,[]);
     console.log('Routing editor passed: profiles, nested groups, rules, loop blocking, hop tests, fixed candidates, 513 nodes, 3 widths.',live?'Live API.':'Offline fixture.');
   } catch (error) {
