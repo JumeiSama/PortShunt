@@ -2,7 +2,7 @@
 
 [English quick checks](#english-quick-checks) · [安装包](#安装包与系统集成) · [导入与覆写](#订阅与配置) · [端口和分流](#固定端口与分流) · [诊断与恢复](#诊断与恢复)
 
-PortShunt 1.0.13 只内置 **mihomo**。它从订阅读取节点、代理组、规则和集合，由应用生成监听、控制和网卡配置。系统代理与 TUN 共用规则，固定端口分别绑定节点。只为两个应用分配独立出口时，在应用中填入各自的 HTTP 或 SOCKS5 端口即可。
+PortShunt 1.0.14 只内置 **mihomo**。它从订阅读取节点、代理组、规则和集合，由应用生成监听、控制和网卡配置。系统代理与 TUN 共用规则，固定端口分别绑定节点。只为两个应用分配独立出口时，在应用中填入各自的 HTTP 或 SOCKS5 端口即可。
 
 ## 安装包与系统集成
 
@@ -27,6 +27,7 @@ PortShunt 1.0.13 只内置 **mihomo**。它从订阅读取节点、代理组、�
 | 场景 | 支持的操作 | 需要注意 |
 | --- | --- | --- |
 | 导入与分享 | Clash YAML、Base64、订阅链接、本地文件和附件。支持 VMess、VLESS、Shadowsocks、Trojan、Hysteria2 分享链接 | 二维码图片和 `portshunt://import` 链接先进入待确认表单。订阅二维码含完整链接和访问凭据，只向可信设备展示 |
+| Shadowsocks 入口 | 无插件或使用 `obfs` 时，系统代理、固定端口和测速按入口域名使用当前订阅的精确 `hosts` 别名 | 只处理域名到域名的映射。禁用 DNS 或 `use-hosts` 时跳过。通配符、IP 地址、冲突和循环映射保留原入口 |
 | VLESS XHTTP | mihomo 原生处理。分享链接识别 `type=xhttp` 和 `type=splithttp`，可保留路径、主机、模式、TLS 或 REALITY 等参数 | 已移除 Xray。升级和恢复备份时转换可识别的旧节点。参数缺失时原端口保留并拒绝转发，需重新导入并核对绑定。[迁移步骤](https://portshunt.luxsylva.tech/multiportproxy/#xhttp) |
 | 下载路线 | 每条订阅单独保存直连、仅用代理或跟随系统，手动和定时刷新沿用该选择 | 只影响主链接。仅用代理需要匹配的 HTTP(S) 代理。直连仍可能经过系统级 TUN 或 VPN |
 | 代理集合 | `http`、`file`、`inline`，支持 `use`、`include-all*`、过滤、重命名、部分参数覆写和健康检查 | 由应用展开为节点，远程集合需可直连或有可用缓存。部分正则扩展和 provider 参数不支持 |
@@ -48,7 +49,7 @@ PortShunt 1.0.13 只内置 **mihomo**。它从订阅读取节点、代理组、�
 | --- | --- | --- |
 | [独立端口](https://portshunt.luxsylva.tech/browser-proxy/) | 跨订阅选节点，每个本地端口可用 HTTP 和 SOCKS5。支持备注、标签、保留端口换绑、TXT、CSV、HTTP 和 SOCKS5 导出 | 节点消失或账号身份不明时，保留原号码并拒绝转发。端口号不同也可能共用公网 IP |
 | [端口模板](https://portshunt.luxsylva.tech/browser-proxy/#templates) | 最多 64 份命名组合。应用前对照端口、出口、前置和候选，可应用并启动 | 保存和应用范围为全部已选端口。模板不复制代理凭据，不能接管待重绑端口，访问策略和配额按端口号保留 |
-| 系统出口共享 | 仪表盘「局域网代理」与本机系统代理共用端口，默认 `7890`。支持 HTTP 和 SOCKS5 的 TCP 连接 | 只监听所选私网 IPv4，无需密码。请仅在可信网络开启。可在应用设置修改端口 |
+| 系统出口共享 | 仪表盘「局域网代理」与本机系统代理共用端口，默认 `7890`。支持 HTTP 和 SOCKS5 的 TCP 连接 | Windows 优先推荐默认路由对应的地址。只监听所选私网 IPv4，无需密码。请仅在可信网络开启。可在应用设置修改端口 |
 | [固定端口的局域网访问](https://portshunt.luxsylva.tech/browser-proxy/#lan) | 全局默认关闭。各端口可跟随全局、仅本机、仅允许列表中的设备。每端口最多 64 条 IPv4 地址或 CIDR | 局域网可要求 HTTP Basic 或 SOCKS5 用户名密码认证。凭据传输未经加密，只在可信网络中使用。启用认证时远端 UDP 不可用，本机回环免认证 |
 | [流量配额](https://portshunt.luxsylva.tech/browser-proxy/#quota) | 按端口累计 TCP 和 UDP 双向用量，可设置预警比例和每日、每月或手动重置，达到上限停止转发 | `0` 表示不限。按本地时间重置，异常退出可能多计最多 1 MiB。保存或移除策略会断开该端口已有连接 |
 | [跨订阅组](https://portshunt.luxsylva.tech/clash-multiple-nodes/#groups) | 自定义配置可组合多个订阅和手动节点。支持手选、按来源和名称正则动态筛选、嵌套、自动测速、故障转移和负载均衡 | 每份配置有独立规则。手选成员失效时拒绝该组请求，需重新选择。动态成员随来源更新 |
