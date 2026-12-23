@@ -13,6 +13,7 @@
 #include <netioapi.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <cstring>
 
 namespace {
 // GetIpForwardTable2 的结果必须由 IP Helper 释放，不可通过 delete / free 回收。
@@ -38,6 +39,45 @@ extern "C" DWORD portshunt_route_v4(DWORD target, WCHAR *alias, DWORD length) no
     status = ConvertInterfaceIndexToLuid(index, &luid);
     if (status != NO_ERROR) return status;
     return ConvertInterfaceLuidToAlias(&luid, alias, length);
+}
+
+// C++14。首页需要知道每个候选接口实际能否出网、Windows 会使用哪个源地址。
+// 0 表示已断开，1 仅供手选，2 为无网关的本地物理网络，3 和 4 均有活动默认路由。
+// 不用名称猜测网卡类型，用户重命名或 Hyper-V 接管了真实网卡时仍以系统路由为准。
+extern "C" DWORD portshunt_lan_v4(const WCHAR *alias, DWORD *source, ULONGLONG *cost) noexcept {
+    NET_LUID luid = {};
+    if (ConvertInterfaceAliasToLuid(alias, &luid) != NO_ERROR) return 1;
+    MIB_IPINTERFACE_ROW link = {};
+    link.Family = AF_INET;
+    link.InterfaceLuid = luid;
+    if (GetIpInterfaceEntry(&link) != NO_ERROR) return 1;
+    if (!link.Connected || luid.Info.IfType == IF_TYPE_SOFTWARE_LOOPBACK ||
+        luid.Info.IfType == IF_TYPE_TUNNEL) return 0;
+
+    // 按接口查询保留的文档地址，仅查系统路由表，不发送网络包。只接受 /0，
+    // 防止 TUN 的两个 /1 或 VPN 的特定网段覆盖 Wi-Fi / 有线网的实际出口。
+    SOCKADDR_INET destination = {}, local = {};
+    destination.Ipv4.sin_family = AF_INET;
+    const unsigned char target[] = {192, 0, 2, 1};
+    std::memcpy(&destination.Ipv4.sin_addr, target, sizeof(target));
+    MIB_IPFORWARD_ROW2 route = {};
+    if (!link.DisableDefaultRoutes &&
+        GetBestRoute2(&luid, 0, nullptr, &destination, 0, &route, &local) == NO_ERROR &&
+        route.DestinationPrefix.PrefixLength == 0 && !route.Loopback &&
+        (route.Immortal || route.ValidLifetime) && local.si_family == AF_INET) {
+        // 单块网卡可以有多个 IP。保留网络字节序回传，避免按 IPv4 字典序猜测主地址。
+        *source = local.Ipv4.sin_addr.s_addr;
+        *cost = static_cast<ULONGLONG>(route.Metric) + link.Metric;
+        // 多块网卡代价相同时，让 Windows 决定首选出口。仅用它打破同分，
+        // 这样 VPN 接管的 /1 路由就不会让下方的物理网卡失去推荐资格。
+        DWORD best = 0;
+        return GetBestInterface(destination.Ipv4.sin_addr.s_addr, &best) == NO_ERROR &&
+               best == route.InterfaceIndex ? 4 : 3;
+    }
+    MIB_IF_ROW2 adapter = {};
+    adapter.InterfaceLuid = luid;
+    return GetIfEntry2(&adapter) == NO_ERROR &&
+           adapter.InterfaceAndOperStatusFlags.HardwareInterface ? 2 : 1;
 }
 
 // TUN 已接管时最优路由应该命中 PortShunt。要找普通内核应绑定的物理出口，

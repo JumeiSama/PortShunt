@@ -1,6 +1,6 @@
 //! 节点延迟走独立的测量内核，不干扰运行中的代理。
 use super::*;
-use crate::jobs::public_target;
+use crate::jobs::{ProbeWindow, public_target};
 use crate::profile::Catalog;
 use url::Url;
 
@@ -13,43 +13,6 @@ pub(super) struct Delay {
     group: Option<String>,
 }
 
-// WebView 的 HTTP/1.1 连接池通常只有少数并行槽位。让一个请求承载整轮结果，
-// 每轮只创建一次配置快照和测速内核。先控制同时拨号的数量，避免冷启动时
-// 一次挤入大量 DNS、TLS 和上游连接，让同一接入点上的线路互相拖慢。
-const START_IN_FLIGHT: usize = 8;
-const MAX_IN_FLIGHT: usize = 24;
-
-struct ProbeWindow {
-    limit: usize,
-    completed: usize,
-    quick: usize,
-}
-impl ProbeWindow {
-    fn new() -> Self {
-        Self {
-            limit: START_IN_FLIGHT,
-            completed: 0,
-            quick: 0,
-        }
-    }
-
-    // 窗口只影响下一批入队，不改变已记录的时间，不因一条坏线路惩罚所有节点。
-    // 以首连（含握手）判断当前负载，避免第二次 HEAD 很快时继续放大拨号压力。
-    fn observe(&mut self, first_ms: Option<u64>) {
-        self.completed += 1;
-        self.quick += usize::from(first_ms.is_some_and(|ms| ms <= 1500));
-        if self.completed < START_IN_FLIGHT {
-            return;
-        }
-        if self.quick * 4 >= self.completed * 3 {
-            self.limit = (self.limit + 4).min(MAX_IN_FLIGHT);
-        } else if self.quick * 2 < self.completed {
-            self.limit = (self.limit / 2).max(START_IN_FLIGHT);
-        }
-        self.completed = 0;
-        self.quick = 0;
-    }
-}
 #[derive(Deserialize)]
 pub(super) struct Batch {
     source: String,
@@ -128,7 +91,7 @@ async fn prepare(
         }
         let access = context
             .cores
-            .probe_endpoint(state, &request.source)
+            .probe_catalog(state, &catalog)
             .map_err(ApiError::bad_request)?;
         Ok((access, plans))
     })
@@ -238,7 +201,10 @@ pub(super) async fn delays(
                         let mut data = run_one(&context, &ep, plan)
                             .await
                             .unwrap_or_else(|error| json!({"error":error.message}));
-                        let first = data["firstDelayMs"].as_u64();
+                        // 回退读数也是实际首连。把它当失败会让大量主动关连接的目标无端降速。
+                        let first = data["firstDelayMs"]
+                            .as_u64()
+                            .or_else(|| data["delay"].as_u64());
                         // 同一目标只拨号一次，返回所有原始索引。慢节点不阻塞先完成的结果。
                         let mut lines = String::new();
                         for index in indices {
@@ -269,33 +235,6 @@ pub(super) async fn delays(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn probe_window_ramps_up_and_backs_off_in_bounded_steps() {
-        let mut window = ProbeWindow::new();
-        assert_eq!(window.limit, 8);
-        for _ in 0..64 {
-            window.observe(Some(300));
-        }
-        assert_eq!(window.limit, 24);
-        for first in [
-            None,
-            None,
-            None,
-            Some(2000),
-            Some(2400),
-            Some(1),
-            Some(50),
-            Some(250),
-        ] {
-            window.observe(first);
-        }
-        assert_eq!(window.limit, 12);
-        for _ in 0..32 {
-            window.observe(None);
-        }
-        assert_eq!(window.limit, 8);
-    }
-
     // 本机模拟一个 HTTP 上游，真实内核只与它通信。读取隧道内的请求行，验证自定义
     // 路径与查询字符串保持原样，并确认没有启用系统代理或为候选节点分配固定端口。
     #[cfg(all(
@@ -462,8 +401,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    // 用 48 个独立回环上游穿过真实内核。第一批八个 CONNECT 到齐后才响应，
-    // 留一个慢节点到最后，验证扩窗、重复节点合并和流式结果的原始索引。
+    // 用 48 个独立回环上游穿过真实内核。前 32 个 CONNECT 到齐后才响应，
+    // 留一个慢节点到最后，验证首批并发、重复节点合并和流式结果的原始索引。
     #[cfg(all(
         any(windows, target_os = "macos", target_os = "linux"),
         not(feature = "signed-helpers")
@@ -478,7 +417,7 @@ mod tests {
             store: store.clone(),
             cores: CoreManager::new(store.clone()),
         };
-        let barrier = Arc::new(tokio::sync::Barrier::new(8));
+        let barrier = Arc::new(tokio::sync::Barrier::new(32));
         let gate = Arc::new(tokio::sync::Notify::new());
         let resume = Arc::new(tokio::sync::Notify::new());
         let reused = Arc::new(tokio::sync::Notify::new());
@@ -506,7 +445,7 @@ mod tests {
                     }
                     let reply = if step == 0 {
                         assert!(first.starts_with("CONNECT example.org:80 "));
-                        if pos < 8 {
+                        if pos < 32 {
                             ready.wait().await;
                         }
                         if pos == 0 {

@@ -341,6 +341,7 @@ pub fn load(root: &Path, sub: &Subscription, record: &str) -> Result<Snapshot, S
         node.id = new_id();
         node.subscription_id = Some(sub.id.clone());
     }
+    crate::dns::restore_node_aliases(&snapshot.profile.template, &sub.id, &mut snapshot.nodes);
     Ok(snapshot)
 }
 

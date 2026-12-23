@@ -48,6 +48,31 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       assert.equal(await page.innerText('[data-node=personal-0] .port-delay'),'92 ms');
       assert.match(await page.getAttribute('[data-node=personal-0] .port-delay','title'),language==='en'?/First 5844 ms/:/首连 5844 ms/);
       assert.match(await page.innerText('[data-node=office-1] .port-delay'),language==='en'?/First only/:/仅首连/);
+      // 第一条应在第二条仍被网络阻塞时出现。第二行故意带旧端口，不能覆盖现有读数。
+      await page.evaluate(()=>{
+        const realFetch=window.fetch;
+        window.fetch=(url,options)=>{
+          if(url!=='/api/test')return realFetch(url,options);
+          if(options.headers.Accept!=='application/x-ndjson')throw Error('expected NDJSON');
+          const stream=new ReadableStream({start(controller){
+            const send=row=>controller.enqueue(new TextEncoder().encode(JSON.stringify(row)+'\n'));
+            send({id:'personal-0',port:20001,delayMs:47,firstDelayMs:208,success:true});
+            send({id:'office-1',port:30002,delayMs:19,firstDelayMs:80,success:true});
+            window.finishPorts=()=>{
+              send({done:true,count:2});
+              controller.close();
+              window.fetch=realFetch;
+            };
+          }});
+          return Promise.resolve(new Response(stream,{headers:{'Content-Type':'application/x-ndjson'}}));
+        };
+      });
+      await page.click('#testButton + .press button, #testButton:visible');
+      await page.waitForFunction(()=>$('testButton').disabled &&
+        document.querySelector('[data-node=personal-0] .port-delay').textContent==='47 ms',null,{timeout:5000});
+      assert.match(await page.innerText('[data-node=office-1] .port-delay'),language==='en'?/First only/:/仅首连/);
+      await page.evaluate(()=>window.finishPorts());
+      await page.waitForFunction(()=>!$('testButton').disabled);
       for (const [width,font] of [[920,14],[1024,18],[1051,12],[1191,14],[1280,14],[1440,18]]) {
         await page.setViewportSize({width,height:840});
         const violations = await page.evaluate(async size => {

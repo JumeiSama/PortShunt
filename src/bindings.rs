@@ -26,6 +26,15 @@ fn key(n: &ProxyNode, pass: Match) -> Vec<u8> {
     let mut proxy = n.proxy.clone();
     if let Some(obj) = proxy.as_object_mut() {
         obj.remove("name");
+        // 订阅可轮换同一 SS 入口域名的 hosts 别名。只在匹配固定端口归属时使用
+        // 原始 server，保留账号、端口、插件等完整比较。实际拨号仍使用更新后的地址。
+        if n.subscription_id.is_some()
+            && n.protocol == "ss"
+            && obj.get("type").is_some_and(|v| v == "ss")
+            && let Some(server) = obj.get_mut("server").filter(|v| v.is_string())
+        {
+            *server = json!(n.server);
+        }
         // 0.8.x 重启时可能移除了 flow: null。只在比较时归一化可选空值，
         // 不改写原生 YAML，也不能忽略任何实际指定的流控或账号。
         if matches!(n.protocol.as_str(), "vless" | "vless-xhttp")
@@ -90,7 +99,8 @@ pub(super) fn reconcile(previous: Vec<ProxyNode>, fresh: &mut [ProxyNode]) -> Ve
                 new.id = old.id.clone();
                 new.enabled = old.enabled;
                 new.local_port = old.local_port;
-                if matches!(pass, Match::Rotation) {
+                // 入口变化后原端口可以继续用，之前测得的延迟已经不能代表新链路。
+                if matches!(pass, Match::Rotation) || old.proxy["server"] != new.proxy["server"] {
                     new.clear_delay();
                 } else {
                     new.delay_ms = old.delay_ms;
@@ -162,6 +172,41 @@ mod tests {
                 assert_eq!(reconcile(loaded.nodes.clone(), &mut changed).len(), 1);
                 assert!(!changed[0].enabled);
             }
+        }
+    }
+
+    #[test]
+    fn refreshed_ss_alias_preserves_the_binding_but_not_the_old_latency() {
+        let import = |alias: &str| {
+            let mut nodes = crate::parser::parse_import(
+                "proxies: [{name: A, type: ss, server: edge.example, port: 443, cipher: aes-128-gcm, password: fixture}]",
+                Some("sub".into()),
+            ).unwrap();
+            crate::dns::apply_node_aliases(&json!({"hosts":{"edge.example":alias}}), &mut nodes);
+            nodes
+        };
+        let mut old = import("first.example");
+        old[0].enabled = true;
+        old[0].favorite = true;
+        old[0].local_port = 21001;
+        old[0].delay_ms = Some(45);
+        old[0].first_delay_ms = Some(175);
+        let mut new = import("second.example");
+        assert!(reconcile(old.clone(), &mut new).is_empty());
+        assert_eq!(old[0].id, new[0].id);
+        assert!(new[0].enabled && new[0].favorite);
+        assert_eq!(new[0].local_port, 21001);
+        assert_eq!(new[0].proxy["server"], "second.example");
+        assert_eq!((new[0].delay_ms, new[0].first_delay_ms), (None, None));
+        for field in ["password", "server"] {
+            let mut changed = import("second.example");
+            if field == "server" {
+                changed[0].server = "other.example".into();
+            } else {
+                changed[0].proxy["password"] = json!("other-account");
+            }
+            assert_eq!(reconcile(old.clone(), &mut changed).len(), 1);
+            assert!(!changed[0].enabled);
         }
     }
 

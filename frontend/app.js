@@ -138,7 +138,8 @@ document.querySelectorAll("[data-goto]").forEach((button) => button.addEventList
 // 网卡可能在睡眠、换 Wi-Fi 后改变。只在相关页面随状态轮询读取，不把地址写进配置或备份。
 let readingLan = false;
 async function refreshLan() {
-  if (readingLan || !document.querySelector("#view-nodes.active, #view-dashboard.active")) return;
+  if (readingLan || !($("view-dashboard").classList.contains("active") ||
+    ($("addressPicker") && $("view-nodes").classList.contains("active")))) return;
   readingLan = true;
   let entries = [], error = "";
   try { entries = await api("/lan"); }
@@ -146,7 +147,9 @@ async function refreshLan() {
   finally { readingLan = false; }
 
   syncDashboardLan(entries, error);
-  const select = $("addressHost"), previous = select.value;
+  const select = $("addressHost");
+  if (!select) return;
+  const previous = select.value;
   const choices = [["127.0.0.1", "本机 · 127.0.0.1"]];
   if (appState.settings.allowLan) {
     for (const item of entries) choices.push([item.ip, item.interface + " · " + item.ip]);
@@ -157,6 +160,8 @@ async function refreshLan() {
   if (previous !== select.value) renderNodes();
 }
 $("addressHost").onchange = () => renderNodes();
+// 表格和导出必须使用同一主机。首页的局域网入口与固定端口的监听权限相互独立。
+function portAddressHost() { return $("addressHost")?.value || "127.0.0.1"; }
 function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
 // 部分节点允许自动切到别的订阅。用当前出口的到期时间解释实测失败，
 // 不凭日期跳过网络请求，也不把一条仍能收到 204 的线路误判为失效。
@@ -205,7 +210,7 @@ function portDelay(node) {
 function nodeRow(node, selectable) {
   const id = escapeHtml(node.id);
   // 选择网卡只影响允许共享的端口，不能给单独设为“仅本机”的端口展示局域网地址。
-  const host = node.lanAllowed===false ? "127.0.0.1" : $("addressHost").value;
+  const host = node.lanAllowed===false ? "127.0.0.1" : portAddressHost();
   const address = node.localPort ? `<button class="copy-address" data-copy="${escapeHtml(addressFor(node, host))}" title="复制代理地址">${escapeHtml(addressFor(node, host))} ⧉</button>` : "<span class=muted>未分配</span>";
   const fixed=selectable && scope==="selected";
   const health=fixedStatus(node);
@@ -808,12 +813,37 @@ $("deleteSelected").addEventListener("click", async () => {
 });
 $("searchNodes").addEventListener("input", () => renderNodes());
 
+async function testFixedPorts() {
+  const original=new Map(appState.nodes.filter(n=>n.listening).map(n=>[n.id,routeIdentity(n)]));
+  const results=[];
+  let end;
+  await readTestResults('/test',{},row=>{
+    if (row.done) {end=row;return;}
+    // 兼容返回整批 JSON 的旧后端。每个流式样本只更新自己的延迟格，避免几百个
+    // 端口反复重建整张表；换绑或停用的端口只接受结束时重新读取到的状态。
+    if (Array.isArray(row.results)) {results.push(...row.results);end={count:results.length};return;}
+    results.push(row);
+    const node=appState.nodes.find(n=>n.id===row.id && n.localPort===row.port && n.listening);
+    if (!node || routeIdentity(node)!==original.get(row.id)) return;
+    node.delayMs=row.delayMs;
+    node.firstDelayMs=row.firstDelayMs;
+    const cell=$("nodeRows").querySelector(`tr[data-node="${CSS.escape(node.id)}"] td:last-child`);
+    if (cell) {
+      cell.outerHTML=portDelay(node);
+      lastNodeMarkup=null;
+    }
+  });
+  if (end?.error) throw Error(end.error);
+  if (end?.count!==results.length) throw Error("测速任务中断");
+  return {results};
+}
+
 $("testButton").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
   syncDashboardSwitches();
   try {
-    const result = await api("/test", { method: "POST", body: {} });
+    const result = await testFixedPorts();
     const failed = result.results.filter((item) => !item.success).length;
     const firstFailure = result.results.find((item) => !item.success);
     const summary = `连接测试完成，成功 ${result.results.length - failed} 个，失败 ${failed} 个`;
@@ -824,7 +854,7 @@ $("testButton").addEventListener("click", async (event) => {
     }).length;
     const detail=expired ? `${expired} 个出口的订阅已到期，请刷新订阅或更换节点` : firstFailure?.error;
     notify(detail ? `${summary}。${detail}` : summary);
-  } catch (error) { notify(error.message); }
+  } catch (error) { notify(error.message); void refresh(); }
   finally { button.disabled = false; syncDashboardSwitches(); }
 });
 

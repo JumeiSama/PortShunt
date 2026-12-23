@@ -2,18 +2,27 @@
 // 局域网入口与系统代理共用端口和当前线路。下面的固定端口有独立的共享策略，
 // 分配、筛选或重启节点都不能影响这里显示和复制的地址。
 let dashHost='', lanSaving=false, portMarkup, lanError='';
+let manualHost='', defaultHost='';
 const dashNetwork=$('dashNetwork'), dashList=$('dashboardRows');
 function syncDashboardLan(entries, error) {
-  updateOptions(dashNetwork,entries.map(({interface:label,ip})=>[ip,label]));
-  dashNetwork.hidden=entries.length<2;
+  const choices=entries.map(({interface:label,ip})=>[ip,label]);
+  const recommended=entries.find(item=>!item.manualOnly)?.ip || '';
+  // Windows 即使旧地址还在，也要在系统默认路由改变时跟随新出口。普通轮询保留用户
+  // 手选的网卡；已开启共享时始终以实际监听为准，绝不能自动在新网络上开放端口。
+  if ((appState.platform==='windows' && recommended!==defaultHost) ||
+      !entries.some(item=>item.ip===manualHost)) manualHost='';
+  defaultHost=recommended;
+  if (entries.length && !recommended) choices.unshift(['','局域网网卡']);
+  updateOptions(dashNetwork,choices);
+  dashNetwork.hidden=choices.length<2;
   const active=appState.systemEntry?.lanIp;
-  if(active && entries.some(item=>item.ip===active)) dashNetwork.value=active;
+  dashNetwork.value=active || manualHost || recommended;
   dashHost=dashNetwork.value;
   lanError=error;
   syncLanAddress();
 }
 dashNetwork.onchange=()=>{
-  dashHost=dashNetwork.value;
+  manualHost=dashHost=dashNetwork.value;
   syncLanAddress();
 };
 

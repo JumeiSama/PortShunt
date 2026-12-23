@@ -584,18 +584,30 @@ impl CoreManager {
     // 没有运行中的入口也能测速。配置只包含当前来源的候选节点，不导入定时探测组，
     // 不通过系统网络设置，不写入端口表。串行创建避免同一批请求各启动一份内核。
     pub fn probe_endpoint(&self, mut state: AppState, source: &str) -> Result<ProbeAccess, String> {
-        let _guard = self.lifecycle.lock().unwrap();
-        let mut probes = self.probes.lock().unwrap();
         state.selection.mode = Mode::Global;
         state.selection.source = source.to_owned();
         let catalog = Catalog::new(&state);
-        if catalog.source != source || catalog.issue.is_some() {
+        if catalog.source != source {
             return Err("测速来源已失效，请重新选择".into());
         }
+        self.probe_catalog(state, &catalog)
+    }
+
+    // 批量和单节点入口已用同一快照生成过目录。复用该目录，省去重复展开上千条
+    // 订阅规则的时间，且校验目标与启动内核使用同一组出口。
+    pub(crate) fn probe_catalog(
+        &self,
+        mut state: AppState,
+        catalog: &Catalog,
+    ) -> Result<ProbeAccess, String> {
+        if catalog.issue.is_some() {
+            return Err("测速来源已失效，请重新选择".into());
+        }
+        state.selection.mode = Mode::Global;
         // 下方会清除订阅，先取出用户实际配置的 DNS、分域解析及 IP 协议族。
         // 仅修改测速快照。新装和升级都走同一条拨号路径，多个解析地址可并行建连，
         // 旧配置中的嗅探和自动组计时开关不参与手动 HEAD，也不改写日常流量的设置。
-        let mut network = crate::profile_patch::effective_network(&state, source)?;
+        let mut network = crate::profile_patch::effective_network(&state, &catalog.source)?;
         network.tcp_concurrent = true;
         network.sniff = false;
         network.unified_delay = false;
@@ -619,6 +631,8 @@ impl CoreManager {
         state.selection.source = "manual".into();
         state.selection.choices.clear();
         state.subscriptions.clear();
+        let _guard = self.lifecycle.lock().unwrap();
+        let mut probes = self.probes.lock().unwrap();
         let uplink = self.uplink.lock().unwrap().clone();
         // 固定端口的上次测速、收藏和本地端口号都不参与本次拨号。只以节点身份、
         // 实际代理配置和中转关系判定是否需要重新启动，避免丢失热 DNS 缓存。
@@ -842,7 +856,10 @@ impl CoreManager {
             if start.elapsed() > START_TIMEOUT {
                 return Err("系统代理启动超时，已保留原线路".into());
             }
-            thread::sleep(Duration::from_millis(50));
+            // 冷启动常在几十毫秒内就绪。首轮缩短检查间隔，慢机器仍按原频率等待，
+            // 不缩短 Windows 安全软件扫描时所需的启动预算。
+            let early = probe_secret.is_some() && start.elapsed() < Duration::from_millis(100);
+            thread::sleep(Duration::from_millis(if early { 10 } else { 50 }));
         }
     }
     fn activate_proxy(&self, state: &AppState, port: u16) -> Result<(), String> {

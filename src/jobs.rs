@@ -12,6 +12,41 @@ pub(crate) const DEFAULT_TARGET: &str = "https://www.gstatic.com/generate_204";
 
 const PROBE_BUDGET: Duration = Duration::from_secs(8);
 
+// 手动测速与 FlClash 的任务池采用同样的 32 路上限，首批无需等待前 8 个节点
+// 返回再逐档扩容。反馈只调整后续入队数量，慢网仍可退回 8 路，不截断在途请求。
+pub(crate) struct ProbeWindow {
+    pub limit: usize,
+    completed: usize,
+    quick: usize,
+}
+impl ProbeWindow {
+    const MAX: usize = 32;
+    const MIN: usize = 8;
+    pub fn new() -> Self {
+        Self {
+            limit: Self::MAX,
+            completed: 0,
+            quick: 0,
+        }
+    }
+
+    pub fn observe(&mut self, first_ms: Option<u64>) {
+        self.completed += 1;
+        self.quick += usize::from(first_ms.is_some_and(|ms| ms <= 1500));
+        // 按首连判断拥塞，不用排队时间或第二次请求的低延迟放大拨号压力。
+        if self.completed < 8 {
+            return;
+        }
+        if self.quick * 4 >= self.completed * 3 {
+            self.limit = (self.limit + 8).min(Self::MAX);
+        } else if self.quick * 2 < self.completed {
+            self.limit = (self.limit / 2).max(Self::MIN);
+        }
+        self.completed = 0;
+        self.quick = 0;
+    }
+}
+
 // 订阅提供的组地址和用户手动输入的地址采用同一规则。导入时忽略不可用的
 // 可选组地址，避免一个组的错误配置阻止其余所有分组测速。
 pub(crate) fn public_target(input: &str) -> Result<Url, &'static str> {
@@ -102,7 +137,11 @@ async fn measure_proxy(
     budget: Duration,
     policy: ResponsePolicy,
 ) -> Result<Latency, String> {
+    // Concord 的 URL 测试用 HTTP/1.1 顺序发送两次 HEAD。这里也固定协议，
+    // 避免目标支持 HTTP/2 时，连接协商与复用方式不同而影响两端读数的可比性。
     let client = reqwest::Client::builder()
+        .http1_only()
+        .http1_title_case_headers()
         .no_proxy()
         .proxy(proxy)
         .user_agent("Go-http-client/1.1")
@@ -253,6 +292,16 @@ pub(crate) fn same_path(
 }
 
 pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
+    test_ports(context, true, |_| {}).await
+}
+
+// 主动测试可逐行推送；后台定时任务仍限制在 6 路，避免与用户的日常连接争用带宽。
+// 从固定端口实际拨号，继续执行该入口的规则、认证、配额与严格的 204 校验。
+pub(crate) async fn test_ports(
+    context: &AppContext,
+    manual: bool,
+    mut progress: impl FnMut(&Value),
+) -> Result<Vec<Value>, String> {
     let _guard = context
         .cores
         .testing
@@ -271,12 +320,13 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
     };
     let mut tasks = JoinSet::new();
     let mut results = Vec::new();
+    let mut window = ProbeWindow::new();
     loop {
         // 大订阅分批并发，避免同时发出几百个连接。服务切换后丢弃迟到的测量值。
         if context.cores.generation.load(Ordering::SeqCst) != generation {
             return Err("代理服务发生变化，测速已取消".into());
         }
-        while tasks.len() < 6 {
+        while tasks.len() < if manual { window.limit } else { 6 } {
             let Some(target) = nodes.next() else {
                 break;
             };
@@ -292,6 +342,12 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
         };
         let (measurement, result) = done.map_err(|e| e.to_string())?;
         let node = &snapshot.nodes[measurement.index];
+        window.observe(
+            result
+                .as_ref()
+                .ok()
+                .map(|sample| sample.first_ms.unwrap_or(sample.ms)),
+        );
         let (delay, first, error) = match result {
             Ok(sample) => (sample.ms as i64, sample.first_ms, None),
             Err(err) => (-1, None, Some(err)),
@@ -323,7 +379,10 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
             }
             state.nodes[index].delay_ms = Some(delay);
             state.nodes[index].first_delay_ms = first;
-            results.push(json!({"id":node.id,"name":node.name,"success":error.is_none(),"delayMs":delay,"firstDelayMs":first,"error":error}));
+            let row = json!({"id":node.id,"name":node.name,"port":node.local_port,"success":error.is_none(),"delayMs":delay,"firstDelayMs":first,"error":error});
+            drop(state);
+            progress(&row);
+            results.push(row);
         }
     }
     if results.is_empty() {
@@ -355,7 +414,7 @@ pub async fn schedule_tests(context: AppContext) {
         }) {
             continue;
         }
-        if let Err(e) = test(&context).await {
+        if let Err(e) = test_ports(&context, false, |_| {}).await {
             context.store.log(format!("[自动测速] {e}"));
         }
         previous = Some((key, Instant::now()));
@@ -367,6 +426,33 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn manual_window_starts_full_and_recovers_after_congestion() {
+        let mut window = ProbeWindow::new();
+        assert_eq!(window.limit, 32);
+        for expected in [16, 8, 8] {
+            for first in [
+                None,
+                None,
+                None,
+                Some(2000),
+                Some(2400),
+                Some(1),
+                Some(50),
+                Some(250),
+            ] {
+                window.observe(first);
+            }
+            assert_eq!(window.limit, expected);
+        }
+        for expected in [16, 24, 32, 32] {
+            for _ in 0..8 {
+                window.observe(Some(300));
+            }
+            assert_eq!(window.limit, expected);
+        }
+    }
 
     // 保留域名不能直连。让回环 HTTP 代理直接模拟 204，检查请求目标和 TCP 复用，
     // 无需依赖外网、用户的任何订阅或特定的测试机器响应速度。

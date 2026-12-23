@@ -821,6 +821,8 @@ impl Import<'_> {
                 g["include-all-proxies"] = json!(false);
             }
         }
+        // 内联节点和展开后的集合只使用当前订阅的入口别名。
+        crate::dns::apply_node_aliases(&doc, &mut nodes);
         let mut profile = Profile::parse(&doc.to_string(), &nodes);
         profile.assets = assets;
         // 仅存储在本机配置中。常规状态接口不返回原文，打开编辑器才按需读取。
@@ -1081,6 +1083,97 @@ mod tests {
         state::{StateStore, Subscription},
     };
     use axum::{Router, routing::get};
+    // 给两个订阅相同的节点名，只有自己的 hosts 可参与 SS 拨号。原名和 obfs Host
+    // 保持不变；切勿把订阅里的监听参数、任意网站映射或 DNS 上游复制给运行内核。
+    #[tokio::test]
+    async fn subscription_aliases_are_local_to_the_node_on_import_and_upgrade() {
+        let text = r#"
+dns: {enable: true, use-hosts: true, listen: '0.0.0.0:53', nameserver: [192.0.2.2]}
+hosts:
+  EDGE.example: relay.example
+  relay.example: final.example
+  www.gstatic.com: unrelated.example
+  loop.example: loop.example
+  '*.example': trap.example
+  bad.example: 127.0.0.1
+proxies:
+  - {name: A, type: ss, server: edge.example, port: 443, plugin: obfs, plugin-opts: {mode: http, host: cover.example}}
+  - {name: B, type: ss, server: loop.example, port: 443}
+  - {name: C, type: ss, server: bad.example, port: 443}
+  - {name: D, type: ss, server: other.example, port: 443}
+  - {name: E, type: trojan, server: edge.example, port: 443}
+  - {name: F, type: ss, server: edge.example, port: 443, plugin: shadow-tls}
+"#;
+        let root = std::env::temp_dir().join(new_id());
+        let mut state = AppState::default();
+        let (nodes, profile, _) = Import {
+            root: &root,
+            id: "chosen",
+            state: &state,
+            files: &Files::new(),
+            force: false,
+            target: None,
+        }
+        .load(text)
+        .await
+        .unwrap();
+        let raw = parser::parse_import(text, Some("chosen".into())).unwrap();
+        assert_eq!(nodes[0].server, "edge.example");
+        assert_eq!(nodes[0].proxy["server"], "final.example");
+        assert_eq!(nodes[0].proxy["plugin-opts"]["host"], "cover.example");
+        for (n, original) in nodes.iter().zip(&raw).skip(1) {
+            assert_eq!(n.proxy, original.proxy);
+        }
+        state.nodes = raw;
+        state.nodes[0].delay_ms = Some(999);
+        let mut other = state.nodes[0].clone();
+        other.subscription_id = Some("other".into());
+        other.id = new_id();
+        state.nodes.push(other);
+        state.subscriptions.push(Subscription {
+            id: "chosen".into(),
+            name: "example".into(),
+            url: String::new(),
+            download_route: Default::default(),
+            node_ids: vec![],
+            updated_at: None,
+            profile,
+            quota: Default::default(),
+        });
+        parser::upgrade_nodes(&mut state);
+        assert_eq!(state.nodes[0].proxy, nodes[0].proxy);
+        assert_eq!(state.nodes[0].delay_ms, None);
+        assert_eq!(state.nodes.last().unwrap().proxy["server"], "edge.example");
+        let config = Catalog::new(&state).config(&state, 0).unwrap();
+        assert_eq!(config["proxies"][0]["server"], "final.example");
+        assert!(config.get("hosts").is_none() && config.get("dns").is_none());
+        let mut disabled = parser::parse_import(text, Some("chosen".into())).unwrap();
+        crate::dns::restore_node_aliases(
+            &text.replace("use-hosts: true", "use-hosts: false"),
+            "chosen",
+            &mut disabled,
+        );
+        assert_eq!(disabled[0].proxy["server"], "edge.example");
+        // 不允许大小写、尾点和映射顺序决定去往哪个入口。格式异常的插件也不应
+        // 被当成普通 SS 处理，以免替换掉插件用来推导身份的服务器名。
+        for hosts in [
+            json!({"edge.example":"relay.example","EDGE.example.":"other.example"}),
+            json!({"edge.example":"relay.example","relay.example":"localhost.local"}),
+            json!({"edge.example":"invalid.example.."}),
+            json!({"edge.example":["relay.example"]}),
+        ] {
+            crate::dns::apply_node_aliases(&json!({"hosts":hosts}), &mut disabled);
+            assert_eq!(disabled[0].proxy["server"], "edge.example");
+        }
+        disabled[0].proxy["plugin"] = json!(false);
+        crate::dns::apply_node_aliases(
+            &json!({"hosts":{"edge.example":"relay.example"}}),
+            &mut disabled,
+        );
+        assert_eq!(disabled[0].proxy["server"], "edge.example");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[tokio::test]
     async fn offline_geo_keeps_nodes_and_blocks_incomplete_rule_mode() {
         let root = std::env::temp_dir().join(new_id());

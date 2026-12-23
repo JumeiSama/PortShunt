@@ -253,10 +253,12 @@ function showOnlineExit(reports,rating) {
   const tone=!rated?'unknown':rating.value>=80?'good':rating.value>=50?'medium':'poor';
   const info=reports.map(r=>`IPv${r.family}  ${r.ip}  ${r.org||''}`).join('\n');
   const signals=rated?(rating.signals||[]).join(' · ') || '未发现风险标记':'风险数据不足';
-  const country=/^[A-Z]{2}$/.test(primary.country||'')?primary.country:'';
+  const code=typeof primary.country==='string' ? primary.country.toUpperCase() : '';
+  const country=/^[A-Z]{2}$/.test(code) ? code : '';
   const turn=country && country!==previousCountry;
   previousCountry=country;
-  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${country}" aria-hidden="true"></span>`:'';
+  // 与节点标题、代理组共用旗帜映射。地区名称和服务检测仍按回显的地区码展示。
+  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${flagCode(country)}" aria-hidden="true"></span>`:'';
   const region=country?`<span class="exit-region" translate="no" data-code="${country}">${escapeHtml(regionName(country))}</span>`:'';
   // 18 格对应默认上限 90 的 18 个五分区间，按真实上限取比例。
   // 缺失或与当前 IP 不匹配的评分显示空刻度，不能把它当成 0 分。

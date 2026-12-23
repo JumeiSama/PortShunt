@@ -349,6 +349,8 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     assert.equal(await iconStyles(),1);
     await shot('检测浅色',page.locator('.service-tile'));
     await page.evaluate(()=>showOnlineExit([{ip:'2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff',country:'TW',family:6,org:'Example Telecom'}],null));
+    assert.equal(await page.getAttribute('#exitResult .exit-flag','data-code'),'CN');
+    assert.equal(await page.getAttribute('#exitResult .exit-region','data-code'),'TW');
     assert.equal(await visibleText('.quality-mark strong'),'—');
     assert.equal(await page.locator('.quality-ticks .lit').count(),0);
     assert.ok(await page.locator('.quality-copy').evaluate(el=>el.scrollWidth<=el.clientWidth+1));

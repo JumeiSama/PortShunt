@@ -91,7 +91,7 @@ $("scanPorts").onclick=async()=>{
 $("portFormat").onchange=()=>{$("portNotation").hidden=$("portFormat").value!=="txt";};
 $("exportPorts").onclick=async()=>{
   try{
-    const res=await portPost("/ports/export",{format:$("portFormat").value==="csv"?"csv":$("portNotation").value,ids:batchPorts().map(n=>n.id),host:$("addressHost").value});
+    const res=await portPost("/ports/export",{format:$("portFormat").value==="csv"?"csv":$("portNotation").value,ids:batchPorts().map(n=>n.id),host:portAddressHost()});
     notify("已导出到 "+res.path);
   }catch(e){notify(e.message);}
 };

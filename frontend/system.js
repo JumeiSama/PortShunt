@@ -349,6 +349,8 @@ function syncPlatform(){
   windowsReady=true;
   $('titlebar').hidden=false;
   document.body.classList.add('windows');
+  // Windows 端口页只提供本机地址。直接移除整个控件，轮询或启用共享都不会让它重新出现。
+  $('addressPicker').remove();
   const control=async action=>{
     try {
       const response=await fetch(`/window?${action}`,{method:'POST',headers:{'X-PortShunt-UI':'1'}});

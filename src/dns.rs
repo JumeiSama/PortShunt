@@ -28,6 +28,117 @@ pub fn bypass_valid(host: &str) -> bool {
         || plain_domain(host.strip_prefix("*.").unwrap_or(host))
 }
 
+// mihomo 拨号查询 hosts 时只直接采用 IP 结果。域名指向另一个域名时，单纯把 hosts
+// 复制给内核仍可能解析原名。只编译本订阅节点实际用到的精确别名，不允许通配符、
+// 任意网站重写、DNS 监听地址或解析服务器影响其他节点和本机应用。
+pub(crate) fn apply_node_aliases<'a>(
+    doc: &Value,
+    nodes: impl IntoIterator<Item = &'a mut crate::state::ProxyNode>,
+) {
+    let Some(hosts) = doc["hosts"].as_object() else {
+        return;
+    };
+    if doc["dns"]["use-hosts"] == false || doc["dns"]["enable"] == false {
+        return;
+    }
+    // 域名忽略大小写并允许一个根标签。规范化后若同名项给出不同目标，
+    // 整条链回到原始入口，避免映射随 YAML 字段次序变化而改变。
+    let normalized = |name: &str| name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase();
+    let mut aliases = HashMap::new();
+    for (name, value) in hosts {
+        let target = value.as_str().map(normalized);
+        aliases
+            .entry(normalized(name))
+            .and_modify(|old| {
+                if *old != target {
+                    *old = None;
+                }
+            })
+            .or_insert(target);
+    }
+    let resolve = |mut host: String| {
+        // 仅解析域名到域名的别名。遇到环、过长链、IP 字面量或非法字段时放弃整条映射。
+        for _ in 0..8 {
+            let Some(value) = aliases.get(&host) else {
+                return Some(host);
+            };
+            let next = value.as_ref()?;
+            if !plain_domain(next)
+                || !matches!(
+                    crate::jobs::public_target(&format!("https://{next}"))
+                        .ok()?
+                        .host(),
+                    Some(url::Host::Domain(_))
+                )
+            {
+                return None;
+            }
+            host.clone_from(next);
+        }
+        None
+    };
+    let mut resolved = HashMap::new();
+    for node in nodes {
+        // SS 与 simple-obfs 的伪装 Host 独立于拨号地址。不能盲改依赖 server 推导
+        // TLS 证书名、SNI 或 WebSocket Host 的协议，否则原本可用的节点会失效。
+        if node.proxy["type"] != "ss"
+            || node
+                .proxy
+                .get("plugin")
+                .is_some_and(|v| !matches!(v.as_str(), Some("" | "obfs")))
+            || node.proxy["server"] != node.server
+        {
+            continue;
+        }
+        let original = normalized(&node.server);
+        if !plain_domain(&original)
+            || original.parse::<std::net::IpAddr>().is_ok()
+            || !aliases.contains_key(&original)
+        {
+            continue;
+        }
+        if let Some(target) = resolved
+            .entry(original.clone())
+            .or_insert_with(|| resolve(original))
+        {
+            // server 保留展示用原名。原生 proxy 参与链路校验、测速内核复用及绑定比对，
+            // 确保固定端口、系统入口和手动测速使用相同的实际拨号目标。
+            node.proxy["server"] = json!(target);
+            node.clear_delay();
+        }
+    }
+}
+
+// 对旧安装和旧快照在加载时补齐。日常测速直接使用编译结果，避免每次点击都重读
+// 包含上万条规则的完整 YAML，也不要求用户重新下载订阅。
+pub(crate) fn restore_node_aliases(
+    template: &str,
+    id: &str,
+    nodes: &mut [crate::state::ProxyNode],
+) {
+    if !template.contains("hosts") {
+        return;
+    }
+    let mut affected = nodes
+        .iter_mut()
+        .filter(|n| {
+            n.subscription_id.as_deref() == Some(id)
+                && n.proxy["type"] == "ss"
+                && n.proxy["server"] == n.server
+        })
+        .peekable();
+    if affected.peek().is_none() {
+        return;
+    }
+    if let Ok(mut raw) = serde_yaml::from_str::<serde_yaml::Value>(template)
+        && raw.apply_merge().is_ok()
+        && let Ok(hosts) = serde_json::to_value(raw.get("hosts"))
+        && let Ok(dns) = serde_json::to_value(raw.get("dns"))
+    {
+        apply_node_aliases(&json!({"hosts":hosts, "dns":dns}), affected);
+    }
+}
+
 #[derive(Default)]
 pub struct Journal {
     // 多路 DNS 同时查询相同主机时按服务器及记录类型分别计时，不把先返回的结果套到其他服务器上。

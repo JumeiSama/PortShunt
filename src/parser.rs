@@ -575,6 +575,7 @@ pub(crate) fn upgrade_nodes(state: &mut crate::state::AppState) {
         }
     }
     for sub in &state.subscriptions {
+        crate::dns::restore_node_aliases(&sub.profile.template, &sub.id, &mut state.nodes);
         let affected = |n: &ProxyNode| {
             n.subscription_id.as_ref() == Some(&sub.id)
                 && ((n.protocol == "trojan" && n.proxy["password"] == "")

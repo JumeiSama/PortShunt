@@ -17,7 +17,9 @@ async function check() {
     const errors = [], calls = [];
     const state = fixture.response('/api/state', {}, 'windows');
     state.settings.allowLan = true;
-    let addresses = [{interface:'Wi-Fi', ip:'192.168.1.24'}, {interface:'Ethernet', ip:'10.0.0.2'}];
+    const wifi={interface:'WLAN 2',ip:'192.168.1.24'}, wired={interface:'Ethernet',ip:'10.0.0.2'};
+    const vm={interface:'VMware Network Adapter VMnet1',ip:'192.168.45.1',manualOnly:true};
+    let addresses = [wifi,wired,vm], exported;
     let resolveRequest;
     const preferences = [];
     const origin = 'http://127.0.0.1:23456';
@@ -33,6 +35,10 @@ async function check() {
       if (key === '/window') return route.fulfill({json:{}});
       if (key === '/api/state') return route.fulfill({json:state});
       if (key === '/api/lan') return route.fulfill({json:addresses});
+      if (key === '/api/ports/export') {
+        exported=request.postDataJSON();
+        return route.fulfill({json:{path:'example.txt'}});
+      }
       if (key === '/api/import') {
         assert.equal(request.postDataJSON().links,'proxies: []');
         return route.fulfill({json:{imported:0}});
@@ -65,13 +71,35 @@ async function check() {
     await page.goto(origin);
     await page.waitForSelector('body.windows');
     await navigate('nodes');
-    await page.selectOption('#addressHost','10.0.0.2');
+    assert.equal(await page.locator('#addressPicker,#addressHost').count(),0);
     await page.locator('#nodeRows [data-copy]').first().click();
-    assert.match(await page.evaluate(() => window.testCopy), /^10\.0\.0\.2:\d+$/);
+    assert.match(await page.evaluate(() => window.testCopy), /^127\.0\.0\.1:\d+$/);
+    await click('#exportPorts');
+    await page.waitForFunction(()=>$('toast').textContent.includes('example.txt'));
+    assert.equal(exported.host,'127.0.0.1');
     assert.equal(await page.locator('#showLan,#view-nodes #importDetails,#view-nodes #importLinks').count(),0);
     await navigate('dashboard');
     await page.locator('#view-dashboard.active #dashIp[data-copy="192.168.1.24:7890"]').click();
     assert.equal(await page.evaluate(() => window.testCopy),'192.168.1.24:7890');
+    // 两块网卡都还在，单纯保留旧 select.value 会导致接上网线后仍显示 Wi-Fi。
+    const pollLan=async list=>{
+      addresses=list;
+      await page.waitForFunction(()=>!readingLan);
+      await page.evaluate(()=>refreshLan());
+    };
+    await pollLan([wired,wifi,vm]);
+    assert.equal(await page.inputValue('#dashNetwork'),wired.ip);
+    assert.equal(await page.getAttribute('#dashIp','data-copy'),wired.ip+':7890');
+    await page.selectOption('#dashNetwork',vm.ip);
+    await pollLan([wired,wifi,vm]);
+    assert.equal(await page.inputValue('#dashNetwork'),vm.ip);
+    await pollLan([wifi,vm]);
+    assert.equal(await page.inputValue('#dashNetwork'),wifi.ip);
+    await pollLan([vm]);
+    assert.equal(await page.inputValue('#dashNetwork'),'');
+    assert.ok(await page.isDisabled('#dashIp') && await page.isDisabled('#dashLan'));
+    await page.selectOption('#dashNetwork',vm.ip);
+    assert.equal(await page.getAttribute('#dashIp','data-copy'),vm.ip+':7890');
     assert.equal(await page.locator('#lanRow,#lanAddresses,.lan-copy').count(),0);
     assert.equal(await page.locator('#settingsForm.dirty').count(),0);
     await navigate('settings');
@@ -90,8 +118,7 @@ async function check() {
     addresses = [];
     await navigate('nodes');
     await refresh();
-    await page.waitForFunction(() => document.querySelector('#addressHost').value === '127.0.0.1');
-    assert.equal(await page.inputValue('#addressHost'),'127.0.0.1');
+    assert.equal(await page.locator('#addressPicker,#addressHost').count(),0);
     await navigate('subscriptions');
     assert.equal(await page.inputValue('#subscriptionRoute'),'direct');
     await click('#openNodeImport');

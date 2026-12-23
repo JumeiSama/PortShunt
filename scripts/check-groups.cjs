@@ -138,6 +138,15 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     const end=page.locator('.located [data-member="node-419"]');
     await end.waitFor();
     assert.ok(await end.evaluate(n=>n.closest('.members').scrollTop>0));
+    // 组内定位是同步的，页面还在平滑滚动。等目标进入实际视口再检验首批顺序，
+    // 否则不同平台会在滚动中途读到不同的可见成员。
+    await page.waitForFunction(()=>{
+      const rect=document.querySelector('.located [data-member="node-419"]')?.getBoundingClientRect();
+      return rect && rect.top>=0 && rect.bottom<=innerHeight;
+    });
+    const ordered=await page.evaluate(()=>orderDelayTargets(collectMembers('long #组')).map(t=>t.id));
+    assert.equal(new Set(ordered).size,420);
+    assert.ok(ordered.slice(0,32).includes('node-419'));
     await click('#systemLayout');
     assert.ok(await end.evaluate(el=>el.getBoundingClientRect().top<el.closest('.members').getBoundingClientRect().bottom));
     await click('[data-locate-group=child]');

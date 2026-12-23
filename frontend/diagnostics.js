@@ -164,34 +164,53 @@ function collectMembers(groupId) {
   return targets;
 }
 
+// 大订阅经常有多个引用同一批节点的组。先测当前能看到的成员，包括组内滚动到
+// 列表末尾的情况。只改变本轮请求顺序，实际节点、组网址、排序和去重键均不改变。
+function orderDelayTargets(input) {
+  const pending=new Map(input.map(t=>[t.key,t]));
+  if (pending.size<=32) return [...pending.values()];
+  const visible=[];
+  for (const grid of $('groupList').querySelectorAll('.members')) {
+    const rect=grid.getBoundingClientRect();
+    const top=Math.max(rect.top,0),bottom=Math.min(rect.bottom,innerHeight);
+    if (top>=bottom) continue;
+    for (const button of grid.querySelectorAll('[data-measure]')) {
+      const key=button.dataset.measure;
+      if (!pending.has(key)) continue;
+      const box=button.getBoundingClientRect();
+      if (box.top>=bottom) break;
+      if (box.bottom<=top) continue;
+      visible.push(pending.get(key));
+      pending.delete(key);
+    }
+  }
+  return visible.concat([...pending.values()]);
+}
+
 // fetch 的分块边界并不等于 JSON 行边界。增量解码跨块的中文错误信息，
 // 流中断或用户取消即停止消费，避免慢请求把结果写回新的订阅。
-async function batchDelays(source, url, targets, run, receive) {
-  const response=await fetch('/api/diagnostics/delays',{
-    method:'POST', signal:run.signal,
-    headers:{'Content-Type':'application/json','X-PortShunt-UI':window.__PORTSHUNT_UI__ || '1'},
-    body:JSON.stringify({source,url,targets:targets.map(({id,group})=>({id,group}))})
+async function readTestResults(path, payload, receive, signal) {
+  const response=await fetch('/api'+path,{
+    method:'POST', signal,
+    headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','X-PortShunt-UI':window.__PORTSHUNT_UI__ || '1'},
+    body:JSON.stringify(payload)
   });
   if (!response.ok) throw Error((await response.json()).error || '测速任务中断');
   const reader=response.body.getReader(),decode=new TextDecoder();
   let buffer='';
   try {
-    while (!run.signal.aborted) {
+    while (!signal?.aborted) {
       const {value,done}=await reader.read();
       buffer+=decode.decode(value,{stream:!done});
       const lines=buffer.split('\n');
       buffer=lines.pop();
       for(const line of lines) {
         if (!line) continue;
-        const sample=JSON.parse(line);
-        receive(targets[sample.index],sample);
+        receive(JSON.parse(line));
       }
       if (done) {
         // 容忍最后一行没有换行符的响应，仍检查索引和整批实际完成数。
-        if (buffer.trim()) {
-          const sample=JSON.parse(buffer);
-          receive(targets[sample.index],sample);
-        }
+        if (buffer.trim()) receive(JSON.parse(buffer));
         break;
       }
     }
@@ -205,7 +224,7 @@ async function measure(input) {
     if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || url.includes('#') || /\s/.test(url)) throw Error();
   } catch { return notify('请填写有效的 HTTP 或 HTTPS 测速网址'); }
   resetMeasurements();
-  const source=appState.catalog.source, targets=[...new Map(input.map(t=>[t.key,t])).values()];
+  const source=appState.catalog.source, targets=orderDelayTargets(input);
   const total=targets.length, run=delayRun=new AbortController();
   let count=0,success=0,message='',timer;
   $('testState').textContent='';
@@ -247,7 +266,10 @@ async function measure(input) {
     if (total===1) {
       const [{id,group}]=targets;
       receive(targets[0],await api('/diagnostics/delay',{method:'POST',body:{source,id,url,group},signal:run.signal}));
-    } else await batchDelays(source,url,targets,run,receive);
+    } else {
+      const payload={source,url,targets:targets.map(({id,group})=>({id,group}))};
+      await readTestResults('/diagnostics/delays',payload,sample=>receive(targets[sample.index],sample),run.signal);
+    }
     if (!run.signal.aborted && count<total) throw Error('测速任务中断');
     if (delayRun===run && !run.signal.aborted && success && !url.includes('?')) rememberDelayUrl(url);
   } catch (error) {

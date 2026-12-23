@@ -321,12 +321,19 @@ async fn import_nodes(
     State(context): State<AppContext>,
     Json(payload): Json<ImportRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    // 粘贴完整 YAML 时走与文件导入一致的流程，保留组、规则及集合刷新所需的模板。
+    // 粘贴完整 YAML 时走与文件导入一致的流程。部分订阅只有 proxies 和 hosts，
+    // 也必须保留原文，否则相同订阅从剪贴板导入时会丢失入口别名。
     let text = crate::parser::decode_subscription(payload.links.trim());
     if let Ok(doc) = serde_yaml::from_str::<serde_yaml::Value>(&text)
-        && ["proxy-providers", "rule-providers", "proxy-groups", "rules"]
-            .iter()
-            .any(|key| doc.get(*key).is_some())
+        && [
+            "proxy-providers",
+            "rule-providers",
+            "proxy-groups",
+            "rules",
+            "hosts",
+        ]
+        .iter()
+        .any(|key| doc.get(*key).is_some())
     {
         return add_subscription(
             State(context),
@@ -626,11 +633,50 @@ async fn favorite(
     context.store.save().map_err(ApiError::internal)?;
     Ok(Json(json!({"saved":true})))
 }
-async fn test_connections(State(context): State<AppContext>) -> Result<Json<Value>, ApiError> {
-    let results = crate::jobs::test(&context)
-        .await
-        .map_err(ApiError::bad_request)?;
-    Ok(Json(json!({"results":results})))
+async fn test_connections(
+    State(context): State<AppContext>,
+    headers: axum::http::HeaderMap,
+) -> Result<Response, ApiError> {
+    // 保留原来的整批 JSON 接口。桌面窗口显式请求逐行结果，只有结束行出现后才算完成，
+    // 避免把后半段的服务重启、保存失败或传输中断误报为全部成功。
+    if !headers
+        .get(header::ACCEPT)
+        .is_some_and(|v| v == "application/x-ndjson")
+    {
+        let results = crate::jobs::test(&context)
+            .await
+            .map_err(ApiError::bad_request)?;
+        return Ok(Json(json!({"results":results})).into_response());
+    }
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        // 每个实际监听端口只产生一行，条数受本轮快照限制。慢速读取不阻塞在途请求
+        // 计时或持有配置锁；关闭窗口后停止本轮任务，释放独占测速锁。
+        let probe = crate::jobs::test_ports(&context, true, |row| {
+            let _ = tx.send(format!("{row}\n"));
+        });
+        let end = tokio::select! {
+            _ = tx.closed() => return,
+            result = probe => match result {
+                Ok(rows) => json!({"done":true,"count":rows.len()}),
+                Err(error) => json!({"done":true,"error":error}),
+            }
+        };
+        let _ = tx.send(format!("{end}\n"));
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv()
+            .await
+            .map(|line| (Ok::<_, std::convert::Infallible>(line), rx))
+    });
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response())
 }
 
 // 标题栏快捷切换仅写主题字段。读取最新状态后局部更新，避免提交用户尚未保存的网络设置。
@@ -2029,6 +2075,115 @@ mod monitor_api;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn pasted_hosts_and_proxies_keep_the_dial_target_across_restarts() {
+        // 没有代理组和规则的 YAML 也要作为一个独立来源处理，确保重启和再次解析
+        // 不会替换掉展示域名，也不会对已经编译的别名再次执行重写。
+        let root = std::env::temp_dir().join(new_id());
+        let file = root.join("state.json");
+        let store = StateStore::from_file(file.clone());
+        let ctx = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store,
+        };
+        let text = "hosts: {edge.example: relay.example}\nproxies: [{name: test, type: ss, server: edge.example, port: 443, cipher: aes-128-gcm, password: fixture}]";
+        let result = import_nodes(State(ctx), Json(ImportRequest { links: text.into() }))
+            .await
+            .unwrap();
+        let state = StateStore::from_file(file).snapshot();
+        assert_eq!(result.0["id"], state.subscriptions[0].id);
+        assert_eq!(state.subscriptions[0].profile.template, text);
+        assert_eq!(state.nodes[0].server, "edge.example");
+        assert_eq!(state.nodes[0].proxy["server"], "relay.example");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 两个出口只在回环接收 CONNECT 并拒绝转发，不会连接公网。让第二项等待第一行
+    // 已被界面读取的信号，确保快端口无需等整批，错误结果也严格归属原来的监听端口。
+    #[cfg(not(feature = "signed-helpers"))]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn fixed_ports_stream_before_the_last_upstream_finishes() {
+        use futures_util::StreamExt;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let root = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(root.join("state.json"));
+        let ctx = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store,
+        };
+        let mut held = vec![];
+        let mut peers = tokio::task::JoinSet::new();
+        let gate = Arc::new(tokio::sync::Notify::new());
+        for index in 0..2 {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let remote = listener.local_addr().unwrap().port();
+            let (port, pair) = crate::core::reserve_test_port();
+            held.push(pair);
+            let mut node = parse_import(
+                &format!(
+                    "proxies: [{{name: p{index}, type: http, server: 127.0.0.1, port: {remote}}}]"
+                ),
+                None,
+            )
+            .unwrap()
+            .remove(0);
+            node.enabled = true;
+            node.local_port = port;
+            ctx.store.data.write().unwrap().nodes.push(node);
+            let gate = gate.clone();
+            peers.spawn(async move {
+                let mut input = BufReader::new(listener.accept().await.unwrap().0);
+                let mut request = String::new();
+                while !request.ends_with("\r\n\r\n") {
+                    assert!(input.read_line(&mut request).await.unwrap() > 0);
+                }
+                assert!(request.starts_with("CONNECT www.gstatic.com:443 "));
+                if index == 1 {
+                    gate.notified().await;
+                }
+                input
+                    .get_mut()
+                    .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                    .await
+                    .unwrap();
+            });
+        }
+        drop(held);
+        ctx.cores.start().unwrap();
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            header::ACCEPT,
+            header::HeaderValue::from_static("application/x-ndjson"),
+        );
+        let response = test_connections(State(ctx.clone()), headers).await.unwrap();
+        let mut stream = response.into_body().into_data_stream();
+        for index in 0..3 {
+            let line = tokio::time::timeout(Duration::from_secs(6), stream.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let row: Value = serde_json::from_slice(&line).unwrap();
+            if index < 2 {
+                let node = &ctx.store.snapshot().nodes[index];
+                assert_eq!(row["port"], node.local_port);
+                assert_eq!(row["id"], node.id);
+                assert_eq!(row["success"], false);
+                if index == 0 {
+                    gate.notify_one();
+                }
+            } else {
+                assert_eq!(row, json!({"done":true,"count":2}));
+            }
+        }
+        assert!(stream.next().await.is_none());
+        while let Some(result) = peers.join_next().await {
+            result.unwrap();
+        }
+        ctx.cores.stop().unwrap();
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[tokio::test]
     async fn preferences_save_while_refreshing_without_overwriting_rules() {
