@@ -77,6 +77,21 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     await page.goto(origin);
     await wait('.exit-flag[data-code=HK]');
     await wait('.service-line');
+    // WebKit 在布局完成后的下一帧才会回弹，同一 JS 调用中量取会漏掉问题。
+    for(const offset of [0,90]){
+      const gap=await page.evaluate(async offset=>{
+        const root=document.scrollingElement;
+        scrollTo(0,root.scrollHeight-innerHeight-offset);
+        for(let i=0;i<3;i++){
+          await refreshTraffic();
+          await refresh();
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        }
+        return root.scrollHeight-innerHeight-scrollY;
+      },offset);
+      assert.ok(Math.abs(gap-offset)<=1,'刷新改变了底部距离 '+gap+' / '+offset);
+    }
+    await page.evaluate(()=>scrollTo(0,0));
     assert.equal(await visibleText('.quality-mark strong'),'70');
     assert.equal(await visibleText('.quality-mark small'),'/90');
     assert.ok(Math.abs(await page.locator('.quality-mark').evaluate(el=>parseFloat(el.style.getPropertyValue('--quality')))-70/90*100)<.01);

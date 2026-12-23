@@ -307,18 +307,14 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
   .network-pair { grid-template-columns:1fr; }
   #liveNumbers b { white-space:normal; }
 }
-@container(max-width:52rem) {
-  .rate-pair { gap:16px; }
-  .speed strong { font-size:21px; }
-  .speed>div { gap:6px; }
-  .speed small { font-size:11px; }
-  .trends,.runtime { min-height:236px; }
-}
-@container(max-width:42rem) {
-  .monitor-pair,.route-console { grid-template-columns:minmax(0,1fr); }
-  .route-console>.tile { grid-column:1; }
-  .runtime { min-height:auto; }
-}
+:where(#view-dashboard.within-52) .rate-pair { gap:16px; }
+:where(#view-dashboard.within-52) .speed strong { font-size:21px; }
+:where(#view-dashboard.within-52) .speed>div { gap:6px; }
+:where(#view-dashboard.within-52) .speed small { font-size:11px; }
+:where(#view-dashboard.within-52) .trends,:where(#view-dashboard.within-52) .runtime { min-height:236px; }
+:where(#view-dashboard.within-42) .monitor-pair,:where(#view-dashboard.within-42) .route-console { grid-template-columns:minmax(0,1fr); }
+:where(#view-dashboard.within-42) .route-console>.tile { grid-column:1; }
+:where(#view-dashboard.within-42) .runtime { min-height:auto; }
 .choice [role=radio]:focus-visible,#profileEditor .switcher [role=radio]:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
 .choice [role=radio] { font-variant-numeric:tabular-nums; }
 .node-toggle { margin:0; transition:background-color .18s,box-shadow .18s; }
@@ -338,10 +334,8 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
   .icon-action[aria-busy=true] svg { animation:check-spin 1.3s linear infinite; }
   @keyframes check-spin { to { rotate:360deg; } }
 }
-@container (max-width:40rem) {
-  .route-console { grid-template-columns:minmax(0,1fr); }
+:where(#view-dashboard.within-40) .route-console { grid-template-columns:minmax(0,1fr); }
 
-}
 @media(prefers-reduced-motion:reduce) {
   .node-toggle::after,.node-toggle:checked::after,.sidebar .nav-item,.toast { transition:none; }
   .app-shell .node-toggle:active::after { scale:1; }

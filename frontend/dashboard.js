@@ -1,4 +1,20 @@
 'use strict';
+// WebKit 每秒替换速率和用量时会重新计算祖先容器查询，在中间布局时把滚动
+// 位置截到较短的页面。只在真实宽度跨过排版断点时换列，不写 scrollTop，
+// 因此触控板惯性、主动上滚以及用量排行自己的滚动位置都不受轮询干扰。
+const dashboardSize = new ResizeObserver(entries=>{
+  const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+  for(const {target,contentRect:{width}} of entries) {
+    if(!width) continue;
+    if(target.id==='view-dashboard') {
+      for(const breakpoint of [40,42,52])
+        target.classList.toggle('within-'+breakpoint,width<=breakpoint*rem);
+    } else target.classList.toggle('compact-tile',width<=320);
+  }
+});
+for (const tile of document.querySelectorAll('#view-dashboard,.usage-tile,.service-tile,.quality'))
+  dashboardSize.observe(tile);
+
 // 所有快捷操作都转交原页面，沿用同一套授权、忙碌状态和失败恢复流程。
 $('dashModes').onclick = e => { if(e.target.dataset.mode) $('modes').querySelector(`[data-mode="${e.target.dataset.mode}"]`).click(); };
 $('openLive').addEventListener('click',()=>{

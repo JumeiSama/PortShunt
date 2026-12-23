@@ -80,9 +80,7 @@ button.subscription-icon:hover{outline:2px solid var(--primary)}
   .topbar #pageActions:has(.traffic-controls:not([hidden])){order:3;flex-basis:100%}
   .topbar .scope-picker{margin-left:auto}
 }
-@container (min-width:650px){
-  .service-tile.expand-card #serviceResults{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
+
 
 /* 目录是同一页内的定位链接，使用下划线表示滚动位置，不让人误以为
    点按目录会切走表单。焦点与分组标题始终落在两层固定栏的下方。 */
