@@ -269,6 +269,11 @@ async function main() {
       if (!english) await require('./check-shortcuts.cjs')(page);
       await page.locator('#shortcuts summary').click();
       if (!english) {
+        // 快捷键测试会触发临时通知。等通知自然淡出，避免更新页截图混入上一步的反馈。
+        await page.waitForFunction(() => {
+          const toast = document.getElementById('toast');
+          return !toast.classList.contains('show') && getComputedStyle(toast).opacity === '0';
+        });
         // 真实悬停到更新开关，让官网大图也能展示文字、开关和高亮层的留白。
         await page.locator('.update-panel .flip.preference').hover();
         await save('settings-update',{keepHover:true});
