@@ -111,6 +111,11 @@ fn parse_networks(lan: Lan, list: &[String]) -> Result<Vec<Ipv4Net>, String> {
 }
 
 impl Policy {
+    // 端口导入预览只关心策略是否已变更，不读取密码校验材料、网段或其他私有配置。
+    pub(crate) fn revision(&self) -> &str {
+        &self.revision
+    }
+
     // 状态页仅需知道是否可生成局域网地址，允许列表和认证材料仍只在策略编辑器读取。
     pub(crate) fn permits_lan(&self) -> bool {
         self.lan != Lan::Local && self.check().is_ok()

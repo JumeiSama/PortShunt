@@ -275,7 +275,6 @@
   "检测失败": "Check failed",
   "{0} · {1} 个端口": "{0} · {1} ports",
   "{0} 个重复 IP · {1} 个失败 · 仅本轮结果": "{0} duplicate IPs · {1} failed · Latest scan only",
-  "节点失效时拒绝转发": "Forwarding is blocked if the node disappears",
   "检测中 {0} / {1}": "Checking {0} / {1}",
   "已导出到 {0}": "Exported to {0}",
   "保持当前节点": "Keep current node",

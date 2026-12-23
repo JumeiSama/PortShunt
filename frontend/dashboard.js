@@ -57,7 +57,6 @@ function renderDashboard(menu,sub,status) {
     button.setAttribute('aria-pressed',String(menu.mode===button.dataset.mode));
     button.disabled=systemBusy;
   }
-  $('dashRules').textContent = menu.mode==='rule' ? `${(menu.rules||0)+(appState.settings.rules?.length||0)} 条 ↗` : '未启用 ↗';
   syncTun();
   const {total,upload,download,expire} = sub?.quota || {};
   const used = Number.isFinite(upload) && Number.isFinite(download) ? upload+download : null;
@@ -116,7 +115,6 @@ function syncExitSelection(menu) {
   const offline = id==='offline';
   $('offlineCheck').hidden = !offline;
   $('inspectExit').hidden = offline;
-  const scopeLabel = choices.find(([key])=>key===id)?.[1] || '';
   // 入口身份只取稳定的配置和当前路径。规则可能指定其他手选组，要保留这些选择；
   // 无关测速组的轮询变化、显示文案、暂时拿不到内核结果都不代表当前线路改变。
   const key = offline ? 'offline' : JSON.stringify([id,!!closed,source,revision,
@@ -143,10 +141,10 @@ function syncExitSelection(menu) {
       $('serviceResults').textContent=offline?'离线模式':'入口已关闭';
     }
   } else if (leaf!=null) confirmedLeaf=leaf;
-  $('serviceScope').translate = !node;
-  // 使用选项的已翻译文本，防止多语言轮询每五秒重新写一次订阅名。
-  const label = select.selectedOptions[0]?.text || scopeLabel;
-  if ($('serviceScope').textContent!==label) $('serviceScope').textContent=$('serviceScope').title=label;
+  // 入口收起后只留出短名称的宽度。完整的端口和节点名可悬停查看，
+  // 只对来自订阅的选项设置提示，避免切换语言后留下旧语言的系统入口名。
+  const title = node ? select.selectedOptions[0]?.text || '' : '';
+  if (select.title !== title) select.title = title;
   $('inspectExit').disabled=!!closed || !!exitRequest;
   $('refreshServices').disabled=!!closed || offline || !!serviceRequest;
   if (offline || closed) return;
@@ -359,11 +357,13 @@ $('inspectExit').onclick = () => inspectExit();
 // 网卡包含直连流量，无法按应用拆分。排行只使用内核提供的字节数，不用网卡补差。
 let usageData={}, lastRanking='';
 function showUsage() {
-  const selector=$('trafficScope'), onDevice=selector.value==='device';
+  // 本次运行用量与上方实时曲线各自保留选择。两个内核的计数由同一次
+  // /traffic 快照提供，合并同名应用时只加 system 和 ports 各一次。
+  // fixed 是 ports 的逐端口明细，device 还包含直连，都不能再加进代理总量。
+  const selector=$('usageScope'), onDevice=selector.value==='device';
   const scope=onDevice?'all':selector.value, totals=new Map();
   const device=usageData.device, line=$('deviceTraffic');
   const deviceTotal=device?.available?bytes(device.uploadTotal+device.downloadTotal):'—';
-  $('usageSource').textContent=selector.selectedOptions[0].textContent;
   let total=0, known=0;
   for (const key of ['system','ports']) {
     if (scope!=='all' && scope!==key) continue;
@@ -473,7 +473,7 @@ function showTraffic(data, sampleTime=performance.now()) {
   // 首次读到网卡才提供此选项。之后即使读数中断，也不要偷偷换成另一组数据。
   if (data.usage?.device?.available && !select.querySelector('[value="device"]')) {
     // 网卡是可选的独立口径，异步收到首次读数时保留系统代理默认值及用户的手动选择。
-    select.add(new Option('Mac 网卡','device'));
+    for (const choice of [select,$('usageScope')]) choice.add(new Option('Mac 网卡','device'));
   }
   showUsage();
   const scope = select.value, onDevice=scope==='device';
@@ -513,7 +513,6 @@ function showTraffic(data, sampleTime=performance.now()) {
     ? engines.reduce((n,d)=>n+d.memory,0) : 0;
   $('activeCount').textContent = engines.length?engines.reduce((n,d)=>n+d.connections,0):'—';
   $('coreMemory').textContent = memory ? bytes(memory) : '—';
-  $('trafficNote').textContent = !relevant.length?'代理入口未开启':!engines.length?'等待内核读数':engines.length!==relevant.length?'部分入口无数据':`代理入口 · ${engines.length} 个内核运行中`;
 }
 async function refreshTraffic() {
   if (sampling || document.hidden || !$('view-dashboard').classList.contains('active')) return;
@@ -526,6 +525,11 @@ async function refreshTraffic() {
 }
 let idleUsageKey=null;
 $('trafficScope').onchange = () => {
-  $('usageRanking').scrollTop=0;
   syncTraffic(); refreshTraffic();
+};
+$('usageScope').onchange = () => {
+  // 内核停止后轮询可能暂停。直接重算现有累计，既可离线切换，
+  // 又不会清空上方曲线的 60 秒样本或打断另一张卡的键盘查看。
+  $('usageRanking').scrollTop=0;
+  showUsage();
 };

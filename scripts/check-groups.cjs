@@ -60,9 +60,32 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     assert.equal(await page.locator('.group-top [data-locate-group]').count(),4);
     assert.equal(await page.locator('.group-top [data-test-group] svg').count(),4);
     assert.equal(await page.locator('#view-system [role=switch], #systemNetwork, #routeValue').count(),0);
+    const checkHeading=async()=>{
+      // 缩短来源并和四个快捷操作一起靠标题对齐。窄窗口只换行重启和模式，
+      // 不能让长名称挤掉任一按钮或留下旧的空白卡片。
+      const rect=await page.locator('.topbar :is(#viewName,#systemSource,.routing-shortcuts button)').evaluateAll(nodes=>
+        nodes.map(n=>{const r=n.getBoundingClientRect();return [r.left,r.top+r.height/2,r.width]}));
+      assert.equal(rect.length,6);
+      assert.ok(rect[1][2]>=115 && rect[1][2]<=181,JSON.stringify(rect));
+      assert.ok(rect[1][0]-rect[0][0]-rect[0][2]<=24);
+      for(let i=1;i<rect.length;i++){
+        assert.ok(rect[i][0]>=rect[i-1][0]+rect[i-1][2]);
+        assert.ok(Math.abs(rect[i][1]-rect[0][1])<2,JSON.stringify(rect));
+      }
+    };
+    await checkHeading();
+    assert.equal(await page.isVisible('.system-panel'),false);
+    state.catalog.mode='global';
+    await page.evaluate(()=>refresh());
+    assert.equal(await page.isVisible('.system-panel #routeChoice'),true);
     assert.ok((await page.locator('.system-panel').boundingBox()).height<90);
-    const source=await page.locator('#systemSource').boundingBox();
-    assert.ok(source.width>160 && source.width<=381);
+    state.catalog.mode='rule';
+    state.catalog.issue='测试告警';
+    await page.evaluate(()=>refresh());
+    assert.equal(await page.locator('.system-panel #systemHint').innerText(),'测试告警');
+    delete state.catalog.issue;
+    await page.evaluate(()=>refresh());
+    assert.equal(await page.isVisible('.system-panel'),false);
     assert.equal(await page.locator('#view-subscriptions #openGroupIcons').count(),0);
     assert.equal(await page.locator('#view-system #groupSearchBox + #openGroupIcons').count(),1);
     await click('[data-test-group=asia]');
@@ -116,7 +139,9 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1 && measured.size===6);
     assert.deepEqual(await colors(),pending);
     await click('#groupTest + .press button, #groupTest:visible');
-    await page.locator('#testState').filter({hasText:'已取消'}).waitFor();
+    await page.waitForFunction(()=>!delayRun);
+    assert.equal(await page.textContent('#testState'),'');
+    assert.equal((await colors())[0][0],'299 ms');
     assert.equal(await page.locator(grid+' .probe:disabled').count(),0);
     assert.equal(await page.locator(grid+' .probe svg').count(),1);
     assert.equal(await page.locator('.routing-shortcuts button').count(),4);
@@ -168,11 +193,23 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     await page.locator('#delayUrl:enabled').waitFor();
     await click('#resetDelay');
     assert.equal(await page.locator('#delayUrl').inputValue(),'https://www.gstatic.com/generate_204');
+    // 全部测速与单组测速共用取消入口。静默退出后允许再次启动。
+    for (let i=0;i<2;i++){
+      await click('#groupTest + .press button, #groupTest:visible');
+      await page.waitForFunction(()=>delayRun && window.request.targets.length>6);
+      await click('#groupTest + .press button, #groupTest:visible');
+      await page.waitForFunction(()=>!delayRun);
+      assert.equal(await page.textContent('#testState'),'');
+    }
     state.subscriptions[0].name='超长订阅名称'.repeat(30);
     await page.evaluate(()=>refresh());
-    for(const width of [740,920,1024,1280,1440]){
+    assert.equal(await page.getAttribute('#systemSource','title'),state.subscriptions[0].name);
+    for(const language of ['en','zh-CN'])for(const width of [740,920,1024,1280,1440]){
+      state.display.language=language;
+      await page.evaluate(()=>refresh());
       await page.setViewportSize({width,height:800});
-      const overflow=await page.evaluate(()=>[...document.querySelectorAll('.system-panel,.group-top,.group-actions,#delayTools,.group-body,.system-main,.routing-shortcuts')]
+      await checkHeading();
+      const overflow=await page.evaluate(()=>[...document.querySelectorAll('.topbar,.system-panel,.group-top,.group-actions,#delayTools,.group-body,.system-main,.routing-shortcuts')]
         .filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.scrollWidth,el.clientWidth]));
       assert.deepEqual(overflow,[],String(width));
     }

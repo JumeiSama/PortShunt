@@ -49,11 +49,7 @@ function qrSubscriptionIcon(sub) {
     } catch (error) { notify(error.message); }
     finally { busy=false; }
   }
-  document.querySelectorAll("[data-read-qr]").forEach(button => button.onclick = () => $("qrFile").click());
-  $("qrFile").onchange = event => {
-    void decode(event.target.files?.[0]);
-    event.target.value="";
-  };
+  // 图片只复用输入框已有的粘贴入口。纯文本继续交给浏览器，避免吞掉订阅地址。
   for (const id of ["subscriptionUrl","importLinks"]) {
     $(id).addEventListener("paste",event=>{
       const file = event.clipboardData.files?.[0];

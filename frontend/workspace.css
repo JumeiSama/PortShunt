@@ -1,3 +1,23 @@
+/* 两层阴影分别描绘接触边缘和外侧柔光。只给独立卡片投影，仪表盘顶部
+   的两块内容共用外框，避免分界处出现双重阴影。弹窗和键盘焦点不随设置消失。 */
+:root{
+  --shadow-intensity:.45;
+  --shadow-rgb:25,40,68;
+  --shadow-factor:var(--shadow-intensity);
+  --card-shadow:0 1px 3px rgba(var(--shadow-rgb),calc(var(--shadow-factor) * .12)),
+    0 5px 16px -3px rgba(var(--shadow-rgb),calc(var(--shadow-factor) * .22));
+}
+:root[data-theme=green]{--shadow-rgb:18,63,45}
+:root:is([data-theme=black],[data-theme=pure-black]){
+  --shadow-rgb:0,0,0;
+  --shadow-factor:calc(var(--shadow-intensity) * 2.6);
+}
+/* 纯黑背景无法衬托黑色投影，用很低的中性亮度勾出边缘。 */
+:root[data-theme=pure-black]{--shadow-rgb:155,165,180;--shadow-factor:var(--shadow-intensity)}
+:root[data-no-card-shadow]{--card-shadow:none}
+#groupList[data-layout=cards] .member-tile,
+.view :is(.panel,.subscription-card,.route-console,.tile:not(.route-console>.tile)){box-shadow:var(--card-shadow)}
+
 /* 色板对正文、控件和图表分别设定对比度。纯黑及绿色继续沿用设置中的专用配色。 */
 :root {
   --bg:#f6f7f9; --rail:#edeff3; --surface-soft:#f3f5f8; --row-alt:var(--surface);
@@ -277,7 +297,6 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 /* 状态和开关随卡片可用宽度换行，窗口折叠侧栏时不依赖固定断点。 */
 .runtime { container-type:inline-size; justify-content:center; gap:12px; }
 .runtime .tile-head { gap:8px; flex-wrap:wrap; }
-#trafficNote { margin-right:auto; font-size:12px; color:var(--muted); }
 #liveNumbers { grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin:0; }
 #liveNumbers>div { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; border-radius:0; padding:3px 0; background:none; }
 #liveNumbers>div+div { border-left:1px solid var(--line); padding-left:clamp(8px,3cqi,24px); }
@@ -286,7 +305,6 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 }
 #liveNumbers svg { color:var(--muted); }
 #liveNumbers b { width:100%; margin:0; font-size:clamp(16px,4.8cqi,22px); font-weight:600; letter-spacing:-.02em; }
-.outlet .rule-shortcut { margin-top:14px; align-self:flex-start; }
 #networkFallback { margin-bottom:var(--gap); container-type:inline-size; }
 #networkControls { display:grid; gap:8px; }
 .network-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
@@ -519,9 +537,6 @@ button svg { pointer-events:none; }
 #commandsDialog #systemCommands {display:flex;margin:10px 0 0;gap:8px}
 #systemCommands small {width:100%;font-variant-numeric:tabular-nums}
 #systemCommands .link-button {flex:1;background:var(--surface-soft);border-radius:12px;font-size:13px}
-.system-grid .system-panel #systemSource {max-width:100%}
-/* 来源最多占约半行。留出全局出口与配置快捷操作的空间，窄窗可自然换行。 */
-.system-grid .system-main {flex:1 1 200px;max-width:min(380px,100%)}
 .group-filters {flex-wrap:wrap}
 #routingPath:not([hidden]) {flex-basis:100%;overflow-wrap:anywhere}
 .probe-bar #delayTools {flex-wrap:wrap;align-items:center}
@@ -549,7 +564,11 @@ button svg { pointer-events:none; }
   grid-template-columns:24px var(--rule-kind,120px) minmax(90px,1fr) minmax(124px,24%) repeat(var(--actions),30px)
 }
 #rulesForm .rule-row:has([data-sync-port]) {--actions:4}
-#rulesForm .rule-tip {margin:0;color:var(--muted);font-size:13px}
+#ruleRows:empty{display:none}
+#rulesForm .panel-heading{flex-wrap:wrap}
+#rulesForm .panel-heading>div:first-child{flex:1 1 280px;min-width:0}
+#rulesForm #ruleActions{max-width:100%}
+#ruleSaveBar #saveRules{flex:none}
 #savedRuleCount {display:inline-block;margin-left:6px;padding:2px 8px;background:var(--primary-soft);color:var(--primary);font-size:12px;border-radius:10px}
 #savedRuleRows {margin-top:16px;max-height:50vh;overflow:auto;overscroll-behavior:contain;padding:3px}
 #savedRuleRows .rule-row:last-child {margin-bottom:0}

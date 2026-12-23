@@ -14,7 +14,7 @@ async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     signal: options.signal,
     method: options.method || "GET",
-    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/ports/policy","/subscriptions/document","/subscriptions/refresh","/subscriptions/review","/settings/pac","/import/preview","/subscriptions/share"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
+    headers: options.body === undefined ? {} : { "Content-Type": "application/json", "X-PortShunt-UI": window.__PORTSHUNT_UI__ || "1", ...(["/backup","/ports/export","/ports/import","/ports/policy","/subscriptions/document","/subscriptions/refresh","/subscriptions/review","/settings/pac","/import/preview","/subscriptions/share"].includes(path)?{"X-PortShunt-Editor":window.__PORTSHUNT_EDITOR__||""}:{}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const value = await response.json().catch(() => ({}));
@@ -221,7 +221,7 @@ function nodeRow(node, selectable) {
     ${selectable ? `<td><input class="toggle node-toggle" type="checkbox" role="switch" ${node.enabled ? "checked" : ""} aria-label="分配端口 ${escapeHtml(node.name)}"></td>` : ""}
     <td><div class="node-identity">${selectable ? `<button class="star" data-star="${id}" aria-pressed="${Boolean(node.favorite)}" title="${node.favorite ? "取消收藏" : "收藏节点"}" aria-label="收藏 ${escapeHtml(node.name)}">${favoriteIcon}</button>` : ""}<div class="node-lines"><div class="node-name" title="${escapeHtml(node.name)} · ${escapeHtml(node.server)}:${node.remotePort}">${escapeHtml(node.name)}</div><div class="node-meta"${node.subscriptionId?' translate="no"':''}>${escapeHtml(source)}${selectable&&!node.subscriptionId?` <button class="node-edit" data-edit-node="${id}">编辑</button>`:''}</div>${fixed?portAction(node.localPort,info)+(window.psRouting?.row(node)||''):''}</div></div></td>
     <td><span class="protocol-tag">${escapeHtml(node.protocol.toUpperCase())}</span>${fixed || node.needsImport?'<small class="port-live" title="'+escapeHtml(health.detail)+'">'+health.status+'</small>':''}</td>
-    ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'">'+escapeHtml(node.server)+':'+node.remotePort+'</td>'}
+    ${fixed?'<td class="meter-cell" data-meter="'+Number(node.localPort)+'"></td>':'<td class="server-cell" title="'+escapeHtml(node.server)+':'+node.remotePort+'"><span>'+escapeHtml(node.server)+':'+node.remotePort+'</span></td>'}
     ${selectable ? `<td>${node.localPort ? `<button class="port-input" data-edit-node="${id}" title="修改端口">${escapeHtml(node.localPort)}</button>` : `<span class="muted">未选择</span>`}</td>` : `<td>${escapeHtml(node.localPort || "—")}</td>`}
     <td>${address}${fixed?'<div data-ip="'+Number(node.localPort)+'" class="exit-ip"></div>':''}</td>${portDelay(node)}
   </tr>`;
@@ -317,7 +317,7 @@ function groupedRows(sources, matches, criteria) {
     const {name,nodes} = group;
     group.open = expansion.get(key) ?? (Boolean(criteria) || nodeGroups.size===1);
     const id = escapeHtml(key), title = escapeHtml(name), enabled = nodes.filter(n=>n.enabled).length;
-    sections.push(`<tr class="node-group"><td><input type="checkbox" data-pick-group="${id}" aria-label="勾选 ${title} 的 ${nodes.length} 个节点" title="勾选本组符合筛选的 ${nodes.length} 个节点"></td>
+    sections.push(`<tbody class="source-card"><tr class="node-group"><td><input type="checkbox" data-pick-group="${id}" aria-label="勾选 ${title} 的 ${nodes.length} 个节点" title="勾选本组符合筛选的 ${nodes.length} 个节点"></td>
       <td colspan="${sourceSpan()}"><button class="node-group-toggle" data-fold="${id}" aria-expanded="${group.open}">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
         <strong title="${title}">${title}</strong><span class="group-size">${nodes.length} 个节点</span>
@@ -326,6 +326,7 @@ function groupedRows(sources, matches, criteria) {
     if (group.open) {
       for (const node of nodes) { shownNodes.push(node); sections.push(nodeRow(node,true)); }
     }
+    sections.push("</tbody>");
   }
   const fold = $("foldNodes");
   fold.hidden = nodeGroups.size < 2;
@@ -333,7 +334,7 @@ function groupedRows(sources, matches, criteria) {
   return sections.join("");
 }
 function syncPicks() {
-  // 表头只勾选可见行，组头勾选当前条件下整组。已折叠或被过滤的勾选保留，并在批量操作前提示。
+  // 已选页可勾选整个当前列表。全部节点页仅按订阅勾选，折叠不清除选择。
   function setCheck(box,nodes) {
     const count = nodes.reduce((sum,n)=>sum+Number(picked.has(n.id)),0);
     box.checked = count>0 && count===nodes.length;
@@ -341,7 +342,8 @@ function syncPicks() {
     box.disabled = !nodes.length;
     return count;
   }
-  setCheck($("selectAll"),shownNodes);
+  $("selectAll").hidden=scope!=="selected";
+  if(scope==="selected")setCheck($("selectAll"),shownNodes);
   for (const box of $("nodeRows").querySelectorAll("[data-pick-group]")) {
     const count = setCheck(box,nodeGroups.get(box.dataset.pickGroup).nodes);
     box.closest("tr").querySelector(".group-picked").textContent=count?`勾选 ${count}`:"";
@@ -387,7 +389,7 @@ $("foldNodes").onclick=()=>{
   renderNodes();
 };
 $("clearPicked").onclick=()=>{picked.clear();pickNodes([],false)};
-$("selectAll").onchange=event=>pickNodes(shownNodes,event.target.checked);
+$("selectAll").onchange=event=>{if(scope==="selected")pickNodes(shownNodes,event.target.checked);};
 function hiddenPickNotice() {
   const hidden = picked.size - shownNodes.filter(n=>picked.has(n.id)).length;
   return hidden ? `其中 ${hidden} 个节点已折叠或被筛选隐藏。` : "";
@@ -413,7 +415,7 @@ function renderNodes() {
   const visible = pool.filter(node => (!filter || (node.subscriptionId || "manual")===filter) && (!favorites || node.favorite) && [node.name, node.server, node.protocol, node.localPort, appState.portInfo?.[node.localPort]?.note,...(appState.portInfo?.[node.localPort]?.tags||[])].join(" ").toLowerCase().includes(query));
   const eligible = new Set(pool.map(n=>n.id));
   for (const id of picked) if (!eligible.has(id)) picked.delete(id);
-  const table = $("nodeRows");
+  const table = $("portsTable");
   table.closest(".table-wrap").classList.toggle("grouped-table",!selected);
   // 定时轮询常常拿到完全相同的节点。复用原 DOM，防止丢失键盘焦点或打断拖动。
   // 只有渲染结果变化才重建行。发生写入的行另外从进行中的请求表恢复禁用态。
@@ -421,7 +423,7 @@ function renderNodes() {
   if (selected) {
     shownNodes = visible;
     $("foldNodes").hidden = true;
-    markup = visible.map(node=>nodeRow(node,true)).join("");
+    markup = "<tbody>"+visible.map(node=>nodeRow(node,true)).join("")+"</tbody>";
   } else {
     const criteria = filter || query || favorites ? JSON.stringify([filter,query,favorites]) : "";
     markup = groupedRows(sources,visible,criteria);
@@ -429,7 +431,10 @@ function renderNodes() {
   if (markup !== lastNodeMarkup) {
     const focus = document.activeElement;
     const restore = focus.matches('.node-toggle') ? focus.closest('tr').dataset.node : null;
-    table.innerHTML = markup;
+    // 每个来源拥有独立的 tbody，便于用同一圆角边框包住标题和展开内容。
+    // 保留表头与外层事件委托，避免重绑已选页的全选控件和拖动监听器。
+    for(const body of Array.from(table.tBodies))body.remove();
+    if(markup)table.insertAdjacentHTML("beforeend",markup);
     lastNodeMarkup = markup;
     if (restore) nodeSwitch(restore)?.focus({preventScroll:true});
     for (const [id, enabled] of pendingNodes) {
@@ -705,10 +710,8 @@ function syncPortsSwitch() {
     (missing && missing+' 个旧节点缺少代理参数，请刷新订阅或重新导入');
   $("portsAlert").hidden=!alert;
   $("portsAlertText").textContent=alert || '';
-  // 正常采样在后台继续进行，异常和最近恢复信息仍有独立的显示位置。
-  const recovery=on && h && [h.local!==warning && h.local, !h.fresh && "等待流量读数",h.lastRecovery].filter(Boolean).join(" · ");
-  $("portHealthSummary").hidden=!recovery;
-  $("portHealthSummary").textContent=recovery || "";
+  // 等待采样和历史恢复都不占单独一行。故障走上方告警，最近恢复可从汇总悬停查看。
+  $("portSummary").title=on && h?.lastRecovery || "";
   $("serviceBadge").textContent = portsBusy ? '切换中…' : warning ? '需检查' : on ? `已开启 · ${count} 个` : '已关闭';
 }
 function renderState() {
@@ -755,6 +758,7 @@ async function refresh() {
     if (sequence !== refreshSequence) return;
     appState = next;
     renderState();
+    return true;
   }
   catch (error) { notify(error.message); }
 }
@@ -841,6 +845,7 @@ async function testFixedPorts() {
 $("testButton").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
+  button.setAttribute("aria-busy","true");
   syncDashboardSwitches();
   try {
     const result = await testFixedPorts();
@@ -855,7 +860,7 @@ $("testButton").addEventListener("click", async (event) => {
     const detail=expired ? `${expired} 个出口的订阅已到期，请刷新订阅或更换节点` : firstFailure?.error;
     notify(detail ? `${summary}。${detail}` : summary);
   } catch (error) { notify(error.message); void refresh(); }
-  finally { button.disabled = false; syncDashboardSwitches(); }
+  finally { button.disabled = false; button.removeAttribute("aria-busy"); syncDashboardSwitches(); }
 });
 
 $("addSubscription").addEventListener("click", async (event) => {

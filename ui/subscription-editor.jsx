@@ -1542,7 +1542,7 @@ function Editor({ sub, services, close }) {
     lock(true);
     fail('');
     notify('');
-    const exporting = body.section === 'export';
+    const exporting = body.section === 'export' || body.section === 'export-bundle';
     const finish = services.progress(
       status.current,
       exporting
@@ -1677,9 +1677,15 @@ function Editor({ sub, services, close }) {
     }
     prompt({
       title: '导出配置文件？',
-      hint: '文件可能含节点密码，不含单独编辑的规则和代理组。请妥善保管。',
+      hint: doc.canBundle
+        ? '仅导出主文件时，导入需另选本地集合。附件包可能含明文密码，不含单独保存的覆写和远程缓存。'
+        : '文件可能含节点密码，不含单独编辑的规则和代理组。请妥善保管。',
       action: '确认导出',
-      run: () => submit('document', { id: sub.id, section: 'export' }),
+      // 每次打开都默认仅导出当前主文件。附件可能含原文没有的凭据，必须显式选择。
+      includeAssets: doc.canBundle ? false : undefined,
+      run: (includeAssets) => submit('document', {
+        id: sub.id, section: includeAssets ? 'export-bundle' : 'export', revision: doc.revision,
+      }),
     });
   }
   function leading() {
@@ -1917,6 +1923,16 @@ function Editor({ sub, services, close }) {
       {ask && (
         <Layer title={ask.title} close={() => prompt(null)}>
           <p>{ask.hint}</p>
+          {ask.includeAssets !== undefined && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={ask.includeAssets}
+                onChange={(event) => prompt({ ...ask, includeAssets: event.target.checked })}
+              />
+              包含本地集合附件（.pssub）
+            </label>
+          )}
           <div className="miniActions">
             <Glass onClick={() => prompt(null)}>取消</Glass>
             <Glass
@@ -1924,7 +1940,7 @@ function Editor({ sub, services, close }) {
               extra={ask.danger ? 'danger' : ''}
               onClick={() => {
                 prompt(null);
-                ask.run();
+                ask.run(ask.includeAssets);
               }}
             >
               {ask.action}

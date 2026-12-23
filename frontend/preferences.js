@@ -132,7 +132,6 @@ function drawLayout(visible) {
   const onlyService = !visible.includes("quality") && visible.includes("services");
   const slot = onlyService ? $("refreshServices") : $("inspectExit");
   slot.before($("exitScope"));
-  $("serviceScope").hidden = onlyService;
 }
 function syncPersonalization() {
   const value = screenSettings();

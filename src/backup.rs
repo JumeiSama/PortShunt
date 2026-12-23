@@ -97,17 +97,35 @@ fn pack(mut state: AppState, root: &Path, password: &str) -> Result<Vec<u8>, Str
         serde_json::to_vec(&Archive { state, assets }).map_err(|_| "备份序列化失败")?,
     )
 }
-async fn restore(
+
+fn export_in(dir: &Path, data: &[u8]) -> Result<Value, String> {
+    let name = format!(
+        "PortShunt-{}-{}.psbackup",
+        chrono::Utc::now().format("%Y%m%d"),
+        &new_id()[..8]
+    );
+    resources::write_private_file(&dir.join(&name), data)
+        .map_err(|_| "无法将备份保存到下载目录")?;
+    Ok(json!({"name":name}))
+}
+
+async fn restore<F, Fut>(
     context: &AppContext,
     archive: Archive,
     password: String,
-) -> Result<Value, String> {
+    fetch_geo: F,
+) -> Result<Value, String>
+where
+    F: Fn(&'static str) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, String>>,
+{
     let Archive { mut state, assets } = archive;
     let root = context.store.directory();
     state.running = false;
     state.upgrade_close_preference(cfg!(windows));
     // 恢复备份不代表信任其中可执行的自动代理脚本。保留内容供审阅，需明确重新启用。
     state.display.validate()?;
+    state.settings.appearance.validate()?;
     crate::port_access::validate(&state)?;
     state.pac.check()?;
     if !state.pac.script.trim().is_empty() {
@@ -150,8 +168,24 @@ async fn restore(
             copy.save(root, &bytes)?;
         }
     }
-    state.databases =
-        resources::geo(root, &context.store.snapshot().databases, &rules, false).await?;
+    // 地理库不随备份打包；换机或断网时也应能够恢复已保存的配置。沿用订阅导入的
+    // 限时下载和缓存校验，保留每一条规则。若仍缺库，系统和固定端口启动时会由
+    // resources::configure 拒绝缺失依赖的配置，避免跳过规则而改变实际出口。
+    state.databases = resources::prepare_geo(
+        root,
+        &context.store.snapshot().databases,
+        &rules,
+        resources::GeoMode::Import,
+        fetch_geo,
+    )
+    .await?;
+    let missing = resources::GEO
+        .into_iter()
+        .filter_map(|(key, _)| {
+            (resources::references_geo(&rules, key) && !state.databases.contains_key(key))
+                .then_some(key)
+        })
+        .collect::<Vec<_>>();
     let count = state.nodes.len();
     // 快照和普通导出的格式相同，沿用本次恢复口令。只有加密快照和新配置都写入成功，
     // 才替换内存中的状态，避免磁盘写满时丢失原有订阅。
@@ -165,7 +199,7 @@ async fn restore(
             replaced.extend(old.subscriptions.iter().map(|s| s.id.clone()));
             let encrypted = pack(old.clone(), root, &password)?;
             fs::create_dir_all(root).map_err(|e| e.to_string())?;
-            fs::write(root.join(&name), encrypted)
+            resources::write_private_file(&root.join(&name), &encrypted)
                 .map_err(|_| "无法保存恢复前的加密快照".to_owned())
         })?;
         ctx.store.reviews.lock().unwrap().clear();
@@ -178,7 +212,7 @@ async fn restore(
     })
     .await
     .map_err(|_| "恢复任务中断")??;
-    Ok(json!({"count":count,"snapshot":name}))
+    Ok(json!({"count":count,"snapshot":name,"missingGeo":missing}))
 }
 pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
     let _lock = context.cores.refreshing.lock().await;
@@ -241,25 +275,207 @@ pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
         data = resources::bounded(res, LIMIT).await?;
     }
     if exporting {
-        let destination = dirs::download_dir()
-            .ok_or("找不到系统下载目录")?
-            .join(format!(
-                "PortShunt-{}-{}.psbackup",
-                chrono::Utc::now().format("%Y%m%d"),
-                &new_id()[..8]
-            ));
-        fs::write(&destination, data).map_err(|_| "无法将备份保存到下载目录")?;
-        return Ok(json!({"name":destination.file_name().and_then(|n|n.to_str())}));
+        let directory = dirs::download_dir().ok_or("找不到系统下载目录")?;
+        return export_in(&directory, &data);
     }
     let pass = req.passphrase.clone();
     let archive = tokio::task::spawn_blocking(move || decrypt(&pass, &mut data))
         .await
         .map_err(|_| "解密中断")??;
-    restore(&context, archive, req.passphrase).await
+    restore(&context, archive, req.passphrase, resources::fetch_geo).await
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn context(root: &Path) -> AppContext {
+        let store = crate::state::StateStore::from_file(root.join("state.json"));
+        AppContext {
+            cores: crate::core::CoreManager::new(store.clone()),
+            store,
+        }
+    }
+
+    #[tokio::test]
+    async fn exported_backup_restores_local_assets_templates_and_settings_across_directories() {
+        use crate::{
+            port_templates,
+            state::{StateStore, Subscription},
+        };
+        let root = std::env::temp_dir().join(new_id());
+        let ctx = context(&root.join("to"));
+        let src = root.join("from");
+        let asset = "proxies: [{name: A, type: http, server: localhost, port: 9010, password: example-credential}]";
+        let (nodes, profile, _) = resources::Import {
+            root: &src, id: "feed", state: &AppState::default(),
+            files: &resources::Files::from([("nodes.yaml".into(), STANDARD.encode(asset))]),
+            force: true, target: None,
+        }.load("proxy-providers:\n  Team: {type: file, path: './nodes.yaml'}\nproxy-groups: [{name: Group, type: select, use: [Team]}]\nrules: ['MATCH,Group']").await.unwrap();
+        let mut state = AppState {
+            nodes,
+            running: true,
+            ..Default::default()
+        };
+        state.subscriptions.push(Subscription {
+            id: "feed".into(),
+            name: "test".into(),
+            url: String::new(),
+            download_route: crate::state::DownloadRoute::Proxy,
+            node_ids: vec![state.nodes[0].id.clone()],
+            updated_at: None,
+            quota: Default::default(),
+            profile,
+        });
+        state.selection.source = "feed".into();
+        state.nodes[0].enabled = true;
+        state.nodes[0].local_port = 21001;
+        state.ports.entry(21001).or_default().note = "test note".into();
+        state.port_policies = serde_json::from_value(json!({"21001":{"revision":"rev","lan":"local","networks":[],"auth":null,"limitMiB":12,"warning":80,"cycle":"month"}})).unwrap();
+        state.settings.rules = serde_json::from_value(
+            json!([{"kind":"domain","value":"demo.example","action":"reject"}]),
+        )
+        .unwrap();
+        state.port_rules = serde_json::from_value(
+            json!([{"kind":"suffix","value":"test.example","action":"drop"}]),
+        )
+        .unwrap();
+        state.display.language = "en".into();
+        state.settings.appearance.shadow = 0;
+        state.pac.enabled = true;
+        state.pac.script = "function FindProxyForURL(url,host){return '{{PROXY}}'}".into();
+        let rev = port_templates::revision(&state, "");
+        port_templates::save(&mut state, "Sample", &rev).unwrap();
+
+        // 删除源缓存后跨目录恢复，防止测试误命中旧机器上残留的附件。
+        let password = "测试一二三四五六七八";
+        let bytes = pack(state.clone(), &src, password).unwrap();
+        let exported = export_in(&root, &bytes).unwrap();
+        let path = root.join(exported["name"].as_str().unwrap());
+        assert!(resources::write_private_file(&path, b"duplicate").is_err());
+        fs::remove_dir_all(src).unwrap();
+        let data = fs::read(&path).unwrap();
+        assert_eq!(data, bytes);
+        assert!(!String::from_utf8_lossy(&data).contains("example-credential"));
+
+        // 损坏文件、错误口令，以及能成功解密但内部引用不完整的文件均不得替换旧配置。
+        let request = |bytes: &[u8], pass: &str| Request {
+            action: "restore".into(),
+            passphrase: pass.into(),
+            data: STANDARD.encode(bytes),
+            ..Default::default()
+        };
+        ctx.store.data.write().unwrap().settings.theme = "green".into();
+        ctx.store.save().unwrap();
+        let target = ctx.store.directory().join("state.json");
+        let original = fs::read(&target).unwrap();
+        assert!(
+            run(ctx.clone(), request(&data, "incorrect-pass"))
+                .await
+                .is_err()
+        );
+        let damaged = &data[..data.len() - 1];
+        assert!(run(ctx.clone(), request(damaged, password)).await.is_err());
+        for (shadow, expected) in [(0, "备份缺少附件"), (101, "外观设置无效")] {
+            let mut archive = Archive {
+                state: state.clone(),
+                assets: Default::default(),
+            };
+            archive.state.settings.appearance.shadow = shadow;
+            let message = restore(&ctx, archive, password.into(), resources::fetch_geo)
+                .await
+                .unwrap_err();
+            assert_eq!(message, expected);
+        }
+        assert_eq!(ctx.store.snapshot().settings.theme, "green");
+        assert_eq!(fs::read(&target).unwrap(), original);
+
+        let result = run(ctx.clone(), request(&data, password)).await.unwrap();
+        assert_eq!(result["count"], 1);
+        assert_eq!(result["missingGeo"], json!([]));
+        let saved = StateStore::from_file(target).snapshot();
+        assert!(!saved.running);
+        assert_eq!(saved.display, state.display);
+        assert_eq!(saved.settings.appearance.shadow, 0);
+        for key in [
+            "subscriptions",
+            "nodes",
+            "ports",
+            "portTemplates",
+            "portPolicies",
+            "portRules",
+            "selection",
+            "settings",
+        ] {
+            assert_eq!(json!(saved)[key], json!(state)[key], "{key}");
+        }
+        assert!(!saved.pac.enabled && saved.pac.script == state.pac.script);
+        let restored = &saved.subscriptions[0].profile.assets[0];
+        assert_eq!(
+            restored.read(ctx.store.directory()).unwrap(),
+            asset.as_bytes()
+        );
+        #[cfg(unix)]
+        for file in [
+            path,
+            ctx.store
+                .directory()
+                .join(result["snapshot"].as_str().unwrap()),
+            ctx.store.directory().join("assets").join(&restored.sha),
+        ] {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(file).unwrap().permissions().mode() & 0o077, 0);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn offline_restore_preserves_both_rule_sets_and_refuses_incomplete_routing() {
+        let root = std::env::temp_dir().join(new_id());
+        let ctx = context(&root);
+        let mut state = AppState {
+            nodes: crate::parser::parse_import(
+                "proxies: [{name: A, type: http, server: localhost, port: 9010}]",
+                None,
+            )
+            .unwrap(),
+            port_rules: serde_json::from_value(
+                json!([{"kind":"geoip","value":"CN","action":"reject"}]),
+            )
+            .unwrap(),
+            ..Default::default()
+        };
+        state.settings.rules =
+            serde_json::from_value(json!([{"kind":"geosite","value":"cn","action":"drop"}]))
+                .unwrap();
+        let result = restore(
+            &ctx,
+            Archive {
+                state: state.clone(),
+                assets: Default::default(),
+            },
+            "offline-restore".into(),
+            |_| async { Err("离线".into()) },
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["missingGeo"], json!(["GEOIP", "GEOSITE"]));
+        let saved = crate::state::StateStore::from_file(root.join("state.json")).snapshot();
+        assert_eq!(state.port_rules, saved.port_rules);
+        assert_eq!(state.settings.rules, saved.settings.rules);
+        let rules = crate::routing::compile_ports(&saved.port_rules, "bound").unwrap();
+        assert!(
+            resources::configure(&saved, "", &mut json!({"rules":rules}), None)
+                .unwrap_err()
+                .contains("GEOIP")
+        );
+        assert!(
+            crate::profile::Catalog::new(&saved)
+                .config(&saved, 0)
+                .unwrap_err()
+                .contains("GEOSITE")
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[tokio::test]
     async fn encrypted_restore_preserves_explicit_routes_and_quarantines_damaged_old_xhttp() {
         use crate::{

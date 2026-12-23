@@ -5,7 +5,7 @@ use super::*;
 use crate::port_templates::{self as templates, Command};
 
 impl CoreManager {
-    fn template_lan(&self, state: &AppState) -> bool {
+    pub(crate) fn effective_fixed_lan(&self, state: &AppState) -> bool {
         // 运行中调整过局域网开关但尚未重启时，按真正监听的范围预检和展示。
         self.applied
             .lock()
@@ -23,7 +23,7 @@ impl CoreManager {
         match request {
             Command::List => Ok(templates::list(&state)),
             Command::Preview { id } => {
-                let review = templates::preview(&state, &id, self.template_lan(&state))?;
+                let review = templates::preview(&state, &id, self.effective_fixed_lan(&state))?;
                 Ok(json!(review))
             }
             Command::Save { name, revision } => {
@@ -48,7 +48,7 @@ impl CoreManager {
             } => {
                 // 不信任浏览器回传的端口清单。再次对当前状态解算、查占用、核对确认，
                 // 仅从 Rust 侧持久化的模板构建目标状态。
-                let review = templates::preview(&state, &id, self.template_lan(&state))?;
+                let review = templates::preview(&state, &id, self.effective_fixed_lan(&state))?;
                 let mut next = state.clone();
                 review.apply(&mut next, &revision, consent)?;
                 let opening = start && !state.running;

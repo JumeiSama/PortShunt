@@ -75,6 +75,7 @@ async function check() {
     await page.locator('#nodeRows [data-copy]').first().click();
     assert.match(await page.evaluate(() => window.testCopy), /^127\.0\.0\.1:\d+$/);
     await click('#exportPorts');
+    await click('#portExportSave');
     await page.waitForFunction(()=>$('toast').textContent.includes('example.txt'));
     assert.equal(exported.host,'127.0.0.1');
     assert.equal(await page.locator('#showLan,#view-nodes #importDetails,#view-nodes #importLinks').count(),0);

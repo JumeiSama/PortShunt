@@ -41,6 +41,14 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       });
       await page.goto(origin);
       await page.click('[data-view=nodes]');
+      for (const id of ['openHealth','openPortTemplates','openPortPolicies','scanPorts','testButton']) {
+        const icon=page.locator('#'+id);
+        assert.equal(await icon.locator('svg').count(),1);
+        const label=await icon.getAttribute('aria-label');
+        assert.ok(label);
+        await icon.hover();
+        await page.waitForFunction(name=>!$('actionHint').hidden && $('actionHint').textContent.includes(name),label,{timeout:3000});
+      }
       const star = page.locator('[data-star="personal-0"]');
       await star.waitFor();
       assert.equal(await star.locator('svg path').count(),1);
@@ -96,12 +104,12 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
             const centers=['#nodeTabs','#searchNodes','#favoritesOnly','#disableSelected','#testButton','#nodeSource'].map(s=>rect(s).top+rect(s).height/2);
             align('toolbar',centers);
           }
-          if(document.querySelector('#portHealthSummary').getBoundingClientRect().height>0) issues.push('unexpected polling summary');
+          if(document.querySelector('#portHealthSummary')) issues.push('unexpected polling summary');
           align('node',[start('#portsTable th:nth-child(3)'),...['.node-name','.node-meta','.manage-port'].map(key=>rect(row+key).left)]);
           align('address',[start('#portsTable th:nth-child(7)'),rect(row+'.copy-address').left]);
           align('delay',[start('#portsTable th:last-child'),start(row+'.port-delay')]);
           align('star',['.star','.node-name'].map(key=>{const b=rect(row+key);return b.top+b.height/2;}));
-          for (const el of document.querySelectorAll('.port-delay small,#portHealthSummary,#favoritesOnly')) {
+          for (const el of document.querySelectorAll('.port-delay small,#favoritesOnly')) {
             if (el.scrollWidth>el.clientWidth+1) issues.push([el.className,el.scrollWidth,el.clientWidth]);
           }
           if (document.documentElement.scrollWidth > innerWidth+1) issues.push('window overflow');
@@ -126,25 +134,41 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       state.nodes.push(...Array.from({length:230},(_,i)=>({...second,id:'extra-'+i,
         name:'Long name '.repeat(10)+i,enabled:false,localPort:0,subscriptionId:'personal'})));
       await page.evaluate(()=>{document.documentElement.style.setProperty('--ui-size','14px');return refresh()});
+      assert.equal(await page.locator('#selectAll:visible').count(),0);
+      assert.ok(await page.locator('.source-card').count()>=2);
+      await page.click('[data-pick-group=personal]');
+      assert.ok(await page.isChecked('[data-pick-group=personal]'));
+      assert.ok(!await page.isChecked('[data-pick-group=office]'));
+      await page.click('[data-pick-group=personal]');
       await page.click('[data-fold=personal]');
       for (const width of [1280,920,1051,1191,1440]) {
         await page.setViewportSize({width,height:840});
         await page.waitForFunction(()=>document.querySelector('.node-group [colspan]').colSpan===
           [...document.querySelectorAll('#portsTable th')].filter(el=>el.offsetWidth).length-1);
+        // 长域名与端口保留在 title，正常字号下不应把一行撑到两倍高度。
+        const row=page.locator('[data-node=personal-0]');
+        assert.ok(await row.evaluate(el=>el.offsetHeight<=90),String(width));
+        const host=row.locator('.server-cell');
+        if(await host.isVisible()) {
+          assert.equal(await host.getAttribute('title'),await host.textContent());
+          assert.equal(await host.locator('span').evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
+        }
         const [height,overflow,name,end]=await page.evaluate(()=>{
           const box=document.querySelector('.grouped-table');
           box.scrollTop=box.scrollHeight;
           const result=[box.clientHeight,box.scrollWidth-box.clientWidth,
             document.querySelector('[data-node=extra-229] .node-name').clientWidth,
-            document.querySelector('#nodeRows tr:last-child').getBoundingClientRect().bottom-box.getBoundingClientRect().bottom];
+            document.querySelector('#nodeRows tbody:last-child tr:last-child').getBoundingClientRect().bottom-box.getBoundingClientRect().bottom];
           box.scrollTop=0;
           return result;
         });
-        assert.ok(height>480 && overflow<=1 && name>=85 && Math.abs(end)<=1,
+        assert.ok(height>480 && overflow<=1 && name>=85 && Math.abs(end+11)<=1,
           JSON.stringify({language,width,height,overflow,name,end}));
       }
       // 点卡片只勾选，键盘也能取消，不能触发实际分配端口。
       await page.click('#portLayout');
+      assert.ok(!await page.isVisible('#portsTable thead'));
+      assert.ok(await page.locator('.source-card').first().evaluate(el=>parseInt(getComputedStyle(el).borderRadius)>=12));
       const box=page.locator('[data-node=extra-0] .node-select');
       await page.click('[data-node=extra-0] .node-name');
       assert.ok(await box.isChecked());

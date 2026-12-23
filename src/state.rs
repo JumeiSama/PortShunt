@@ -54,6 +54,25 @@ pub struct Appearance {
     pub font_size: u8,
     pub blur: u8,
     pub glass: u8,
+    /// 阴影强度独立于玻璃透明度。旧配置缺少该字段时走 Default，显式的零表示关闭。
+    pub shadow: u8,
+}
+impl Appearance {
+    /// 普通保存与备份恢复共用同一组边界，避免只能由导入生成的非法外观配置。
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        if !(12..=18).contains(&self.font_size)
+            || self.blur > 40
+            || self.glass > 100
+            || self.shadow > 100
+            || (!self.accent.is_empty()
+                && !(self.accent.len() == 7
+                    && self.accent.starts_with('#')
+                    && self.accent[1..].bytes().all(|b| b.is_ascii_hexdigit())))
+        {
+            return Err("外观设置无效".into());
+        }
+        Ok(())
+    }
 }
 impl Default for Appearance {
     fn default() -> Self {
@@ -62,6 +81,7 @@ impl Default for Appearance {
             font_size: 14,
             blur: 18,
             glass: 65,
+            shadow: 45,
         }
     }
 }
@@ -662,6 +682,19 @@ mod tests {
 #[cfg(test)]
 mod display_tests {
     use super::*;
+    #[test]
+    fn shadow_preserves_zero_and_supports_old_appearance() {
+        let mut old: Appearance = serde_json::from_str(r#"{"glass":20}"#).unwrap();
+        assert_eq!((old.glass, old.shadow), (20, 45));
+        for level in [0, 45, 100, 101] {
+            old.shadow = level;
+            let loaded: Appearance =
+                serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
+            assert_eq!(loaded.shadow, level);
+            assert_eq!(loaded.validate().is_ok(), level <= 100);
+        }
+    }
+
     #[test]
     fn display_settings_are_bounded_and_restore_order() {
         let prefs: DisplaySettings =

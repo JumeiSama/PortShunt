@@ -16,16 +16,19 @@ localFiles.oncancel=e=>{if($('localLoad').disabled)e.preventDefault();};
 localFiles.onclose=()=>{$('localYaml').value=$('localAssets').value='';};
 $('localLoad').onclick=async()=>{
   const main=$('localYaml').files[0];if(!main){$('localStatus').textContent='请先选择主配置';$('localYaml').focus();return;}
+  const bundle=/\.pssub$/i.test(main.name);
+  if(bundle && $('localAssets').files.length){$('localStatus').textContent='导入 .pssub 文件时无需另选附件';return;}
   const button=$('localLoad');
   const finish=subscriptionProgress($('localStatus'), '正在导入配置及附件');
   button.disabled=$('closeLocalFiles').disabled=$('localYaml').disabled=$('localAssets').disabled=$('addSubscription').disabled=true;
   try{
     const files=Object.create(null);
     for(const file of $('localAssets').files){
-      if(files[file.name])throw Error('附件有同名文件，请检查配置');
+      if(file.name in files)throw Error('附件有同名文件，请检查配置');
       files[file.name]=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(Error('附件读取失败'));r.readAsDataURL(file)});
     }
-    const result=await postData('/subscriptions/local',{name:$('subscriptionName').value.trim()||main.name,text:await main.text(),files});
+    // 包内数据只交给后端解包，避免将配置中的 URL 或其他字段展开成请求参数。
+    const result=await postData('/subscriptions/local',{name:$('subscriptionName').value.trim()||main.name,text:await main.text(),files,...(bundle?{bundle:true}:{})});
     $('localYaml').value=$('localAssets').value=$('subscriptionName').value='';
     finish(`已导入 ${result.imported} 个节点`);
     localFiles.close();
@@ -126,14 +129,19 @@ $('geoRows').onclick = event => {
 };
 
 // 原始顺序是规则优先级。只对显示结果分页，检索后仍保留原行号。
-let imported=[],rulePage=0;
+let imported=[],rulePage=0,importedSequence=0;
 async function loadRules(){
-  try{const result=await postData('/rules',{});if($('overrides').dataset.source!==result.source||!overrideDirty){$('overrides').dataset.source=result.source||'';$('overrides').value=(result.overrides||[]).join('\n');overrideDirty=false;} $('saveOverrides').disabled=!result.source||result.source==='manual'||!!result.custom;
+  const sequence=++importedSequence;
+  try{
+    const result=await postData('/rules',{});
+    // 恢复前已发出的查询可能晚于新查询返回，即使订阅 ID 未变也必须丢弃旧结果。
+    if(sequence!==importedSequence)return;
+    if($('overrides').dataset.source!==result.source||!overrideDirty){$('overrides').dataset.source=result.source||'';$('overrides').value=(result.overrides||[]).join('\n');overrideDirty=false;} $('saveOverrides').disabled=!result.source||result.source==='manual'||!!result.custom;
     $('saveOverrides').closest('details').hidden=!!result.custom;
     $('importedTitle').textContent=result.custom?'当前配置的独立规则':'当前订阅的原始规则';
     $('editCompositeRules').hidden=!result.custom;
     imported=(result.rules||[]).map((text,i)=>({text,index:i+1}));rulePage=0;drawRules()}
-  catch(e){$('importedCount').textContent=e.message}
+  catch(e){if(sequence===importedSequence)$('importedCount').textContent=e.message}
 }
 // 只接受能无歧义转换的订阅行。复合条件、进程和外部规则集仍由订阅解释，
 // 防止丢弃条件后把原本局部的直连或拒绝错误应用到所有固定端口。
@@ -228,18 +236,46 @@ const backupButtons=document.querySelectorAll('[data-backup]');
 for(const button of backupButtons)button.onclick=async()=>{
   const action=button.dataset.backup;
   const req={action,passphrase:$('passphrase').value};
-  if(req.passphrase.length<10)return notify('备份口令至少需要 10 个字符');
-  if(action==='restore'&&!$('backupFile').files.length)return notify('请先选择备份文件');
+  // 和 Rust 的 chars().count()、加密文件上限保持一致。先检查再读文件，
+  // 避免选错超过限制的文件后还要为它分配完整的 Base64 字符串。
+  const file=$('backupFile').files[0];
+  if([...req.passphrase].length<10)return notify('备份口令至少需要 10 个字符');
+  if(action==='restore'&&!file)return notify('请先选择备份文件');
+  if(action==='restore'&&file.size>64*1024*1024)return notify('备份超过 64 MiB');
   // 沿用应用内确认框。WebView 不显示系统 confirm 时，仍可明确选择取消或继续。
   if(['restore','pull'].includes(action)&&!await confirmInApp('加密备份与恢复','用备份替换当前配置？会用本次口令在应用数据目录保留恢复前的加密快照。',button.textContent))return;
   if(action==='push'&&!await confirmInApp('上传备份','将加密备份上传至指定 WebDAV 文件？同名文件会被覆盖。','上传备份'))return;
   if(['push','pull'].includes(action))Object.assign(req,{url:$('davUrl').value,user:$('davUser').value,password:$('davPass').value});
   backupButtons.forEach(b=>b.disabled=true);$('backupStatus').textContent='正在处理…';
   try{
-    if(action==='restore')req.data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(Error('文件读取失败'));r.readAsDataURL($('backupFile').files[0])});
+    if(action==='restore')req.data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(Error('文件读取失败'));r.readAsDataURL(file)});
     const result=await postData('/backup',req);
     $('backupStatus').textContent=result.name?`已保存到下载目录 · ${result.name}`:result.saved?'备份已上传':`已恢复 ${result.count} 个节点。原配置已存至应用数据目录的 ${result.snapshot}，使用本次口令。`;
-    if(result.count!=null){rulesDirty=false;settingsDirty=false;overrideDirty=false;await refresh()}
+    if(result.count!=null){
+      // 只有后端完成加密快照和状态替换后才清草稿。另一规则范围、已勾选节点和
+      // PAC 脚本都可能仍引用旧配置，不能让用户日后误把旧值保存到恢复后的订阅。
+      ruleBuffers.clear();
+      picked.clear();
+      rulesDirty=settingsDirty=overrideDirty=false;
+      ++importedSequence;
+      imported=[];
+      rulePage=0;
+      drawRules();
+      $('saveOverrides').disabled=true;
+      $('overrides').value=$('overrides').dataset.source=$('overrideStatus').textContent='';
+      pacDraft=pacLoaded=false;
+      $('pacScript').value='';
+      $('pacNotice').textContent='';
+      $('backupFile').value='';
+      if(result.missingGeo?.length){
+        // 分开两个文本节点，恢复回执和缺库提示都能在切换语言时独立翻译。
+        $('backupStatus').append(document.createElement('br'),
+          `请到「订阅 → 资源与检查」下载 ${result.missingGeo.join('、')}，补齐后才能启用相关规则。`);
+      }
+      if(await refresh())readRuleDraft();
+      if($('view-routing').classList.contains('active'))await loadRules();
+      if($('pacPanel').open)void requestPac(null);
+    }
     $('passphrase').value=$('davPass').value='';
   }catch(e){$('backupStatus').textContent=e.message}finally{backupButtons.forEach(b=>b.disabled=false)}
 };

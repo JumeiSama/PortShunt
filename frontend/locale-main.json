@@ -121,7 +121,6 @@
   "等待本地握手": "Waiting for local handshake",
   "本地抽检 {0} 秒前": "Local check {0} s ago",
   "流量读数正常": "Traffic readings available",
-  "等待流量读数": "Waiting for traffic data",
   "切换中…": "Switching…",
   "已开启 · {0} 个": "On · {0}",
   "请先选择要启动的节点": "Select nodes to start first",

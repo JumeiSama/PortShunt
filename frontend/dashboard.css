@@ -52,7 +52,6 @@
 .switch-tile[aria-checked=true] i { background:var(--primary); }
 .switch-tile[aria-checked=true] i::after { transform:translateX(17px); }
 
-#exitScope { margin-left:auto; max-width:50%; }
 #exitResult,#quotaOverview { display:flex; align-items:center; gap:16px; min-height:70px; margin:12px 0 7px; font-size:13px; }
 #quotaOverview { margin:18px 0 0; }
 #exitResult>div:last-child,#quotaOverview>div:last-child { min-width:0; }
@@ -75,11 +74,9 @@
 #liveNumbers b { font-size:clamp(16px,1.5vw,23px); letter-spacing:-.6px; margin-top:4px; }
 /* 系统线路与测速放在同一工作区，展开长列表时仍可取消或快速定位。 */
 .system-panel { padding:12px 17px 8px; margin:0 0 10px; }
-.system-panel .system-main { flex-wrap:nowrap; }
 .system-panel .system-info { flex:1; min-width:0; }
 .system-panel .system-info h2 { margin:0; font-size:14px; }
 .system-panel p { font-size:12px; }
-.system-panel #systemSource { height:35px; width:27%; max-width:270px; min-width:100px; }
 .group-head { margin:0 0 5px; gap:10px; }
 .group-head .search-input { flex:1; max-width:380px; height:35px; margin-left:auto; }
 .probe-bar { padding:7px 0 2px; background:var(--bg); position:sticky; top:0; z-index:2; }
@@ -94,15 +91,15 @@
 .group-summary small { margin-top:3px; }
 /* 展开动画只裁剪外层高度，网格保留自己的滚动位置和定位描边。 */
 .group-body { overflow:hidden; }
-.group-actions,.system-grid .routing-shortcuts { display:flex; align-items:center; gap:2px; padding:2px; background:var(--surface-soft); border-radius:999px; margin:0; }
-.system-grid .routing-shortcuts { flex-wrap:nowrap; max-width:100%; }
+.group-actions,.system-actions .routing-shortcuts { display:flex; align-items:center; gap:2px; padding:2px; background:var(--surface-soft); border-radius:999px; margin:0; }
+.system-actions .routing-shortcuts { flex-wrap:nowrap; max-width:100%; }
 #routingPath { padding:0 10px 0 4px; font-size:12px; max-width:18em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .system-panel #systemCommands { gap:3px; margin:0 0 0 auto; }
 #systemCommands small { margin-right:5px; }
-.group-top .icon-action,.system-grid .icon-action,#resetDelay { border:0; background:transparent; color:var(--muted); }
-.group-top .group-probe,.system-grid .icon-action { color:var(--primary); }
-.group-top .icon-action:enabled:hover,.system-grid .icon-action:enabled:hover,#resetDelay:enabled:hover { color:var(--primary); background:var(--primary-soft); }
-.group-actions .icon-action:disabled,.system-grid .icon-action:disabled { color:var(--muted); opacity:.62; }
+.group-top .icon-action,.system-actions .icon-action,#resetDelay { border:0; background:transparent; color:var(--muted); }
+.group-top .group-probe,.system-actions .icon-action { color:var(--primary); }
+.group-top .icon-action:enabled:hover,.system-actions .icon-action:enabled:hover,#resetDelay:enabled:hover { color:var(--primary); background:var(--primary-soft); }
+.group-actions .icon-action:disabled,.system-actions .icon-action:disabled { color:var(--muted); opacity:.62; }
 .group-arrow[aria-expanded=true] svg { transform:rotate(180deg); }
 @media(prefers-reduced-motion:no-preference) { .group-arrow svg { transition:transform .18s ease; } }
 .group-summary small em { border-radius:999px; }
@@ -147,7 +144,6 @@
 @media(max-width:820px) {
   .deck { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .topbar { flex-wrap:wrap; height:auto; padding-block:10px; }
-  .system-panel .system-main { flex-wrap:wrap; }
 }
 
 /* 两个服务在导航下方保持固定顺序，状态同时用文字和滑块表达，避免只用颜色区分。 */
@@ -178,7 +174,6 @@
   .rail + .rail { border-top:0; }
   .sidebar .side-meta { display:none; }
 }
-#dashRules { font-size:12px; font-weight:500; color:var(--primary); }
 .icon-action { display:grid; place-items:center; height:34px; width:34px; flex:none; color:var(--primary); background:var(--surface); border:1px solid var(--line); border-radius:10px; }
 .icon-action:hover { background:var(--primary-soft); border-color:var(--primary); }
 .icon-action svg { height:18px; width:18px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
@@ -201,13 +196,26 @@
 #listName { min-width:0; }
 #offlineCheck input { flex:1; min-width:0; background:var(--surface-soft); border:1px solid var(--line); border-radius:8px; padding:5px 8px; color:var(--ink); font-size:13px; }
 #offlineCheck .button { height:32px; font-size:12px; padding:0 10px; }
-/* 将订阅、可选的出口选择、路由操作和复制命令放进同一行。只有出现提示、
-   代理链较长或窗口太窄时才换行，保留完整的告警和键盘操作顺序。 */
+/* 复用现有页头槽和按钮，避免切页或轮询时复制控件、重绑事件。
+   来源始终靠标题，重启和模式为第二组，窄窗只把第二组移到下一行。 */
+.system-actions { flex-wrap:wrap; gap:12px; }
+.system-actions .system-main { min-width:0; flex-wrap:nowrap; gap:8px; }
+.system-actions #systemSource {
+  flex:0 1 auto; width:clamp(130px,13vw,180px); height:35px;
+  min-width:0; overflow:hidden; text-overflow:ellipsis;
+}
+.system-runtime-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.topbar:has(.system-actions:not([hidden])) { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; }
+#pageActions:has(.system-actions:not([hidden])), .topbar .system-actions:not([hidden]) { display:contents; }
+@media (max-width:1100px) {
+  .topbar:has(.system-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr) auto; row-gap:8px; }
+  .system-runtime-actions { grid-column:1/-1; order:1; }
+}
+@media (max-width:1220px) {
+  html[lang=en] .topbar:has(.system-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr) auto; row-gap:8px; }
+  html[lang=en] .system-runtime-actions { grid-column:1/-1; order:1; }
+}
 .system-grid .system-panel { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:11px 14px; min-width:0; }
-.system-grid .system-main { flex:1 1 200px; min-width:0; gap:8px; flex-wrap:nowrap; }
-/* WebKit 原生选择器可能按最长选项撑开父容器。明确限制收起时的宽度，
-   下拉菜单仍能显示完整名称，右侧规则按钮也始终在当前窗口内。 */
-.system-grid #systemSource { flex:1 1 0; min-width:0; max-width:calc(100% - 42px); overflow:hidden; border-radius:11px; text-overflow:ellipsis; }
 .system-grid .route-picker { display:flex; flex:1 1 190px; align-items:center; gap:8px; min-width:0; font-size:12px; }
 .route-picker label { color:var(--muted); flex:none; }
 #routeChoice { overflow:hidden; max-width:100%; background:var(--surface-soft); color:var(--ink); border:1px solid var(--line); border-radius:11px; min-width:0; height:35px; padding:3px 7px; flex:1; text-overflow:ellipsis; }
@@ -245,7 +253,9 @@
 
 /* 以实际卡片宽度决定列数；长进程名与 IPv6 不挤压右侧数值。 */
 
-#exitScope,#serviceScope { min-width:0; max-width:50%; margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* 即使候选中包含很长的节点名，收起时也只占约八个汉字的宽度。
+   服务卡单独显示时入口会随之移入，使用同一套宽度与省略规则。 */
+#exitScope { width:8rem; min-width:0; max-width:46%; margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 /* 数字与刻度共用右边界。地址在复制按钮前折行，IPv6 也能读到末段。 */
 .quality-summary { display:grid; grid-template-columns:minmax(0,1fr) minmax(104px,32%); width:100%; gap:16px; align-items:center; --tone:var(--muted); --bar:var(--tone); }
 .quality-summary.good { --tone:var(--green); --bar:var(--signal); }
@@ -285,6 +295,9 @@
 .service-line:focus-visible { outline:1px solid var(--primary); outline-offset:2px; border-radius:3px; }
 .service-line.limited { color:var(--amber); }
 .service-line.uncertain span:before { background:var(--muted); opacity:.72; }
+/* 窄卡片和英文界面允许范围菜单独占一行，避免截断用量数字或单位。 */
+.usage-tile .tile-head { flex-wrap:wrap; gap:6px 10px; }
+#usageScope { margin-left:auto; max-width:100%; }
 #usageNote { font-size:11px; white-space:normal; }
 #usageNote { margin-top:5px; }
 #usageTotal { color:var(--primary); font-size:18px; margin-right:auto; }

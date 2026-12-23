@@ -61,7 +61,7 @@ function mountSwitches() {
 mountSwitches();
 for (const id of ['dashModes','modes']) choices(byId(id), 'sm');
 for (const id of ['nodeTabs', 'ruleScopes', 'subscriptionTabs', 'connectionScopes', 'periods', 'rankBy']) choices(byId(id), 'md');
-for (const id of ['dashDelay', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
+for (const id of ['dashDelay', 'groupTest', 'enableSelected', 'disableSelected', 'refreshLogs']) action(byId(id));
 for (const id of ['saveSettings', 'addSubscription']) action(byId(id), 'md');
 
 // 网卡选项由首次有效采样动态加入。按 option.value 对齐选择，追加选项不会改动当前口径。

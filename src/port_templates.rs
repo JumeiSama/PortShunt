@@ -41,7 +41,7 @@ fn index(state: &AppState) -> Result<Nodes<'_>, String> {
     Ok(nodes)
 }
 
-fn endpoint(node: &ProxyNode) -> String {
+pub(crate) fn endpoint(node: &ProxyNode) -> String {
     crate::resources::hash(
         &serde_json::to_vec(&(
             &node.subscription_id,
@@ -53,7 +53,7 @@ fn endpoint(node: &ProxyNode) -> String {
     )
 }
 
-fn revision(state: &AppState, id: &str) -> String {
+pub(crate) fn revision(state: &AppState, id: &str) -> String {
     // 预览确认绑定这一份模板、当前监听范围及实际出口。测速、收藏等无关更新
     // 不会使用户正在审阅的差异过期。参与计算的字段均不含代理或订阅凭据。
     let nodes: Vec<_> = state

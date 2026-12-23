@@ -41,7 +41,9 @@ const { load } = require('js-yaml');
     if (key.startsWith('/api/')) {
       const body = request.postDataJSON();
       if (key === '/api/subscriptions/document') {
-        if (body.section === 'export') {
+        if (body.section === 'export' || body.section === 'export-bundle') {
+          assert.equal(body.revision,docs.file.revision);
+          if (body.section === 'export-bundle') return send({ path: 'sample.pssub' });
           exportCount++;
           return send({ path: 'sample.yaml' });
         }
@@ -153,6 +155,21 @@ const { load } = require('js-yaml');
     assert.equal(exportCount, 0);
     await tap('确认导出');
     await get('.banner').filter({ hasText: 'sample.yaml' }).waitFor();
+    await tap('关闭提示');
+    // 附件需要独立授权。取消后重新打开时，不能沿用上一次的选择。
+    Object.assign(docs.file,{canBundle:true,revision:'local-asset'});
+    await radio('基本信息');
+    await radio('配置文件');
+    await tap('导出文件');
+    const include = get('.mini input[type="checkbox"]');
+    assert.equal(await include.isChecked(),false);
+    await include.check();
+    await tap('取消',get('.mini'));
+    await tap('导出文件');
+    assert.equal(await include.isChecked(),false);
+    await include.check();
+    await tap('确认导出');
+    await get('.banner').filter({ hasText: 'sample.pssub' }).waitFor();
     await tap('关闭提示');
     await input('配置文件内容').fill('x: [');
     await tap('导出文件');

@@ -1,4 +1,10 @@
 {
+  "已重新载入规则": "Rules reloaded",
+  "筛选节点": "Filter nodes",
+  "搜索节点、订阅或服务器": "Search nodes, subscriptions or servers",
+  "{0} 个可用节点": "{0} available nodes",
+  "全选当前列表": "Select current list",
+  "卡片阴影": "Card shadow",
   "粘贴节点链接或配置": "Paste nodes or configuration",
   "还没有节点，请前往订阅页导入。": "No nodes yet. Import them under Subscriptions.",
   "卡片视图": "Card view",

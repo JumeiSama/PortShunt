@@ -4,6 +4,8 @@ mod advanced_api;
 mod bindings;
 #[path = "config_api.rs"]
 pub(crate) mod config_api;
+#[path = "subscription_files.rs"]
+mod subscription_files;
 #[path = "template_api.rs"]
 mod template_api;
 use crate::{
@@ -74,7 +76,9 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/overrides", post(save_overrides))
         .route(
             "/api/backup",
-            post(backup).layer(axum::extract::DefaultBodyLimit::max(90 * 1024 * 1024)),
+            post(backup)
+                .layer(axum::extract::DefaultBodyLimit::max(90 * 1024 * 1024))
+                .layer(middleware::from_fn(file_request)),
         )
         .route(
             "/api/subscriptions/local",
@@ -87,7 +91,20 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
             "/api/ports/policy",
             post(port_policy).layer(axum::extract::DefaultBodyLimit::max(16 * 1024)),
         )
-        .route("/api/ports/export", post(ports::export))
+        .route(
+            "/api/ports/export",
+            // 批量导出同时携带节点 ID 与显示时的号码，大列表也能在一个快照中完成核对。
+            post(ports::export)
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024))
+                .layer(middleware::from_fn(file_request)),
+        )
+        .route(
+            "/api/ports/import",
+            // 端口文件以 UTF-8 字符串发送，外层 JSON 会再次转义引号和控制符。
+            post(port_transfer::import)
+                .layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024))
+                .layer(middleware::from_fn(file_request)),
+        )
         .route("/api/port-templates", post(template_api::handle))
         .route("/api/ports/ip", post(exit_quality::port_ip))
         .route("/api/ports/health", post(port_health::handle))
@@ -149,6 +166,19 @@ pub fn ui_key() -> &'static str {
     {
         "1"
     }
+}
+
+// 备份与端口文件可能包含凭据或改变转发目标，复用订阅编辑器的窗口标识。
+// 在解析大文件前鉴别请求，避免仅凭通用界面请求头就能上传或覆盖配置。
+async fn file_request(request: Request, next: Next) -> Response {
+    if request
+        .headers()
+        .get("x-portshunt-editor")
+        .is_none_or(|key| key != document_key())
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
 }
 
 // 接口会改动 macOS 网络设置。只接受桌面界面自身的写请求，拒绝外部网页提交的表单。
@@ -776,17 +806,10 @@ async fn save_settings(
     {
         return Err(ApiError::bad_request("请选择有效的时间间隔"));
     }
-    let look = &payload.appearance;
-    if !(12..=18).contains(&look.font_size)
-        || look.blur > 40
-        || look.glass > 100
-        || (!look.accent.is_empty()
-            && !(look.accent.len() == 7
-                && look.accent.starts_with('#')
-                && look.accent[1..].bytes().all(|b| b.is_ascii_hexdigit())))
-    {
-        return Err(ApiError::bad_request("外观设置无效"));
-    }
+    payload
+        .appearance
+        .validate()
+        .map_err(ApiError::bad_request)?;
     let logging = payload.network.dns_log;
     payload
         .network
@@ -1024,6 +1047,7 @@ async fn check_update(
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct SubscriptionRequest {
+    bundle: bool,
     preview: bool,
     rollback: Option<config_api::Rollback>,
     download_route: Option<DownloadRoute>,
@@ -1041,8 +1065,12 @@ struct SubscriptionRequest {
 
 async fn add_subscription(
     State(context): State<AppContext>,
-    Json(payload): Json<SubscriptionRequest>,
+    Json(mut payload): Json<SubscriptionRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    // 仅用户主动选择的 .pssub 文件走解包入口。远程 URL 保持原来的下载及资源校验。
+    if payload.bundle {
+        subscription_files::unpack(&mut payload)?;
+    }
     let _guard = context.cores.refreshing.lock().await;
     let url = payload.url.unwrap_or_default();
     let download_route = payload.download_route.unwrap_or_default();
@@ -1087,14 +1115,14 @@ async fn add_subscription(
     };
     context
         .cores
-        .edit_nodes(|state| {
+        // 文件导入也需要像确认订阅刷新时一样，在落盘失败时保留原状态。
+        .edit_nodes_saved(|state| {
             state.nodes.append(&mut nodes);
             state.databases = db;
             state.subscriptions.push(subscription.clone());
             Ok(())
         })
         .map_err(ApiError::bad_request)?;
-    context.store.save().map_err(ApiError::internal)?;
     Ok(Json(
         json!({"id":subscription.id,"imported":subscription.node_ids.len(),"missingGeo":missing}),
     ))
@@ -1137,6 +1165,7 @@ struct SectionEdit {
 struct DocumentRequest {
     id: String,
     section: String,
+    revision: Option<String>,
 }
 
 fn revision(sub: &Subscription) -> String {
@@ -1202,13 +1231,14 @@ async fn document(
         })));
     }
     let raw = ports::local_document(&snapshot, sub)?;
-    if key == "export" {
-        let ext = if serde_yaml::from_str::<serde_yaml::Value>(&raw).is_ok_and(|v| v.is_mapping()) {
-            "yaml"
-        } else {
-            "txt"
-        };
-        return ports::write_export("subscription", ext, &raw);
+    if matches!(key, "export" | "export-bundle") {
+        // 定时刷新可能在确认框停留时更换凭据。只导出用户刚刚审阅过的版本。
+        if req.revision.as_deref() != Some(&revision(sub)) {
+            return Err(ApiError::bad_request("订阅内容已变化，请重新打开编辑器"));
+        }
+        let (ext, body) =
+            subscription_files::encode(ctx.store.directory(), sub, raw, key == "export-bundle")?;
+        return ports::write_export("subscription", ext, &body);
     }
     let mut editor = json!({});
     let text = match key {
@@ -1260,7 +1290,8 @@ async fn document(
         _ => return Err(ApiError::bad_request("未知编辑类型")),
     };
     Ok(Json(
-        json!({"text":text,"editor":editor,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.customized(key)}),
+        json!({"text":text,"editor":editor,"recovered":sub.profile.template.is_empty(),"revision":revision(sub),"custom":sub.profile.customized(key),
+            "canBundle":key == "file" && !sub.profile.template.is_empty() && sub.profile.assets.iter().any(|a| a.kind == "file")}),
     ))
 }
 
@@ -2018,6 +2049,8 @@ mod diagnostics;
 mod exit_quality;
 #[path = "port_health.rs"]
 pub(crate) mod port_health;
+#[path = "port_transfer.rs"]
+mod port_transfer;
 #[path = "ports.rs"]
 mod ports;
 #[derive(Deserialize)]
@@ -2484,6 +2517,7 @@ mod tests {
                 Json(DocumentRequest {
                     id: id.clone(),
                     section: key.into(),
+                    revision: None,
                 }),
             )
             .await
@@ -2543,6 +2577,11 @@ mod tests {
                 .json(&body)
                 .send()
         };
+        // 模拟非应用窗口请求，确认文件操作在读取请求体之前就会被拒绝。
+        for path in ["backup", "ports/export", "ports/import"] {
+            let denied = post(path, json!({})).await.unwrap();
+            assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        }
         #[cfg(target_os = "macos")]
         {
             // 即使本机进程仿造了网页来源和旧版固定请求头，也不能调用网络服务。

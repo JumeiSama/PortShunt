@@ -64,6 +64,11 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
       }
       if(key.startsWith('/api/')){
         const data=fixture.response(key,b,'macos');
+        if(key==='/api/traffic'){
+          // 两个内核都有 Safari，端口和网卡还带有分别计量的字段。
+          // 汇总时同名应用须合并，单独的明细和网卡计数不能再次累加。
+          data.usage.ports.apps={Safari:45*1024**2,Terminal:30*1024**2};
+        }
         if(key==='/api/diagnostics/exit' && b.scope==='local')data.reports[0].country='CN';
         if(key==='/api/diagnostics/services'){
           Object.assign(data.services[2],{status:'入口可达',state:'reachable',region:'HK'});
@@ -87,6 +92,36 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     await page.goto(origin);
     await wait('.exit-flag[data-code=HK]');
     await wait('.service-line');
+    assert.equal(await page.locator('#dashRules,.rule-shortcut,#trafficNote,#serviceScope').count(),0);
+    assert.ok((await page.locator('#exitScope').boundingBox()).width<=145);
+    await page.waitForFunction(()=>$('usageScope').options.length===4);
+    const usage=async(scope,total,ranking)=>{
+      await page.selectOption('#usageScope',scope);
+      assert.equal(await visibleText('#usageTotal'),total);
+      const entries=await page.locator('.usage-row').evaluateAll(rows=>rows.map(row=>[
+        row.querySelector('b').textContent,row.lastElementChild.textContent]));
+      assert.deepEqual(entries,ranking);
+      assert.equal(await page.inputValue('#trafficScope'),'system');
+    };
+    const combined=[['Safari','155 MB'],['Terminal','30.0 MB'],['Mail','10.0 MB'],['未识别','5.0 MB']];
+    await usage('system','124 MB',[['Safari','110 MB'],['Mail','10.0 MB'],['未识别','4.0 MB']]);
+    await usage('ports','76.0 MB',[['Safari','45.0 MB'],['Terminal','30.0 MB'],['未识别','1.0 MB']]);
+    await usage('all','200 MB',combined);
+    await usage('device','326 MB',combined);
+    assert.match(await visibleText('#deviceTraffic'),/仅统计代理流量 · 200 MB/);
+    await page.selectOption('#usageScope','all');
+    await page.evaluate(async()=>{
+      $('trafficScope').value='ports';
+      $('trafficScope').dispatchEvent(new Event('change',{bubbles:true}));
+      await refreshTraffic();
+    });
+    assert.equal(await page.inputValue('#usageScope'),'all');
+    assert.equal(await visibleText('#usageTotal'),'200 MB');
+    await page.evaluate(()=>{
+      $('trafficScope').value='system';
+      $('trafficScope').dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    await page.selectOption('#usageScope','system');
     // WebKit 在布局完成后的下一帧才会回弹，同一 JS 调用中量取会漏掉问题。
     for(const offset of [0,90]){
       const gap=await page.evaluate(async offset=>{
@@ -223,7 +258,7 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     for(const [width,font] of [[740,14],[920,14],[1024,18],[1280,14],[1440,18]]){
       await page.setViewportSize({width,height:840});
       await page.evaluate(size=>{document.documentElement.style.setProperty('--ui-size',size+'px')},font);
-      const overflow=await page.evaluate(()=>[...document.querySelectorAll('.route-console,.dash-ports,.network-pair,.traffic-heading,.runtime,.port-heading,#dashboardRows,.mini-port,.quality-summary,.service-line')]
+      const overflow=await page.evaluate(()=>[...document.querySelectorAll('.route-console,.dash-ports,.network-pair,.traffic-heading,.runtime,.port-heading,#dashboardRows,.mini-port,.quality-summary,.service-line,.quality .tile-head,.usage-tile .tile-head')]
         .filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.scrollWidth,el.clientWidth]));
       assert.deepEqual(overflow,[],`w=${width}, overflow ${JSON.stringify(overflow)}`);
       if(width===920)await shot('窄窗口');

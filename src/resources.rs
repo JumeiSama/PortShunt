@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
     fs,
+    io::Write,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -29,6 +30,26 @@ pub fn now() -> i64 {
 pub(crate) fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
+
+// 备份、恢复前快照、订阅附件和导出文件都可能包含凭据。仅写入本次独占创建的文件，
+// 避免同名覆盖和意外跟随符号链接。写入或同步失败时清理半份文件，令调用者保留旧状态。
+pub(crate) fn write_private_file(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    if let Err(error) = file.write_all(data).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Asset {
@@ -78,12 +99,11 @@ impl Asset {
         let path = self.path(root)?;
         let tmp = path.with_extension(new_id());
         fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&tmp, data)
-            .and_then(|_| fs::rename(&tmp, &path))
-            .map_err(|e| {
-                let _ = fs::remove_file(tmp);
-                e.to_string()
-            })
+        write_private_file(&tmp, data).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &path).map_err(|e| {
+            let _ = fs::remove_file(tmp);
+            e.to_string()
+        })
     }
 }
 pub type Databases = BTreeMap<String, Asset>;
@@ -247,7 +267,7 @@ async fn geo_pair(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String
     Ok(data)
 }
 
-async fn fetch_geo(file: &'static str) -> Result<Vec<u8>, String> {
+pub(crate) async fn fetch_geo(file: &'static str) -> Result<Vec<u8>, String> {
     let client = reqwest::Client::builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -285,7 +305,7 @@ async fn fetch_geo(file: &'static str) -> Result<Vec<u8>, String> {
     }
 }
 
-fn references_geo(rules: &[String], kind: &str) -> bool {
+pub(crate) fn references_geo(rules: &[String], kind: &str) -> bool {
     let marker = format!("{kind},");
     rules.iter().any(|rule| rule.contains(&marker))
 }
@@ -308,7 +328,7 @@ pub fn missing_geo(profile: &Profile, db: &Databases) -> Vec<&'static str> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum GeoMode {
+pub(crate) enum GeoMode {
     Import,
     Required,
     Update,
@@ -328,7 +348,7 @@ pub async fn geo(
     prepare_geo(root, previous, rules, mode, fetch_geo).await
 }
 
-async fn prepare_geo<F, Fut>(
+pub(crate) async fn prepare_geo<F, Fut>(
     root: &Path,
     previous: &Databases,
     rules: &[String],

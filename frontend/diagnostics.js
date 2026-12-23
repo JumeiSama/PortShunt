@@ -60,7 +60,8 @@ function locateCurrent(groupId) {
   if (!target) return notify('代理组已变化，请重试');
   located = control ? null : {selector,group,choice,leaf:currentRoute.leaf,source:appState.catalog.source};
   const tile = target.closest('.member-tile') || target;
-  $('view-system').querySelector('.located')?.classList.remove('located');
+  // 来源选择框已随标题移到主内容区之外，定位下一组时也要移除它的高亮。
+  document.querySelector('#view-system .located,.system-actions .located')?.classList.remove('located');
   // 组内与页面是两层滚动容器。先完成组内跳转再平滑移动外层，避免自动组刷新中断长距离动画。
   const grid = tile.closest('.members');
   if (grid) grid.scrollTop += tile.getBoundingClientRect().top-grid.getBoundingClientRect().top-(grid.clientHeight-tile.clientHeight)/2;
@@ -282,7 +283,9 @@ async function measure(input) {
   } finally {
     clearTimeout(timer);
     if (delayRun===run) {
-      if (run.signal.aborted && run.signal.reason!=='timeout') $('testState').textContent='已取消';
+      // 手动取消时静默收尾，已返回的节点结果仍保留。超时和网络错误
+      // 继续走原来的报错分支，不能把用户未主动取消的失败一并隐藏。
+      if (run.signal.aborted && run.signal.reason!=='timeout') $('testState').textContent='';
       else if(!success && message){$('testState').textContent=message;notify(message);}
       delayRun=null;
       run.abort();

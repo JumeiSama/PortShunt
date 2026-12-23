@@ -1,0 +1,10 @@
+{
+  "选择主配置及其引用的本地集合，或直接选择含附件的 .pssub 文件。": "Select the main file and any local providers it references, or choose a .pssub file that includes them.",
+  "仅导出主文件时，导入需另选本地集合。附件包可能含明文密码，不含单独保存的覆写和远程缓存。": "To import the main file alone, select its local providers separately. A bundle may contain plain-text passwords. Separate overrides and remote caches are excluded.",
+  "包含本地集合附件（.pssub）": "Include local providers (.pssub)",
+  "导入 .pssub 文件时无需另选附件": "Remove extra files when importing a .pssub bundle.",
+  "订阅附件包格式不符或已损坏": "The subscription bundle is invalid or damaged.",
+  "同一路径的集合内容不同，请使用加密备份": "Providers at the same path differ. Use an encrypted backup.",
+  "订阅文件超过导入上限，请分别导出主文件和保留原附件": "The bundle exceeds the import limit. Export the main file and keep the original attachments separately.",
+  "请到「订阅 → 资源与检查」下载 {0}，补齐后才能启用相关规则。": "Download {0} under Subscriptions → Resources & checks before enabling rules that require these databases."
+}

@@ -63,6 +63,10 @@ function renderSystemProxy() {
   for(const p of appState.advanced?.profiles || []) choices.push([p.id,(window.psT?.('自定义') || '自定义')+' · '+p.name]);
   updateOptions(select,choices.length?choices:[['','暂无订阅或节点']]);
   select.value=menu.source;
+  // 标题栏收起时省略超长名称，悬停可读完整订阅名。手动导入等系统选项
+  // 没有被截断的用户名称，继续使用其本地化的原生选项。
+  const sourceTitle=sub ? select.selectedOptions[0]?.text || '' : '';
+  if (select.title!==sourceTitle) select.title=sourceTitle;
   select.disabled=systemBusy || !choices.length || status.pending;
   $('previewEffective').disabled=systemBusy || !menu.source;
   const toggle=$('proxyButton');
@@ -121,6 +125,10 @@ function renderSystemProxy() {
     currentRoute.location = containing ? {group:containing.id, choice:currentRoute.leaf} : {control:explicit?'systemSource':'routeChoice'};
   }
   window.psRouting?.showPath(currentRoute,direct);
+  // 订阅和快捷操作已移到标题旁。只有出口选择、代理链或告警有内容时
+  // 才保留下面的线路面板，避免常用的规则模式出现一条空白卡片。
+  const panel=picker.closest('.system-panel');
+  panel.hidden=![...panel.children].some(child=>!child.hidden);
   renderDashboard(menu,sub,status);
   $('dashLocate').title = !currentRoute.steps.length && !currentRoute.location ? '管理线路' : hasSystem()?'定位当前节点':'定位已选节点';
   $('dashLocate').setAttribute('aria-label',$('dashLocate').title);

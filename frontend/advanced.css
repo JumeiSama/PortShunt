@@ -3,11 +3,20 @@
 .sidebar .rail > [data-goto]{margin-left:-5px;padding:6px 6px;line-height:1.4;border-radius:10px}
 .sidebar .rail > [data-goto]:hover span{text-decoration:none}
 .sidebar .rail > [data-goto]:hover{background:var(--primary-soft)}
-/* 同一面板的筛选、抽检、汇总和页脚共用缩进。去掉段落默认外边距，
-   窄窗口长提示也在面板内换行，避免恢复信息把整栏撑开。 */
+/* 同一面板的筛选、汇总和页脚共用缩进。 */
 #view-nodes .panel{--port-inset:18px}
-#view-nodes :is(.port-head,.toolbar,#portHealthSummary,#portTools,#lostPorts>div,.panel-foot){padding-inline:var(--port-inset)}
-#portHealthSummary{color:var(--muted);margin:0;padding-block:9px;line-height:1.5;overflow-wrap:anywhere}
+#view-nodes :is(.port-head,.toolbar,#portTools,#lostPorts>div,.panel-foot){padding-inline:var(--port-inset)}
+#scanSummary:empty{display:none}
+#portTools{border-top:0}
+#portTools .icon-action,#view-nodes #testButton{
+  position:relative;display:grid;place-items:center;border:0;background:var(--surface-soft);padding:0
+}
+#portTools .icon-action:enabled:hover,#view-nodes #testButton:enabled:hover{background:var(--primary-soft)}
+#portTools .icon-action:disabled,#testButton:disabled{opacity:.6}
+#portTools .icon-action b{
+  position:absolute;right:-4px;top:-5px;line-height:16px;font-size:11px;min-width:17px;
+  padding:0 4px;border-radius:10px;box-shadow:0 0 0 2px var(--surface)
+}
 #view-nodes .toolbar{align-items:center;border-top:0}
 #portsTable .copy-address{margin:0;text-align:left;vertical-align:middle}
 #portsTable .exit-ip:empty{display:none}
@@ -46,13 +55,32 @@
 .port-tools,#lostPorts>div{padding:10px 20px;border-top:1px solid var(--line);font-size:13px}
 .port-tools>div,#lostPorts span{flex:1;min-width:130px;overflow-wrap:anywhere}
 #lostPorts>div{background:color-mix(in srgb,#dc8624 10%,var(--surface))}
-#portFormat{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px}
-#portDialog{background:var(--surface);color:var(--ink);max-height:90vh;overflow:auto;width:min(500px,94vw);border:1px solid var(--line);border-radius:20px;padding:22px}
-#portForm .setting-field{margin:12px 0}
+#portDialog{background:var(--surface);color:var(--ink);max-height:90vh;overflow:auto;width:min(540px,94vw);border:1px solid var(--line);border-radius:20px;padding:22px}
+/* 使用同一列对齐所有字段，弹窗底栏仍复用编辑器的吸底布局。 */
+#portForm .setting-field{margin:14px 0 0;min-width:0;grid-template-columns:minmax(0,1fr);font-size:13px}
+#portForm .setting-field :is(input,select){font-weight:400;text-overflow:ellipsis}
+#portForm .port-shortcuts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 18px}
+#portForm .port-shortcuts button{
+  display:inline-flex;align-items:center;justify-content:center;flex:1 1 180px;min-height:34px;
+  font-size:13px;padding:5px 10px;border-radius:10px;background:var(--surface-soft);margin:0
+}
+#portForm .port-shortcuts button:hover{background:var(--primary-soft)}
+#portForm .port-target>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#filterTargets{display:inline-flex;align-items:center;gap:4px;padding:3px 6px;font-size:12px}
+#filterTargets svg{stroke:currentColor;stroke-width:2;stroke-linecap:round;width:14px;height:14px;fill:none}
+#filterTargets[aria-expanded=true]{background:var(--primary-soft)}
+#portForm small{font-weight:400;margin:0}
+#portForm #portTargetHelp{margin-top:8px;line-height:1.55}
+#portForm #portCommands{margin:12px 0 0;gap:6px}
+#portForm #portCommands small{margin-right:auto}
+#portForm #portCommands button{padding:5px 8px}
+#portForm #portStats{margin-top:14px;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#portStats b{display:block;margin-top:2px;overflow-wrap:anywhere}
+@media(max-width:520px){#portForm #portStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #portForm :is(input,select){width:100%;min-width:0;color:var(--ink)}
 #portTitle{font-size:18px;overflow-wrap:anywhere}
 #portError{color:var(--danger,#c85639)}
-#portStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--surface-soft);border-radius:12px;padding:12px}
+#portStats{display:grid;background:var(--surface-soft);border-radius:12px;padding:12px}
 #portStats>small{grid-column:1/-1;overflow-wrap:anywhere}
 #portStats b{font-variant-numeric:tabular-nums}
 #view-nodes .grouped-table{scrollbar-gutter:stable}
@@ -134,10 +162,6 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
 #view-nodes .node-sources {min-width:0;max-width:100%;margin-left:auto;display:flex;align-items:center;gap:7px}
 #view-nodes #nodeSource {max-width:clamp(106px,12vw,188px);height:35px;padding-inline:9px}
 #view-nodes .toolbar-actions .button {padding-inline:10px}
-#portTools :is(#portFormat,#portNotation) {
-  height:34px;border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:12px;
-  background:var(--surface);color:var(--ink);
-}
 #portsTable .fix-exit {display:block;padding:4px 0}
 
 /* 仅「全部节点」把可用空间交给节点列表。工具栏换行、顶部警告和 Windows
@@ -155,10 +179,6 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
 #view-nodes .grouped-table #portsTable {min-width:0}
 #view-nodes .grouped-table .node-group-toggle strong {max-width:45vw}
 #view-nodes .grouped-table #portsTable .node-name {max-width:100%}
-@media (min-width:1051px) {
-  .grouped-table #portsTable th:nth-child(5) {width:16%}
-  .grouped-table #portsTable th:nth-child(7) {width:clamp(144px,18%,186px)}
-}
 
 /* 两页使用相同的视图按钮。列表让长名称占用剩余空间，测速仍有独立点击区。 */
 #portLayout {background:var(--surface-soft);border:0;color:var(--muted)}
@@ -176,30 +196,69 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
 #groupList[data-layout=list] .member i {position:static;order:-1}
 #groupList[data-layout=list] .probe {top:50%;bottom:auto;transform:translateY(-50%);max-width:96px}
 
-/* 卡片和表格使用同一个复选框及同一组事件。保留整组与全选操作，
-   仅将表头和组标题横跨整行，已选节点的固定端口管理表不受影响。 */
-#portsTable label[for=selectAll] {display:none}
-.grouped-table[data-layout=cards] #portsTable {display:block}
-.grouped-table[data-layout=cards] #portsTable thead {display:block;position:sticky;top:0;z-index:3}
-.grouped-table[data-layout=cards] #portsTable thead tr {display:flex}
-.grouped-table[data-layout=cards] #portsTable th {display:none}
-.grouped-table[data-layout=cards] #portsTable th:first-child {
-  display:flex;align-items:center;gap:10px;width:100%;padding:0 14px
+/* 给每个订阅一个独立边框。列表和卡片复用同一个 tbody 和选择状态，
+   滚动时仅吸附当前组标题，避免跨组选择或折叠时浮层遮住下一组。 */
+.grouped-table #portsTable{display:block;border-collapse:separate;border-spacing:0}
+.grouped-table #portsTable thead{display:block;position:sticky;top:0;z-index:3}
+.grouped-table #portsTable .source-card{
+  display:block;border:1px solid var(--line);border-radius:13px;margin:10px 10px 0;
+  background:var(--surface);box-shadow:var(--card-shadow);min-width:0
 }
-.grouped-table[data-layout=cards] #portsTable label {display:inline;cursor:pointer}
-.grouped-table[data-layout=cards] #nodeRows {
+.grouped-table #portsTable:has(.source-card){padding-bottom:10px}
+.grouped-table #nodeRows .node-group{
+  display:flex;align-items:center;position:sticky;top:42px;z-index:2;border-radius:12px;
+  background:var(--surface);min-width:0
+}
+.grouped-table #nodeRows .node-group:not(:only-child){border-radius:12px 12px 0 0}
+.grouped-table #nodeRows .node-group:hover{background:var(--surface-soft)}
+.grouped-table #nodeRows .node-group td{
+  display:flex;align-items:center;position:static;background:none;box-shadow:none;border:none;height:auto;min-height:52px
+}
+.grouped-table #nodeRows .node-group td+td{flex:1;min-width:0;padding-left:0}
+.grouped-table #nodeRows .node-group-toggle{min-height:52px;border-radius:10px}
+.grouped-table .node-group-toggle strong{min-width:0}
+.grouped-table .node-group-toggle :is(svg,.group-size,.group-picked,span:last-child){flex:none}
+.grouped-table[data-layout=list] #portsTable{
+  --node-columns:43px 60px minmax(0,1fr) 90px 16% 96px clamp(144px,18%,186px) calc(7.6em + 18px)
+}
+.grouped-table[data-layout=list] #portsTable :is(thead tr,tr[data-node]){
+  display:grid;grid-template-columns:var(--node-columns);align-items:stretch
+}
+.grouped-table[data-layout=list] #portsTable thead tr{padding:0 11px}
+.grouped-table[data-layout=list] #portsTable :is(th,tr[data-node] td){
+  width:auto;min-width:0;max-width:none;display:flex;flex-direction:column;
+  align-items:flex-start;justify-content:center;white-space:normal;overflow-wrap:anywhere
+}
+.grouped-table[data-layout=list] #portsTable tr[data-node] td{height:auto;min-height:66px}
+.grouped-table[data-layout=list] #portsTable tr[data-node]:last-child td:first-child{border-radius:0 0 0 12px}
+.grouped-table[data-layout=list] #portsTable tr[data-node]:last-child td:last-child{border-radius:0 0 12px 0}
+.grouped-table[data-layout=list] #portsTable .node-identity{width:100%;min-width:0}
+.grouped-table[data-layout=list] #portsTable .node-name{min-width:0}
+/* 将省略号留给文字层，单元格仍用 flex 居中。地址太长时不再换行撑高整行。 */
+.grouped-table[data-layout=list] .server-cell>span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1190px){
+  .grouped-table[data-layout=list] #portsTable{--node-columns:38px 54px minmax(0,1fr) 76px 15% 151px 100px}
+  .grouped-table[data-layout=list] #portsTable tr:not(.node-group)>:nth-child(6){display:none}
+}
+@media(max-width:1050px){
+  .grouped-table[data-layout=list] #portsTable{--node-columns:36px 54px minmax(0,1fr) 74px 149px 100px}
+  .grouped-table[data-layout=list] #portsTable tr:not(.node-group)>:nth-child(5){display:none}
+}
+@media(max-width:690px){
+  #view-nodes .grouped-table[data-layout=list] #portsTable{min-width:615px}
+}
+.grouped-table[data-layout=cards] #portsTable thead{display:none}
+.grouped-table[data-layout=cards] #nodeRows .source-card{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(min(274px,100%),1fr));
-  gap:9px;padding:0 12px 12px;align-items:stretch
+  gap:9px;padding:0 10px 10px;align-items:stretch
 }
-.grouped-table[data-layout=cards] #nodeRows .node-group {
-  display:flex;grid-column:1/-1;position:sticky;top:42px;z-index:2;margin-inline:-12px
-}
-.grouped-table[data-layout=cards] #nodeRows .node-group td {display:flex;align-items:center;position:static;padding:0 14px}
-.grouped-table[data-layout=cards] #nodeRows .node-group td+td {flex:1;padding-left:0;min-width:0}
+.grouped-table[data-layout=cards] #nodeRows .source-card:has(.node-group:only-child){padding-bottom:0}
+.grouped-table[data-layout=cards] #nodeRows .node-group{grid-column:1/-1;top:0;margin-inline:-10px}
+.grouped-table[data-layout=cards]{scroll-padding-top:53px}
 .grouped-table[data-layout=cards] #nodeRows tr[data-node] {
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-content:start;
   gap:7px 8px;min-width:0;cursor:pointer;border:1px solid var(--line);border-radius:12px;
-  background:var(--surface-soft);padding:10px 12px
+  background:var(--surface-soft);padding:10px 12px;box-shadow:var(--card-shadow)
 }
 .grouped-table[data-layout=cards] #nodeRows tr[data-node]:hover {border-color:var(--primary)}
 .grouped-table[data-layout=cards] #nodeRows tr:has(.node-select:checked) {

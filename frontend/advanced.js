@@ -2,6 +2,11 @@
 const portPost=(path,body)=>api(path,{method:"POST",body});
 let portDraft=null, portMeters={}, measuring=false, scanning=false;
 const portAddresses=new Map();
+// 与代理组共用不受面板裁剪的提示层，键盘聚焦时同样可见。
+// 直接绑定原生图标，避免文字增强组件重新挂载后把 SVG 替换为空字符串。
+for(const button of document.querySelectorAll("#portTools .icon-action,#testButton")){
+  attachHint(button,()=>[button.getAttribute("aria-label"),button.getAttribute("aria-description")].filter(Boolean).join(" · "));
+}
 // 固定端口可显式启用候选。出口变化后立即清理上一身份的 IP，延迟返回的旧请求同样不再写入。
 const routeIdentity=n=>JSON.stringify([n.id,appState.portRules,appState.advanced?.revision,appState.advanced?.ports?.[n.id]?.selected]);
 function portAction(port,m){
@@ -65,7 +70,7 @@ function paintIps(){
   }
   const repeats=[...counts.values()].filter(v=>v>1).length;
   const failed=[...portAddresses.values()].filter(v=>!v.addresses.length).length;
-  if(!scanning)$("scanSummary").textContent=portAddresses.size?repeats+" 个重复 IP · "+failed+" 个失败 · 仅本轮结果":"节点失效时拒绝转发";
+  if(!scanning)$("scanSummary").textContent=portAddresses.size?repeats+" 个重复 IP · "+failed+" 个失败 · 仅本轮结果":"";
 }
 $("scanPorts").onclick=async()=>{
   const queue=batchPorts().filter(n=>n.listening),total=queue.length;
@@ -86,25 +91,38 @@ $("scanPorts").onclick=async()=>{
   try{await Promise.all(Array.from({length:5},worker));}
   finally{scanning=false;updatePortCount();paintIps();}
 };
-// 文件扩展名与 TXT 每一行的写法是两个选择。原生导出器按内容编码区分
-// 三种文本形式，CSV 始终使用独立列，不继承隐藏的协议前缀。
-$("portFormat").onchange=()=>{$("portNotation").hidden=$("portFormat").value!=="txt";};
-$("exportPorts").onclick=async()=>{
-  try{
-    const res=await portPost("/ports/export",{format:$("portFormat").value==="csv"?"csv":$("portNotation").value,ids:batchPorts().map(n=>n.id),host:portAddressHost()});
-    notify("已导出到 "+res.path);
-  }catch(e){notify(e.message);}
-};
-function populateTargets(){
+// 搜索只缩小当前的未分配候选，结果不会自动套用。清除筛选时尽量保留
+// 已明确选择的节点，重新打开另一个端口时则清空，避免串用上次的选择。
+function populateTargets(preserve=true){
   const filter=$("portQuery").value.trim().toLowerCase(),select=$("portTarget");
   const sources=new Map(appState.subscriptions.map(s=>[s.id,s.name]));
+  const previous=preserve?select.value:"";
   select.replaceChildren(new Option(portDraft.id?"保持当前节点":"暂不绑定",""));
   for(const n of appState.nodes){
     const name=[sources.get(n.subscriptionId)||"手动",n.name,n.server+":"+n.remotePort].join(" · ");
-    if(!n.enabled&&name.toLowerCase().includes(filter))select.add(new Option(name,n.id));
+    if(n.enabled||!name.toLowerCase().includes(filter))continue;
+    const option=new Option(name,n.id);
+    option.setAttribute("translate","no");
+    select.add(option);
+    if(n.id===previous)option.selected=true;
   }
+  const count=select.options.length-1;
+  $("targetCount").textContent=count?count+" 个可用节点":"没有匹配的节点";
+  $("targetCount").hidden=$("portQuery").hidden;
 }
-$("portQuery").oninput=populateTargets;
+$("portQuery").oninput=()=>populateTargets();
+// 回车仅将焦点交给候选列表，避免输入搜索词时误提交整个管理窗口。
+$("portQuery").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.isComposing){e.preventDefault();$("portTarget").focus();}
+};
+$("filterTargets").onclick=()=>{
+  const query=$("portQuery");
+  query.hidden=!query.hidden;
+  $("filterTargets").setAttribute("aria-expanded",String(!query.hidden));
+  if(query.hidden)query.value="";
+  populateTargets();
+  if(!query.hidden)query.focus();
+};
 // 首页摘要跳转至多端口页，端口编辑只在完整列表打开。
 $("view-nodes").addEventListener("click",event=>{
   const btn=event.target.closest("[data-manage]");
@@ -118,7 +136,9 @@ $("view-nodes").addEventListener("click",event=>{
   $("releasePort").hidden=!!n;
   $("portRoute").hidden=!n;
   $("portCommands").hidden=!n;
-  populateTargets();paintMeters();$("portDialog").showModal();
+  $("portQuery").hidden=true;
+  $("filterTargets").setAttribute("aria-expanded","false");
+  populateTargets(false);paintMeters();$("portDialog").showModal();
   // 只提供选择，保存前绝不改动原端口。避免将身份绑定到另一个同名节点。
   if(btn.classList.contains("fix-exit")) $("portTarget").focus();
 });
@@ -168,7 +188,7 @@ $("openCommands").onclick=()=>{systemCommands(true); $("commandsDialog").showMod
 $("closeCommands").onclick=()=>$("commandsDialog").close();
 let customAccent=false;
 function readLook(){
-  return {accent:customAccent?$("accent").value:"",fontSize:Number($("fontSize").value),blur:Number($("railBlur").value),glass:Number($("glassLevel").value)};
+  return {accent:customAccent?$("accent").value:"",fontSize:Number($("fontSize").value),blur:Number($("railBlur").value),glass:Number($("glassLevel").value),shadow:Number($("cardShadow").value)};
 }
 function previewLook(){
   const a=readLook(),root=document.documentElement,css=root.style;
@@ -181,6 +201,10 @@ function previewLook(){
   css.setProperty("--glass-opacity",a.glass+"%");
   css.setProperty("--panel-alpha",String(1-a.glass*.0022));
   css.setProperty("--frost",a.glass*.24+"px");
+  // 仅更新共享变量，滑动不会重建卡片或重置折叠、键盘焦点和实时图表。
+  css.setProperty("--shadow-intensity",String(a.shadow/100));
+  root.toggleAttribute("data-no-card-shadow",a.shadow===0);
+  $("cardShadowOut").textContent=a.shadow+"%";
   for(const id of ["fontSize","railBlur","glassLevel"])$(id+"Out").textContent=$(id).value+(id==="glassLevel"?"%":" px");
 }
 function setLook(a={}){
@@ -189,9 +213,10 @@ function setLook(a={}){
   $("fontSize").value=a.fontSize??14;
   $("railBlur").value=a.blur??18;
   $("glassLevel").value=a.glass??65;
+  $("cardShadow").value=a.shadow??45;
   previewLook();
 }
-for(const id of ["accent","fontSize","railBlur","glassLevel"])$(id).oninput=()=>{if(id==="accent")customAccent=true;previewLook();};
+for(const id of ["accent","fontSize","railBlur","glassLevel","cardShadow"])$(id).oninput=()=>{if(id==="accent")customAccent=true;previewLook();};
 $("resetLook").onclick=()=>{setLook();$("fontSize").dispatchEvent(new Event("input",{bubbles:true}));};
 function drawBypass(){
   const hosts=[...new Set($("bypass").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))];

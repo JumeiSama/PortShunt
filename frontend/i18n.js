@@ -73,7 +73,7 @@
   // 同时允许翻译 textarea 的提示/读屏名称。节点名恰好是“系统代理”也应原样显示。
   const skip = 'script,style,code,pre:not(#logOutput),textarea,[contenteditable],[translate=no],.codeInner .source > pre,.codeInner .source > div,.gutter';
   const dataLabels = [
-    '.node-name', '.server-cell', '#systemSource option:not([value=""]):not([value=manual])', '.mini-port b', '.subscription-details > b',
+    '#systemSource', '#exitScope', '.node-name', '.server-cell', '#systemSource option:not([value=""]):not([value=manual])', '.mini-port b', '.subscription-details > b',
     '.node-group-toggle:not([data-fold=manual]) strong',
     '.group-summary:not([data-expand=default]) b', '.group-summary small',
     '.member:not([data-member=DIRECT]):not([data-member=REJECT]):not([data-member=REJECT-DROP]) b',
@@ -93,7 +93,7 @@
 
   // 仅分解由应用拼接的状态摘要。对用户提供的字符串不做任意子串替换；
   // 包含动态节点名的按钮直接使用整句模板，以免把名字当作按钮逐段翻译。
-  const status = '#portHealthSummary,#exitNote,#exitResult,.quality-copy b,.service-line,.service-line span,#assetRows small,.mainCell small,#liveStatus,#archiveNotice,.range-result,#portCommands small,#systemCommands small';
+  const status = '#exitNote,#exitResult,.quality-copy b,.service-line,.service-line span,#assetRows small,.mainCell small,#liveStatus,#archiveNotice,.range-result,#portCommands small,#systemCommands small';
   // 同一中文在表头、导航和正文中含义不同。只缩短屏幕上的控件文字，
   // title 和 aria-label 保留完整操作名，窄窗口也能看清列的边界。
   function compact(el,text) {
@@ -109,7 +109,6 @@
     if (text === '订阅名称' && el.closest('.infoPage')) return 'Name';
     if (text === '下载路线' && el.closest('.infoPage')) return 'Route';
     if (text === '自动测速' && el.closest('.group-summary,#profileEditor')) return 'URL test';
-    if (text === '代理入口 · 1 个内核运行中') return 'Proxy entries · 1 engine running';
   }
   function contextual(el,text) {
     if (el.matches('.subscription-details small[title]')) {
@@ -211,13 +210,6 @@
     // 部分控件显示的是其他控件的副本，直接复用原始状态源。同步标题不触发导航或 API。
     const view = document.getElementById('viewName'), nav = document.querySelector('.nav-item.active');
     if (view && nav) view.textContent = nav.title;
-    for (const [id,source] of [['usageSource','trafficScope'],['serviceScope','exitScope']]) {
-      const label = document.getElementById(id), option = document.getElementById(source)?.selectedOptions[0];
-      if (label && option && label.textContent) {
-        label.textContent = option.text;
-        if (id === 'serviceScope') label.title = option.text;
-      }
-    }
     document.dispatchEvent(new Event('portshunt:language'));
     return language;
   };

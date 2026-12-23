@@ -35,8 +35,18 @@ pub(super) fn local_document(state: &AppState, sub: &Subscription) -> Result<Str
 }
 
 pub(super) fn write_export(kind: &str, ext: &str, body: &str) -> Result<Json<Value>, ApiError> {
-    use std::io::Write;
     let dir = dirs::download_dir().ok_or_else(|| ApiError::internal("找不到下载目录"))?;
+    write_export_in(&dir, kind, ext, body)
+}
+
+// 将系统下载目录的选取和实际写盘分离。回读测试使用隔离目录，沿用正式的命名、
+// 权限和文件同步逻辑，不接触用户自己的下载目录。
+pub(super) fn write_export_in(
+    dir: &std::path::Path,
+    kind: &str,
+    ext: &str,
+    body: &str,
+) -> Result<Json<Value>, ApiError> {
     let file = dir.join(format!(
         "PortShunt-{kind}-{}-{}.{}",
         chrono::Local::now().format("%Y%m%d-%H%M%S"),
@@ -44,24 +54,12 @@ pub(super) fn write_export(kind: &str, ext: &str, body: &str) -> Result<Json<Val
         ext
     ));
     // 路径、扩展名完全由后端生成，排除订阅名中的路径字符，也不覆盖现有文件。
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut f = options
-        .open(&file)
-        .map_err(|_| ApiError::internal("无法写入下载目录，请检查权限"))?;
-    if f.write_all(body.as_bytes())
-        .and_then(|_| f.sync_all())
-        .is_err()
-    {
-        drop(f);
-        let _ = std::fs::remove_file(file);
-        return Err(ApiError::internal("文件写入失败，请检查磁盘空间"));
-    }
+    resources::write_private_file(&file, body.as_bytes()).map_err(|e| match e.kind() {
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::NotFound => {
+            ApiError::internal("无法写入下载目录，请检查权限")
+        }
+        _ => ApiError::internal("文件写入失败，请检查磁盘空间"),
+    })?;
     Ok(Json(json!({"path":file})))
 }
 
@@ -73,6 +71,19 @@ pub(super) struct Change {
     release: Option<bool>,
     note: String,
     tags: Vec<String>,
+}
+// 编辑端口与从文件恢复都使用相同限制，防止导入可写入但无法再编辑的值。
+pub(super) fn check_labels(note: &str, tags: &[String]) -> Result<(), String> {
+    if note.chars().count() > 120
+        || note.chars().any(char::is_control)
+        || tags.len() > 12
+        || tags
+            .iter()
+            .any(|s| s.chars().count() > 32 || s.chars().any(char::is_control))
+    {
+        return Err("备注最多 120 字，最多 12 个标签，每个 32 字".into());
+    }
+    Ok(())
 }
 fn apply(state: &mut AppState, c: Change) -> Result<(), String> {
     let current = state
@@ -93,15 +104,7 @@ fn apply(state: &mut AppState, c: Change) -> Result<(), String> {
         state.ports.remove(&c.port);
         return Ok(());
     }
-    if c.note.chars().count() > 120
-        || c.note.chars().any(char::is_control)
-        || c.tags.len() > 12
-        || c.tags
-            .iter()
-            .any(|s| s.chars().count() > 32 || s.chars().any(char::is_control))
-    {
-        return Err("备注最多 120 字，最多 12 个标签，每个 32 字".into());
-    }
+    check_labels(&c.note, &c.tags)?;
     let meta = state.ports.entry(c.port).or_default();
     if let Some(target) = c.target {
         let i = state
@@ -149,15 +152,18 @@ pub(super) struct Export {
     format: String,
     ids: Vec<String>,
     host: std::net::IpAddr,
+    // 兼容原来的导出请求。新界面确认时同时核对预览的号码，防止后台换绑。
+    ports: Option<std::collections::BTreeMap<String, u16>>,
 }
-fn csv(s: &str) -> String {
+pub(super) fn csv_prefix(s: &str) -> bool {
     // 来自第三方的节点名可能被电子表格当作公式。转义双引号之外还需阻止公式求值。
-    let prefix =
-        if s.trim_start().starts_with(['=', '+', '-', '@']) || s.starts_with(['\t', '\r', '\n']) {
-            "'"
-        } else {
-            ""
-        };
+    // 若原文已经以单引号开头，再加一个引号，导入时才能区分原文和防公式前缀。
+    s.starts_with('\'')
+        || s.trim_start().starts_with(['=', '+', '-', '@'])
+        || s.starts_with(['\t', '\r', '\n'])
+}
+pub(super) fn csv(s: &str) -> String {
+    let prefix = if csv_prefix(s) { "'" } else { "" };
     format!("\"{prefix}{}\"", s.replace('"', "\"\""))
 }
 pub(super) async fn export(
@@ -177,37 +183,16 @@ pub(super) async fn export(
     if rows.is_empty() || ids.len() != rows.len() {
         return Err(ApiError::bad_request("端口列表已变化，请重新选择"));
     }
+    if req.ports.as_ref().is_some_and(|expected| {
+        rows.iter()
+            .any(|n| expected.get(&n.id) != Some(&n.local_port))
+    }) {
+        return Err(ApiError::bad_request("端口列表已变化，请重新选择"));
+    }
     rows.sort_by_key(|n| n.local_port);
-    let mut text = String::new();
-    if req.format == "csv" {
-        text.push_str("\u{feff}地址,端口,节点,备注,标签\r\n")
-    }
-    for n in rows {
-        let addr = SocketAddr::new(req.host, n.local_port);
-        let line = match req.format.as_str() {
-            "txt" => addr.to_string(),
-            "http" | "socks5" => format!("{}://{addr}", req.format),
-            "csv" => {
-                let m = s.ports.get(&n.local_port).cloned().unwrap_or_default();
-                format!(
-                    "{},{},{},{},{}",
-                    req.host,
-                    n.local_port,
-                    csv(&n.name),
-                    csv(&m.note),
-                    csv(&m.tags.join(" | "))
-                )
-            }
-            _ => return Err(ApiError::bad_request("请选择导出格式")),
-        };
-        text.push_str(&line);
-        text.push_str("\r\n");
-    }
-    write_export(
-        &req.format,
-        if req.format == "csv" { "csv" } else { "txt" },
-        &text,
-    )
+    let (ext, text) =
+        port_transfer::encode(&s, &rows, &req.format, req.host).map_err(ApiError::bad_request)?;
+    write_export(&req.format, ext, &text)
 }
 
 #[cfg(test)]

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/preferences.css">
   <link rel="stylesheet" href="/advanced-routing.css">
   <link rel="stylesheet" href="/port-templates.css">
+  <link rel="stylesheet" href="/port-transfer.css">
   <link rel="stylesheet" href="/port-policy.css">
   <link rel="stylesheet" href="/i18n.css">
   <script>
@@ -139,10 +140,9 @@
               <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
               <button class="outlet-name" data-goto="system" title="打开系统代理，切换线路"><span class="exit-flag" id="overviewFlag" aria-hidden="true" hidden></span><strong id="systemOverview">未选择节点</strong><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
               <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
-              <button class="link-button rule-shortcut" data-goto="routing">系统规则 <span id="dashRules"></span></button>
             </section>
             <section class="tile runtime">
-              <div class="tile-head"><h2>实时状态</h2><span id="trafficNote"></span><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
+              <div class="tile-head"><h2>实时状态</h2><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
               <div id="liveNumbers">
                 <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 5 18 3-9h4"/></svg><small>活动连接</small><b id="activeCount">—</b></div>
                 <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v3m4-3v3m4-3v3m4-3v3M6 18v-2m4 2v-2m4 2v-2m4 2v-2"/></svg><small>内核内存</small><b id="coreMemory">—</b></div>
@@ -229,12 +229,19 @@
             <small id="exitNote"></small>
           </section>
           <section class="tile wide service-tile">
-            <div class="tile-head"><h2>流媒体与 AI 检测</h2><span id="serviceScope"></span><button class="icon-action" id="refreshServices" aria-label="刷新服务检测" title="刷新服务检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
+            <div class="tile-head"><h2>流媒体与 AI 检测</h2><button class="icon-action" id="refreshServices" aria-label="刷新服务检测" title="刷新服务检测"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
             <div id="serviceResults" role="status"></div>
             <small id="serviceNote" role="status" hidden></small>
           </section>
           <section class="tile wide usage-tile">
-            <div class="tile-head"><h2>总用量</h2><strong id="usageTotal">—</strong><span id="usageSource"></span></div>
+            <div class="tile-head">
+              <h2>总用量</h2><strong id="usageTotal">—</strong>
+              <select id="usageScope" aria-label="总用量范围">
+                <option value="system" selected>系统代理 / TUN</option>
+                <option value="ports">多端口</option>
+                <option value="all">代理总流量</option>
+              </select>
+            </div>
             <small id="usageNote">本次运行 · 上传与下载</small>
             <div id="usageRanking" tabindex="0" aria-label="代理应用用量排行"></div>
             <div id="deviceTraffic" hidden></div>
@@ -247,23 +254,26 @@
       </section>
 
       <section class="view" id="view-system">
-        <div class="page-heading"><button type="button" id="systemRestart" data-restart="system" class="button core-restart" title="重启系统代理与 TUN 共用的规则内核，保留入口和线路。现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启内核</span></button>
-          <div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
-        </div>
-        <div class="system-grid">
-          <section class="panel system-panel" aria-label="系统线路">
-            <div class="system-main">
-              <select id="systemSource" aria-label="系统代理来源"></select>
-            </div>
-            <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select></div>
+        <div class="page-heading system-actions">
+          <div class="system-main">
+            <select id="systemSource" aria-label="系统代理来源"></select>
             <div class="routing-shortcuts">
               <button class="icon-action" id="openComposite" aria-haspopup="dialog" aria-label="自定义配置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg></button>
               <button class="icon-action" id="openChain" aria-haspopup="dialog" aria-label="代理链"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg></button>
               <button class="icon-action" id="previewEffective" aria-haspopup="dialog" aria-label="生效配置" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
               <button class="icon-action" id="openCommands" aria-label="复制代理命令" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="8" height="4.5" rx="1.6"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 12h6M9 16h4"/></svg></button>
             </div>
-            <span id="routingPath"></span>
-            <small id="lastRecovery" hidden></small><p id="systemHint" role="status"></p>
+          </div>
+          <div class="system-runtime-actions">
+            <button type="button" id="systemRestart" data-restart="system" class="button core-restart" title="重启系统代理与 TUN 共用的规则内核，保留入口和线路。现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启内核</span></button>
+            <div class="segments" id="modes" aria-label="系统代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
+          </div>
+        </div>
+        <div class="system-grid">
+          <section class="panel system-panel" aria-label="系统线路" hidden>
+            <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select></div>
+            <span id="routingPath" hidden></span>
+            <small id="lastRecovery" hidden></small><p id="systemHint" role="status" hidden></p>
           </section>
         </div>
         <div class="probe-bar">
@@ -301,24 +311,23 @@
         <section class="panel">
           <div class="port-head"><div class="segments" id="nodeTabs" aria-label="节点范围"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
             <input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…">
-            <div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div>
+            <div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small button-primary">移出端口</button>
+              <button id="testButton" class="icon-action" aria-label="测试延迟" aria-description="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h8l-1 8 11-13h-9z"/></svg></button><button id="deleteSelected" class="button button-small danger">删除所选</button></div>
             <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
             <button type="button" class="icon-action" id="portLayout" aria-controls="portsTable" aria-label="切换为卡片视图" hidden></button>
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
-          <p id="portHealthSummary" class="muted" hidden></p>
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
-            <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status">节点失效时拒绝转发</small></div>
-            <button class="button button-small" id="openHealth" aria-haspopup="dialog"><span>端口健康</span><b id="healthCount" hidden></b></button>
-            <button class="button button-small" id="openPortTemplates">端口模板</button>
-            <button class="button button-small" id="openPortPolicies" aria-haspopup="dialog"><span>端口策略</span><b id="policyCount" hidden></b></button>
-            <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
-            <select id="portNotation" aria-label="TXT 地址写法" title="TXT 地址写法"><option value="txt">IP:端口</option><option value="http">http://</option><option value="socks5">socks5://</option></select>
-            <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option></select>
-            <button class="button button-small" id="exportPorts">导出</button>
+            <div><b id="portSummary">固定端口</b><small id="scanSummary" role="status"></small></div>
+            <button class="icon-action" id="openHealth" aria-label="端口健康" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg><b id="healthCount" hidden></b></button>
+            <button class="icon-action" id="openPortTemplates" aria-label="端口模板" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M10 9v12"/></svg></button>
+            <button class="icon-action" id="openPortPolicies" aria-label="端口策略" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6c0 5-3.6 8.6-8 11-4.4-2.4-8-6-8-11V5z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg><b id="policyCount" hidden></b></button>
+            <button class="icon-action" id="scanPorts" aria-label="检测重复 IP" aria-description="仅经运行中的固定端口查询 IPv4 和 IPv6"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 8h6m-6 4h6"/></svg></button>
+            <button type="button" class="icon-action" id="exportPorts" aria-label="导出端口" aria-haspopup="dialog" aria-controls="portExportDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 3v12m-5-7 5-5 5 5"/></svg></button>
+            <button type="button" class="icon-action" id="importPorts" aria-label="导入端口" aria-haspopup="dialog" aria-controls="portImportDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 3v12m-5-5 5 5 5-5"/></svg></button>
           </div>
-          <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"><label for="selectAll">全选展开的节点</label></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点，请前往订阅页导入。</div></div>
+          <div class="table-wrap"><div id="nodeRows"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选当前列表" title="全选当前列表"></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">延迟</th></tr></thead></table></div><div id="emptyNodes" class="empty-state">还没有节点，请前往订阅页导入。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
       </section>
@@ -335,7 +344,6 @@
               <div class="button-row">
                 <button type="button" id="openNodeImport" class="icon-action" aria-label="粘贴节点链接或配置" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 4H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 12h6m-6 4h4"/></svg></button>
                 <button type="button" id="openLocalFiles" class="icon-action" aria-label="导入本地配置及附件" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7M12 10v9m-4-4 4 4 4-4M3 20h18"/></svg></button>
-                <button type="button" class="button button-small" data-read-qr>识别二维码</button>
               </div>
             </div>
             <div class="subscription-form">
@@ -391,10 +399,16 @@
         <form id="rulesForm" class="rules">
           <section class="panel">
           <div class="panel-heading compact"><div><h2 id="ruleTitle">新增自定义规则</h2><p id="ruleHelp">丢弃会静默拦截连接。指定代理组的规则仅在对应订阅下生效。</p></div>
-            <div class="button-row">
-            <button type="button" class="button" id="addRule">＋ 添加规则</button></div></div>
+            <div class="button-row" id="ruleActions">
+              <button id="resetRuleDraft" type="button" class="button">重新载入</button>
+              <button type="button" class="button" id="addRule">＋ 添加规则</button>
+            </div>
+          </div>
           <div id="ruleRows"></div>
-          <div class="panel-foot"><button id="resetRuleDraft" type="button" class="link-button" hidden>重新载入</button><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
+          <div id="ruleSaveBar" class="panel-foot" hidden>
+            <span id="ruleNotice" role="status"></span>
+            <button id="saveRules" class="button button-primary" type="submit">保存规则</button>
+          </div>
           </section>
           <details id="savedRuleList" class="panel extra">
             <summary>自定义规则列表 <span id="savedRuleCount"></span></summary>
@@ -519,6 +533,7 @@
                 <label>字体大小 <output id="fontSizeOut"></output><input id="fontSize" type="range" min="12" max="18" value="14"></label>
                 <label>侧栏模糊 <output id="railBlurOut"></output><input id="railBlur" type="range" min="0" max="40" value="18"></label>
                 <label>玻璃强度 <output id="glassLevelOut"></output><input id="glassLevel" type="range" min="0" max="100" value="65"></label>
+                <label>卡片阴影 <output id="cardShadowOut" for="cardShadow"></output><input id="cardShadow" type="range" min="0" max="100" value="45"></label>
               </div>
               <button class="link-button" type="button" id="resetLook">恢复主题默认值</button>
             </details>
@@ -619,7 +634,6 @@
 
     </main>
   </div>
-  <input type="file" accept="image/png,image/jpeg,image/webp" id="qrFile" hidden>
   <dialog id="importDraft" aria-labelledby="draftTitle">
     <h2 id="draftTitle">检查导入来源</h2>
     <p id="draftLabel" translate="no"></p>
@@ -761,16 +775,54 @@
   </dialog>
   <dialog id="portDialog" aria-labelledby="portTitle"><form id="portForm">
     <h2 id="portTitle"></h2><div id="portStats"></div>
-    <div class="button-row"><button type="button" class="link-button" id="portRoute">前置节点与智能选路</button>
+    <div class="port-shortcuts"><button type="button" class="link-button" id="portRoute" aria-haspopup="dialog">前置节点与智能选路</button>
       <button type="button" class="link-button" id="portPolicy" aria-haspopup="dialog">访问控制与配额</button></div>
     <label class="setting-field">端口备注<input id="portNote" maxlength="120" placeholder="例如，浏览器环境 03 · 店铺账号"></label>
     <label class="setting-field">标签<input id="portTags" placeholder="用逗号分隔，最多 12 个"></label>
-    <label class="setting-field">更换上游节点<input type="search" id="portQuery" placeholder="筛选可用节点或订阅"><select id="portTarget" aria-label="上游节点"></select></label>
-    <small>可选择未分配的节点。换线保留本地端口和备注，重载时固定端口连接会短暂中断。</small>
+    <div class="setting-field port-target">
+      <div><label for="portTarget">更换上游节点</label>
+        <button type="button" class="link-button" id="filterTargets" aria-expanded="false" aria-controls="portQuery">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          筛选节点
+        </button>
+      </div>
+      <input type="search" id="portQuery" aria-label="筛选可用节点或订阅" aria-controls="portTarget" placeholder="搜索节点、订阅或服务器" hidden>
+      <select id="portTarget" aria-describedby="portTargetHelp"></select>
+      <small role="status" id="targetCount" hidden></small>
+    </div>
+    <small id="portTargetHelp">可选择未分配的节点。换线保留本地端口和备注，重载时固定端口连接会短暂中断。</small>
     <div class="button-row" id="portCommands"></div>
     <p id="portError" role="alert"></p>
     <div class="button-row"><button id="releasePort" class="button danger" type="button">释放端口</button><button type="button" class="button" id="portCancel">取消</button><button class="button button-primary" type="submit" id="portSave">保存</button></div>
   </form></dialog>
+  <dialog class="quick-dialog port-transfer" id="portExportDialog" aria-labelledby="portExportTitle">
+    <header><h2 id="portExportTitle">导出端口</h2><strong id="portExportCount"></strong></header>
+    <div class="port-file-fields">
+      <label class="setting-field">文件格式<select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="json">JSON</option></select></label>
+      <label class="setting-field" id="portNotationField">TXT 地址写法<select id="portNotation"><option value="txt">IP:端口</option><option value="http">http://</option><option value="socks5">socks5://</option></select></label>
+    </div>
+    <p id="portExportHint"></p>
+    <p id="portExportStatus" role="alert"></p>
+    <div class="button-row"><button class="button" type="button" id="portExportCancel">取消</button><button class="button button-primary" type="button" id="portExportSave">确认导出</button></div>
+  </dialog>
+  <dialog class="quick-dialog port-transfer" id="portImportDialog" aria-labelledby="portImportTitle">
+    <header><h2 id="portImportTitle">导入端口</h2><button class="button button-small" type="button" id="choosePortFile">选择文件</button></header>
+    <input type="file" id="portImportFile" accept=".txt,.csv,.json" hidden>
+    <p id="portImportFilename" translate="no"></p>
+    <p>支持 TXT、CSV 和 PortShunt 端口 JSON。只使用本地节点，忽略文件中的监听地址，保留现有端口策略。</p>
+    <div id="portImportPreview" hidden></div>
+    <div id="portMatch" hidden>
+      <label class="setting-field"><span id="portMatchLabel"></span><select id="portMatchNode" translate="no"></select></label>
+      <button class="button button-small" type="button" id="portMatchApply">指定节点</button>
+    </div>
+    <p id="portImportStatus" role="status"></p>
+    <label id="portImportLan" hidden><input type="checkbox" id="portImportConsent">我已了解新增端口可能允许局域网访问</label>
+    <div class="button-row">
+      <button class="link-button" type="button" id="portImportRefresh" hidden>重新预览</button>
+      <button class="button" type="button" id="portImportCancel">取消</button>
+      <button class="button button-primary" type="button" id="portImportSave" disabled>确认导入</button>
+    </div>
+  </dialog>
   <dialog id="routingStudio" aria-labelledby="routingTitle">
     <div class="routing-frame">
       <header><h2 id="routingTitle"></h2><button class="routing-x" id="routingClose" aria-label="关闭编辑器" type="button">×</button></header>
@@ -798,8 +850,8 @@
   </dialog>
   <dialog class="quick-dialog" id="localFiles" aria-labelledby="localTitle">
     <header><h2 id="localTitle">导入本地配置及附件</h2><button type="button" class="icon-action" id="closeLocalFiles" aria-label="关闭">×</button></header>
-    <p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p>
-    <label>主配置<input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label>
+    <p>选择主配置及其引用的本地集合，或直接选择含附件的 .pssub 文件。</p>
+    <label>主配置<input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json,.pssub"></label>
     <label>集合附件<input type="file" id="localAssets" multiple></label>
     <div class="subscription-status" id="localStatus" role="status"></div>
     <footer><button class="button button-primary" id="localLoad">导入文件</button></footer>
@@ -886,6 +938,7 @@
   <script src="/dashboard-ports.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/advanced.js" defer></script>
+  <script src="/port-transfer.js" defer></script>
   <script src="/advanced-routing.js" defer></script>
   <script src="/health.js" defer></script>
   <script src="/port-templates.js" defer></script>

@@ -22,6 +22,7 @@ async function check(page) {
   let pac = {enabled:false, script:''};
   const updates = [];
   const delay = ms => new Promise(done=>setTimeout(done,ms));
+  await page.addInitScript(()=>{window.__PORTSHUNT_EDITOR__='test-window-key'});
   page.setDefaultTimeout(6000);
   page.on('pageerror', e=>errors.push(e.message));
   page.on('dialog', async d=>{ errors.push(d.message()); await d.dismiss(); });
@@ -43,7 +44,11 @@ async function check(page) {
         return send({installed,ready:installed});
       case '/api/interfaces':return send(['en0','en1']);
       case '/api/settings/pac':pac=body||pac;return send(pac);
-      case '/api/backup':return send({name:'test.psbackup'});
+      case '/api/backup':
+        assert.equal(request.headers()['x-portshunt-editor'],'test-window-key');
+        if(body.action==='restore' || body.action==='pull')
+          return send({count:0,snapshot:'before-test.psbackup',missingGeo:['GEOIP']});
+        return send(body.action==='push'?{saved:true}:{name:'test.psbackup'});
       case '/api/monitor':
         if(body.action==='dns')return send({rows:[]});
         if(['dns-flush','fake-flush'].includes(body.action)){
@@ -113,12 +118,34 @@ async function check(page) {
     await page.waitForFunction(lang=>document.documentElement.lang===lang,lang);
   }
   await click('.look-box summary');
+  // WebKit 可能缓存 display:none 子树上一次显示时的计算样式。切换真实页面后
+  // 逐页取样，既验证了设置生效，也检查离开设置再返回时预览没有被轮询覆盖。
+  const shadows=async()=>{
+    const result=[];
+    for(const view of ['dashboard','system','nodes','subscriptions','routing','connections','history','logs','settings']){
+      await page.click('[data-view='+view+']');
+      const current=await page.locator('#view-'+view+' :is(.panel,.subscription-card,.route-console,.tile:not(.route-console>.tile)):visible')
+        .evaluateAll(cards=>cards.map(el=>getComputedStyle(el).boxShadow));
+      assert.ok(current.length,view);
+      result.push(...current);
+    }
+    return result;
+  };
+  assert.equal(await page.inputValue('#cardShadow'),'45');
+  const initial=await shadows();
+  assert.ok(initial.length>=10&&initial.every(value=>value!=='none'));
+  await page.fill('#cardShadow','0');
+  assert.ok((await shadows()).every(value=>value==='none'));
+  await page.fill('#cardShadow','100');
+  assert.ok((await shadows()).every((value,i)=>value!=='none'&&value!==initial[i]));
   for(const [id,value] of Object.entries({accent:'#136896',fontSize:'16',railBlur:'20',glassLevel:'80'})){
     await page.fill('#'+id,value);
     assert.equal(await page.inputValue('#'+id),value);
   }
   await click('#resetLook');
   assert.equal(await page.inputValue('#fontSize'),'14');
+  assert.equal(await page.inputValue('#cardShadow'),'45');
+  assert.deepEqual(await shadows(),initial);
   await click('#shortcuts summary');
   await first('#key-open').waitFor();
   const keys=await page.locator('#keyGrid button').evaluateAll(buttons=>buttons.map(b=>b.id));
@@ -145,7 +172,7 @@ async function check(page) {
   await first('#removeService:visible:enabled').waitFor();
   await click('#removeService');
   await first('#installService:visible:enabled').waitFor();
-  assert.deepEqual(actions('network-service').map(b=>b.action),['status','install','remove']);
+  assert.deepEqual(actions('network-service').map(b=>b.action),[...Array(5).fill('status'),'install','remove']);
   await click('#pacPanel summary');
   await first('#pacFields:enabled').waitFor();
   // 遍历真实渲染的全部开关，先点轨道，再点标签。每次只能产生一次原生 change，
@@ -191,6 +218,7 @@ async function check(page) {
   await page.click('.settings-actions .press button');
   await waitText('#settingsNotice','设置已保存');
   assert.equal(actions('settings').length,1);
+  assert.equal(actions('settings')[0].appearance.shadow,45);
   await checkDns(page,{click,center,shot,actions,waitText,first});
   await checkBackup(page,{click,actions,waitText});
   await checkUpdate(page,{click,actions,waitText,updates,first,shot});
@@ -274,15 +302,32 @@ async function checkBackup(page,{click,actions,waitText}){
   await page.fill('#davUser','sample');
   await page.fill('#davPass','sample');
   await page.setInputFiles('#backupFile',{name:'fixture.psbackup',mimeType:'application/octet-stream',buffer:Buffer.from('sample')});
+  // 恢复前的订阅 ID 可能与备份内相同，保持旧草稿仍可保存会导致恢复结果被覆盖。
+  await page.evaluate(()=>{
+    const notes=document.getElementById('overrides');
+    notes.value='DOMAIN,draft.example,REJECT';
+    notes.dataset.source='draft';
+    notes.dispatchEvent(new Event('input'));
+    document.getElementById('saveOverrides').disabled=false;
+  });
   for(const action of ['restore','push','pull']){
     const before=actions('backup').length;
     await click('[data-backup='+action+']');
     await page.click('#confirmCancel');
     assert.equal(actions('backup').length,before);
+    if(action==='restore')assert.equal(await page.inputValue('#overrides'),'DOMAIN,draft.example,REJECT');
     await click('[data-backup='+action+']');
     await page.click('#confirmAction');
     await page.waitForFunction(()=>!document.querySelector('#passphrase').value);
-    await waitText('#backupStatus','test.psbackup');
+    if(action==='push')await waitText('#backupStatus','备份已上传');
+    else{
+      await waitText('#backupStatus','before-test.psbackup');
+      await waitText('#backupStatus','下载 GEOIP');
+      if(action==='restore')assert.equal(actions('backup').at(-1).data,Buffer.from('sample').toString('base64'));
+      assert.equal(await page.inputValue('#backupFile'),'');
+      assert.equal(await page.inputValue('#overrides'),'');
+      assert.equal(await page.isEnabled('#saveOverrides'),false);
+    }
     await page.fill('#passphrase','test-only-backup');
     if(action!=='pull')await page.fill('#davPass','sample');
     assert.equal(actions('backup').at(-1).action,action);

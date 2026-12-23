@@ -577,6 +577,7 @@ mod tests {
             Json(DocumentRequest {
                 id: id.into(),
                 section: "history".into(),
+                revision: None,
             }),
         )
         .await
@@ -683,6 +684,7 @@ mod tests {
                 Json(DocumentRequest {
                     id: source.to_string(),
                     section: section.to_string(),
+                    revision: None,
                 }),
             )
         };

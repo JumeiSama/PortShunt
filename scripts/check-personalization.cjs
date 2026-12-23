@@ -89,7 +89,14 @@ async function main() {
     });
     await gone('#shareQr');
     await page.waitForFunction(()=>document.getElementById('qrCanvas').width===0);
-    await $('#qrFile').setInputFiles({name:'test.png',mimeType:'image/png',buffer:png});
+    // 取消独立文件按钮后，仍应能把本机生成的二维码粘贴到输入框。
+    // 构造仅属于本页的剪贴板事件，避免测试读取或污染用户剪贴板。
+    assert.equal(await page.locator('[data-read-qr],#qrFile').count(),0);
+    await $('#subscriptionUrl').evaluate((input,bytes)=>{
+      const clipboardData=new DataTransfer();
+      clipboardData.items.add(new File([Uint8Array.from(bytes)],'test.png',{type:'image/png'}));
+      input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+    },[...png]);
     await ready('#importDraft[open]');
     assert.equal(await $('#draftLabel').innerText(),'https://sub.example');
     assert(await $('#draftOverwrite').isVisible());
