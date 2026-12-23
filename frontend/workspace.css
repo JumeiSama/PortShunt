@@ -603,3 +603,11 @@ button svg { pointer-events:none; }
 #nodeImport {width:min(520px,92vw);padding:20px}
 #nodeImport .import-actions {gap:12px;flex-wrap:wrap}
 #nodeImportHint {flex:1;min-width:150px;overflow-wrap:anywhere;font-size:12px}
+
+/* 灰色图标表示不复制。悬停只改边框，点亮后保留实色底与白色线稿，
+   让用户能够区分当前悬停与本次保存会写入端口的行。 */
+#rulesForm [data-sync-port] {color:var(--muted);display:grid;place-items:center}
+#rulesForm [data-sync-port] svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#rulesForm [data-sync-port][aria-pressed=true] {color:white;background:var(--fill);border-color:var(--fill)}
+#rulesForm [data-sync-port]:disabled {opacity:.4;cursor:not-allowed}
+#rulesForm .rule-row:has([data-sync-port]) {grid-template-columns:22px 120px minmax(90px,1fr) minmax(125px,24%) repeat(4,30px)}

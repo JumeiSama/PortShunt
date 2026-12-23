@@ -4,5 +4,20 @@
   "卡片视图": "Card view",
   "列表视图": "List view",
   "切换为卡片视图": "Switch to card view",
-  "切换为列表视图": "Switch to list view"
+  "切换为列表视图": "Switch to list view",
+  "新增自定义规则": "Add custom rules",
+  "自定义规则列表": "Saved custom rules",
+  "端口代理无法识别来源进程": "Port proxy cannot identify the source process",
+  "同步到端口代理，使用各端口绑定的节点": "Sync to port proxy using the node assigned to each port",
+  "本次保存时同步到端口代理": "Sync to port proxy on this save",
+  "保存时将同步点亮的规则，代理组使用各端口绑定的节点。": "Highlighted rules will sync on save. Groups use the node assigned to each port.",
+  "端口代理有未保存的修改，请先保存或重新载入端口规则。": "Save or reload your pending port rules before syncing.",
+  "已保存，点亮的规则已同步到端口代理": "Saved and synced highlighted rules to port proxy.",
+  "系统规则已变化，请重新载入后再保存": "System rules have changed. Reload before saving.",
+  "规则保存中断": "Saving rules was interrupted.",
+  "请选择有效且不重复的规则": "Select valid rules without duplicates.",
+  "相同匹配条件的端口规则动作不同，请先核对端口规则": "A port rule matches the same condition with a different action. Review port rules first.",
+  "端口规则最多 128 条": "You can save up to 128 port rules.",
+  "没有已保存的自定义规则。": "No saved custom rules.",
+  "点亮端口图标，可在本次保存时同步该条规则。": "Select the port icon to sync a rule on this save."
 }

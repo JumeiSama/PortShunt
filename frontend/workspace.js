@@ -1,15 +1,32 @@
 "use strict";
 // 规则与普通偏好分别保存。轮询只刷新未在编辑的部分，避免覆盖尚未提交的输入。
 let rulesDirty = false;
-let ruleDraft = [], editingPorts=false, savingRules=false, portBase=[];
+let ruleDraft = [], editingPorts=false, savingRules=false, ruleBase=[];
 const ruleBuffers=new Map();
+// 额外状态只存在界面，按对象跟随移位。重新载入与保存后创建新对象，
+// 不向配置文件写入勾选标记，也不会因删除、切换范围或下次保存误同步。
+const syncToPorts=new WeakSet();
+function portSelection() {
+  return ruleDraft.flatMap((rule,index)=>syncToPorts.has(rule)?[index]:[]);
+}
+function syncButton(rule) {
+  if (editingPorts) return '';
+  const blocked=rule.kind==='process', on=syncToPorts.has(rule);
+  const hint=blocked?'端口代理无法识别来源进程':rule.action.group?
+    '同步到端口代理，使用各端口绑定的节点':'本次保存时同步到端口代理';
+  return `<button type="button" data-sync-port aria-pressed="${on}" aria-label="${hint}" title="${hint}" ${blocked?'disabled':''}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="6" height="8" rx="2"/>
+    <path d="M9 12h4m4-7h-2a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/>
+    <rect x="17" y="3" width="4" height="4" rx="1"/><rect x="17" y="17" width="4" height="4" rx="1"/></svg>
+  </button>`;
+}
 const systemHelp=$("ruleHelp").textContent;
 const systemNotice=$("ruleNotice").textContent;
 const portNotice='适用于全部固定端口，未匹配的流量仍走各自的节点。';
 function savedRules() {return (editingPorts?appState.portRules:appState.settings.rules) || [];}
 function readRuleDraft() {
   ruleDraft=savedRules().map(rule=>({...rule}));
-  if (editingPorts) portBase=savedRules().map(rule=>({...rule}));
+  ruleBase=savedRules();
   rulesDirty=false;
   $("ruleNotice").textContent=editingPorts?portNotice:systemNotice;
   renderRules();
@@ -18,19 +35,18 @@ function readRuleDraft() {
 // 混到另一个内核，保存时再按该草稿建立时的版本做冲突检查。
 function switchRuleScope(ports) {
   if (savingRules || editingPorts===ports) return;
-  if (rulesDirty) ruleBuffers.set(editingPorts,{draft:ruleDraft,base:portBase});
+  if (rulesDirty) ruleBuffers.set(editingPorts,{draft:ruleDraft,base:ruleBase});
   else ruleBuffers.delete(editingPorts);
   editingPorts=ports;
   $("systemRuleTab").setAttribute('aria-pressed',String(!ports));
   $("portRuleTab").setAttribute('aria-pressed',String(ports));
   $("systemRulePanels").hidden=ports;
-  $("copyPortRules").hidden=ports;
-  $("ruleTitle").textContent=ports?'端口代理规则':'自定义规则';
+  $("ruleTitle").textContent=ports?'端口代理规则':'新增自定义规则';
   $("ruleHelp").textContent=ports?'按顺序匹配所有固定端口。直连会使用本机网络，代理保留各端口的出口。':systemHelp;
   const buffer=ruleBuffers.get(ports);
   if (!buffer) return readRuleDraft();
   ruleDraft=buffer.draft;
-  portBase=buffer.base;
+  ruleBase=buffer.base;
   markDirty();
   renderRules();
 }
@@ -42,21 +58,6 @@ $("resetRuleDraft").onclick=async()=>{
     readRuleDraft();
   }
 };
-$("copyPortRules").onclick=async()=>{
-  if (savingRules || editingPorts || !$("rulesForm").reportValidity()) return;
-  // 系统代理组只在当前订阅中有效。复制前明示转换方式，进程规则无法穿过回环转发器。
-  const compatible=ruleDraft.filter(r=>r.kind!=='process');
-  if (!compatible.length) return notify('没有可用于端口代理的规则');
-  const next=compatible.map(r=>({...r,action:r.action.group?'proxy':r.action}));
-  const summary='复制当前自定义规则，替换端口规则草稿。代理组改为各端口的绑定节点，跳过进程规则。检查后点击保存才会生效。';
-  if (!await confirmInApp('应用到端口代理？',summary,'预览端口规则',false)) return;
-  switchRuleScope(true);
-  ruleDraft=next;
-  portBase=(appState.portRules||[]).map(rule=>({...rule}));
-  markDirty();
-  renderRules();
-  $("ruleNotice").textContent=`已复制 ${next.length} 条，请核对后保存`;
-};
 function renderWorkspace() {
   $("pending").hidden = !appState.pendingRestart;
   syncRestartButtons();
@@ -66,7 +67,7 @@ function renderWorkspace() {
   $("ruleCount").hidden = !count;
   $("ruleCount").textContent = count;
   if (!rulesDirty && !savingRules && !$("ruleRows").contains(document.activeElement)) {
-    if (editingPorts) portBase=savedRules().map(rule=>({...rule}));
+    ruleBase=savedRules();
     ruleDraft = savedRules().map(rule => ({...rule}));
     renderRules();
   }
@@ -90,18 +91,22 @@ function renderRules() {
     return options(fixed,value)+(Object.keys(choices).length?`<optgroup label="${escapeHtml(label)} · 代理组">${options(choices,value)}</optgroup>`:'');
 
   }
-  $("copyPortRules").disabled=!ruleDraft.length;
   $("resetRuleDraft").hidden=!rulesDirty;
   $("ruleRows").innerHTML = ruleDraft.map(({kind, value, action}, i) => `<div class="rule-row" data-index="${i}">
     <span>${String(i+1).padStart(2,'0')}</span>
     <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段',geoip:'GEOIP',geosite:'GEOSITE',asn:'IP-ASN',keyword:'域名关键词',...(!editingPorts && {process:'进程名'}),port:'目标端口',network:'网络协议'},kind)}</select>
     <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${ruleExample(kind)}">
     <select aria-label="动作" data-field="action">${actionOptions(action)}</select>
+    ${syncButton(ruleDraft[i])}
     <button type="button" data-move="-1" aria-label="上移" ${i===0?'disabled':''}>↑</button>
     <button type="button" data-move="1" aria-label="下移" ${i===ruleDraft.length-1?'disabled':''}>↓</button>
     <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || (editingPorts?'<p class="empty-state">没有端口规则，各端口使用自己的绑定节点。</p>':'<p class="empty-state">没有自定义规则，按订阅规则分流。</p>');
 }
-function markDirty() { rulesDirty = true; $("resetRuleDraft").hidden=false; $("ruleNotice").textContent = '有未保存的修改'; }
+function markDirty() {
+  rulesDirty=true;
+  $("resetRuleDraft").hidden=false;
+  $("ruleNotice").textContent=portSelection().length?'保存时将同步点亮的规则，代理组使用各端口绑定的节点。':'有未保存的修改';
+}
 $("addRule").onclick = () => {
   if (ruleDraft.length >= 128) return notify('最多添加 128 条规则');
   ruleDraft.push({kind:'suffix',value:'',action:'proxy'}); markDirty(); renderRules();
@@ -109,11 +114,27 @@ $("addRule").onclick = () => {
 };
 $("ruleRows").oninput = ({target}) => {
   const row = target.closest('.rule-row');
-  ruleDraft[Number(row.dataset.index)][target.dataset.field]=target.dataset.field==='action' && target.value.startsWith('{')?JSON.parse(target.value):target.value;
-  if(target.dataset.field==='kind') row.querySelector('input').placeholder=ruleExample(target.value);
+  if (!row || !target.dataset.field) return;
+  const rule=ruleDraft[Number(row.dataset.index)];
+  rule[target.dataset.field]=target.dataset.field==='action' && target.value.startsWith('{')?JSON.parse(target.value):target.value;
+  if(target.dataset.field==='kind') {
+    row.querySelector('input').placeholder=ruleExample(target.value);
+    if(rule.kind==='process') syncToPorts.delete(rule);
+  }
+  if (!editingPorts && target.dataset.field!=='value') row.querySelector('[data-sync-port]').outerHTML=syncButton(rule);
   markDirty();
 };
 $("ruleRows").onclick = ({target}) => {
+  const toggle=target.closest('[data-sync-port]');
+  if (toggle) {
+    const rule=ruleDraft[Number(toggle.closest('.rule-row').dataset.index)];
+    if (editingPorts || rule.kind==='process') return;
+    if (syncToPorts.has(rule)) syncToPorts.delete(rule);
+    else syncToPorts.add(rule);
+    toggle.setAttribute('aria-pressed',String(syncToPorts.has(rule)));
+    markDirty();
+    return;
+  }
   if (!target.matches('button[data-move]')) return;
   const index = Number(target.closest('.rule-row').dataset.index), offset = Number(target.dataset.move);
   const [rule] = ruleDraft.splice(index,1);
@@ -123,19 +144,29 @@ $("ruleRows").onclick = ({target}) => {
 $("rulesForm").onsubmit = async event => {
   event.preventDefault();
   if (savingRules) return;
-  if (editingPorts && ruleDraft.some(r=>r.action==='direct') &&
-      !await confirmInApp('允许匹配的流量直连？','所有固定端口中命中直连规则的请求将使用本机出口 IP。','保存端口规则',false)) return;
+  const indices=portSelection();
+  // 不把另一页尚未保存的修改偷偷一起提交。先让用户处理那份草稿，
+  // 当前选择仍保留，返回后可直接保存。后端会重新核对提交时的两个版本。
+  if (indices.length && ruleBuffers.has(true)) {
+    $("ruleNotice").textContent='端口代理有未保存的修改，请先保存或重新载入端口规则。';
+    return;
+  }
+  const body={previous:ruleBase,rules:ruleDraft};
+  if (indices.length) body.ports={previous:appState.portRules||[],indices};
+  const direct=editingPorts?ruleDraft.some(r=>r.action==='direct'):indices.some(i=>ruleDraft[i].action==='direct');
   savingRules=true;
   $("rulesForm").inert=$("ruleScopes").inert=true;
   try {
-    if (editingPorts) {
-      await api('/settings/port-rules',{method:'POST',body:{previous:portBase,rules:ruleDraft}});
-    } else await api('/settings/rules',{method:'POST',body:ruleDraft});
+    if (direct && !await confirmInApp('允许匹配的流量直连？','所有固定端口中命中直连规则的请求将使用本机出口 IP。','保存规则',false)) return;
+    const result=await api(editingPorts?'/settings/port-rules':'/settings/rules',{method:'POST',body});
+    // 先用提交回执更新本地基线，后续状态轮询即使遇到短暂断连也不会恢复旧草稿。
+    if (result.rules) appState.settings.rules=result.rules;
+    if (result.portRules) appState.portRules=result.portRules;
     ruleBuffers.delete(editingPorts);
-    rulesDirty=false;
-    await refresh();
     readRuleDraft();
-    $("ruleNotice").textContent=editingPorts?'已保存，端口代理将按新规则连接':'已保存，适用于系统代理与 TUN 的规则模式';
+    await refresh();
+    $("ruleNotice").textContent=editingPorts?'已保存，端口代理将按新规则连接':
+      indices.length?'已保存，点亮的规则已同步到端口代理':'已保存，适用于系统代理与 TUN 的规则模式';
   } catch(error){ $("ruleNotice").textContent=error.message; }
   finally {savingRules=false;$("rulesForm").inert=$("ruleScopes").inert=false;}
 };

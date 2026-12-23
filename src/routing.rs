@@ -46,6 +46,49 @@ pub fn compile_ports(rules: &[Rule], bound: &str) -> Result<Vec<String>, String>
     compile(rules, bound)
 }
 
+/// 同步仅在保存时追加，保留原端口规则的优先级。按内核使用的规范化条件比较，
+/// 因此大小写、末尾句点、IPv6 写法不同的相同域名或网段不会重复写入。
+pub(crate) fn append_selected(
+    previous: &[Rule],
+    system: &[Rule],
+    indices: &[usize],
+) -> Result<Vec<Rule>, String> {
+    if indices.len() > 128
+        || indices.windows(2).any(|p| p[0] >= p[1])
+        || indices.last().is_some_and(|i| *i >= system.len())
+    {
+        return Err("请选择有效且不重复的规则".into());
+    }
+    let mut merged = previous.to_vec();
+    let mut compiled = compile_ports(previous, "bound")?;
+    for &index in indices {
+        let mut item = system[index].clone();
+        if matches!(item.action, Action::Group { .. }) {
+            item.action = Action::Proxy;
+        }
+        let line = compile_ports(std::slice::from_ref(&item), "bound")?.remove(0);
+        // 前两个字段由 compile 校验，不含逗号。CIDR 的尾部还会带 no-resolve，
+        // 因此不能简单地删除最后一个字段来比较匹配条件。
+        fn key(s: &str) -> (Option<&str>, Option<&str>) {
+            let mut fields = s.split(',');
+            (fields.next(), fields.next())
+        }
+        let condition = key(&line);
+        if let Some(other) = compiled.iter().find(|old| key(old) == condition) {
+            if *other != line {
+                return Err("相同匹配条件的端口规则动作不同，请先核对端口规则".into());
+            }
+            continue;
+        }
+        if merged.len() >= 128 {
+            return Err("端口规则最多 128 条".into());
+        }
+        merged.push(item);
+        compiled.push(line);
+    }
+    Ok(merged)
+}
+
 /// 系统与端口复用格式校验器。调用方分别提供当前入口的默认出口。
 pub fn compile(rules: &[Rule], default: &str) -> Result<Vec<String>, String> {
     compile_for(rules, default, None)
@@ -176,6 +219,43 @@ mod tests {
             action: Action::Proxy,
         };
         assert!(compile_ports(&[malformed], "ps-20001").is_err());
+    }
+
+    #[test]
+    fn selected_rules_append_without_clobbering_ports() {
+        let old = Rule {
+            kind: Kind::Domain,
+            value: "news.example".into(),
+            action: Action::Reject,
+        };
+        let mut same = old.clone();
+        same.value = "NEWS.EXAMPLE.".into();
+        let group = Rule {
+            kind: Kind::Suffix,
+            value: "team.example".into(),
+            action: Action::Group {
+                source: "x".into(),
+                id: "group:test".into(),
+            },
+        };
+        let process = Rule {
+            kind: Kind::Process,
+            value: "browser".into(),
+            action: Action::Drop,
+        };
+        let system = vec![same.clone(), process, group];
+        let base = std::slice::from_ref(&old);
+        let merged = append_selected(base, &system, &[0, 2]).unwrap();
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0], old);
+        assert_eq!(merged[1].action, Action::Proxy);
+        assert_eq!(append_selected(&merged, &system, &[0, 2]).unwrap(), merged);
+        for indices in [&[0, 0][..], &[1], &[2, 0], &[3]] {
+            assert!(append_selected(base, &system, indices).is_err());
+        }
+        same.action = Action::Direct;
+        assert!(append_selected(base, &[same], &[0]).is_err());
+        assert!(append_selected(&vec![old.clone(); 128], &system, &[2]).is_err());
     }
 
     #[test]

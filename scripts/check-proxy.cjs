@@ -40,6 +40,11 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium, origin='http://127.0.
       }
       if(key==='/api/subscriptions/local')return send({imported:1});
       if(key==='/api/rules')return send({rules,source:state.catalog.source});
+      if(key==='/api/settings/rules'){
+        if(body.ports) state.portRules.push(...body.ports.indices.map(i=>body.rules[i]));
+        state.settings.rules=body.rules;
+        return send({saved:true,rules:body.rules,portRules:state.portRules});
+      }
       if(key==='/api/settings/port-rules'){
         if(conflict){
           conflict=false;
@@ -168,31 +173,52 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium, origin='http://127.0.
     await see('#ruleRows [data-field=action]');
     assert.equal(await $('#ruleRows [data-field=action]').inputValue(),'proxy');
     const scope=async which=>page.locator('#ruleScopes + .choice [role=radio]:visible, #ruleScopes button:visible').nth(which).click();
-    await scope(0);
-    await click('#copyPortRules');
-    await click('#confirmAction');
-    await match('#ruleNotice','已复制 3 条');
-    assert.equal(await page.locator('#ruleRows option[value=process]').count(),0);
-    assert.equal(await page.locator('#ruleRows [data-field=action]').last().inputValue(),'proxy');
-    await $('#ruleRows input').fill('test.example');
-    await click('#ruleRows [data-move="1"]');
-    await scope(0);
-    assert.equal(await $('#ruleRows input').inputValue(),'ads.example');
-    await scope(1);
-    assert.equal(await page.locator('#ruleRows input').nth(1).inputValue(),'test.example');
-    await shot('rule-edit');
     const save=()=>click('#rulesForm [type=submit]');
+    await scope(0);
+    assert.equal(await $('#ruleTitle').innerText(),'新增自定义规则');
+    assert.equal(await page.locator('#copyPortRules').count(),0);
+    await click('#addRule');
+    const draft=page.locator('#ruleRows .rule-row').last();
+    await draft.locator('input').fill('test.example');
+    const sync=draft.locator('[data-sync-port]');
+    assert.equal(await sync.getAttribute('aria-pressed'),'false');
+    await sync.locator('svg').click();
+    assert.equal(await sync.getAttribute('aria-pressed'),'true');
+    await draft.locator('[data-field=kind]').selectOption('process');
+    assert.ok(await sync.isDisabled());
+    assert.equal(await sync.getAttribute('aria-pressed'),'false');
+    await draft.locator('[data-field=kind]').selectOption('suffix');
+    await draft.locator('[data-field=action]').selectOption('direct');
+    await sync.click();
     await save();
-    await click('#confirmCancel');
-    assert.equal(calls.filter(([key])=>key==='/api/settings/port-rules').length,0);
+    await match('#ruleNotice','端口代理有未保存');
+    await scope(1);
+    assert.equal(await page.locator('#ruleRows option[value=process],#ruleRows [data-sync-port]').count(),0);
+    assert.equal(await $('#ruleRows input').inputValue(),'openai.example');
     await save();
-    await click('#confirmAction');
     await match('#ruleNotice','已变化');
-    await click('#ruleRows [data-move="0"]');
     await save();
     await match('#ruleNotice','已保存');
-    assert.deepEqual(state.portRules.map(r=>r.action),['drop','proxy']);
+    assert.deepEqual(state.portRules.map(r=>r.action),['proxy']);
     assert.deepEqual(calls.filter(([key])=>key==='/api/settings/port-rules').at(-1)[1].previous,[]);
+    await scope(0);
+    assert.equal(await sync.getAttribute('aria-pressed'),'true');
+    await save();
+    await click('#confirmCancel');
+    assert.ok(!calls.some(([key])=>key==='/api/settings/rules'));
+    await shot('rule-edit');
+    await save();
+    await click('#confirmAction');
+    await match('#ruleNotice','已同步到端口代理');
+    const change=calls.filter(([key])=>key==='/api/settings/rules').at(-1)[1];
+    assert.equal(change.previous.length,4);
+    assert.deepEqual(change.ports.indices,[4]);
+    assert.equal(change.ports.previous[0].value,'openai.example');
+    assert.deepEqual(state.portRules.map(r=>r.action),['proxy','direct']);
+    assert.equal(await page.locator('[data-sync-port][aria-pressed=true]').count(),0);
+    await save();
+    await match('#ruleNotice','适用于系统代理');
+    assert.ok(!calls.filter(([key])=>key==='/api/settings/rules').at(-1)[1].ports);
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'· 三套图标与继承、旗帜、开关、附件、测速、策略、健康、规则查找与保存通过');
   } finally { await browser.close(); }

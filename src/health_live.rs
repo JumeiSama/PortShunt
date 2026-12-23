@@ -486,7 +486,7 @@ async fn fixed_rules_live_reload_preserves_each_exit() {
     let save = |previous, rules| {
         crate::api::save_port_rules(
             axum::extract::State(f.ctx.clone()),
-            axum::Json(crate::api::PortRuleChange { previous, rules }),
+            axum::Json(crate::api::RuleChange { previous, rules }),
         )
     };
     let invalid = serde_json::from_value(json!([

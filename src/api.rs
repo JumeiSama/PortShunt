@@ -778,17 +778,82 @@ async fn save_settings(
 // 旧窗口提交时尊重其它窗口已保存的修改，不能在轮询后覆盖新规则。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PortRuleChange {
+struct RuleChange {
     previous: Vec<crate::routing::Rule>,
     rules: Vec<crate::routing::Rule>,
 }
 
+// 同步请求只传系统草稿中的行号。由后端按草稿顺序转换，避免界面传入
+// 另一份与已勾选内容不一致的端口规则，也不会让一次同步覆盖原有端口列表。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PortSelection {
+    previous: Vec<crate::routing::Rule>,
+    indices: Vec<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum SystemRules {
+    // 旧版界面提交的是数组，继续支持仅修改系统规则。
+    Legacy(Vec<crate::routing::Rule>),
+    Edit {
+        previous: Vec<crate::routing::Rule>,
+        rules: Vec<crate::routing::Rule>,
+        ports: Option<PortSelection>,
+    },
+}
+
 async fn save_port_rules(
     State(context): State<AppContext>,
-    Json(change): Json<PortRuleChange>,
+    Json(change): Json<RuleChange>,
 ) -> Result<Json<Value>, ApiError> {
-    let compiled =
-        crate::routing::compile_ports(&change.rules, "bound").map_err(ApiError::bad_request)?;
+    persist_rules(context, None, Some(change)).await
+}
+
+async fn save_rules(
+    State(context): State<AppContext>,
+    Json(draft): Json<SystemRules>,
+) -> Result<Json<Value>, ApiError> {
+    let (previous, rules, ports) = match draft {
+        SystemRules::Legacy(rules) => (context.store.snapshot().settings.rules, rules, None),
+        SystemRules::Edit {
+            previous,
+            rules,
+            ports,
+        } => (previous, rules, ports),
+    };
+    let ports = match ports {
+        Some(PortSelection { previous, indices }) => {
+            let merged = crate::routing::append_selected(&previous, &rules, &indices)
+                .map_err(ApiError::bad_request)?;
+            Some(RuleChange {
+                previous,
+                rules: merged,
+            })
+        }
+        None => None,
+    };
+    persist_rules(context, Some(RuleChange { previous, rules }), ports).await
+}
+
+async fn persist_rules(
+    context: AppContext,
+    system: Option<RuleChange>,
+    ports: Option<RuleChange>,
+) -> Result<Json<Value>, ApiError> {
+    // 先验证全部草稿并一次性准备两组规则需要的地理库。任何一边失败，
+    // 都不能提前热更新或落盘。用户未选择同步时不读取或改写另一侧的草稿。
+    let mut compiled = Vec::new();
+    if let Some(change) = &system {
+        compiled =
+            crate::routing::compile(&change.rules, "default").map_err(ApiError::bad_request)?;
+    }
+    if let Some(change) = &ports {
+        compiled.extend(
+            crate::routing::compile_ports(&change.rules, "bound").map_err(ApiError::bad_request)?,
+        );
+    }
     let _guard = context.cores.refreshing.lock().await;
     let db = resources::geo(
         context.store.directory(),
@@ -799,61 +864,43 @@ async fn save_port_rules(
     .await
     .map_err(ApiError::bad_request)?;
     let cores = context.cores.clone();
-    tokio::task::spawn_blocking(move || {
+    let result = tokio::task::spawn_blocking(move || {
+        // 在生命周期锁内再次校验两份基线，防止等待地理库期间其他窗口已经提交。
+        // edit_nodes_saved 会预写快照，并在任一入口或磁盘提交失败时回滚。
         cores.edit_nodes_saved(|state| {
-            if state.port_rules != change.previous {
-                return Err("端口规则已变化，请重新载入后再保存".into());
+            if let Some(change) = system {
+                if state.settings.rules != change.previous {
+                    return Err("系统规则已变化，请重新载入后再保存".into());
+                }
+                if state.settings.rules != change.rules || ports.is_some() {
+                    crate::routing::compile_for(
+                        &change.rules,
+                        "default",
+                        Some(&crate::profile::Catalog::new(state)),
+                    )?;
+                }
+                state.settings.rules = change.rules;
             }
-            if state.port_rules != change.rules {
-                state.databases = db;
-                state.port_rules = change.rules;
-                // 不显示旧规则下的速度。运行中的测试还会按监听版本再次校验。
-                for node in state.nodes.iter_mut().filter(|n| n.enabled) {
-                    node.clear_delay();
+            if let Some(change) = ports {
+                if state.port_rules != change.previous {
+                    return Err("端口规则已变化，请重新载入后再保存".into());
+                }
+                if state.port_rules != change.rules {
+                    state.port_rules = change.rules;
+                    // 运行中的测试还会校验监听版本，界面不能复用旧分流下的延迟。
+                    for node in state.nodes.iter_mut().filter(|n| n.enabled) {
+                        node.clear_delay();
+                    }
                 }
             }
-            Ok(())
+            state.databases = db;
+            Ok(json!({"saved":true,"rules":state.settings.rules,"portRules":state.port_rules}))
         })
     })
     .await
-    .map_err(|_| ApiError::internal("端口规则保存中断"))?
+    .map_err(|_| ApiError::internal("规则保存中断"))?
     .map_err(ApiError::bad_request)?;
-    Ok(Json(json!({"saved":true})))
-}
-
-async fn save_rules(
-    State(context): State<AppContext>,
-    Json(draft): Json<Vec<crate::routing::Rule>>,
-) -> Result<Json<Value>, ApiError> {
-    // 只有真正修改规则才需要检查地理库。仍与资源更新互斥，确保数据库索引不互相覆盖。
-    let rules = crate::routing::compile(&draft, "default").map_err(ApiError::bad_request)?;
-    let _guard = context.cores.refreshing.lock().await;
-    let db = resources::geo(
-        context.store.directory(),
-        &context.store.snapshot().databases,
-        &rules,
-        false,
-    )
-    .await
-    .map_err(ApiError::bad_request)?;
-    context
-        .cores
-        .edit_nodes(|state| {
-            // 即使代理尚未开启也要拒绝已删除的目标，不能等到下一次启动才报错。
-            if state.settings.rules != draft {
-                crate::routing::compile_for(
-                    &draft,
-                    "default",
-                    Some(&crate::profile::Catalog::new(state)),
-                )?;
-            }
-            state.databases = db;
-            state.settings.rules = draft;
-            Ok(())
-        })
-        .map_err(ApiError::bad_request)?;
-    context.store.save().map_err(ApiError::internal)?;
-    Ok(Json(json!({"saved":true})))
+    Ok(Json(result))
 }
 
 #[derive(Deserialize)]
@@ -2000,9 +2047,12 @@ mod tests {
             value: "example.org".into(),
             action: crate::routing::Action::Direct,
         }];
-        let _ = save_rules(State(context.clone()), Json(rules.clone()))
-            .await
-            .unwrap();
+        let _ = save_rules(
+            State(context.clone()),
+            Json(SystemRules::Legacy(rules.clone())),
+        )
+        .await
+        .unwrap();
         // 模拟订阅在网络上等待。偏好保存必须先返回，且旧表单中的空规则不能清掉新规则。
         let _downloading = context.cores.refreshing.lock().await;
         stale.network.geo_auto = true;
@@ -2019,7 +2069,7 @@ mod tests {
         assert!(result.close_preference_set);
         assert_eq!(result.settings.rules, rules);
         drop(_downloading);
-        let _ = save_rules(State(context.clone()), Json(vec![]))
+        let _ = save_rules(State(context.clone()), Json(SystemRules::Legacy(vec![])))
             .await
             .unwrap();
         assert!(
@@ -2029,6 +2079,47 @@ mod tests {
                 .network
                 .geo_auto
         );
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[tokio::test]
+    async fn selected_rules_commit_together_and_reject_stale_windows() {
+        let file = std::env::temp_dir().join(format!("{}.json", new_id()));
+        let store = StateStore::from_file(file.clone());
+        let ctx = AppContext {
+            cores: CoreManager::new(store.clone()),
+            store,
+        };
+        let change = |previous: Value, index: usize| {
+            serde_json::from_value::<SystemRules>(json!({
+                "previous":[],
+                "rules":[{"kind":"domain","value":"local.example","action":"direct"},
+                         {"kind":"suffix","value":"private.example","action":"reject"}],
+                "ports":{"previous":previous,"indices":[index]}
+            }))
+            .unwrap()
+        };
+        // 端口已被另一个窗口修改，系统侧也必须保持不变。
+        let stale = change(json!([{"kind":"port","value":"53","action":"drop"}]), 1);
+        assert!(save_rules(State(ctx.clone()), Json(stale)).await.is_err());
+        assert!(ctx.store.snapshot().settings.rules.is_empty());
+        assert!(
+            save_rules(State(ctx.clone()), Json(change(json!([]), 9)))
+                .await
+                .is_err()
+        );
+        let _ = save_rules(State(ctx.clone()), Json(change(json!([]), 1)))
+            .await
+            .unwrap();
+        let saved = StateStore::from_file(file.clone()).snapshot();
+        assert_eq!(saved.settings.rules.len(), 2);
+        assert_eq!(saved.port_rules, saved.settings.rules[1..]);
+        assert!(
+            save_rules(State(ctx.clone()), Json(change(json!(saved.port_rules), 0)))
+                .await
+                .is_err()
+        );
+        assert_eq!(ctx.store.snapshot().port_rules, saved.port_rules);
         std::fs::remove_file(file).unwrap();
     }
 
