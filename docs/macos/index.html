@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口</title>
-    <meta name="description" content="在 Apple Silicon 或 Intel Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
+    <meta name="description" content="在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/macos/" />
     <meta name="robots" content="max-image-preview:large" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta property="og:site_name" content="PortShunt" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 Apple Silicon 或 Intel Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
+    <meta property="og:description" content="在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
     <meta property="og:image:alt" content="PortShunt 在 Mac 上显示两个固定端口和系统线路" />
     <meta property="og:title" content="Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/macos/" />
@@ -103,7 +103,7 @@
           <div class="kicker"><a href="../">PortShunt</a> / Mac 多端口代理</div>
           <h1>Mac 多端口代理<span>为应用分配端口</span></h1>
           <p>
-            Apple Silicon 和 Intel Mac 都可以为两个应用分配不同的本地端口，同时连接两条线路。只需这两个应用走代理时，保持系统代理和 TUN 关闭即可。
+            在 Apple Silicon Mac 上，你可以为两个应用分配不同的本地端口，同时连接两条线路。只需这两个应用走代理时，保持系统代理和 TUN 关闭即可。
           </p>
         </div>
         <nav class="contents" aria-label="本页目录">
@@ -115,10 +115,10 @@
         </nav>
         <article class="prose">
           <h2 id="install">下载和安装 Mac 版</h2>
-          <p><strong>Intel Mac 版需自行验证。</strong>维护者没有 Intel Mac 实机。请在目标设备上先确认启动、端口转发和退出后的网络恢复。</p>
+          <p><strong>从 1.0.10 起，Mac 版仅支持 Apple Silicon。</strong>后续安装包和应用内更新都使用 arm64 架构。</p>
           <ol>
             <li>
-              打开苹果菜单中的「关于本机」。显示 Apple 芯片时选 <code>arm64</code>，显示 Intel 处理器时选 <code>x86_64</code>。
+              打开苹果菜单中的「关于本机」，确认「芯片」一栏显示 Apple 芯片。
             </li>
             <li>
               从<a href="../#download">官网下载区</a>选择 macOS 的 DMG。在
@@ -140,7 +140,7 @@
           <h2 id="ports">为两个应用分配端口</h2>
           <ol>
             <li>
-              在「订阅」导入自己的 Clash 订阅或本地配置。两个 Mac 版本均内置对应架构的 mihomo。
+              在「订阅」导入自己的 Clash 订阅或本地配置。Mac 版已内置 arm64 版 mihomo。
               使用 VLESS XHTTP 时可先<a href="../multiportproxy/#xhttp">核对旧节点迁移情况</a>。
             </li>
             <li>

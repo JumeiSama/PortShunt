@@ -176,7 +176,7 @@ def check(live, release_tag=None):
     assert set(app['inLanguage']) == {'zh-CN', 'en'}
     targets = {
         'Windows x64': 'windows_x64_setup.exe', 'Windows ARM64': 'windows_arm64_setup.exe',
-        'macOS arm64': 'arm64_adhoc.dmg', 'macOS x86_64': 'x86_64_adhoc.dmg',
+        'macOS arm64': 'arm64_adhoc.dmg',
         'Linux amd64': 'linux_amd64.deb', 'Linux arm64': 'linux_arm64.deb',
     }
     assert sorted(app['operatingSystem']) == sorted(targets)

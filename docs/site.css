@@ -244,6 +244,7 @@ p a:hover, li a:hover { text-decoration-thickness: 2px; }
 /* 每行对应一个平台，保留两种架构的完整名称。手机和放大字号时按可用宽度换行。 */
 .packages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .packages a { display: grid; align-content: center; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; padding: 16px 20px; gap: 0 8px; border: 1px solid var(--rule); background: var(--surface); border-radius: 12px; }
+.packages .mac-download { grid-column: 1 / -1; }
 .packages a:hover { border-color: var(--link); }
 .packages b { font-size: 1.2rem; }
 .packages small { grid-area: 2 / 1; color: var(--muted); font-size: .875rem; }

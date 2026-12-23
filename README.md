@@ -33,14 +33,16 @@ PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and 
 
 [PortShunt 1.0.10 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.10) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
 
-> **Linux（amd64、arm64）、Intel Mac 和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
+> **自 1.0.10 起，macOS 仅支持 Apple Silicon。** 后续版本只提供 arm64 安装包和更新。
 >
-> **Please verify Linux (amd64 and arm64), Intel Mac and Windows ARM64 on your own device.** The maintainer has no matching hardware for hands-on testing. Check startup, port forwarding and network restoration after quitting.
+> **Linux（amd64、arm64）和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
+>
+> **PortShunt for Mac requires Apple Silicon starting with 1.0.10.** Please verify Linux (amd64 and arm64) and Windows ARM64 on your own device. The maintainer has no matching hardware for hands-on testing. Check startup, port forwarding and network restoration after quitting.
 
-| 平台 | Intel / AMD x64 | ARM64 | 安装说明 |
+| 平台 | x64 | ARM64 | 安装说明 |
 | --- | --- | --- | --- |
 | Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
-| macOS | [Intel DMG · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_x86_64_adhoc.dmg) | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
+| macOS | — | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
 | Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.10/PortShunt_1.0.10_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
 
 **升级之前**，建议在「应用设置 → 加密备份与恢复」导出 `.psbackup`，记录重要端口与账号的对应关系。0.6.5 及以上版本可以检查应用内更新，更早版本请退出后手动安装。macOS 曾经安装过网络服务的用户，若提示应用签名已变化，请先关闭系统代理和 TUN，再到「应用设置 → macOS 网络服务」点击「修复服务」。
@@ -327,7 +329,7 @@ cargo tauri dev
 npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles nsis -- --locked
 # Debian 系 Linux amd64 / arm64
 npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles deb -- --locked
-# Apple Silicon / Intel Mac
+# macOS Apple Silicon
 python3 scripts/package-macos.py
 ```
 
@@ -347,7 +349,7 @@ python3 scripts/package-macos.py --identity 'Developer ID Application: NAME (TEA
 
 手动安装前也能离线验证项目签名。请使用已信任的同版本源码和其中 `tauri.conf.json` 的公钥，把原名安装包和同名 `.sig` 放在同一目录，再运行 `node scripts/sign-update.mjs --verify <安装包路径>`。此检查覆盖内容、原始文件名及版本，无法替代 Apple 公证或 Windows 发布者签名。
 
-发布时将 6 个安装包、2 个 macOS 更新归档及各自的 `.sha256` 置于 `dist/v版本号/`。运行 `node scripts/sign-update.mjs --release` 先核对 8 份摘要，再生成并复核 8 份 `.sig` 和 `latest.json`。清单只列出应用内使用的 6 个升级目标。将这 25 个文件上传到同一个 Release。签名密钥留在构建机，路径可用 `TAURI_SIGNING_PRIVATE_KEY_PATH` 指定。使用临时密钥进行本机回归可运行 `python3 scripts/check-signatures.py`。
+发布时将 5 个安装包、1 个 macOS 更新归档及各自的 `.sha256` 置于 `dist/v版本号/`。运行 `node scripts/sign-update.mjs --release` 先核对 6 份摘要，再生成并复核 6 份 `.sig` 和 `latest.json`。清单只列出应用内使用的 5 个升级目标。将这 19 个文件上传到同一个 Release。签名密钥留在构建机，路径可用 `TAURI_SIGNING_PRIVATE_KEY_PATH` 指定。使用临时密钥进行本机回归可运行 `python3 scripts/check-signatures.py`。
 
 从 1.0.8 起，版本检查只使用 `tauri.conf.json` 内置的正式版清单地址，移除了旧的 `PORTSHUNT_RELEASES_API` 覆盖选项。清单提供下载信息，应用内置的公钥负责校验更新包和签名中的版本。
 

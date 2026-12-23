@@ -6,12 +6,14 @@ PortShunt 1.0.10 只内置 **mihomo**。它从订阅读取节点、代理组、�
 
 ## 安装包与系统集成
 
-> **Linux（amd64、arm64）、Intel Mac 和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
+> **自 1.0.10 起，macOS 仅支持 Apple Silicon。** 后续版本只提供 arm64 安装包和更新。
+>
+> **Linux（amd64、arm64）和 Windows ARM64 需自行验证。** 维护者没有对应实机。请先在目标设备确认安装、启动、固定端口转发和退出后的网络恢复，再用于日常环境。
 
 | 平台 | 安装包与架构 | 使用边界 |
 | --- | --- | --- |
 | [Windows](https://portshunt.luxsylva.tech/windows/) | EXE，x64、ARM64 | 系统代理和 PAC 使用当前用户设置。TUN 由 UAC 授权。安装包没有 Windows 发布者签名 |
-| [macOS](https://portshunt.luxsylva.tech/macos/) | DMG，Apple Silicon 选 `arm64`，Intel 选 `x86_64` | 可按次授权，或安装 macOS 网络服务。升级后如提示签名变化，请关闭系统代理和 TUN 再修复服务。当前版本采用本地临时签名，未经 Apple 公证 |
+| [macOS](https://portshunt.luxsylva.tech/macos/) | DMG，仅支持 Apple Silicon（`arm64`） | 可按次授权，或安装 macOS 网络服务。升级后如提示签名变化，请关闭系统代理和 TUN 再修复服务。当前版本采用本地临时签名，未经 Apple 公证 |
 | [Linux 桌面](https://portshunt.luxsylva.tech/multiportproxy/#linux) | DEB，amd64、arm64 | 系统代理和 PAC 使用 GNOME 设置。其他桌面上的应用需自行确认是否读取这些设置。TUN 需要 `/dev/net/tun`、`iproute2` 和 PolicyKit 授权 |
 
 从 [GitHub Releases](https://github.com/JumeiSama/PortShunt/releases/latest) 下载对应安装包和同名 `.sha256` 文件，核对来源与摘要。应用内更新可关闭自动下载，在安装前校验更新包签名并请求确认。内核随应用更新。
@@ -84,9 +86,9 @@ PortShunt 1.0.10 只内置 **mihomo**。它从订阅读取节点、代理组、�
 
 ## English quick checks
 
-> **Please verify Linux (amd64 and arm64), Intel Mac and Windows ARM64 on your own device.** The maintainer has no matching hardware for hands-on testing. Check startup, port forwarding and network restoration after quitting.
+> **PortShunt for Mac requires Apple Silicon starting with 1.0.10.** Please verify Linux (amd64 and arm64) and Windows ARM64 on your own device. The maintainer has no matching hardware for hands-on testing. Check startup, port forwarding and network restoration after quitting.
 
-- **Install the matching build.** Choose Windows x64 or ARM64, macOS Apple Silicon or Intel, or a Linux DEB for amd64 or arm64. Linux system proxy and PAC settings target GNOME. Check the download source and SHA-256 digest before installing.
+- **Install the matching build.** Choose Windows x64 or ARM64, macOS for Apple Silicon, or a Linux DEB for amd64 or arm64. Linux system proxy and PAC settings target GNOME. Check the download source and SHA-256 digest before installing.
 - **Check older VLESS XHTTP nodes.** PortShunt 1.0 uses mihomo directly and no longer bundles Xray. If a saved node lacks required settings, its old port stays reserved and rejects traffic. Refresh the subscription or import the original link, then verify the account before rebinding.
 - **Review subscription changes.** Under **Subscriptions → Edit**, use **Incremental** to keep upstream changes or **Replace section** to keep a complete local list. Open **Manage → Effective config** to review redacted YAML and TUN options. **History** keeps up to eight local versions per subscription within 64 MiB. Rolling back remote content pauses automatic updates until a manual refresh.
 - **Check the actual route.** Under **System proxy → Custom profiles**, combine nodes from several subscriptions and add rules. Fixed ports keep their own routes. Only enable automatic switching on a port if changing the exit account and IP is acceptable.
