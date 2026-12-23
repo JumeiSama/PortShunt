@@ -34,9 +34,8 @@ function qrSubscriptionIcon(sub) {
       $("subscriptionUrl").value = value.value;
       $("subscriptionUrl").focus();
     } else {
-      setScope("all");
-      navigate("nodes");
-      $("importDetails").open=true;
+      navigate("subscriptions");
+      if (!$("nodeImport").open) $("openNodeImport").click();
       $("importLinks").value = value.value;
       $("importLinks").focus();
     }

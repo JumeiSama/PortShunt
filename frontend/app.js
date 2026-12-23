@@ -157,12 +157,6 @@ async function refreshLan() {
   if (previous !== select.value) renderNodes();
 }
 $("addressHost").onchange = () => renderNodes();
-$("showLan").onclick = event => {
-  // 首页会随用户布局移动网卡控件。始终定位到同一个可复制地址，避免改动共享状态。
-  navigate("dashboard");
-  $("dashIp").scrollIntoView({block:"nearest"});
-  if (event.detail === 0) $("dashIp").focus({preventScroll:true});
-};
 function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
 // 部分节点允许自动切到别的订阅。用当前出口的到期时间解释实测失败，
 // 不凭日期跳过网络请求，也不把一条仍能收到 204 的线路误判为失效。
@@ -341,7 +335,7 @@ function renderNodes() {
     button.setAttribute("aria-pressed",String(button.dataset.scope===scope));
     button.textContent=button.dataset.scope==="selected"?`已选节点 · ${appState.nodes.filter(n=>n.enabled).length}`:`全部节点 · ${appState.nodes.length}`;
   }
-  for (const id of ["deleteSelected","enableSelected","importDetails"]) $(id).hidden=selected;
+  for (const id of ["deleteSelected","enableSelected"]) $(id).hidden=selected;
   $("testButton").hidden=!selected;
   $("disableSelected").hidden=!selected;
   const sources=sourceOptions();
@@ -380,7 +374,7 @@ function renderNodes() {
     }
   }
   syncPicks();
-  $("emptyNodes").textContent = visible.length ? "" : selected && !active.length ? "还没有固定端口。切换至「全部节点」选择线路。" : appState.nodes.length ? "没有匹配的节点" : "还没有节点。粘贴分享链接或添加订阅开始。";
+  $("emptyNodes").textContent = visible.length ? "" : selected && !active.length ? "还没有固定端口。切换至「全部节点」选择线路。" : appState.nodes.length ? "没有匹配的节点" : "还没有节点，请前往订阅页导入。";
   $("nodesCount").textContent = selected ? `显示 ${visible.length} / ${pool.length} 个节点` :
     `${nodeGroups.size} 个来源 · ${visible.length} 个节点 · 已展开 ${shownNodes.length} 个`;
   const enabled = appState.nodes.filter((node) => node.enabled).length;
@@ -715,15 +709,25 @@ $("serviceButton").addEventListener("click", async () => {
   finally { await refresh(); portsBusy = false; syncPortsSwitch(); }
 });
 
+// 此表单同样接收协议唤起与二维码草稿。确认前不写入，也不会自动分配端口。
+const nodeImportTip=$("nodeImportHint").textContent;
+$("openNodeImport").onclick=()=>{
+  $("nodeImportHint").textContent=nodeImportTip;
+  $("nodeImport").showModal();
+};
+$("closeNodeImport").onclick=()=>$("nodeImport").close();
 $("importButton").addEventListener("click", async () => {
   const links = $("importLinks").value.trim();
-  if (!links) return notify("请先粘贴节点链接或 Clash 配置");
+  if (!links) { $("nodeImportHint").textContent="请先粘贴节点链接或 Clash 配置"; return; }
+  $("importButton").disabled=$("importLinks").disabled=true;
   try {
     const result = await api("/import", { method: "POST", body: { links } });
     $("importLinks").value = "";
+    $("nodeImport").close();
     notify(`已导入 ${result.imported} 个节点`);
     await refresh();
-  } catch (error) { notify(error.message); }
+  } catch (error) { $("nodeImportHint").textContent=error.message; }
+  finally { $("importButton").disabled=$("importLinks").disabled=false; }
 });
 
 async function setSelected(enabled) {

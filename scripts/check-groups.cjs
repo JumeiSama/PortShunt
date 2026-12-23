@@ -61,6 +61,10 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     assert.equal(await page.locator('.group-top [data-test-group] svg').count(),4);
     assert.equal(await page.locator('#view-system [role=switch], #systemNetwork, #routeValue').count(),0);
     assert.ok((await page.locator('.system-panel').boundingBox()).height<90);
+    const source=await page.locator('#systemSource').boundingBox();
+    assert.ok(source.width>160 && source.width<=381);
+    assert.equal(await page.locator('#view-subscriptions #openGroupIcons').count(),0);
+    assert.equal(await page.locator('#view-system #groupSearchBox + #openGroupIcons').count(),1);
     await click('[data-test-group=asia]');
     await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1 && measured.size===6);
     assert.equal(await page.locator(grid).count(),0);

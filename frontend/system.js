@@ -298,7 +298,7 @@ function attachHint(control, description) {
   control.addEventListener('focus',()=>{if(control.matches(':focus-visible'))show();});
   for (const type of ['mouseleave','blur','click']) control.addEventListener(type,hide);
 }
-for(const button of document.querySelectorAll('.routing-shortcuts button,.group-filters > button,#openLocalFiles')) attachHint(button);
+for(const button of document.querySelectorAll('.routing-shortcuts button,.group-filters > button,#openLocalFiles,#openNodeImport')) attachHint(button);
 for (const type of ['scroll','resize','blur']) window.addEventListener(type,()=>{$('actionHint').hidden=true;},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('actionHint').hidden=true;});
 $('groupList').onclick=e=>{

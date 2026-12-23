@@ -33,6 +33,10 @@ async function check() {
       if (key === '/window') return route.fulfill({json:{}});
       if (key === '/api/state') return route.fulfill({json:state});
       if (key === '/api/lan') return route.fulfill({json:addresses});
+      if (key === '/api/import') {
+        assert.equal(request.postDataJSON().links,'proxies: []');
+        return route.fulfill({json:{imported:0}});
+      }
       if (key === '/api/settings') {
         preferences.push(request.postDataJSON());
         return route.fulfill(await new Promise(resolve => { resolveRequest = resolve; }));
@@ -64,7 +68,8 @@ async function check() {
     await page.selectOption('#addressHost','10.0.0.2');
     await page.locator('#nodeRows [data-copy]').first().click();
     assert.match(await page.evaluate(() => window.testCopy), /^10\.0\.0\.2:\d+$/);
-    await click('#showLan');
+    assert.equal(await page.locator('#showLan,#view-nodes #importDetails,#view-nodes #importLinks').count(),0);
+    await navigate('dashboard');
     await page.locator('#view-dashboard.active #dashIp[data-copy="192.168.1.24:7890"]').click();
     assert.equal(await page.evaluate(() => window.testCopy),'192.168.1.24:7890');
     assert.equal(await page.locator('#lanRow,#lanAddresses,.lan-copy').count(),0);
@@ -89,6 +94,11 @@ async function check() {
     assert.equal(await page.inputValue('#addressHost'),'127.0.0.1');
     await navigate('subscriptions');
     assert.equal(await page.inputValue('#subscriptionRoute'),'direct');
+    await click('#openNodeImport');
+    await page.fill('#importLinks','proxies: []');
+    await click('#importButton');
+    await page.locator('#nodeImport').waitFor({state:'hidden'});
+    assert.equal(await page.inputValue('#importLinks'),'');
     await page.hover('#routeHelp');
     assert.match(await page.innerText('#actionHint'),/首次安装/);
     await page.fill('#subscriptionUrl','https://subscription.example/private');

@@ -88,6 +88,7 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium, origin='http://127.0.
     await click('#localLoad');
     await $('#localFiles').waitFor({state:'hidden'});
     assert.deepEqual(calls.find(([k])=>k==='/api/subscriptions/local')[1],{name:'main.yaml',text:'proxies: []',files:{'a.txt':'YQ==','b.txt':'Yg=='}});
+    await view('system');
     await click('#openGroupIcons');
     await see('#iconStyles [data-style=B][aria-pressed=true]');
     await shot('palette');
@@ -113,7 +114,6 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium, origin='http://127.0.
     assert.equal(examples[1],'🫎 未收录');
     assert.equal(examples[2].includes('<script>'),false);
     for(const sample of examples.slice(3))assert.match(sample,/variant-B/);
-    await view('subscriptions');
     await click('#openGroupIcons');
     await $('#iconScope').selectOption('personal');
     await click('#inheritIcons');

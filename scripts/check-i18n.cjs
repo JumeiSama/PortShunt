@@ -251,12 +251,14 @@ const run = async () => {
     await view('subscriptions');
     assert.equal(await page.locator('[data-sub-action=edit]').first().getAttribute('aria-label'),'Edit');
     assert.match(await text('.subscription-details small[title]'),/^personal\.example · Updated .* · 3 groups$/);
+    await view('system');
     await click('#openGroupIcons');
     await shown('#iconStyles [aria-pressed=true]');
     assert.match(await text('#iconStyles'),/Outline.*Duotone.*Tinted tiles/);
     assert.equal(await text('#iconScope option[value=personal]'),'系统代理');
     await fit('icons','#groupIcons,#iconStyles,#iconStyles button');
     await click('#closeGroupIcons');
+    await view('subscriptions');
     await click('[data-sub-action=edit]');
     await shown('#renameDialog');
     const editor=$('#renameDialog');

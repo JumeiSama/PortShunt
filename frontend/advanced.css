@@ -6,7 +6,7 @@
 /* 同一面板的筛选、抽检、汇总和页脚共用缩进。去掉段落默认外边距，
    窄窗口长提示也在面板内换行，避免恢复信息把整栏撑开。 */
 #view-nodes .panel{--port-inset:18px}
-#view-nodes :is(.port-head,.toolbar,#portHealthSummary,#portTools,#lostPorts>div,.panel-foot,#importDetails summary,.import-area){padding-inline:var(--port-inset)}
+#view-nodes :is(.port-head,.toolbar,#portHealthSummary,#portTools,#lostPorts>div,.panel-foot){padding-inline:var(--port-inset)}
 #portHealthSummary{color:var(--muted);margin:0;padding-block:9px;line-height:1.5;overflow-wrap:anywhere}
 #view-nodes .toolbar{align-items:center;border-top:0}
 #portsTable .copy-address{margin:0;text-align:left;vertical-align:middle}
