@@ -31,19 +31,25 @@ npm run media:capture
 
 ## 客户端控件
 
-客户端侧栏、仪表盘与设置使用共享的 Liquid Glass 开关。节点表格的原生开关通过事件委托支持拖动，避免长列表为每个节点分配单独的渲染资源。桌面端流量范围、节点范围、订阅和实时连接采用同一套滑动选择器。
+客户端侧栏使用单层磨砂背景平移。仪表盘、侧栏与设置使用共享的 CSS 开关，滑动时保持尺寸不变。节点表格的原生开关通过事件委托支持拖动，避免长列表为每个节点分配单独的渲染资源。桌面端流量范围、节点范围、订阅和实时连接采用同一套滑动选择器。
 
 修改 `ui/` 或锁定依赖后，在项目根目录运行 `npm ci`、`npm run build:ui` 和 `npm run media:capture`。提交客户端离线 JS、CSS 和许可证。共享代码在 `ui/controls.jsx`，上游组件版本见 THIRD_PARTY_NOTICES.md。
 
-侧栏、设置与弹窗的回归测试会模拟占用布局空间的滚动条，在中英文和不同窗口尺寸下检查折叠、键盘导航、焦点恢复、减少动态效果和 WebGL2 回退。
+侧栏、设置与弹窗的回归测试会模拟占用布局空间的滚动条，在中英文和不同窗口尺寸下检查折叠、键盘导航、焦点恢复、减少动态效果和禁用 WebGL2 时的操作。
 
 ```sh
 node scripts/check-navigation.cjs
+node scripts/check-dashboard.cjs
+node scripts/check-groups.cjs
 node scripts/check-port-display.cjs
 npx playwright install webkit
 PORTSHUNT_WEBKIT=1 node scripts/check-navigation.cjs
+PORTSHUNT_WEBKIT=1 node scripts/check-dashboard.cjs
+PORTSHUNT_WEBKIT=1 node scripts/check-groups.cjs
 PORTSHUNT_WEBKIT=1 node scripts/check-port-display.cjs
 ```
+
+代理组回归检查会保留最后一个请求，核对其余节点在整批完成前的颜色、取消操作和各组定位。系统代理截图通过同一批量接口注入示例延迟。
 
 多端口回归检查覆盖中英文、6 种窗口和 3 种字号。用本地示例验证表头与文字起点、星形路径与选中填充、收藏筛选、首连和复用读数。Windows 构建流程还会读取已安装应用的桌面快捷方式，比较两个原生窗口图标与 ICO 的实际像素。
 
@@ -57,7 +63,7 @@ PORTSHUNT_WEBKIT=1 node scripts/check-port-display.cjs
 
 新增指南时，在首页和中文指南菜单补上普通链接，并把规范网址写入 `docs/sitemap.xml`。各页的 `lastmod` 使用正文、关键链接或结构化数据实际更新的日期（YYYY-MM-DD）。仅重新部署或改样式时保留原日期。发新版时同步更新中英文首页的 `SoftwareApplication` 版本号、发布链接和截图地址。
 
-1. 运行 `npm run build:ui` 和 `npm run media:capture`，等待截图脚本完成后再核对清单。脚本还会模拟 WebGL2 不可用，确认渲染器初始化失败时客户端的原生开关可用。
+1. 运行 `npm run build:ui` 和 `npm run media:capture`，等待截图脚本完成后再核对清单。脚本还会模拟 WebGL2 不可用，确认开关在没有图形加速时仍能操作。
 2. 运行 `python3 scripts/check-site.py`，检查两种语言的下载版本、指南目录、站内链接、截图以及生成这些截图的客户端文件摘要。
 3. 等待 Pages 部署后运行 `python3 scripts/check-site.py --live`，逐项核对线上页面和静态资源，也覆盖切换预览后才请求的图片。
 
