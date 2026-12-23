@@ -95,7 +95,7 @@
   "编辑中…": "Editing…",
   "删除中…": "Deleting…",
   "订阅正在使用": "Subscription in use",
-  "系统代理或 TUN 正在使用「{0}」。请先切换订阅来源，或关闭系统代理和 TUN，再返回删除。": "The system proxy or TUN is using “{0}”. Switch subscriptions or turn off both services before deleting it.",
+  "系统代理、局域网代理或 TUN 正在使用「{0}」。请先切换订阅来源，或关闭相关入口，再返回删除。": "System proxy, LAN proxy or TUN is using “{0}”. Switch subscriptions or turn off the active services before deleting it.",
   "删除订阅？": "Delete subscription?",
   "将删除「{0}」及其 {1} 个节点，释放 {2} 个固定端口。此操作无法撤销。": "Delete “{0}” and its {1} nodes and release {2} fixed ports? This cannot be undone.",
   "确认删除": "Delete",

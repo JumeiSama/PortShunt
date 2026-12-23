@@ -185,10 +185,11 @@ pub async fn run(context: AppContext, req: Request) -> Result<Value, String> {
     let exporting = matches!(req.action.as_str(), "push" | "export");
     if !exporting
         && (context.store.data.read().unwrap().running
+            || context.cores.system_entry_active()
             || context.cores.has_system_proxy()
             || context.cores.tun_active())
     {
-        return Err("请先停止多端口代理并关闭系统代理和 TUN".into());
+        return Err("请先关闭系统代理、局域网代理、TUN 和多端口代理".into());
     }
     let mut data = if exporting {
         let ctx = context.clone();

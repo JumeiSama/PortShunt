@@ -34,7 +34,7 @@ fn first_run_preferences() {
         serde_json::json!(state.settings),
         serde_json::json!({
             "theme":"system", "appearance":{"accent":"", "fontSize":14, "blur":18, "glass":65},
-            "hideOnClose":true, "basePort":20001, "allowLan":false,
+            "hideOnClose":true, "systemPort":7890, "basePort":20001, "allowLan":false,
             "refreshMinutes":0, "testMinutes":0, "rules":[],
             "network":{
                 "guard":false, "wakeRestart":null, "ipv6":false, "tcpConcurrent":false,

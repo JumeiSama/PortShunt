@@ -1,11 +1,11 @@
-//! 只读取本机网卡。没有默认路由时，局域网里的另一台设备仍可能连接到固定端口。
+//! 只列出本机私网 IPv4。系统出口按选定地址共享，固定端口仍由单独策略决定。
 use serde::Serialize;
 use std::net::{IpAddr, Ipv4Addr};
 
 #[derive(Debug, Serialize)]
 pub struct Address {
     interface: String,
-    ip: Ipv4Addr,
+    pub(crate) ip: Ipv4Addr,
 }
 
 pub fn addresses() -> Result<Vec<Address>, String> {
@@ -17,7 +17,7 @@ pub fn addresses() -> Result<Vec<Address>, String> {
 fn candidates(interfaces: Vec<(String, IpAddr)>) -> Vec<Address> {
     let mut result = Vec::new();
     for (interface, address) in interfaces {
-        // 固定端口使用 IPv4 通配监听。回环、自动分配的链路地址和 TUN 地址
+        // 系统出口和固定端口都使用 IPv4。回环、自动分配的链路地址和 TUN 地址
         // 不能当作普通 Wi-Fi / 有线网络地址推荐给另一台设备。
         let IpAddr::V4(ip) = address else { continue };
         let name = interface.to_ascii_lowercase();

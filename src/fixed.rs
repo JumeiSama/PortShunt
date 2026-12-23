@@ -178,6 +178,9 @@ pub(super) fn plan(
         .map(|(old, _)| changes(old, state))
         .unwrap_or_default();
     let mut next = Runtime::default();
+    // 内核内部端口也要避让系统入口，但不能把系统入口加进固定端口的监听列表。
+    let mut unavailable = occupied_ports.clone();
+    unavailable.insert(state.settings.system_port);
     for p in &occupied_ports {
         let tag = previous
             .and_then(|(_, r)| r.tags.get(p))
@@ -191,7 +194,7 @@ pub(super) fn plan(
         {
             *internal
         } else {
-            let (internal, pair) = internal_listener(&occupied_ports)?;
+            let (internal, pair) = internal_listener(&unavailable)?;
             next.backend_held.push(pair);
             internal
         };

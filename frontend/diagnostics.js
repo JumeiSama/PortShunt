@@ -1,7 +1,7 @@
 'use strict';
 // 自动组的实际选择来自运行中的系统内核。独立测速不会修改这里的选路结果。
 let liveGroups = {}, pollSerial = 0, currentRoute = {};
-const hasSystem = () => Boolean(appState.systemProxy?.nodeId || appState.tun?.enabled);
+const hasSystem = () => Boolean(appState.systemProxy?.nodeId || appState.tun?.enabled || appState.systemEntry?.lanIp);
 async function pollGroups() {
   if (document.hidden || !$('view-system').classList.contains('active') && !$('view-dashboard').classList.contains('active')) return;
   const serial = ++pollSerial;

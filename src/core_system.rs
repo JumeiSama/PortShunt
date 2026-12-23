@@ -5,7 +5,12 @@ use crate::{
     api::SystemRequest,
     profile::{Catalog, Mode},
 };
-use std::{net::TcpListener, sync::atomic::AtomicU16};
+#[cfg(test)]
+use std::net::TcpListener;
+use std::{
+    net::{Ipv4Addr, SocketAddr},
+    sync::atomic::AtomicU16,
+};
 
 #[path = "core_recovery.rs"]
 mod recovery;
@@ -75,33 +80,77 @@ pub(super) struct ProbeRun {
     revision: Vec<u8>,
     last_used: Instant,
 }
+// 系统代理、TUN 和局域网共用同一个转发目标。内核换线时只更新一次目标，
+// 两个客户端入口的地址保持不变，控制通道和内核本身始终只监听回环。
+type Clients = Arc<Mutex<HashMap<u16, SocketAddr>>>;
 struct Relay {
     port: u16,
     destination: Arc<AtomicU16>,
-    // 转接到内核后，源端口已变成 PortShunt 自己的临时端口。只为活跃连接保留逆向映射。
-    clients: Arc<Mutex<HashMap<u16, std::net::SocketAddr>>>,
-    // 保留原监听句柄，即使接收任务退出也不会把操作系统正在使用的端口让给其它程序。
+    clients: Clients,
+    // 保留回环句柄，自动恢复只重建接收任务，不会把系统端口让给其它进程。
     listener: Arc<tokio::net::TcpListener>,
     runtime: &'static tokio::runtime::Runtime,
-    task: Option<tokio::task::JoinHandle<()>>,
+    task: Option<Incoming>,
+    lan: Option<Incoming>,
 }
-impl Drop for Relay {
+
+// 两个地址分别持有自己的接收任务。关闭共享时只撤销局域网连接，不影响回环流量。
+// 等待工作线程释放套接字再返回，连续开关不会和上一轮的异步释放争抢同一个地址。
+struct Incoming {
+    ip: Ipv4Addr,
+    task: tokio::task::JoinHandle<()>,
+    closed: std::sync::mpsc::Receiver<()>,
+}
+impl Drop for Incoming {
     fn drop(&mut self) {
-        // abort 的取消在下次调度生效。先撤销目标，避免尚未退出的 accept 转向复用旧端口的进程。
-        self.destination.store(0, Ordering::Release);
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
+        self.task.abort();
+        let _ = self.closed.recv_timeout(Duration::from_millis(500));
     }
 }
+
+struct ClientLease(Clients, u16);
+impl Drop for ClientLease {
+    fn drop(&mut self) {
+        // 包括被关闭共享取消的连接，避免下次复用源端口时显示旧客户端身份。
+        self.0.lock().unwrap().remove(&self.1);
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.destination.store(0, Ordering::Release);
+    }
+}
+
 impl Relay {
-    fn open(port: u16) -> Result<Self, String> {
-        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-        let local = listener.local_addr().map_err(|e| e.to_string())?.port();
-        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        // 启动、恢复时要同步等到 SOCKS5 握手通过。桌面 API、采样器可能同时在等待
-        // 状态锁，不能再让这次握手依赖 Tauri 的工作线程。所有系统入口共用一个独立
-        // I/O 线程，只有首次启动才创建。回环转发只访问原子目标和短时的客户端映射。
+    // 测试按需分配临时端口，生产路径必须先通过固定端口检查，不能静默退回随机端口。
+    #[cfg(test)]
+    fn open(target: u16) -> Result<Self, String> {
+        Self::open_at(target, 0)
+    }
+    fn for_state(state: &AppState, target: u16) -> Result<Self, String> {
+        let port = state.settings.system_port;
+        state.check_system_port(port)?;
+        Self::open_at(target, port)
+    }
+
+    fn socket(ip: Ipv4Addr, port: u16) -> Result<tokio::net::TcpSocket, String> {
+        let socket = tokio::net::TcpSocket::new_v4().map_err(|e| e.to_string())?;
+        // Unix 允许在旧连接处于 TIME_WAIT 时重新监听。Windows 的同名选项可能
+        // 允许第二个进程同时接收流量，因此在该平台保留系统的独占绑定语义。
+        #[cfg(unix)]
+        socket.set_reuseaddr(true).map_err(|e| e.to_string())?;
+        socket.bind((ip, port).into()).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => {
+                format!("端口 {port} 已占用，请释放端口或在应用设置中更改系统代理端口")
+            }
+            _ => format!("无法监听 {ip}:{port}，{e}"),
+        })?;
+        Ok(socket)
+    }
+    fn open_at(target: u16, port: u16) -> Result<Self, String> {
+        // 启动和恢复会同步等候握手。独立工作线程避免与正在等待生命周期锁的
+        // Tauri 请求相互阻塞。两个监听器在同一运行时上注册，兼容 Windows IOCP。
         static WORKER: std::sync::OnceLock<std::io::Result<tokio::runtime::Runtime>> =
             std::sync::OnceLock::new();
         let runtime = WORKER
@@ -114,71 +163,95 @@ impl Relay {
             })
             .as_ref()
             .map_err(|e| format!("无法注册本机代理入口：{e}"))?;
-        // Windows 上不可复制套接字后跨运行时注册。首次接收与恢复始终复用同一个注册。
         let listener = {
             let _entered = runtime.enter();
-            Arc::new(
-                tokio::net::TcpListener::from_std(listener)
-                    .map_err(|e| format!("无法注册本机代理入口：{e}"))?,
-            )
+            Self::socket(Ipv4Addr::LOCALHOST, port)?
+                .listen(1024)
+                .map_err(|e| format!("无法监听 127.0.0.1:{port}，{e}"))?
         };
+        let local = listener.local_addr().map_err(|e| e.to_string())?.port();
         let mut relay = Self {
             port: local,
-            destination: Arc::new(AtomicU16::new(port)),
+            destination: Arc::new(AtomicU16::new(target)),
             clients: Arc::new(Mutex::new(HashMap::new())),
-            listener,
+            listener: Arc::new(listener),
             runtime,
             task: None,
+            lan: None,
         };
         relay.listen();
-        // 在修改系统代理之前验证整个回环转发链路。冷启动时给调度器一次复检机会。
         if !recovery::handshake(local) && !recovery::handshake(local) {
             return Err("本机代理入口握手失败，未更改系统代理".into());
         }
         Ok(relay)
     }
+
     fn listen(&mut self) {
-        let listener = self.listener.clone();
+        self.task.take();
+        self.task = Some(self.accept(self.listener.clone(), Ipv4Addr::LOCALHOST));
+    }
+
+    fn share(&mut self, ip: Ipv4Addr) -> Result<(), String> {
+        if self.lan.as_ref().is_some_and(|lan| lan.ip == ip) {
+            return Ok(());
+        }
+        // 绑定明确选中的私网 IPv4。禁止通配监听，不能因另一块网卡上线就扩大共享范围。
+        let _entered = self.runtime.enter();
+        let listener = Self::socket(ip, self.port)?
+            .listen(256)
+            .map_err(|e| format!("无法监听 {ip}:{}，{e}", self.port))?;
+        self.lan = Some(self.accept(Arc::new(listener), ip));
+        Ok(())
+    }
+
+    fn accept(&self, listener: Arc<tokio::net::TcpListener>, ip: Ipv4Addr) -> Incoming {
         let target = self.destination.clone();
         let pending = self.clients.clone();
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
-        self.task = Some(self.runtime.spawn(async move {
+        let (done, closed) = std::sync::mpsc::channel();
+        let task = self.runtime.spawn(async move {
+            let _done = done;
+            let listener = listener;
+            // 各入口跟踪自己的在途请求。JoinSet 析构时会终止所有子任务，
+            // 关闭开关后已建立的长连接也不再有权继续使用系统出口。
+            let mut connections = tokio::task::JoinSet::new();
             loop {
-                // 唤醒、连接撤销或资源暂时耗尽时 accept 可能失败一次。退出循环会使整个系统
-                // 仍指向无人接收的端口，短暂退避后继续接受连接也避免持续错误导致忙等。
-                let (mut user, peer) = match listener.accept().await {
-                    Ok(connection) => connection,
+                let result = tokio::select! {
+                    _ = connections.join_next(), if !connections.is_empty() => continue,
+                    result = listener.accept() => result,
+                };
+                let (mut user, peer) = match result {
+                    Ok(pair) => pair,
                     Err(_) => {
                         tokio::time::sleep(Duration::from_millis(150)).await;
                         continue;
                     }
                 };
+                if !ip.is_loopback() && !matches!(peer, SocketAddr::V4(a) if a.ip().is_private()) {
+                    continue;
+                }
                 let clients = pending.clone();
                 let port = target.load(Ordering::Acquire);
                 if port == 0 {
-                    // 内核退出后，旧端口有可能被复用。恢复前拒绝新连接，不发给未知进程。
+                    // 内核尚未恢复，不能向可能被其它进程复用的旧地址发送流量。
                     continue;
                 }
-                tokio::spawn(async move {
+                connections.spawn(async move {
                     if let Ok(mut core) =
-                        tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).await
+                        tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await
                     {
-                        let source = core.local_addr().ok().map(|a| a.port());
-                        if let Some(key) = source {
-                            clients.lock().unwrap().insert(key, peer);
-                        }
+                        let _lease = core.local_addr().ok().map(|addr| {
+                            clients.lock().unwrap().insert(addr.port(), peer);
+                            ClientLease(clients, addr.port())
+                        });
                         let _ = tokio::io::copy_bidirectional(&mut user, &mut core).await;
-                        if let Some(key) = source {
-                            clients.lock().unwrap().remove(&key);
-                        }
                     }
                 });
             }
-        }));
+        });
+        Incoming { ip, task, closed }
     }
 }
+
 pub(crate) struct SystemEngine {
     pub(crate) port: u16,
     channel: crate::traffic::Channel,
@@ -204,6 +277,7 @@ fn spare(state: &AppState) -> Result<(u16, fixed::Reserved), String> {
         .filter(|node| node.enabled)
         .map(|node| node.local_port)
         .chain(state.blocked())
+        .chain([state.settings.system_port])
         .collect();
     fixed::internal_listener(&occupied)
 }
@@ -220,6 +294,93 @@ fn system_engine_reserves_tcp_and_udp_until_handoff() {
 }
 
 impl CoreManager {
+    pub(crate) fn system_entry_active(&self) -> bool {
+        self.system_run.lock().unwrap().is_some()
+    }
+    pub(crate) fn system_entry(&self) -> Value {
+        // 系统网络设置的开关状态与监听器状态不同。仅共享或仅 TUN 时，
+        // 返回真实端口供前端复制，同时保持系统代理开关关闭。
+        self.system_run.lock().unwrap().as_ref().map_or(
+            Value::Null,
+            |run| json!({"port":run.relay.port,"lanIp":run.relay.lan.as_ref().map(|l|l.ip)}),
+        )
+    }
+    fn lan_active(&self) -> bool {
+        self.system_run
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|run| run.relay.lan.is_some())
+    }
+    pub(crate) fn check_port_change(&self, state: &AppState, port: u16) -> Result<(), String> {
+        state.check_system_port(port)?;
+        if self.system_entry_active() || self.has_system_proxy() || self.tun_active() {
+            return Err("修改端口前，请先关闭系统代理、TUN 和局域网代理".into());
+        }
+        // 设置阶段先报占用，真正启动时仍须再次独占绑定，不能假设探测结果一直有效。
+        Relay::socket(Ipv4Addr::LOCALHOST, port).map(|_| ())
+    }
+
+    pub(crate) fn set_lan(&self, address: Option<(Ipv4Addr, u16)>) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        let Some((ip, port)) = address else {
+            self.close_lan_locked();
+            return Ok(());
+        };
+        // 只接受当前物理网卡的私网地址。即使确认期间断网，也绝不改成其它网卡或 0.0.0.0。
+        if !ip.is_private() || !crate::lan::addresses()?.iter().any(|a| a.ip == ip) {
+            return Err("局域网地址已变化，请重新选择网卡".into());
+        }
+        let state = self.store.snapshot();
+        if state.settings.system_port != port {
+            return Err("系统代理端口已变化，请重新确认".into());
+        }
+        state.check_system_port(port)?;
+        let mut active = self.system_run.lock().unwrap();
+        if let Some(run) = active.as_mut() {
+            if run.relay.port != port {
+                return Err("系统代理端口已变化，请重新确认".into());
+            }
+            // 共用原有目标，切换共享不重启内核、也不写系统网络设置。
+            run.relay.share(ip)?;
+        } else {
+            drop(active);
+            // 仅开共享时也可用当前线路。两次监听都成功后才发布状态，任一步失败
+            // 都会自动回收候选进程和套接字，不触碰正在运行的固定端口或系统代理。
+            let engine = self.prepare_system(&state)?;
+            let mut relay = Relay::for_state(&state, engine.port)?;
+            relay.share(ip)?;
+            *self.system_run.lock().unwrap() = Some(SystemRun { relay, engine });
+        }
+        self.store.log(format!("[局域网代理] 已开启 {ip}:{port}"));
+        Ok(())
+    }
+    fn close_lan_locked(&self) {
+        let keep = self.has_system_proxy() || self.tun_active();
+        let mut active = self.system_run.lock().unwrap();
+        if let Some(lan) = active.as_mut().and_then(|run| run.relay.lan.take()) {
+            drop(lan);
+            if !keep {
+                active.take();
+            }
+            self.store.log("[局域网代理] 已关闭共享");
+        }
+    }
+    fn check_lan_locked(&self) {
+        let ip = self
+            .system_run
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|run| run.relay.lan.as_ref().map(|lan| lan.ip));
+        // 地址消失后撤销授权。恢复网络时需重新确认，不能自动把入口搬到新网络。
+        if let Some(ip) = ip
+            && let Ok(entries) = crate::lan::addresses()
+            && !entries.iter().any(|a| a.ip == ip)
+        {
+            self.close_lan_locked();
+        }
+    }
     #[cfg(target_os = "macos")]
     pub fn manage_service(
         &self,
@@ -297,7 +458,7 @@ impl CoreManager {
             }
             // 如果系统代理已打开，保留原有入口端口。只有授权成功且路由检查通过才提交切换。
             let relay = if self.system_run.lock().unwrap().is_none() {
-                Some(Relay::open(engine.port)?)
+                Some(Relay::for_state(&state, engine.port)?)
             } else {
                 None
             };
@@ -363,13 +524,13 @@ impl CoreManager {
         #[cfg(not(target_os = "macos"))]
         let closed = session.close();
         self.uplink.lock().unwrap().take();
-        if !self.has_system_proxy() {
+        if !self.has_system_proxy() && !self.lan_active() {
             self.system_run.lock().unwrap().take();
         }
         if resume {
             let state = self.store.snapshot();
             // 移除物理接口绑定。否则下一次从 Wi-Fi 切换到有线时仍会使用过期的接口名。
-            let system = if self.has_system_proxy() {
+            let system = if self.has_system_proxy() || self.lan_active() {
                 self.replace_system(&state)
             } else {
                 Ok(())
@@ -710,7 +871,7 @@ impl CoreManager {
             // 生命周期锁已串行化所有启停。首次握手和系统授权都可能等待，读取状态的
             // 请求在提交前应继续看到“尚未开启”，不能占着运行状态锁等待转发线程。
             drop(running);
-            let relay = Relay::open(next.port)?;
+            let relay = Relay::for_state(state, next.port)?;
             self.activate_proxy(state, relay.port)?;
             *self.system_run.lock().unwrap() = Some(SystemRun {
                 relay,
@@ -726,10 +887,12 @@ impl CoreManager {
                 let _guard = self.lifecycle.lock().unwrap();
                 let mut state = self.store.snapshot();
                 state.selection.source = Catalog::new(&state).source;
-                if self.tun_active() {
+                // 已独立开启局域网共享或 TUN 时，系统代理直接接入同一端口。
+                if self.system_entry_active() {
                     let active = self.system_run.lock().unwrap();
-                    let run = active.as_ref().ok_or("虚拟网卡入口不可用")?;
-                    self.activate_proxy(&state, run.relay.port)?;
+                    let port = active.as_ref().ok_or("系统入口不可用")?.relay.port;
+                    drop(active);
+                    self.activate_proxy(&state, port)?;
                 } else {
                     self.replace_system(&state)?;
                 }
@@ -784,7 +947,7 @@ impl CoreManager {
     pub fn disable_system(&self) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
         self.restore_proxy()?;
-        if !self.tun_active() {
+        if !self.tun_active() && !self.lan_active() {
             self.system_run.lock().unwrap().take();
         }
         Ok(())
@@ -806,7 +969,7 @@ impl CoreManager {
         Ok(())
     }
     pub(super) fn sync_system(&self, old: &AppState, next: &AppState) -> Result<(), String> {
-        if !self.has_system_proxy() && !self.tun_active() {
+        if !self.system_entry_active() && !self.has_system_proxy() && !self.tun_active() {
             return Ok(());
         }
         // 仅修改网卡参数不会改变规则内核的指纹，仍须明确禁止在线套用，避免界面与实际网卡不一致。
@@ -827,7 +990,7 @@ impl CoreManager {
             && before.mode != Mode::Direct
         {
             return Err(
-                "系统代理或 TUN 正在使用该订阅，请先切换来源，或关闭系统代理和 TUN 后重试".into(),
+                "系统代理、局域网代理或 TUN 正在使用该订阅，请先切换来源或关闭相关入口".into(),
             );
         }
         let fingerprint = |state: &AppState, menu: &Catalog| -> Result<Value, String> {
@@ -1110,5 +1273,123 @@ fn relay_can_reopen_while_desktop_workers_are_blocked() {
         drop(relay);
         drop(engine);
     }
+    let _ = fs::remove_dir_all(root);
+}
+
+// 使用用户态内核和隔离的状态目录。与真实启用入口走同一条绑定路径，
+// 但不修改任何系统代理、网络服务或 TUN 设置。
+#[cfg(all(test, not(feature = "signed-helpers")))]
+#[test]
+fn configured_relay_reuses_its_number_and_rejects_collisions() {
+    let root = std::env::temp_dir().join(crate::state::new_id());
+    let store = StateStore::from_file(root.join("state.json"));
+    let manager = CoreManager::new(store.clone());
+    let mut state = store.snapshot();
+    let (port, held) = reserve_test_port();
+    state.settings.system_port = port;
+    state.selection.mode = Mode::Direct;
+    assert!(manager.check_port_change(&state, port).is_err());
+    assert!(
+        manager
+            .set_lan(Some((Ipv4Addr::UNSPECIFIED, port)))
+            .is_err()
+    );
+    assert!(manager.set_lan(Some((Ipv4Addr::LOCALHOST, port))).is_err());
+    assert!(!manager.system_entry_active());
+    let engine = manager.prepare_system(&state).unwrap();
+    assert_ne!(engine.port, port);
+    assert!(Relay::for_state(&state, engine.port).is_err());
+    drop(held);
+    manager.check_port_change(&state, port).unwrap();
+    store
+        .update_preferences(|s| s.settings.system_port = port)
+        .unwrap();
+    assert_eq!(
+        StateStore::from_file(root.join("state.json"))
+            .snapshot()
+            .settings
+            .system_port,
+        port
+    );
+    for _ in 0..3 {
+        let relay = Relay::for_state(&state, engine.port).unwrap();
+        assert_eq!(relay.port, port);
+        assert!(relay.lan.is_none());
+        assert!(handshake(port));
+        assert!(Relay::for_state(&state, engine.port).is_err());
+    }
+    drop(engine);
+    let _ = fs::remove_dir_all(root);
+}
+
+// 手工指定才在真实网卡上监听。唯一出口是本机测试节点，不导入订阅，也不让
+// 其它设备借用本机公网出口。保留一个已连接的客户端验证关闭共享会立即撤销访问。
+#[cfg(all(test, not(feature = "signed-helpers")))]
+#[test]
+#[ignore = "需要具有私网 IPv4 的网卡，使用隔离的本机测试节点"]
+fn lan_only_uses_system_port_and_leaves_fixed_ports_stopped() {
+    use std::{io::Write, net::TcpStream};
+    let ip = crate::lan::addresses().unwrap()[0].ip;
+    let root = std::env::temp_dir().join(crate::state::new_id());
+    let store = StateStore::from_file(root.join("state.json"));
+    let manager = CoreManager::new(store.clone());
+    let (port, reservation) = reserve_test_port();
+    let (fixed, unrelated) = reserve_test_port();
+    let mut nodes = crate::parser::parse_import(
+        "proxies:\n - {name: Local, type: http, server: 127.0.0.1, port: 9}",
+        None,
+    )
+    .unwrap();
+    nodes[0].enabled = true;
+    nodes[0].local_port = fixed;
+    {
+        let mut state = store.data.write().unwrap();
+        state.nodes = nodes;
+        state.selection.mode = Mode::Global;
+        state.settings.system_port = port;
+    }
+    let address = Some((ip, port));
+    assert!(manager.set_lan(Some((ip, fixed))).is_err());
+    drop(reservation);
+    let occupied = TcpListener::bind((ip, port)).unwrap();
+    assert!(manager.set_lan(address).is_err());
+    assert!(!manager.system_entry_active());
+    assert!(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok());
+    drop(occupied);
+    for _ in 0..2 {
+        manager.set_lan(address).unwrap();
+        assert_eq!(manager.system_entry(), json!({"port":port,"lanIp":ip}));
+        assert!(!manager.has_system_proxy());
+        assert!(!store.snapshot().running && !store.snapshot().settings.allow_lan);
+        assert!(manager.check_port_change(&store.snapshot(), 7891).is_err());
+        assert!(
+            manager
+                .listening_port(&store.snapshot().nodes[0].id)
+                .is_none()
+        );
+        manager.restart_cores(RestartScope::System).unwrap();
+        assert!(handshake(port));
+        let mut peer = TcpStream::connect((ip, port)).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        peer.write_all(&[5, 1, 0]).unwrap();
+        let mut answer = [0; 2];
+        peer.read_exact(&mut answer).unwrap();
+        assert_eq!(answer, [5, 0]);
+        manager.set_lan(None).unwrap();
+        assert!(!manager.system_entry_active());
+        match peer.read(&mut answer) {
+            Ok(0) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                ) => {}
+            other => panic!("关闭后客户端连接未撤销 {other:?}"),
+        }
+        assert!(
+            TcpStream::connect_timeout(&(ip, port).into(), Duration::from_millis(500)).is_err()
+        );
+    }
+    drop(unrelated);
     let _ = fs::remove_dir_all(root);
 }

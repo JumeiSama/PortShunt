@@ -186,20 +186,36 @@ async fn health() -> Json<Value> {
 #[serde(deny_unknown_fields)]
 struct LanChoice {
     enabled: bool,
-    // 仅“开启并启动端口”提交此项。兼容只改共享偏好的旧请求。
-    #[serde(default)]
-    start: bool,
+    // 开启时必须确认精确的网卡和端口。关闭无需依赖旧网卡仍然存在。
+    ip: Option<std::net::Ipv4Addr>,
+    port: Option<u16>,
 }
 
 async fn set_lan(
     State(context): State<AppContext>,
     Json(choice): Json<LanChoice>,
 ) -> Result<Json<Value>, ApiError> {
-    tokio::task::spawn_blocking(move || context.cores.set_lan(choice.enabled, choice.start))
-        .await
-        .map_err(|_| ApiError::internal("局域网设置中断"))?
-        .map_err(ApiError::bad_request)?;
-    Ok(Json(json!({"enabled":choice.enabled})))
+    let address = if choice.enabled {
+        Some((
+            choice
+                .ip
+                .ok_or_else(|| ApiError::bad_request("请先选择局域网网卡"))?,
+            choice
+                .port
+                .ok_or_else(|| ApiError::bad_request("请先确认系统代理端口"))?,
+        ))
+    } else {
+        None
+    };
+    let manager = context.cores;
+    let entry = tokio::task::spawn_blocking(move || {
+        manager.set_lan(address)?;
+        Ok::<_, String>(manager.system_entry())
+    })
+    .await
+    .map_err(|_| ApiError::internal("局域网设置中断"))?
+    .map_err(ApiError::bad_request)?;
+    Ok(Json(json!({"systemEntry":entry})))
 }
 
 // Windows 枚举网卡可能阻塞，在独立线程按需读取，避免拖慢普通状态轮询。
@@ -245,7 +261,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"portAlerts":context.cores.access.warnings(),"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"portAlerts":context.cores.access.warnings(),"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"systemEntry":context.cores.system_entry(),"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -406,6 +422,9 @@ async fn edit_node(
                     return Err("端口范围为 1024–60000，23456–23465 为管理接口保留".into());
                 }
                 if state.nodes[index].local_port != port {
+                    if port == state.settings.system_port {
+                        return Err(format!("端口 {port} 已为系统代理保留"));
+                    }
                     let bind = if state.settings.allow_lan {
                         "0.0.0.0"
                     } else {
@@ -730,6 +749,12 @@ async fn save_settings(
     context
         .cores
         .edit_nodes(|state| {
+            if payload.system_port != state.settings.system_port {
+                // 调用方已持有生命周期锁，校验到提交期间其它入口无法抢占这个号码。
+                context
+                    .cores
+                    .check_port_change(state, payload.system_port)?;
+            }
             let rules = std::mem::take(&mut state.settings.rules);
             // 关窗行为与规则均有独立保存入口。即使表单请求晚到，也不能撤销已经生效的选择。
             state.settings = AppSettings {

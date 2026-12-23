@@ -11,6 +11,11 @@ use uuid::Uuid;
 
 const MAX_LOG_LINES: usize = 500;
 
+// 旧版每次启动都随机申请系统入口。只对缺失的新字段补默认值，不改已分配的节点端口。
+fn default_system_port() -> u16 {
+    7890
+}
+
 // 新装和没有此字段的早期配置应有相同的关窗行为。serde 的 bool 默认值是 false，
 // 因此不能只改 AppSettings::default，否则升级用户仍会意外中止正在使用的代理。
 fn default_hide_on_close() -> bool {
@@ -20,7 +25,10 @@ fn default_hide_on_close() -> bool {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
+    /// 多端口代理的独立共享偏好。不能把旧版的授权迁移到系统出口。
     pub allow_lan: bool,
+    #[serde(default = "default_system_port")]
+    pub system_port: u16,
     pub base_port: u16,
     /// system 跟随系统。保留 black 对应原来的深蓝色，pure-black 单独保存，避免升级时改变已有偏好。
     pub theme: String,
@@ -61,6 +69,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             allow_lan: false,
+            system_port: default_system_port(),
             base_port: 20_001,
             theme: "system".into(),
             appearance: Default::default(),
@@ -245,6 +254,21 @@ impl AppState {
             .filter_map(|(p, v)| v.missing.as_ref().map(|_| *p))
             .collect()
     }
+    /// 保留待重绑的端口。老用户恰好已将 7890 分给节点时，保留原用途并提示改系统端口。
+    pub fn check_system_port(&self, port: u16) -> Result<(), String> {
+        if port < 1024 || (23456..=23465).contains(&port) {
+            return Err("系统代理端口范围为 1024–65535，23456–23465 为管理接口保留".into());
+        }
+        if self.nodes.iter().any(|n| n.enabled && n.local_port == port)
+            || self.blocked().contains(&port)
+        {
+            return Err(format!(
+                "端口 {port} 已由多端口代理保留，请在应用设置中更改系统代理端口"
+            ));
+        }
+        Ok(())
+    }
+
     pub fn assign_selected(&mut self) -> Result<usize, String> {
         let mut used = self
             .nodes
@@ -257,6 +281,8 @@ impl AppState {
                 .iter()
                 .filter_map(|(p, v)| v.missing.as_ref().map(|_| *p)),
         );
+        // 即使系统代理暂时关闭，后续启动也要能取回同一个端口。
+        used.insert(self.settings.system_port);
         let mut range = self.settings.base_port.max(1024)..=60000;
         let lan = self.settings.allow_lan;
         let mut count = 0;

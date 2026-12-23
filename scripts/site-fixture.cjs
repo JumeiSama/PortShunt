@@ -31,7 +31,7 @@ function state(platform = 'macos') {
   return {
     version, platform, running: true, pendingRestart: false, nodes,
     portInfo: { 20001: { note: '浏览器环境 A', tags: ['个人'] }, 20002: { note: '浏览器环境 B', tags: ['办公'] } },
-    settings: { allowLan: false, basePort: 20001, theme: 'system', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
+    settings: { allowLan: false, systemPort: 7890, basePort: 20001, theme: 'system', refreshMinutes: 360, testMinutes: 30, hideOnClose: true,
       network: { ipv6: false, tcpConcurrent: true, unifiedDelay: true, sniff: true, geoAuto: true, guard: false, dns: '' },
       rules: [{ kind: 'suffix', value: 'ads.example', action: 'drop' }, { kind: 'cidr', value: '192.168.0.0/16', action: 'direct' }],
     },
@@ -259,9 +259,8 @@ function media(language) {
     }
     if (url === '/api/state') {
       const data = state(platform);
-      // 首页面板同时演示共享入口和仅本机入口，默认安装的共享开关仍关闭。
-      data.settings.allowLan = platform === 'macos';
-      sample.find(node=>node.localPort===20002).lanAllowed = false;
+      // 官网示例只共享系统入口。多端口仍通过本机回环地址使用。
+      data.systemEntry = {port:7890,lanIp:platform === 'macos'?'192.168.1.24':null};
       data.cores.target = platform === 'windows' ? 'windows-amd64' : 'darwin-arm64';
       data.display = {language,dashboard:[]};
       data.nodes = sample;

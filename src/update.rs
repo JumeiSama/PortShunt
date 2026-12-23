@@ -497,7 +497,8 @@ pub async fn install(
         }
         #[cfg(target_os = "linux")]
         let deb = debian::Package::prepare(item)?;
-        let active = ctx.cores.has_system_proxy()
+        let active = ctx.cores.system_entry_active()
+            || ctx.cores.has_system_proxy()
             || ctx.cores.tun_active()
             || ctx.store.data.read().unwrap().running;
         ctx.cores.shutdown()?;

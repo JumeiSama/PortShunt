@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const picked = new Set();
-let appState = { settings: { allowLan: false, basePort: 20001, theme: "system" }, nodes: [], subscriptions: [], running: false };
+let appState = { settings: { allowLan: false, systemPort: 7890, basePort: 20001, theme: "system" }, nodes: [], subscriptions: [], running: false };
 let toastTimer = 0;
 let settingsDirty = false;
 
@@ -424,7 +424,7 @@ document.querySelector('.main-area').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
     button.classList.add('copied');
-    notify(button.matches('.lan-copy,#dashIp') && !button.dataset.copy.includes(':') ? '局域网 IP 已复制' : '代理地址已复制');
+    notify(button.matches('.lan-copy') ? '局域网 IP 已复制' : '代理地址已复制');
     setTimeout(() => button.classList.remove('copied'), 1200);
   } catch { notify(`代理地址：${button.dataset.copy}`); }
 });
@@ -514,7 +514,7 @@ $("subscriptionCards").addEventListener("click", async event => {
   if (deleting) {
     // 不自动中断现有连接。提前给出可操作的入口，服务端仍会在提交时再次检查。
     if (appState.catalog?.source === id && appState.catalog.mode !== "direct" && hasSystem()) {
-      if (await confirmInApp("订阅正在使用", `系统代理或 TUN 正在使用「${sub.name}」。请先切换订阅来源，或关闭系统代理和 TUN，再返回删除。`, "前往系统代理", false)) {
+      if (await confirmInApp("订阅正在使用", `系统代理、局域网代理或 TUN 正在使用「${sub.name}」。请先切换订阅来源，或关闭相关入口，再返回删除。`, "前往系统代理", false)) {
         navigate("system");
         $("systemSource").focus();
       }
@@ -656,6 +656,7 @@ function renderState() {
     networkFields.forEach(k=>$(k).checked=appState.settings.network?.[k] ?? (k==="wakeRestart"));
     $("refreshMinutes").value = String(appState.settings.refreshMinutes || 0);
     $("testMinutes").value = String(appState.settings.testMinutes || 0);
+    $("systemPort").value = appState.settings.systemPort || 7890;
     $("basePort").value = appState.settings.basePort || 20001;
     $("allowLan").checked = Boolean(appState.settings.allowLan);
     $("settingsForm").classList.remove("dirty");
@@ -906,6 +907,7 @@ settingsForm.addEventListener("submit", async (event) => {
     refreshMinutes: Number($("refreshMinutes").value),
     testMinutes: Number($("testMinutes").value),
     allowLan: $("allowLan").checked,
+    systemPort: Number($("systemPort").value),
     basePort: Number($("basePort").value),
     theme: $("themeMode").value,
   };

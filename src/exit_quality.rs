@@ -70,7 +70,11 @@ impl Exit {
     fn binding(&self, cores: &CoreManager) -> Result<Binding, ApiError> {
         // 只接受正在监听的节点编号，由后端决定端口。跳转、失败或切换入口都不能回退到本地网络。
         let binding = match self {
-            Self::Local {} if !cores.tun_active() && !cores.has_system_proxy() => {
+            Self::Local {}
+                if !cores.system_entry_active()
+                    && !cores.tun_active()
+                    && !cores.has_system_proxy() =>
+            {
                 Some(Binding::Local)
             }
             Self::System {} => cores

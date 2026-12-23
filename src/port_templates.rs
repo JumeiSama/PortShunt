@@ -89,6 +89,7 @@ fn revision(state: &AppState, id: &str) -> String {
             &state.advanced.ports,
             state.running,
             state.settings.allow_lan,
+            state.settings.system_port,
         ))
         .expect("模板预览只包含可序列化的配置字段"),
     )
@@ -121,6 +122,9 @@ impl Entry {
     fn resolve(&self, state: &AppState, nodes: &Nodes) -> Result<Vec<Vec<String>>, &'static str> {
         if !(1024..=60000).contains(&self.port) || (23456..=23465).contains(&self.port) {
             return Err("端口范围为 1024–60000，23456–23465 为管理接口保留");
+        }
+        if self.port == state.settings.system_port {
+            return Err("此端口已为系统代理保留");
         }
         if self.note.chars().count() > 120
             || self.note.chars().any(char::is_control)

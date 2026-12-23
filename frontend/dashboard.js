@@ -17,7 +17,7 @@ function syncDashboardDelay() {
 function renderDashboard(menu,sub,status) {
   const ready = hasSystem(), tun = appState.tun || {}, route = currentRoute;
   const warning = status.message || tun.warning || (ready && appState.coreHealth?.warning) || status.pending;
-  $('outState').textContent = warning ? '需检查' : ready ? (tun.enabled?'TUN 运行中':'已开启') : '已关闭';
+  $('outState').textContent = warning ? '需检查' : ready ? (tun.enabled?'TUN 运行中':status.nodeId?'已开启':'局域网代理') : '已关闭';
   $('outState').classList.toggle('online',ready&&!warning);
   $('outState').title = warning || '';
   // 节点名称来自订阅，即使与“连接失败”等界面词完全重名也不可翻译。
@@ -60,7 +60,7 @@ function canInspect() {
 function syncExitSelection(menu) {
   // 自动入口在系统代理/TUN 与本机之间切换。明确选定的固定端口关闭后保留占位，
   // 不为它借用其他出口。离线模式和关闭自动检查仍有最高优先级。
-  const choices = hasSystem() ? [['system',appState.systemProxy?.nodeId?'系统入口':'TUN 规则入口']] : [['local','本机网络']];
+  const choices = hasSystem() ? [['system',appState.systemProxy?.nodeId?'系统入口':appState.tun?.enabled?'TUN 规则入口':'局域网代理']] : [['local','本机网络']];
   for (const n of appState.nodes.filter(n=>n.listening)) choices.push([n.id,`${n.localPort} · ${n.name}`]);
   const select = $('exitScope'), prior = select.value;
   const closed = prior && !offlinePreferred && !['system','local','offline'].includes(prior) && !choices.some(([key])=>key===prior);

@@ -390,6 +390,9 @@ impl CoreManager {
         let Ok(_guard) = self.lifecycle.try_lock() else {
             return;
         };
+        if due {
+            self.check_lan_locked();
+        }
         let (port, engine, exited, stale) = {
             let running = self.system_run.lock().unwrap();
             let Some(run) = running.as_ref() else {
@@ -605,7 +608,7 @@ mod tests {
         assert!(handshake(port));
         {
             let mut active = manager.system_run.lock().unwrap();
-            active.as_mut().unwrap().relay.task.take().unwrap().abort();
+            active.as_mut().unwrap().relay.task.take();
         }
         thread::sleep(Duration::from_millis(80));
         watch.checked = None;

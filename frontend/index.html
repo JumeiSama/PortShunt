@@ -143,12 +143,10 @@
             </section>
             <section class="tile wide dash-ports">
               <div class="lan-tools">
-                <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" title="共享固定端口，系统代理仍仅限本机">局域网代理<i></i></button>
+                <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" title="共享当前系统线路，与系统代理使用同一端口">局域网代理<i></i></button>
                 <div class="lan-address">
                   <select id="dashNetwork" aria-label="局域网网卡" hidden></select>
-                  <select id="dashPort" aria-label="共享固定端口" translate="no" hidden></select>
-                  <small id="dashLanHint" hidden></small>
-                  <button class="copy-address" id="dashIp" title="复制局域网 IP" disabled>—</button>
+                  <button class="copy-address" id="dashIp" title="复制代理地址" disabled>—</button>
                 </div>
               </div>
               <div class="tile-head port-heading">
@@ -511,7 +509,7 @@
           <section class="panel settings-panel" aria-labelledby="portsTitle">
             <h2 id="portsTitle">多端口代理</h2>
             <label class="preference-row"><span><b>端口起始值</b><small>只用于新加入的节点，已分配的端口保持不变。</small></span><input id="basePort" type="number" min="1024" max="60000" value="20001" required></label>
-            <label class="setting-toggle"><span><b>允许局域网访问</b><small>允许同一网络的设备通过本机 IP 使用端口。运行中修改需重启端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
+            <label class="setting-toggle"><span><b>共享固定端口</b><small>仅控制多端口代理，独立于仪表盘的局域网代理。运行中修改需重启端口。</small></span><input id="allowLan" type="checkbox"><i></i></label>
             <div class="preference-row" id="lanRow" tabindex="-1">
               <span><b>局域网 IP</b><small id="lanHint">正在读取本机网卡…</small></span>
               <div id="lanAddresses"></div>
@@ -526,6 +524,7 @@
           </section>
           <section class="panel settings-panel" aria-labelledby="networkTitle">
             <h2 id="networkTitle">系统代理与 TUN</h2>
+            <label class="preference-row"><span><b>系统代理端口</b><small>本机与局域网共用，默认 7890。修改前请关闭系统代理、TUN 和局域网代理。</small></span><input id="systemPort" type="number" min="1024" max="65535" value="7890" required></label>
             <label class="setting-toggle"><span><b>系统代理守卫</b><small>同一网络的代理设置被还原时自动修复。其他程序接管后仅提示。</small></span><input type="checkbox" id="guard"><i></i></label>
             <label class="setting-toggle"><span><b>唤醒后重连</b><small>检测到约 30 秒以上的休眠后，重启正在运行的系统代理 / TUN 规则内核，保留原入口。</small></span><input type="checkbox" id="wakeRestart" checked><i></i></label>
             <label class="setting-toggle"><span><b>IPv6</b><small>允许解析和使用 IPv6 地址。修改前请先关闭 TUN。</small></span><input type="checkbox" id="ipv6"><i></i></label>

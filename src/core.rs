@@ -141,37 +141,6 @@ impl CoreManager {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.start_locked()
     }
-    // 共享和启动同属一次用户操作。持有同一生命周期锁，避免启动与托盘启停交错，
-    // 也避免在开关已保存但端口还未监听时向前端报告成功。
-    pub(crate) fn set_lan(self: &Arc<Self>, enabled: bool, start: bool) -> Result<(), String> {
-        let _guard = self.lifecycle.lock().unwrap();
-        let running = self.store.data.read().unwrap().running;
-        let launch = enabled && start && !running;
-        self.store
-            .update_preferences(|s| s.settings.allow_lan = enabled)?;
-        if !running && !launch {
-            return Ok(());
-        }
-        // 显式启动时也要和普通“启动多端口”一样持久化运行状态。重绑已有端口时
-        // 运行状态没有改变，无需再写一次。只更新共享开关，不提交设置页其它草稿。
-        let result = self
-            .start_locked()
-            .and_then(|()| if launch { self.store.save() } else { Ok(()) });
-        if let Err(error) = result {
-            // 新网卡上可能有同号端口。失败时撤销通配监听，只恢复原来已运行的服务，
-            // 保证原先停止的端口不会在出错后意外启动，下一次也不会自动对外共享。
-            self.stop_processes();
-            self.store
-                .update_preferences(|s| s.settings.allow_lan = false)?;
-            if running {
-                self.start_locked()
-                    .map_err(|restore| format!("{error}。恢复本机端口失败：{restore}"))?;
-                self.store.save()?;
-            }
-            return Err(error);
-        }
-        Ok(())
-    }
     pub fn stop(&self) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().expect("lifecycle lock poisoned");
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -186,8 +155,12 @@ impl CoreManager {
         backup: impl FnOnce(&AppState) -> Result<(), String>,
     ) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
-        if self.has_system_proxy() || self.tun_active() || self.store.data.read().unwrap().running {
-            return Err("请先停止多端口代理并关闭系统代理和 TUN".into());
+        if self.system_entry_active()
+            || self.has_system_proxy()
+            || self.tun_active()
+            || self.store.data.read().unwrap().running
+        {
+            return Err("请先关闭系统代理、局域网代理、TUN 和多端口代理".into());
         }
         let policies = next.port_policies.clone();
         self.store.replace_snapshot(next, backup)?;
@@ -680,68 +653,33 @@ mod tests {
     }
 
     #[test]
-    fn lan_shortcut_updates_only_one_preference_and_leaves_stopped_ports_off() {
-        let root = std::env::temp_dir().join(crate::state::new_id());
-        let file = root.join("state.json");
-        let store = StateStore::from_file(file.clone());
-        store.data.write().unwrap().settings.base_port = 23517;
-        let manager = CoreManager::new(store.clone());
-        for enabled in [true, false] {
-            manager.set_lan(enabled, false).unwrap();
-            let saved = StateStore::from_file(file.clone()).snapshot();
-            assert_eq!(saved.settings.allow_lan, enabled);
-            assert_eq!(saved.settings.base_port, 23517);
-            assert!(!store.snapshot().running && manager.listeners.lock().unwrap().is_empty());
-        }
-        drop(manager);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[cfg(all(
-        any(windows, target_os = "macos", target_os = "linux"),
-        not(feature = "signed-helpers")
-    ))]
-    #[test]
-    fn lan_start_rolls_back_on_conflict_and_rebinds_the_same_port() {
-        let root = std::env::temp_dir().join(crate::state::new_id());
-        let file = root.join("state.json");
-        let store = StateStore::from_file(file.clone());
-        let manager = CoreManager::new(store.clone());
-        struct Guard(Arc<CoreManager>, std::path::PathBuf);
-        impl Drop for Guard {
-            fn drop(&mut self) {
-                let _ = self.0.stop();
-                let _ = fs::remove_dir_all(&self.1);
-            }
-        }
-        let _cleanup = Guard(manager.clone(), root);
-        // 只启用临时测试节点，目的地限于本机丢弃端口。即使短暂开启通配监听，
-        // 这条线路也不会经过用户的订阅、系统代理或任何公网服务器。
-        let (port, held) = reserve_test_port();
-        let mut nodes = crate::parser::parse_import(
-            "proxies:\n  - {name: lan, type: http, server: 127.0.0.1, port: 9}",
-            None,
-        )
-        .unwrap();
-        nodes[0].enabled = true;
-        nodes[0].local_port = port;
-        let id = nodes[0].id.clone();
-        store.data.write().unwrap().nodes = nodes;
-        assert!(manager.set_lan(true, true).is_err());
-        let saved = StateStore::from_file(file.clone()).snapshot();
-        assert!(!saved.settings.allow_lan && !saved.running);
-        assert_eq!(manager.listening_port(&id), None);
-        drop(held);
-
-        for (enabled, start) in [(true, true), (false, false), (true, false), (false, false)] {
-            manager.set_lan(enabled, start).unwrap();
-            let saved = StateStore::from_file(file.clone()).snapshot();
-            assert_eq!(saved.settings.allow_lan, enabled);
-            assert!(store.snapshot().running);
-            assert_eq!(manager.listening_port(&id), Some(port));
-            assert!(system_runtime::handshake(port));
-            assert!(!manager.pending_restart(&store.snapshot()));
-        }
+    fn system_port_is_reserved_even_when_stopped_and_old_ports_never_move() {
+        let mut old = json!(AppState::default());
+        old["settings"]
+            .as_object_mut()
+            .unwrap()
+            .remove("systemPort");
+        let mut state: AppState = serde_json::from_value(old).unwrap();
+        assert_eq!(state.settings.system_port, 7890);
+        // 旧配置和新端口冲突时不能偷偷换绑，也不能放弃原节点。
+        state.nodes = vec![test_node(7890), test_node(0)];
+        assert!(state.check_system_port(7890).is_err());
+        assert!(state.check_system_port(0).is_err());
+        assert!(state.check_system_port(23456).is_err());
+        assert!(state.check_system_port(65535).is_ok());
+        state.settings.system_port = 7901;
+        state.settings.base_port = 7901;
+        state.assign_selected().unwrap();
+        assert_eq!(state.nodes[0].local_port, 7890);
+        assert!(state.nodes[1].local_port > 7901);
+        state.ports.insert(
+            7901,
+            crate::state::PortInfo {
+                missing: Some("old".into()),
+                ..Default::default()
+            },
+        );
+        assert!(state.check_system_port(7901).is_err());
     }
 
     #[test]

@@ -110,6 +110,8 @@ try {
     Invoke-PortShuntPost 'api/system-proxy' @{action='mode';mode='direct'} | Out-Null
     Invoke-PortShuntPost 'api/system-proxy' @{action='enable'} | Out-Null
     $state = Get-PortShuntState
+    # 对照托管设置、实际监听器和 WinINet，禁止构建回退到随机端口或意外共享。
+    if ($state.settings.systemPort -ne 7890 -or $state.systemProxy.port -ne 7890 -or $state.systemEntry.port -ne 7890 -or $state.systemEntry.lanIp) { throw 'Unexpected system proxy port or LAN exposure' }
     $live = Invoke-PortShuntPost 'api/monitor' @{action='list';scope='system'}
     if (!$live.active) { throw 'System monitor failed' }
     $ready = Invoke-PortShuntPost 'api/cores/restart' @{scope='system'}

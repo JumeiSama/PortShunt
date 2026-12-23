@@ -148,7 +148,7 @@ function setupCommands(container,getPort){
 }
 setupCommands($("portCommands"),()=>portDraft?.port);
 setupCommands($("systemCommands"),()=>appState.systemProxy?.port);
-setupCommands($("dashCommands"),()=>appState.systemProxy?.port);
+setupCommands($("dashCommands"),()=>appState.systemEntry?.port || appState.systemProxy?.port);
 function systemCommands(){
   $("systemCommands").hidden=!appState.systemProxy?.port;
 }

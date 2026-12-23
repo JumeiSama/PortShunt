@@ -444,8 +444,6 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
 .lan-switch>div { gap:12px; }
 .lan-address { min-width:0; gap:6px; justify-content:flex-end; max-width:100%; }
 #dashNetwork { max-width:92px; }
-#dashPort { width:clamp(84px,21cqi,126px); text-overflow:ellipsis; }
-#dashLanHint { white-space:normal; }
 #dashIp { display:flex; align-items:center; gap:7px; background:none; border:0; border-radius:7px;
   font:600 .92rem ui-monospace,Menlo,Consolas,monospace; color:var(--ink); padding:4px; margin:0;
   white-space:nowrap; max-width:100%; font-size:min(.92rem,6.5cqi); }
