@@ -1,0 +1,10 @@
+{
+  "系统出口与实时状态": "System route and status",
+  "流量曲线与固定端口": "Traffic and fixed ports",
+  "实时流量": "Live traffic",
+  "管理固定端口": "Manage fixed ports",
+  "查看全部 {0} 个端口": "View all {0} ports",
+  "尚未选择固定端口": "No fixed ports selected",
+  "管理端口": "Manage ports",
+  "选择节点": "Select nodes"
+}

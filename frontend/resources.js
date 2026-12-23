@@ -142,11 +142,10 @@ $('saveOverrides').onclick=async()=>{
 let tunBusy=false, tunError='';
 function syncTun(){
   if(tunBusy)return;
-  const tun=appState.tun||{}, on=!!tun.enabled, btn=$('switchTun');
+  const tun=appState.tun||{}, on=!!tun.enabled, btn=$('dashTun');
   const configured=appState.catalog?.mode==='direct'||appState.catalog?.groups?.length;
   btn.disabled=systemBusy||(!on&&!configured);
-  btn.textContent=on?'关闭 TUN':'开启 TUN';
-  btn.setAttribute('aria-pressed',String(on));
+  btn.setAttribute('aria-checked',String(on));
   $('tunBadge').textContent=tun.warning?'需检查':on?'已开启':'已关闭';
   $('tunBadge').classList.toggle('connected',on&&!tun.warning);
   const text=on?`${tun.device} → ${tun.uplink} · ${tun.ipv6?'IPv4 + IPv6':'IPv4'} · TCP / UDP`:
@@ -154,13 +153,16 @@ function syncTun(){
   if(on)tunError='';
   $('tunStatus').textContent=tunError||tun.warning||text;
   $('tunStatus').classList.toggle('warning',!!(tunError||tun.warning));
-  $('tunNote').textContent=on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':(appState.platform==='macos'?'授权方式可在「应用设置 → macOS 网络服务」查看。':'需要管理员授权。')+'启停会重连固定端口。';
+  $('tunStatus').hidden=!(tunError||tun.warning);
+  btn.title=text+' '+(on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':(appState.platform==='macos'?'授权方式可在「应用设置 → macOS 网络服务」查看。':'需要管理员授权。')+'启停会重连固定端口。');
 }
-$('switchTun').onclick=async()=>{
+$('dashTun').onclick=async()=>{
   if(tunBusy||systemBusy)return;
   const enable=!appState.tun?.enabled;
   tunBusy=true;systemBusy=true;tunError='';liveGroups={};pollSerial++;renderSystemProxy();
-  $('switchTun').disabled=true;
+  $('dashTun').disabled=true;
+  $('tunStatus').hidden=false;
+  $('tunBadge').textContent='切换中…';
   $('tunStatus').textContent=enable?'正在检查虚拟网卡和路由…':'正在释放网卡并恢复网络…';
   try{await postData('/tun',{enable});}
   catch(error){tunError=error.message;notify(tunError);}

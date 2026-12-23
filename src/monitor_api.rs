@@ -270,7 +270,14 @@ pub(super) async fn monitor(
         .await
         .unwrap_or_default();
     still_current()?;
-    let mut response = json!({"active":true,"icons":icons,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":data["memory"]});
+    // 两个页面使用同一份有效期内的采样，避免显示内核连接快照中已过期的缓存。
+    let rss = if system {
+        context.cores.system_traffic()
+    } else {
+        context.cores.traffic.lock().unwrap().snapshot()
+    }
+    .memory;
+    let mut response = json!({"active":true,"icons":icons,"connections":connections,"upload":data["uploadTotal"],"download":data["downloadTotal"],"memory":(rss>0).then_some(rss)});
     context
         .store
         .requests

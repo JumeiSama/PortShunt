@@ -130,47 +130,52 @@
         <div class="page-heading traffic-controls">
           <button type="button" id="dashRestart" data-restart="system" class="button core-restart" title="重启系统代理与 TUN 共用的规则内核，保留入口和线路。现有连接将重连。" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span>重启系统内核</span></button>
           <button id="editDashboard" type="button" class="icon-action" title="自定义仪表盘" aria-label="自定义仪表盘"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M9 3v6m8 6v6M3 12h12m4 0h2M15 9v6"/></svg></button>
-          <label for="trafficScope">流量范围</label>
-          <select id="trafficScope"><option value="system" selected>系统代理 / TUN</option><option value="all">全部代理</option><option value="ports">多端口</option></select>
+          <div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div>
         </div>
+        <div id="networkFallback" class="tile" hidden></div>
         <div class="deck">
-          <!-- 入口与控制条共用一块面板，先看到系统出口和固定端口，再决定要调整哪条线路。 -->
+          <!-- 左边展示出口，右边展示实时读数和两个独立入口的开关。 -->
           <section class="route-console" aria-label="网络入口">
             <section class="tile outlet">
               <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
               <button class="outlet-name" data-goto="system" title="打开系统代理，切换线路"><strong id="systemOverview">未选择节点</strong><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
               <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
+              <button class="link-button rule-shortcut" data-goto="routing">系统规则 <span id="dashRules"></span></button>
             </section>
-            <section class="tile wide dash-ports">
-              <div class="lan-tools">
-                <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" title="共享当前系统线路，与系统代理使用同一端口">局域网代理<i></i></button>
+            <section class="tile runtime">
+              <div class="tile-head"><h2>实时状态</h2><span id="trafficNote"></span><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
+              <div id="liveNumbers">
+                <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 5 18 3-9h4"/></svg><small>活动连接</small><b id="activeCount">—</b></div>
+                <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v3m4-3v3m4-3v3m4-3v3M6 18v-2m4 2v-2m4 2v-2m4 2v-2"/></svg><small>内核内存</small><b id="coreMemory">—</b></div>
+                <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v4m5-4v4m-7 0h9v2a4.5 4.5 0 0 1-9 0ZM6.5 14v7M14 21v-4m5 4v-4m-7 0h9v-2a4.5 4.5 0 0 0-9 0ZM16.5 10V3"/></svg><small>监听端口</small><b id="listeningCount">—</b></div>
+              </div>
+              <div id="networkControls">
+                <div class="network-pair">
+                  <div class="network-option">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="6" rx="1.5"/><path d="M12 9v4M5 17v-4h14v4"/><rect x="2" y="17" width="6" height="4" rx="1"/><rect x="16" y="17" width="6" height="4" rx="1"/></svg>
+                    <div>局域网代理<small id="lanBadge"></small></div>
+                    <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" aria-label="局域网代理" title="共享当前系统线路，与系统代理使用同一端口"><i></i></button>
+                  </div>
+                  <div class="network-option">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM12 11v4"/><circle cx="12" cy="10" r="1"/></svg>
+                    <div>虚拟网卡 TUN<small id="tunBadge"></small></div>
+                    <button class="switch-tile" id="dashTun" role="switch" aria-label="虚拟网卡 TUN" aria-checked="false" disabled><i></i></button>
+                  </div>
+                </div>
                 <div class="lan-address">
                   <select id="dashNetwork" aria-label="局域网网卡" hidden></select>
                   <button class="copy-address" id="dashIp" title="复制代理地址" disabled>—</button>
                 </div>
-              </div>
-              <div class="tile-head port-heading">
-                <h2 id="portHeading">固定端口 <span id="dashboardCount"></span></h2>
-                <input type="search" id="dashSearch" placeholder="搜索端口或节点" aria-label="搜索端口或节点" hidden>
-                <button class="link-button" id="dashTest" hidden>测速</button>
-                <button class="link-button" id="dashManage" data-goto="nodes" data-tab="selected">管理端口 ↗</button>
-              </div>
-              <div id="dashboardRows" role="group" aria-labelledby="portHeading"></div>
-              <div id="dashCommands" class="action-strip" hidden></div>
-              <div class="port-actions">
-                <button id="addPort" class="link-button" data-goto="nodes" data-tab="all">＋ 选择节点</button>
-                <button id="dashStart" class="link-button" hidden>启动多端口代理</button>
-                <button id="dashExpand" class="link-button" aria-controls="dashboardRows" aria-expanded="false" hidden>展开列表</button>
+                <small role="status" id="tunStatus" hidden></small>
               </div>
             </section>
-            <div class="tile route-bar" role="group" aria-label="系统分流">
-              <div class="switch-tile wide"><h2>代理模式</h2><div class="segments" id="dashModes" aria-label="代理模式"><button data-mode="rule">规则</button><button data-mode="global">全局</button><button data-mode="direct">直连</button></div></div>
-              <button class="switch-tile" data-goto="routing">系统规则<span id="dashRules"></span></button>
-              <button class="switch-tile" id="dashTun" role="switch" aria-checked="false" title="启停将重连已启动的固定端口">虚拟网卡 TUN<i></i></button>
-            </div>
           </section>
           <div class="monitor-pair">
             <section class="tile trends" aria-label="最近一分钟流量">
+              <div class="traffic-heading">
+                <h2>实时流量</h2>
+                <select id="trafficScope" aria-label="流量范围"><option value="system" selected>系统代理 / TUN</option><option value="all">全部代理</option><option value="ports">多端口</option></select>
+              </div>
               <div class="rate-pair">
                 <div class="speed down" aria-label="下载速率，近 5 秒平均">
                   <h2>↓ 下载</h2><strong id="downloadRate">—</strong>
@@ -202,15 +207,12 @@
                 <div class="trend-time" aria-hidden="true"><span>60 秒前</span><span>50 秒</span><span>40 秒</span><span>30 秒</span><span>20 秒</span><span>10 秒</span><span>现在</span></div>
               </div>
             </section>
-            <section class="tile runtime">
-              <div class="tile-head"><h2>实时状态</h2><button class="link-button" data-goto="connections" id="openLive">实时连接 ↗</button></div>
-              <div id="liveNumbers">
-                <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 5 18 3-9h4"/></svg><small>活动连接</small><b id="activeCount">—</b></div>
-                <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v3m4-3v3m4-3v3m4-3v3M6 18v-2m4 2v-2m4 2v-2m4 2v-2"/></svg><small>内核内存</small><b id="coreMemory">—</b></div>
-                <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v4m5-4v4m-7 0h9v2a4.5 4.5 0 0 1-9 0ZM6.5 14v7M14 21v-4m5 4v-4m-7 0h9v-2a4.5 4.5 0 0 0-9 0ZM16.5 10V3"/></svg><small>监听端口</small><b id="listeningCount">—</b></div>
-              </div>
-              <div class="traffic-controls"><span id="trafficNote"></span></div>
-            </section>
+            <!-- 整卡只有一个可聚焦入口。摘要固定四行，完整列表与编辑操作留在多端口页。 -->
+            <button class="tile dash-ports" id="dashManage" data-goto="nodes" data-tab="selected" aria-label="管理固定端口">
+              <span class="port-heading">固定端口 <span id="dashboardCount"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></span>
+              <span id="dashboardRows"></span>
+              <span id="dashPortSummary"></span>
+            </button>
           </div>
           <section class="tile wide quality">
             <div class="tile-head"><h2>IP 纯净度</h2><select id="exitScope" aria-label="IP 与服务检测入口"></select><button class="icon-action" id="inspectExit" title="重新检测 IP 与服务" aria-label="重新检测 IP 与服务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></div>
@@ -262,14 +264,6 @@
               <span id="routingPath"></span>
             </div>
             <p id="systemNetwork"></p><small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
-          </section>
-          <section class="panel system-panel tun-panel" aria-labelledby="tunHeading">
-            <div class="system-main">
-              <div class="system-info"><h2 id="tunHeading">虚拟网卡 TUN <span id="tunBadge">已关闭</span></h2></div>
-              <button id="switchTun" class="button" aria-pressed="false" disabled>开启 TUN</button>
-            </div>
-            <p id="tunStatus" role="status"></p>
-            <p id="tunNote"></p>
           </section>
         </div>
         <div class="probe-bar">

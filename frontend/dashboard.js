@@ -1,7 +1,6 @@
 'use strict';
 // 所有快捷操作都转交原页面，沿用同一套授权、忙碌状态和失败恢复流程。
 $('dashModes').onclick = e => { if(e.target.dataset.mode) $('modes').querySelector(`[data-mode="${e.target.dataset.mode}"]`).click(); };
-$('dashTun').onclick = () => $('switchTun').click();
 $('openLive').addEventListener('click',()=>{
   const scope = $('trafficScope').value;
   const id = scope==='ports' || (scope!=='system' && !hasSystem()) ? 'ports':'system';
@@ -30,8 +29,7 @@ function renderDashboard(menu,sub,status) {
     button.disabled=systemBusy;
   }
   $('dashRules').textContent = menu.mode==='rule' ? `${(menu.rules||0)+(appState.settings.rules?.length||0)} 条 ↗` : '未启用 ↗';
-  $('dashTun').setAttribute('aria-checked',String(!!tun.enabled));
-  $('dashTun').disabled = systemBusy || $('switchTun').disabled;
+  syncTun();
   const {total,upload,download,expire} = sub?.quota || {};
   const used = Number.isFinite(upload) && Number.isFinite(download) ? upload+download : null;
   const remaining = total>0 && used!==null ? Math.max(0,total-used) : null;
@@ -410,7 +408,9 @@ function showTraffic(data, sampleTime=performance.now()) {
   }
   drawTrend();
   // 物理网卡不提供代理连接与内存数。实时状态只反映正在运行的代理内核。
-  const memory=engines.reduce((n,d)=>n+d.memory,0);
+  // 缺一份读数时不把另一份冒充完整合计，内核停机后立即清空。
+  const memory=engines.length===relevant.length && engines.every(d=>Number.isFinite(d.memory)&&d.memory>0)
+    ? engines.reduce((n,d)=>n+d.memory,0) : 0;
   $('activeCount').textContent = engines.length?engines.reduce((n,d)=>n+d.connections,0):'—';
   $('coreMemory').textContent = memory ? bytes(memory) : '—';
   $('trafficNote').textContent = !relevant.length?'代理入口未开启':!engines.length?'等待内核读数':engines.length!==relevant.length?'部分入口无数据':`代理入口 · ${engines.length} 个内核运行中`;

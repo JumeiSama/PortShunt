@@ -27,12 +27,12 @@ function toggle(source, label, kind) {
   // WebGL 可能晚于首轮翻译完成挂载。每次同步都从原始控件读取当前显示文案，
   // 避免首次加载英文后切回中文，沿用初始化时捕获的英文标题。
   const heading = field && source.querySelector('b');
-  const rail = kind === 'rail';
-  const read = () => field ? field.checked : source.getAttribute(source.id === 'switchTun' ? 'aria-pressed' : 'aria-checked') === 'true';
+  const rail = kind === 'rail' || kind === 'lan-switch' || kind === 'switch-tile';
+  const read = () => field ? field.checked : source.getAttribute('aria-checked') === 'true';
   // :disabled 也覆盖上层 fieldset 的禁用状态，避免 PAC / TUN 锁定时增强开关仍可点。
   const disabled = () => (field || source).matches(':disabled');
   let requested, revision = 0;
-  const sync = enhance(source, rail ? 'flip' : 'flip ' + kind, () => {
+  const sync = enhance(source, kind === 'rail' ? 'flip' : 'flip ' + kind, () => {
     const checked = read();
     // 滑块在松手时先响应。若后端拒绝请求或用户取消授权，按实际值重置其内部弹簧。
     // 托盘操作也从同一个状态源回读，防止出现两个互相矛盾的开关。
@@ -63,7 +63,6 @@ function mountSwitches() {
   const switches = [
     toggle(byId('proxyButton'), '系统代理', 'rail'),
     toggle(byId('serviceButton'), '多端口代理', 'rail'),
-    toggle(byId('switchTun'), 'TUN', 'system-tun'),
     toggle(byId('dashTun'), '虚拟网卡 TUN', 'switch-tile'),
     toggle(byId('dashLan'), '局域网代理', 'lan-switch'),
     ...Array.from(document.querySelectorAll('.setting-toggle'), label =>
@@ -81,7 +80,7 @@ function mountSwitches() {
 getGlassRuntime().then(mountSwitches).catch(error => console.warn('无法初始化滑动开关',error));
 for (const id of ['dashModes','modes']) choices(byId(id), 'sm');
 for (const id of ['nodeTabs', 'subscriptionTabs', 'connectionScopes', 'periods', 'rankBy']) choices(byId(id), 'md');
-for (const id of ['dashDelay', 'addPort', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
+for (const id of ['dashDelay', 'groupTest', 'enableSelected', 'testButton', 'refreshLogs']) action(byId(id));
 for (const id of ['saveSettings', 'addSubscription']) action(byId(id), 'md');
 
 // 网卡选项由首次有效采样动态加入。按 option.value 对齐选择，追加选项不会改动当前口径。

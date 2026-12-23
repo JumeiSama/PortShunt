@@ -66,7 +66,7 @@ module.exports = async function checkControls(page) {
   await page.waitForFunction(() => !document.getElementById('proxyButton').disabled);
   assert.deepEqual(calls[1],['/api/system-proxy',{action:'enable'}]);
   await page.locator('.switch-tile [role=switch]').click();
-  await page.waitForFunction(() => !document.getElementById('switchTun').disabled);
+  await page.waitForFunction(() => !document.getElementById('dashTun').disabled);
   assert.deepEqual(calls[2],['/api/tun',{enable:false}]);
   await page.getByRole('radio',{name:'全局',exact:true}).click({timeout:3000});
   await page.waitForFunction(() => !document.getElementById('proxyButton').disabled);

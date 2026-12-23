@@ -1,28 +1,22 @@
 'use strict';
 // 局域网入口与系统代理共用端口和当前线路。下面的固定端口有独立的共享策略，
 // 分配、筛选或重启节点都不能影响这里显示和复制的地址。
-let dashboardPorts=[], dashHost='', lanSaving=false, portMarkup, lanError='';
-const dashNetwork=$('dashNetwork'), dashList=$('dashboardRows'), dashSearch=$('dashSearch');
+let dashHost='', lanSaving=false, portMarkup, lanError='';
+const dashNetwork=$('dashNetwork'), dashList=$('dashboardRows');
 function syncDashboardLan(entries, error) {
-  const old=dashHost;
   updateOptions(dashNetwork,entries.map(({interface:label,ip})=>[ip,label]));
   dashNetwork.hidden=entries.length<2;
   const active=appState.systemEntry?.lanIp;
   if(active && entries.some(item=>item.ip===active)) dashNetwork.value=active;
   dashHost=dashNetwork.value;
   lanError=error;
-  if(old!==dashHost) renderPorts(dashboardPorts);
-  else syncLanAddress();
+  syncLanAddress();
 }
 dashNetwork.onchange=()=>{
   dashHost=dashNetwork.value;
-  renderPorts(dashboardPorts);
+  syncLanAddress();
 };
 
-function sharedPort(node) {
-  return appState.settings.allowLan && appState.running && !appState.pendingRestart &&
-    node.listening && node.localPort>0 && node.lanAllowed!==false;
-}
 function systemPort() {
   // 优先采用真实监听端口。尚未开启服务时也让用户提前看到可配置的完整地址。
   return appState.systemEntry?.port || appState.systemProxy?.port || appState.settings.systemPort || 7890;
@@ -43,13 +37,10 @@ function syncLanAddress() {
   syncDashboardSwitches();
 }
 function syncDashboardSwitches(){
-  const busy=portsBusy || !!restarting;
   const shared=!!appState.systemEntry?.lanIp;
   $('dashLan').setAttribute('aria-checked',String(shared));
   $('dashLan').disabled=lanSaving || (!shared && (savingPreferences || !dashHost));
-  $('dashTest').disabled=busy || $('testButton').disabled || !!appState.pendingRestart;
-  $('dashTest').textContent=$('testButton').disabled?'测速中…':'测速';
-  $('dashStart').disabled=busy;
+  $('lanBadge').textContent=lanSaving?'切换中…':shared?'已开启':'已关闭';
 }
 $('dashLan').onclick=async ()=>{
   if(lanSaving || $('dashLan').disabled)return;
@@ -73,77 +64,24 @@ $('dashLan').onclick=async ()=>{
     syncLanAddress();
   }
 };
-$('dashTest').onclick=()=>$('testButton').click();
-$('dashStart').onclick=()=>$('serviceButton').click();
-$('dashExpand').onclick=()=>{
-  const open=!dashList.classList.contains('expanded');
-  dashList.classList.toggle('expanded',open);
-  $('dashExpand').setAttribute('aria-expanded',String(open));
-  $('dashExpand').textContent=open?'收起列表':'展开列表';
-};
-dashSearch.oninput=()=>{dashList.scrollTop=0;renderPorts(dashboardPorts);};
-
+// 不渲染不可见的几百个节点，轮询只更新摘要。端口号和名称来自同一版状态。
 function renderPorts(active) {
-  dashboardPorts=active;
   syncLanAddress();
   const count=active.filter(n=>n.listening).length;
   $('listeningCount').textContent=`${count} / ${active.length}`;
-  const empty=!active.length, system=appState.systemProxy;
-  const liveSystem=appState.systemEntry?.port || (system?.nodeId && system.port);
-  if(active.length<=4)dashSearch.value='';
-  const query=dashSearch.value.trim().toLowerCase();
-  const matches=active.filter(n=>{
-    const info=appState.portInfo?.[n.localPort];
-    return !query || [n.name,n.localPort,info?.note,...(info?.tags||[])].join(' ').toLowerCase().includes(query);
-  });
-  $('dashboardCount').textContent=empty?'':`${query?matches.length:count} / ${active.length}`;
-  $('dashboardCount').title=query?'匹配数 / 总数':'监听数 / 总数';
-  $('portHeading').firstChild.textContent=empty?'本机入口 ':'固定端口 ';
-  $('dashManage').hidden=empty;
-  dashSearch.hidden=active.length<=4;
-  $('dashExpand').hidden=matches.length<=4;
-  if(active.length<=4 && dashList.classList.contains('expanded')) $('dashExpand').click();
-  $('dashTest').hidden=!count;
-  $('dashStart').hidden=empty || appState.running;
-  $('dashCommands').hidden=!empty || !liveSystem;
-  $('addPort').hidden=!empty || !appState.nodes.length;
-  syncDashboardSwitches();
-  let html;
-  if(empty){
-    // 未分配节点端口时也可以使用系统入口，展示实际监听的回环地址。
-    const address='127.0.0.1:'+Number(liveSystem);
-    html=liveSystem
-      ? `<div class="mini-port"><b>系统代理</b><button class="copy-address" data-copy="${address}" title="复制代理地址">${address} ⧉</button></div>`
-      : `<div class="mini-port"><b>${appState.tun?.enabled?'仅 TUN 已接管流量':'系统代理已关闭'}</b><button class="link-button" data-system>${appState.nodes.length?'开启系统代理':'添加订阅'}</button></div>`;
-  }else{
-    html=matches.map(n=>{
-      const info=appState.portInfo?.[n.localPort], health=fixedStatus(n);
-      const shared=sharedPort(n);
-      const address=escapeHtml(addressFor(n,shared && dashHost || '127.0.0.1'));
-      const name=escapeHtml(info?.note||n.name);
-      const hint=escapeHtml([n.name,...(info?.tags||[])].join(' · '));
-      const first=n.firstDelayMs??n.delayMs;
-      return `<div class="mini-port">
-        <i role="img" aria-label="${n.listening?'已监听':'未监听'}" class="status-dot ${n.listening?'':'offline'}" title="${escapeHtml(health.detail)}"></i>
-        <button class="port-name" data-manage="${Number(n.localPort)}" title="${hint}" translate="no">${name}</button>
-        <button class="copy-address" data-copy="${address}" title="复制代理地址">${address} ⧉</button>
-        <span title="${first>=0 && first!=null?'首连 '+Number(first)+' ms':''}">${escapeHtml(delayLabel(n))}</span></div>`;
-    }).join('') || '<p class="no-match">没有匹配的端口</p>';
-  }
-  // 列表独立滚动。五秒轮询和测速结果变化都不应把用户带回第一个端口。
-  if (html===portMarkup)return;
-  const top=dashList.scrollTop, focus=document.activeElement;
-  const selected=focus.closest?.('.mini-port')?.querySelector('[data-manage]')?.dataset.manage;
-  portMarkup=html;
-  dashList.innerHTML=html;
-  dashList.scrollTop=top;
-  if(selected){
-    const row=dashList.querySelector(`[data-manage="${selected}"]`)?.closest('.mini-port');
-    row?.querySelector(focus.hasAttribute('data-copy')?'[data-copy]':'[data-manage]')?.focus({preventScroll:true});
+  $('dashboardCount').textContent=String(active.length);
+  $('dashManage').dataset.tab=active.length?'selected':'all';
+  $('dashPortSummary').textContent=active.length
+    ? (active.length>4 ? `查看全部 ${active.length} 个端口` : '管理端口') : '选择节点';
+  const html=active.slice(0,4).map(node=>{
+    const name=appState.portInfo?.[node.localPort]?.note || node.name;
+    return `<span class="mini-port">
+      <i class="status-dot ${node.listening?'':'offline'}" role="img" aria-label="${node.listening?'已监听':'未监听'}"></i>
+      <b translate="no" title="${escapeHtml(name)}">${escapeHtml(name)}</b>
+      <code>:${Number(node.localPort)}</code><span>${escapeHtml(delayLabel(node))}</span></span>`;
+  }).join('') || '<span class="no-match">尚未选择固定端口</span>';
+  if (html!==portMarkup) {
+    portMarkup=html;
+    dashList.innerHTML=html;
   }
 }
-dashList.addEventListener('click',e=>{
-  if(!e.target.closest('[data-system]'))return;
-  if(appState.nodes.length)$('proxyButton').click();
-  else navigate('subscriptions');
-});

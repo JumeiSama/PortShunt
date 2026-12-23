@@ -102,8 +102,8 @@ function populateTargets(){
   }
 }
 $("portQuery").oninput=populateTargets;
-// 首页与多端口页共享编辑器，修改备注、换绑时使用同一套端口归属校验。
-for (const container of [$("view-nodes"),$("dashboardRows")]) container.addEventListener("click",event=>{
+// 首页摘要跳转至多端口页，端口编辑只在完整列表打开。
+$("view-nodes").addEventListener("click",event=>{
   const btn=event.target.closest("[data-manage]");
   if(!btn)return;
   const port=Number(btn.dataset.manage),n=appState.nodes.find(n=>n.enabled&&n.localPort===port),m=appState.portInfo?.[port];
@@ -148,7 +148,6 @@ function setupCommands(container,getPort){
 }
 setupCommands($("portCommands"),()=>portDraft?.port);
 setupCommands($("systemCommands"),()=>appState.systemProxy?.port);
-setupCommands($("dashCommands"),()=>appState.systemEntry?.port || appState.systemProxy?.port);
 function systemCommands(){
   $("systemCommands").hidden=!appState.systemProxy?.port;
 }

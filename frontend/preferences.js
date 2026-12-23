@@ -84,8 +84,8 @@ $("pacForm").onsubmit = event => {
 };
 
 const dashboardCards = {
-  routes:[".route-console","系统出口与固定端口"],
-  monitor:[".monitor-pair","流量曲线与实时状态"],
+  routes:[".route-console","系统出口与实时状态"],
+  monitor:[".monitor-pair","流量曲线与固定端口"],
   quality:[".quality","IP 纯净度"],
   services:[".service-tile","流媒体与 AI 检测"],
   usage:[".usage-tile","总用量"],
@@ -105,6 +105,10 @@ function drawLayout(visible) {
   // 交换两个统计卡片不改变检测线路。只有展示的检测项目发生变化时才重新调度，
   // 防止用户每次拖动卡片都触发 IP 或流媒体请求。
   const changedChecks = ["quality","services"].some(id => wasVisible(id) !== visible.includes(id));
+  // 隐藏出口卡时让开关留在首页，避免移除系统代理页的重复 TUN 后失去入口。
+  const fallback = $("networkFallback");
+  fallback.hidden = visible.includes("routes");
+  (fallback.hidden ? deck.querySelector(".runtime") : fallback).append($("networkControls"));
   savedLayout = key;
   let pendingTile;
   // 移动完整节点，保留画布、事件监听器和状态。禁用的卡片不参与布局。

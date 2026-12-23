@@ -74,7 +74,7 @@ pub struct Traffic {
     #[serde(skip_deserializing)]
     connections: usize,
     #[serde(default)]
-    memory: u64,
+    pub(crate) memory: u64,
     upload_total: u64,
     download_total: u64,
     #[serde(default)]
@@ -727,34 +727,125 @@ pub(crate) async fn tun_apps(
     Some(report)
 }
 
+// Mihomo 的 /connections 只复制上一次 RSS。只有持续订阅 /memory 才会刷新它，
+// 而且流的第一帧特意返回 0。两条请求共用鉴权和本地套接字，超时各自独立，
+// 这样即便内存流中断，500 ms 一次的流量和进程采样仍能继续。
+fn controller(client: &reqwest::Client, ep: &Endpoint, route: &str) -> reqwest::RequestBuilder {
+    if ep.secret.is_empty() {
+        client.get(format!("http://localhost/{route}"))
+    } else {
+        client
+            .get(format!("http://{}/{route}", ep.path.display()))
+            .bearer_auth(&ep.secret)
+    }
+}
+
+#[derive(Deserialize)]
+struct MemoryFrame {
+    inuse: u64,
+}
+
+// 一次 HTTP 读取可能只包含半行，也可能返回多行。按换行符分帧并限制缓冲区，
+// 不把初始占位 0 显示成实际内存，异常帧触发重连。
+fn memory_frames(buffer: &mut Vec<u8>, bytes: &[u8]) -> Option<Option<u64>> {
+    let mut latest = None;
+    for &byte in bytes {
+        if byte == b'\n' {
+            let frame: MemoryFrame = serde_json::from_slice(buffer).ok()?;
+            buffer.clear();
+            if frame.inuse > 0 {
+                latest = Some(frame.inuse);
+            }
+        } else if buffer.len() < 4096 {
+            buffer.push(byte);
+        } else {
+            return None;
+        }
+    }
+    Some(latest)
+}
+
+async fn read_memory(
+    client: &reqwest::Client,
+    ep: &Endpoint,
+    samples: &tokio::sync::watch::Sender<Option<u64>>,
+) -> Option<()> {
+    let mut response = controller(client, ep, "memory")
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    let mut buffer = Vec::new();
+    while let Some(bytes) = response.chunk().await.ok()? {
+        if let Some(rss) = memory_frames(&mut buffer, &bytes)? {
+            samples.send(Some(rss)).ok()?;
+        }
+    }
+    None
+}
+
+struct ControlSession {
+    endpoint: Endpoint,
+    client: reqwest::Client,
+    memory: tokio::sync::watch::Receiver<Option<u64>>,
+    // JoinSet 随会话释放时取消任务，即使整个采样器被外部中止也不会遗留后台订阅。
+    _tasks: tokio::task::JoinSet<()>,
+}
+
+impl ControlSession {
+    fn connect(endpoint: &Endpoint) -> Option<Self> {
+        let builder = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none());
+        #[cfg(unix)]
+        let builder = builder.unix_socket(endpoint.path.clone());
+        // 流没有固定结束时间，设置两次读取间的上限，不能为整个流设置 2 秒的超时。
+        let client = builder
+            .connect_timeout(Duration::from_secs(2))
+            .read_timeout(Duration::from_secs(4))
+            .build()
+            .ok()?;
+        let (sender, memory) = tokio::sync::watch::channel(None);
+        let (transport, ep) = (client.clone(), endpoint.clone());
+        let mut tasks = tokio::task::JoinSet::new();
+        tasks.spawn(async move {
+            loop {
+                read_memory(&transport, &ep, &sender).await;
+                if sender.send(None).is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        Some(Self {
+            endpoint: endpoint.clone(),
+            client,
+            memory,
+            _tasks: tasks,
+        })
+    }
+}
+
 #[derive(Default)]
-struct Reader(Option<(Endpoint, reqwest::Client)>, Baseline);
+struct Reader(Option<ControlSession>, Baseline);
 impl Reader {
     async fn read(&mut self, path: Option<Endpoint>) -> Option<(Endpoint, Sample)> {
         let Some(path) = path else {
-            self.0 = None;
-            self.1 = Baseline::default();
+            *self = Self::default();
             return None;
         };
-        if self.0.as_ref().is_none_or(|(p, _)| *p != path) {
+        if self
+            .0
+            .as_ref()
+            .is_none_or(|session| session.endpoint != path)
+        {
             self.1 = Baseline::default();
-            let builder = reqwest::Client::builder().no_proxy();
-            #[cfg(unix)]
-            let builder = builder.unix_socket(path.path.clone());
-            self.0 = Some((
-                path.clone(),
-                builder.timeout(Duration::from_secs(2)).build().ok()?,
-            ));
+            self.0 = ControlSession::connect(&path);
         }
-        let client = &self.0.as_ref()?.1;
-        let request = if path.secret.is_empty() {
-            client.get("http://localhost/connections")
-        } else {
-            client
-                .get(format!("http://{}/connections", path.path.display()))
-                .bearer_auth(&path.secret)
-        };
-        let mut data: Sample = request
+        let session = self.0.as_ref()?;
+        let mut data: Sample = controller(&session.client, &path, "connections")
+            .timeout(Duration::from_secs(2))
             .send()
             .await
             .ok()?
@@ -763,6 +854,7 @@ impl Reader {
             .json()
             .await
             .ok()?;
+        data.totals.memory = session.memory.borrow().unwrap_or_default();
         data.retain_clients();
         Some((path, data))
     }
@@ -902,6 +994,21 @@ pub async fn sample(manager: std::sync::Arc<crate::core::CoreManager>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn memory_stream_handles_zero_partial_and_combined_frames() {
+        let mut buffer = Vec::new();
+        assert_eq!(
+            memory_frames(&mut buffer, b"{\"inuse\":0}\n{\"inu"),
+            Some(None)
+        );
+        assert_eq!(
+            memory_frames(&mut buffer, b"se\":4096}\n{\"inuse\":8192}\n"),
+            Some(Some(8192))
+        );
+        assert!(buffer.is_empty());
+        assert!(memory_frames(&mut buffer, &[b'x'; 4097]).is_none());
+    }
+
     #[test]
     fn live_client_survives_relay_and_missing_process_metadata() {
         use std::net::{TcpListener, TcpStream};

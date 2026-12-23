@@ -992,8 +992,17 @@ mod engine_tests {
                 .unwrap();
             assert_eq!(chunk.len(), 8 * 1024 * 1024);
         }
-        tokio::time::sleep(Duration::from_millis(1300)).await;
+        // 真内核第一帧固定为 0。等第二帧到达，同时验证大流量传输没有被内存流阻塞。
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while manager.traffic.lock().unwrap().snapshot().memory == 0 {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .expect("未收到 Mihomo 的实际 RSS");
+        tokio::time::sleep(Duration::from_millis(650)).await;
         let traffic = serde_json::to_value(manager.traffic.lock().unwrap().snapshot()).unwrap();
+        println!("Mihomo RSS = {} bytes", traffic["memory"]);
         let recorded = traffic["downloadTotal"].as_u64().unwrap();
         assert!(
             (32 * 1024 * 1024..33 * 1024 * 1024).contains(&recorded),
