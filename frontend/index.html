@@ -253,30 +253,29 @@
           <section class="panel system-panel" aria-label="系统线路">
             <div class="system-main">
               <select id="systemSource" aria-label="系统代理来源"></select>
-              <button class="link-button" data-goto="routing">系统规则 ↗</button>
+              <button class="icon-action" data-goto="routing" title="系统规则" aria-label="系统规则"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg></button>
             </div>
-            <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select><strong id="routeValue" hidden></strong></div>
+            <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select></div>
             <div class="routing-shortcuts">
-              <button class="link-button" id="openComposite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>自定义配置</button>
-              <button class="link-button" id="openChain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg>代理链</button>
-              <button class="link-button" id="previewEffective" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>生效配置</button>
+              <button class="icon-action" id="openComposite" title="自定义配置" aria-label="自定义配置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg></button>
+              <button class="icon-action" id="openChain" title="代理链" aria-label="代理链"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg></button>
+              <button class="icon-action" id="previewEffective" title="生效配置" aria-label="生效配置" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
               <span id="routingPath"></span>
             </div>
-            <p id="systemNetwork"></p><small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
+            <small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
           </section>
         </div>
         <div class="probe-bar">
         <div class="group-head">
           <h2>代理组 <span id="groupCount"></span></h2>
           <input class="search-input" id="groupSearch" type="search" placeholder="搜索代理组或节点" aria-label="搜索代理组或节点">
-          <button class="icon-action" id="locateCurrent" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button>
           <button class="button button-primary button-small" id="groupTest">全部测速</button>
         </div>
         <div class="action-strip" id="delayTools">
-          <span class="delay-method" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">复用延迟</span>
+          <label for="delayUrl" class="delay-method" title="默认使用代理组网址或下方地址。优先显示第二次请求，星号表示回退。">统一延迟</label>
           <input type="url" id="delayUrl" maxlength="2048" spellcheck="false" autocomplete="off" list="delayUrls" aria-label="自定义测速网址">
           <datalist id="delayUrls"><option value="https://www.gstatic.com/generate_204"><option value="https://www.apple.com/library/test/success.html"><option value="https://www.cloudflare.com/cdn-cgi/trace"></datalist>
-          <button id="resetDelay" class="link-button">恢复默认</button>
+          <button id="resetDelay" class="icon-action" title="恢复默认" aria-label="恢复默认"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
           <label><input type="checkbox" id="sortDelay"> 按延迟排序</label>
           <span id="testState" role="status"></span>
         </div>
@@ -369,7 +368,7 @@
           <div class="panel-foot"><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
         <details class="panel extra"><summary>当前订阅的规则覆写</summary><p>每行一条，按自定义规则、覆写、订阅原始规则的顺序匹配。刷新订阅会保留覆写。</p><textarea id="overrides" rows="5" placeholder="DOMAIN-SUFFIX,example.org,DIRECT&#10;GEOSITE,category-ads-all,REJECT" aria-label="订阅规则覆写"></textarea><button id="saveOverrides" class="button">保存覆写</button><span id="overrideStatus" role="status"></span></details>
-        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2 id="importedTitle">当前订阅的原始规则</h2><p id="importedCount"></p><button type="button" class="link-button" id="editCompositeRules" hidden>编辑配置规则</button></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button id="prevRules" class="link-button">上一页</button><span id="rulePage"></span><button id="nextRules" class="link-button">下一页</button></div></section>
+        <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2 id="importedTitle">当前订阅的原始规则</h2><p id="importedCount"></p><button type="button" class="link-button" id="editCompositeRules" hidden>编辑配置规则</button></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button type="button" id="prevRules" class="icon-action" title="上一页" aria-label="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><span id="rulePage"></span><button type="button" id="nextRules" class="icon-action" title="下一页" aria-label="下一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></section>
       </section>
 
       <section class="view" id="view-connections">
@@ -395,7 +394,7 @@
               <option value="rule">命中规则</option><option value="error">失败原因</option>
             </select>
             <input type="search" class="search-input" id="filterValue" aria-label="条件内容" placeholder="输入条件值" maxlength="253" autocomplete="off" required>
-            <button class="button button-small">添加条件</button><button class="link-button" type="button" id="clearFilters">重置筛选</button>
+            <button class="button button-small">添加条件</button><button type="button" id="clearFilters" class="icon-action" title="重置筛选" aria-label="重置筛选"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
             <small>空格连接多个条件，减号表示排除。示例  app:Mail -host:example.org</small>
           </form>
           <div class="monitor-tools">
@@ -522,7 +521,7 @@
             <label class="setting-toggle"><span><b>唤醒后重连</b><small>检测到约 30 秒以上的休眠后，重启正在运行的系统代理 / TUN 规则内核，保留原入口。</small></span><input type="checkbox" id="wakeRestart" checked><i></i></label>
             <label class="setting-toggle"><span><b>IPv6</b><small>允许解析和使用 IPv6 地址。修改前请先关闭 TUN。</small></span><input type="checkbox" id="ipv6"><i></i></label>
             <label class="setting-toggle"><span><b>TCP 并发连接</b><small>同时尝试多个解析地址，使用最先建立的连接。</small></span><input type="checkbox" id="tcpConcurrent"><i></i></label>
-            <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速始终使用复用延迟。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
+            <label class="setting-toggle"><span><b>代理组健康检查使用统一延迟</b><small>用于内核自动选路。手动测速优先显示第二次请求耗时，回退值标星。</small></span><input type="checkbox" id="unifiedDelay"><i></i></label>
             <label class="setting-toggle"><span><b>域名嗅探</b><small>用 HTTP、TLS 和 QUIC 的域名辅助规则匹配。</small></span><input type="checkbox" id="sniff"><i></i></label>
             <label class="preference-row dns-field"><span><b>系统代理绕过列表</b><small>保留原系统例外。每行一个域名、*.域名或 IP，下次开启系统代理生效。</small></span><textarea id="bypass" rows="3" placeholder="*.example.org"></textarea></label>
             <div id="bypassPills"></div>

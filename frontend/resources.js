@@ -154,7 +154,8 @@ function syncTun(){
   $('tunStatus').textContent=tunError||tun.warning||text;
   $('tunStatus').classList.toggle('warning',!!(tunError||tun.warning));
   $('tunStatus').hidden=!(tunError||tun.warning);
-  btn.title=text+' '+(on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':(appState.platform==='macos'?'授权方式可在「应用设置 → macOS 网络服务」查看。':'需要管理员授权。')+'启停会重连固定端口。');
+  const t=window.psT || (value=>value);
+  btn.title=t(text)+' '+t(on?'切换代理组无需重新授权。关闭系统代理不会关闭 TUN，退出应用时自动释放。':(appState.platform==='macos'?'授权方式可在「应用设置 → macOS 网络服务」查看。':'需要管理员授权。')+'启停会重连固定端口。');
 }
 $('dashTun').onclick=async()=>{
   if(tunBusy||systemBusy)return;

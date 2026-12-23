@@ -1,84 +1,122 @@
 //! 节点延迟走独立的测量内核，不干扰运行中的代理。
 use super::*;
+use crate::jobs::public_target;
 use crate::profile::Catalog;
-use url::{Host, Url};
+use url::Url;
 
 #[derive(Deserialize)]
 pub(super) struct Delay {
     id: String,
     source: String,
     url: String,
+    #[serde(default)]
+    group: Option<String>,
 }
 
-fn public_target(input: &str) -> Result<Url, &'static str> {
-    const ERROR: &str = "请填写公开的 HTTP 或 HTTPS 网址，不能包含账号、密码或片段";
-    if input.len() > 2048 || input.contains(['\\', '#']) || input.chars().any(char::is_whitespace) {
-        return Err(ERROR);
-    }
-    let url = Url::parse(input).map_err(|_| ERROR)?;
-    if !matches!(url.scheme(), "http" | "https")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || !input.contains("://")
-    {
-        return Err(ERROR);
-    }
-    let public = match url.host() {
-        Some(Host::Domain(d)) => {
-            let host = d.trim_end_matches('.');
-            host.contains('.')
-                && ![".localhost", ".local", ".lan", ".internal", ".home.arpa"]
-                    .iter()
-                    .any(|end| host.ends_with(end))
-        }
-        Some(Host::Ipv4(ip)) => {
-            !(ip.is_private()
-                || ip.is_link_local()
-                || ip.is_loopback()
-                || ip.is_multicast()
-                || ip.is_broadcast()
-                || ip.octets()[0] == 0
-                || ip.octets()[0] >= 240
-                || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1])))
-        }
-        Some(Host::Ipv6(ip)) => (ip.segments()[0] & 0xe000) == 0x2000,
-        None => false,
-    };
-    public.then_some(url).ok_or(ERROR)
+// WebView 的 HTTP/1.1 连接池通常只有少数并行槽位。让一个请求承载整轮结果，
+// 每轮只创建一次配置快照和测速内核。断开响应会直接释放未完成的探测 future。
+const MAX_IN_FLIGHT: usize = 32;
+#[derive(Deserialize)]
+pub(super) struct Batch {
+    source: String,
+    url: String,
+    targets: Vec<Target>,
 }
 
-pub(super) async fn delay(
-    State(context): State<AppContext>,
-    Json(req): Json<Delay>,
-) -> Result<Json<Value>, ApiError> {
-    let url = public_target(&req.url).map_err(ApiError::bad_request)?;
-    let state = context.store.snapshot();
-    let catalog = Catalog::new(&state);
-    if catalog.source != req.source || !catalog.contains(&req.id) {
-        return Err(ApiError::bad_request("节点或订阅已变更，请刷新后重试"));
-    }
-    // 独立实例可在系统代理关闭时工作，也不会把自定义网址的延迟写入自动选路的健康记录。
-    let sample = (url.as_str() == crate::jobs::DEFAULT_TARGET)
-        .then(|| {
-            state
-                .nodes
-                .iter()
-                .find(|n| n.id == req.id)
-                .and_then(|n| crate::advanced::path(&state, n, None).ok())
+#[derive(Deserialize)]
+struct Target {
+    id: String,
+    #[serde(default)]
+    group: Option<String>,
+}
+
+struct Plan {
+    indices: Vec<usize>,
+    id: String,
+    url: Url,
+    // 只在默认目标上记录质量。保留探测起点的路由，写回前重新核对代理链。
+    expected: Option<Vec<(String, Value)>>,
+}
+
+async fn prepare(
+    context: &AppContext,
+    request: Batch,
+) -> Result<(crate::core::ProbeAccess, Vec<Plan>), ApiError> {
+    let base = public_target(&request.url).map_err(ApiError::bad_request)?;
+    let context = context.clone();
+    tokio::task::spawn_blocking(move || {
+        let state = context.store.snapshot();
+        let catalog = Catalog::new(&state);
+        let stale = || ApiError::bad_request("节点或订阅已变更，请刷新后重试");
+        if catalog.source != request.source || request.targets.is_empty() {
+            return Err(stale());
+        }
+        let nodes = state
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node))
+            .collect::<std::collections::HashMap<_, _>>();
+        let mut seen = std::collections::HashMap::<(String, Url), usize>::new();
+        let mut plans: Vec<Plan> = Vec::with_capacity(request.targets.len());
+        for (index, Target { id, group }) in request.targets.into_iter().enumerate() {
+            let Some(&node) = nodes.get(id.as_str()).filter(|_| catalog.contains(&id)) else {
+                return Err(stale());
+            };
+            // 显式填写的网址优先；组地址只能来自当前配置，并且必须通过相同的公共地址校验。
+            let url = match group {
+                Some(group) if base.as_str() == crate::jobs::DEFAULT_TARGET => {
+                    let value = catalog.delay_url(&group).ok_or_else(stale)?;
+                    public_target(value).map_err(ApiError::bad_request)?
+                }
+                _ => base.clone(),
+            };
+            // 多个组可以指向同一出口。同一目标只测一次，但每个输入索引都需要收到结果，
+            // 否则前面重复的节点会导致后续颜色错位，或在前端永久显示“测速中”。
+            if let Some(&pos) = seen.get(&(id.clone(), url.clone())) {
+                plans[pos].indices.push(index);
+                continue;
+            }
+            seen.insert((id.clone(), url.clone()), plans.len());
+            let expected = (url.as_str() == crate::jobs::DEFAULT_TARGET)
+                .then(|| crate::advanced::path(&state, node, None).ok())
+                .flatten()
                 .map(|path| {
-                    path.iter()
+                    path.into_iter()
                         .map(|v| (v.id.clone(), v.proxy.clone()))
-                        .collect::<Vec<_>>()
-                })
-        })
-        .flatten();
+                        .collect()
+                });
+            plans.push(Plan {
+                indices: vec![index],
+                id,
+                url,
+                expected,
+            });
+        }
+        let access = context
+            .cores
+            .probe_endpoint(state, &request.source)
+            .map_err(ApiError::bad_request)?;
+        Ok((access, plans))
+    })
+    .await
+    .map_err(|_| ApiError::internal("测速任务中断"))?
+}
+
+async fn run_one(
+    context: &AppContext,
+    ep: &crate::core::ProbeAccess,
+    plan: Plan,
+) -> Result<Value, ApiError> {
+    let Plan {
+        id, url, expected, ..
+    } = plan;
     let record = |delay: Option<u64>| {
-        let Some(expected) = &sample else { return };
+        let Some(expected) = &expected else { return };
         let current = context.store.data.read().unwrap();
         let Some(path) = current
             .nodes
             .iter()
-            .find(|n| n.id == req.id)
+            .find(|n| n.id == id)
             .and_then(|n| crate::advanced::path(&current, n, None).ok())
         else {
             return;
@@ -87,43 +125,95 @@ pub(super) async fn delay(
             && expected
                 .iter()
                 .zip(path)
-                .all(|((id, proxy), v)| *id == v.id && *proxy == v.proxy)
+                .all(|((key, proxy), v)| *key == v.id && *proxy == v.proxy)
         {
-            context.store.quality.lock().unwrap().record(&req.id, delay);
+            context.store.quality.lock().unwrap().record(&id, delay);
         }
     };
-    let cores = context.cores.clone();
-    context.cores.tray_delays.lock().unwrap().remove(&req.id);
-    let ep = tokio::task::spawn_blocking(move || cores.probe_endpoint(state, &req.source))
-        .await
-        .map_err(|_| ApiError::internal("测速任务中断"))?
-        .map_err(ApiError::bad_request)?;
-    let proxy = ep.proxy(&req.id).map_err(ApiError::internal)?;
-    let sample = match crate::jobs::probe(proxy, url.as_str()).await {
+    let proxy = ep.proxy(&id).map_err(ApiError::internal)?;
+    context.cores.tray_delays.lock().unwrap().remove(&id);
+    let sample = match crate::jobs::manual_probe(proxy, url.as_str()).await {
         Ok(sample) => sample,
         Err(error) => {
-            // 内核进程退出是本机故障，不把这次失联记为远端节点失败。
             if ep.live() {
                 record(None);
             }
             return Err(ApiError::bad_request(error));
         }
     };
-    // 只允许确认复用的读数进入排序、托盘和智能选路。未复用不等于节点不可达。
+    // 手动界面与 FlClash 一样优先显示第二次 HEAD；首次成功后连接关闭时显示回退值。
+    // 只有确认复用的默认目标样本可参与自动判优，避免非统一口径污染质量记录。
     if let Some(first) = sample.first_ms {
-        record(Some(sample.ms));
+        record(sample.verified_204.then_some(sample.ms));
         context
             .cores
             .tray_delays
             .lock()
             .unwrap()
-            .insert(req.id, sample.ms);
-        Ok(Json(json!({"delay":sample.ms,"firstDelayMs":first})))
+            .insert(id, sample.ms);
+        Ok(json!({"delay":sample.ms,"firstDelayMs":first}))
     } else {
-        Ok(Json(json!({"delay":null,"firstDelayMs":sample.ms})))
+        Ok(json!({"delay":sample.ms,"fallback":true}))
     }
 }
 
+pub(super) async fn delay(
+    State(context): State<AppContext>,
+    Json(req): Json<Delay>,
+) -> Result<Json<Value>, ApiError> {
+    let (ep, mut plans) = prepare(
+        &context,
+        Batch {
+            source: req.source,
+            url: req.url,
+            targets: vec![Target {
+                id: req.id,
+                group: req.group,
+            }],
+        },
+    )
+    .await?;
+    let plan = plans
+        .pop()
+        .ok_or_else(|| ApiError::bad_request("没有匹配的可测节点"))?;
+    run_one(&context, &ep, plan).await.map(Json)
+}
+
+pub(super) async fn delays(
+    State(context): State<AppContext>,
+    Json(request): Json<Batch>,
+) -> Result<Response, ApiError> {
+    use futures_util::{StreamExt, stream};
+    let (ep, plans) = prepare(&context, request).await?;
+    // 不按输入顺序等待慢节点，先完成者立即写一行；用原始索引匹配，响应中不包含测速网址。
+    let results = stream::iter(plans)
+        .map(move |mut plan| {
+            let indices = std::mem::take(&mut plan.indices);
+            let context = context.clone();
+            let ep = ep.clone();
+            async move {
+                let mut data = run_one(&context, &ep, plan)
+                    .await
+                    .unwrap_or_else(|error| json!({"error":error.message}));
+                let mut lines = String::new();
+                for index in indices {
+                    data["index"] = json!(index);
+                    lines.push_str(&data.to_string());
+                    lines.push('\n');
+                }
+                Ok::<_, std::convert::Infallible>(lines)
+            }
+        })
+        .buffer_unordered(MAX_IN_FLIGHT);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        Body::from_stream(results),
+    )
+        .into_response())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,7 +238,7 @@ mod tests {
         store.data.write().unwrap().nodes.push(node);
         let received = tokio::spawn(async move {
             // 同一个模拟上游的首包需要 430 ms，复用连接后的请求只需 45 ms。
-            // 第一轮上游主动断开，不能拿首连代替；第二轮才在原连接上收到两个响应。
+            // 第一轮上游主动断开，明确标为回退值；第二轮才在原连接上收到两个响应。
             for rounds in [1, 2] {
                 let (stream, _) = listener.accept().await.unwrap();
                 let mut reader = BufReader::new(stream);
@@ -171,7 +261,7 @@ mod tests {
                             .unwrap();
                         continue;
                     }
-                    assert!(first.contains("/ok?a=1&b=2 "));
+                    assert!(first.starts_with("HEAD ") && first.contains("/ok?a=1&b=2 "));
                     tokio::time::sleep(Duration::from_millis(if i == 0 { 430 } else { 45 })).await;
                     reader
                         .get_mut()
@@ -193,6 +283,7 @@ mod tests {
         let mut samples = Vec::new();
         for _ in 0..2 {
             let req = Delay {
+                group: None,
                 id: id.clone(),
                 source: "manual".into(),
                 url: "http://example.org/ok?a=1&b=2".into(),
@@ -205,7 +296,8 @@ mod tests {
         }
         received.await.unwrap();
         println!("samples={samples:?}");
-        assert!(samples[0]["delay"].is_null());
+        assert_eq!(samples[0]["fallback"], true);
+        assert!(samples[0]["delay"].as_u64().unwrap() >= 420);
         let first = samples[1]["firstDelayMs"].as_u64().unwrap();
         let reused = samples[1]["delay"].as_u64().unwrap();
         assert!(first >= 420 && reused >= 40 && reused < first);
@@ -288,6 +380,112 @@ mod tests {
                 .is_err()
         );
         drop((ep, _other, manager));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 每个上游绑定独立端口，只有八个 CONNECT 同时到齐后才响应。第一个节点额外
+    // 等待放行，验证 NDJSON 可提前消费、重复节点只拨一次，且返回索引仍指向原请求。
+    #[cfg(all(
+        any(windows, target_os = "macos", target_os = "linux"),
+        not(feature = "signed-helpers")
+    ))]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn batch_streams_before_slow_route_and_preserves_indices() {
+        use futures_util::StreamExt;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let root = std::env::temp_dir().join(new_id());
+        let store = StateStore::from_file(root.join("state.json"));
+        let ctx = AppContext {
+            store: store.clone(),
+            cores: CoreManager::new(store.clone()),
+        };
+        let barrier = Arc::new(tokio::sync::Barrier::new(8));
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let mut config = String::from("proxies:\n");
+        let mut servers = tokio::task::JoinSet::new();
+        for pos in 0..8 {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            config.push_str(&format!(
+                "  - {{name: p{pos}, type: http, server: 127.0.0.1, port: {port}}}\n"
+            ));
+            let ready = barrier.clone();
+            let start = gate.clone();
+            servers.spawn(async move {
+                let mut conn = BufReader::new(listener.accept().await.unwrap().0);
+                for step in 0..3 {
+                    let mut first = String::new();
+                    assert!(conn.read_line(&mut first).await.unwrap() > 0);
+                    let mut headers = String::new();
+                    while !headers.ends_with("\r\n\r\n") && headers != "\r\n" {
+                        assert!(conn.read_line(&mut headers).await.unwrap() > 0);
+                    }
+                    let reply = if step == 0 {
+                        assert!(first.starts_with("CONNECT example.org:80 "));
+                        ready.wait().await;
+                        if pos == 0 {
+                            start.notified().await;
+                        }
+                        "HTTP/1.1 200 Connection Established\r\n\r\n"
+                    } else {
+                        assert!(first.starts_with("HEAD /probe "));
+                        assert!(
+                            headers
+                                .to_lowercase()
+                                .contains("user-agent: go-http-client/1.1")
+                        );
+                        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+                    };
+                    conn.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                }
+            });
+        }
+        let nodes = parse_import(&config, None).unwrap();
+        let targets = [0, 1, 1, 2, 3, 4, 5, 6, 7]
+            .into_iter()
+            .map(|i| Target {
+                id: nodes[i].id.clone(),
+                group: None,
+            })
+            .collect();
+        store.data.write().unwrap().nodes = nodes;
+        let request = Batch {
+            source: "manual".into(),
+            url: "http://example.org/probe".into(),
+            targets,
+        };
+        let response = delays(State(ctx.clone()), Json(request))
+            .await
+            .map_err(|err| err.message)
+            .unwrap();
+        let mut body = response.into_body().into_data_stream();
+        let mut indices = Vec::new();
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while let Some(chunk) = body.next().await {
+                for line in std::str::from_utf8(&chunk.unwrap()).unwrap().lines() {
+                    let result: Value = serde_json::from_str(line).unwrap();
+                    assert!(
+                        result["delay"].as_u64().is_some_and(|ms| ms > 0),
+                        "{result}"
+                    );
+                    indices.push(result["index"].as_u64().unwrap());
+                }
+                if indices.len() == 8 {
+                    gate.notify_one();
+                }
+            }
+            while let Some(result) = servers.join_next().await {
+                result.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        println!("streamed indices={indices:?}");
+        assert_eq!(indices.last(), Some(&0));
+        indices.sort_unstable();
+        assert_eq!(indices, (0..9).collect::<Vec<_>>());
+        assert!(ctx.cores.system_endpoint().is_none());
+        drop((ctx, body));
         let _ = std::fs::remove_dir_all(root);
     }
 

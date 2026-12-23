@@ -77,7 +77,7 @@
     '.node-group-toggle:not([data-fold=manual]) strong',
     '.group-summary:not([data-expand=default]) b', '.group-summary small',
     '.member:not([data-member=DIRECT]):not([data-member=REJECT]):not([data-member=REJECT-DROP]) b',
-    '#routeValue', '#portTitle', '#assetRows .asset > div:nth-child(2) > b',
+    '#portTitle', '#assetRows .asset > div:nth-child(2) > b',
     '#importedRules .asset div', '#tunInterfaces option', '#exitScope option:not([value=system]):not([value=local]):not([value=offline])',
     '#nodeSource option:not([value=""]):not([value=manual])', '#assetSource option:not([value=""])',
     '#routeChoice option:not([value=DIRECT]):not([value=REJECT]):not([value=REJECT-DROP])',

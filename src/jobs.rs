@@ -6,10 +6,57 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::task::JoinSet;
+use url::{Host, Url};
 
 pub(crate) const DEFAULT_TARGET: &str = "https://www.gstatic.com/generate_204";
 
 const PROBE_BUDGET: Duration = Duration::from_secs(8);
+
+// 订阅提供的组地址和用户手动输入的地址采用同一规则。导入时忽略不可用的
+// 可选组地址，避免一个组的错误配置阻止其余所有分组测速。
+pub(crate) fn public_target(input: &str) -> Result<Url, &'static str> {
+    const ERROR: &str = "请填写公开的 HTTP 或 HTTPS 网址，不能包含账号、密码或片段";
+    if input.len() > 2048 || input.contains(['\\', '#']) || input.chars().any(char::is_whitespace) {
+        return Err(ERROR);
+    }
+    let url = Url::parse(input).map_err(|_| ERROR)?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !input.contains("://")
+    {
+        return Err(ERROR);
+    }
+    let public = match url.host() {
+        Some(Host::Domain(d)) => {
+            let host = d.trim_end_matches('.');
+            host.contains('.')
+                && ![".localhost", ".local", ".lan", ".internal", ".home.arpa"]
+                    .iter()
+                    .any(|end| host.ends_with(end))
+        }
+        Some(Host::Ipv4(ip)) => {
+            !(ip.is_private()
+                || ip.is_link_local()
+                || ip.is_loopback()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || ip.octets()[0] == 0
+                || ip.octets()[0] >= 240
+                || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1])))
+        }
+        Some(Host::Ipv6(ip)) => (ip.segments()[0] & 0xe000) == 0x2000,
+        None => false,
+    };
+    public.then_some(url).ok_or(ERROR)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResponsePolicy {
+    NoContent,         // 固定端口和自动调度必须确认默认 204，防止认证页面被当成可用出口。
+    SuccessOrRedirect, // 其他后台检测使用自定义 URL 时仍检查状态码。
+    AnyHeaders,        // 手动统一延迟只测响应头往返，与 FlClash 的空状态码范围一致。
+}
 
 /// 一轮只写入一个质量样本。只有两次都成功且确认复用了连接时，才保留额外的首连值。
 /// 单次成功沿用旧版的 delayMs，旧配置也就不会被错当成复用结果。
@@ -17,6 +64,9 @@ const PROBE_BUDGET: Duration = Duration::from_secs(8);
 pub(crate) struct Latency {
     pub ms: u64,
     pub first_ms: Option<u64>,
+    // 手动统一延迟允许任何状态码，但只有两次都返回 204 的默认目标
+    // 才能证明健康。避免把登录页或网关错误写入智能选路记录。
+    pub verified_204: bool,
 }
 
 pub(crate) async fn latency(local_port: u16) -> Result<Latency, String> {
@@ -28,29 +78,40 @@ async fn measure(local_port: u16, url: &str, budget: Duration) -> Result<Latency
     // 前置链和候选出口，不能用本机直连或另一个端口已建立的连接代替。
     let proxy =
         reqwest::Proxy::all(format!("http://127.0.0.1:{local_port}")).map_err(|e| e.to_string())?;
-    measure_proxy(proxy, url, budget, true).await
+    measure_proxy(proxy, url, budget, ResponsePolicy::NoContent).await
 }
 
 // 首页、代理组、代理链与固定端口共用同一把计时尺。每次独建连接池，保证第一轮
 // 不会从上次测试借连接。只复用第二次确实命中相同 socket 的观测，禁止自动重试。
 pub(crate) async fn probe(proxy: reqwest::Proxy, url: &str) -> Result<Latency, String> {
-    measure_proxy(proxy, url, PROBE_BUDGET, url == DEFAULT_TARGET).await
+    let policy = if url == DEFAULT_TARGET {
+        ResponsePolicy::NoContent
+    } else {
+        ResponsePolicy::SuccessOrRedirect
+    };
+    measure_proxy(proxy, url, PROBE_BUDGET, policy).await
+}
+// 手动测速的目标可能是非 204 的网页。与 FlClash 默认的空 expected-status 一致，
+// 任意完整的 HTTP 响应头都能证明往返已完成，健康检查仍执行原有的状态码限制。
+pub(crate) async fn manual_probe(proxy: reqwest::Proxy, url: &str) -> Result<Latency, String> {
+    measure_proxy(proxy, url, PROBE_BUDGET, ResponsePolicy::AnyHeaders).await
 }
 async fn measure_proxy(
     proxy: reqwest::Proxy,
     url: &str,
     budget: Duration,
-    require_204: bool,
+    policy: ResponsePolicy,
 ) -> Result<Latency, String> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .proxy(proxy)
+        .user_agent("Go-http-client/1.1")
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .build()
         .map_err(|e| e.to_string())?;
 
-    // 从发起请求到收到 204 响应头计时，不包含任务排队或创建客户端的时间。
+    // 从发起请求到收到 HTTP 响应头计时，不包含任务排队或创建客户端的时间。
     // 两次请求共用原有的 8 秒预算，慢节点不会把整批测试的超时上限翻倍。
     let start = Instant::now();
     let request = || async {
@@ -60,12 +121,8 @@ async fn measure_proxy(
             return Err(timeout());
         }
         let sent = Instant::now();
-        // 自定义网址可能返回大文件。用 HEAD 避免测速下载正文、占住连接池。
-        let request = if require_204 {
-            client.get(url)
-        } else {
-            client.head(url)
-        };
+        // 两轮都用 HEAD，响应头到达即停止计时，避免下载正文或跟随跳转。
+        let request = client.head(url);
         let response = request.timeout(remaining).send().await.map_err(|e| {
             if e.is_timeout() {
                 timeout()
@@ -76,10 +133,15 @@ async fn measure_proxy(
             }
         })?;
         let ms = sent.elapsed().as_millis().max(1) as u64;
-        if require_204 && response.status() != reqwest::StatusCode::NO_CONTENT {
+        if policy == ResponsePolicy::NoContent
+            && response.status() != reqwest::StatusCode::NO_CONTENT
+        {
             return Err(format!("期望 HTTP 204，实际收到 {}", response.status()));
         }
-        if !require_204 && !response.status().is_success() && !response.status().is_redirection() {
+        if policy == ResponsePolicy::SuccessOrRedirect
+            && !response.status().is_success()
+            && !response.status().is_redirection()
+        {
             return Err(format!("测速网址返回 HTTP {}", response.status()));
         }
         // 同一个 Client 仍可能在对方关闭连接后重新拨号。核对 TCP 两端地址（含
@@ -97,24 +159,38 @@ async fn measure_proxy(
                     .split(',')
                     .any(|v| v.trim().eq_ignore_ascii_case("close"))
             });
-        Ok((ms, socket, closing))
+        Ok((
+            ms,
+            socket,
+            closing,
+            response.status() == reqwest::StatusCode::NO_CONTENT,
+        ))
     };
 
-    let (first, connection, closing) = request().await?;
+    let (first, connection, closing, first_ok) = request().await?;
     if !closing
         && connection.is_some()
-        && let Ok((second, reused, _)) = request().await
+        && let Ok((second, reused, _, second_ok)) = request().await
         && connection == reused
     {
         return Ok(Latency {
             ms: second,
             first_ms: Some(first),
+            verified_204: first_ok && second_ok,
         });
     }
-    // 首次请求已经验证过出口。后续超时、非 204 或重连时明确标作仅首连。
+    if policy == ResponsePolicy::AnyHeaders && start.elapsed() >= budget {
+        return Err("测速超时".into());
+    }
+    // 手动测试在第二轮失败时从首连开始计时。后台检测只保留首次验证的耗时。
     Ok(Latency {
-        ms: first,
+        ms: if policy == ResponsePolicy::AnyHeaders {
+            start.elapsed().as_millis().max(1) as u64
+        } else {
+            first
+        },
         first_ms: None,
+        verified_204: false,
     })
 }
 
@@ -299,7 +375,7 @@ mod tests {
             for &(delay, status) in rounds {
                 let mut line = String::new();
                 reader.read_line(&mut line).await.unwrap();
-                assert_eq!(line.trim(), "GET http://test.invalid/probe HTTP/1.1");
+                assert_eq!(line.trim(), "HEAD http://test.invalid/probe HTTP/1.1");
                 loop {
                     line.clear();
                     assert!(reader.read_line(&mut line).await.unwrap() > 0);
@@ -326,6 +402,7 @@ mod tests {
             .await
             .unwrap();
         println!("first={:?} ms, reused={} ms", fast.first_ms, fast.ms);
+        assert!(fast.verified_204);
         assert!(fast.first_ms.unwrap() >= 400 && fast.ms >= 30 && fast.ms < fast.first_ms.unwrap());
         let slow = simulate(&[(5, 204), (250, 204)], PROBE_BUDGET)
             .await

@@ -74,11 +74,12 @@ function renderPorts(active) {
   $('dashPortSummary').textContent=active.length
     ? (active.length>4 ? `查看全部 ${active.length} 个端口` : '管理端口') : '选择节点';
   const html=active.slice(0,4).map(node=>{
+    const tone=node.delayMs<0 ? "bad" : node.firstDelayMs==null ? "idle" : delayTone({delay:node.delayMs});
     const name=appState.portInfo?.[node.localPort]?.note || node.name;
     return `<span class="mini-port">
       <i class="status-dot ${node.listening?'':'offline'}" role="img" aria-label="${node.listening?'已监听':'未监听'}"></i>
       <b translate="no" title="${escapeHtml(name)}">${escapeHtml(name)}</b>
-      <code>:${Number(node.localPort)}</code><span>${escapeHtml(delayLabel(node))}</span></span>`;
+      <code>:${Number(node.localPort)}</code><span data-tone="${tone}">${escapeHtml(delayLabel(node))}</span></span>`;
   }).join('') || '<span class="no-match">尚未选择固定端口</span>';
   if (html!==portMarkup) {
     portMarkup=html;

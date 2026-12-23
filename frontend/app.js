@@ -202,7 +202,7 @@ function portDelay(node) {
   const value = escapeHtml(delayLabel(node));
   if (ms == null || ms < 0) return `<td class="${ms < 0 ? "delay-bad" : "muted"}">${value}</td>`;
   // 成功收到 204 只表示可达。慢速的成功值也要有提示，不能把数秒的延迟染成绿色。
-  const tone = ms >= 1000 ? "delay-bad" : ms >= 300 ? "delay-slow" : "delay-good";
+  const tone = "delay-" + delayTone({delay:ms});
   if (node.firstDelayMs == null) return `<td class="port-delay muted" title="首连 ${escapeHtml(ms)} ms">${value}</td>`;
   const title = "首连 " + node.firstDelayMs + " ms";
   return `<td class="port-delay ${tone}" title="${escapeHtml(title)}">${value}</td>`;
@@ -489,15 +489,31 @@ for (const [field, hint] of [[$("subscriptionRoute"), $("routeHint")]]) {
 
 // 请求状态与卡片的生命周期分开。即使轮询更新配额，仍能找到正确的进度和禁用态。
 const subscriptionTasks = new Map();
+// 命中区域绑定在按钮，矢量路径只用于绘制。按钮的名称、工具提示与任务进度
+// 一起变化，避免翻译或轮询把图标替换成不同宽度的文字。
+const subscriptionTools = {
+  edit: ["编辑","M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 4l4 4M9 15l1-4 8-8a2.8 2.8 0 0 1 4 4l-8 8-5 1z"],
+  refresh: ["刷新","M20 4v6h-6M20 10a8 8 0 1 0-1 7"],
+  delete: ["删除","M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"],
+};
+function subscriptionActions(id) {
+  return Object.entries(subscriptionTools).map(([action,[label,path]])=>
+    `<button class="icon-action${action==='delete'?' danger':''}" data-sub-action="${action}" data-sub-id="${escapeHtml(id)}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`).join('');
+}
 function syncSubscriptionTasks() {
   for (const card of $("subscriptionCards").children) {
     const task = subscriptionTasks.get(card.querySelector("[data-sub-id]").dataset.subId);
     for (const button of card.querySelectorAll("[data-sub-action]")) {
       button.disabled = !!task?.pending;
       const action = button.dataset.subAction;
-      const label = action === "refresh" ? "刷新" : action === "delete" ? "删除" : "编辑";
-      const text = task?.pending && task.action === action ? label + "中…" : label;
-      if (button.textContent !== text) button.textContent = text;
+      const active = !!task?.pending && task.action === action;
+      const label = subscriptionTools[action][0] + (active ? "中…" : "");
+      if (button.dataset.caption !== label) {
+        button.dataset.caption = label;
+        button.title = label;
+        button.setAttribute("aria-label",label);
+        button.setAttribute("aria-busy",String(active));
+      }
     }
     if (task && !card.contains(task.status)) card.querySelector(".subscription-details").append(task.status);
   }
@@ -564,7 +580,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions"><button class="button button-small" data-sub-action="edit" data-sub-id="${escapeHtml(subscription.id)}">编辑</button><button class="button button-small" data-sub-action="refresh" data-sub-id="${escapeHtml(subscription.id)}">刷新</button><button class="button button-small danger" data-sub-action="delete" data-sub-id="${escapeHtml(subscription.id)}">删除</button></div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions">${subscriptionActions(subscription.id)}</div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;

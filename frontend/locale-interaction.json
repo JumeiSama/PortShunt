@@ -6,5 +6,16 @@
   "查看全部 {0} 个端口": "View all {0} ports",
   "尚未选择固定端口": "No fixed ports selected",
   "管理端口": "Manage ports",
-  "选择节点": "Select nodes"
+  "选择节点": "Select nodes",
+  "测试本组延迟": "Test group latency",
+  "定位「{0}」当前节点": "Locate selection in “{0}”",
+  "测试「{0}」延迟": "Test latency of “{0}”",
+  "展开或收起「{0}」": "Expand or collapse “{0}”",
+  "第二次请求未完成，显示从首连起的耗时": "Second request unavailable. Showing elapsed time since the first attempt.",
+  "默认使用代理组网址或下方地址。优先显示第二次请求，星号表示回退。": "Uses the group URL or the default below. Shows the second request time when possible. An asterisk marks a fallback.",
+  "测速任务中断": "Latency test interrupted",
+  "此组没有可测节点": "No testable nodes in this group",
+  "未获得有效延迟": "No valid latency reading",
+  "虚拟网卡 TUN": "Virtual adapter (TUN)",
+  "用于内核自动选路。手动测速优先显示第二次请求耗时，回退值标星。": "Applies to automatic routing. Manual tests show the second request time when available. An asterisk marks a fallback."
 }

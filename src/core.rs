@@ -31,7 +31,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-pub(crate) use system_runtime::RestartScope;
+pub(crate) use system_runtime::{ProbeAccess, RestartScope};
 
 pub const MANIFEST: &str = include_str!(concat!(env!("PORTSHUNT_CORE_DIR"), "/manifest.json"));
 const MIHOMO_GZIP: &[u8] = include_bytes!(concat!(env!("PORTSHUNT_CORE_DIR"), "/mihomo.gz"));

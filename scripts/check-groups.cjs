@@ -1,0 +1,150 @@
+'use strict';
+// 用浏览器真实的流解码器处理乱序和拆分的中文错误消息。全部 HTTP 请求隔离，
+// 仅使用本地虚构数据，保证运行检查时不会改变系统配置、订阅或代理选择。
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium,webkit}=require('playwright'),fixture=require('./site-fixture.cjs');
+const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0.1:23456';
+(async()=>{
+  const browser=await engine.launch(engine===chromium && !fs.existsSync(chromium.executablePath())
+    ?{executablePath:process.env.PORTSHUNT_BROWSER||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}:{});
+  try {
+    const page=await browser.newPage({viewport:{width:1260,height:850},colorScheme:'light',locale:'zh-CN'});
+    const state=structuredClone(fixture.response('/api/state',{},'macos')),errors=[];
+    state.display={language:'zh-CN',dashboard:[]};
+    const ids=state.nodes.slice(0,6).map(n=>n.id);
+    const many=Array.from({length:420},(_,i)=>({...state.nodes[0],id:'node-'+i,localPort:0,name:'北区 '+i}));
+    state.nodes.push(...many);
+    many.at(-1).name=state.nodes[0].name;
+    state.catalog.groups=[
+      state.catalog.groups[0],
+      {id:'asia',name:'亚洲线路',kind:'select',selected:ids[0],members:ids},
+      {id:'child',name:'海外媒体',kind:'select',selected:'asia',members:['asia',ids[0],ids[1]]},
+      {id:'long #组',name:'备用线路',kind:'select',selected:many.at(-1).id,members:many.map(n=>n.id)},
+      {id:'url',name:'独立目标',kind:'select',selected:ids[0],members:ids}
+    ];
+    state.catalog.delayKeys={url:'custom-test-address'};
+    page.setDefaultTimeout(7500);
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+    await page.route('**/*',route=>{
+      const req=route.request(),url=new URL(req.url()),key=url.pathname;
+      if(url.origin!==origin)return route.abort();
+      if(key==='/api/state')return route.fulfill({json:state});
+      if(key.startsWith('/api/'))return route.fulfill({json:fixture.response(key,req.postDataJSON(),'macos')});
+      return route.fulfill({path:path.join(__dirname,'../frontend',key==='/'?'index.html':path.basename(key))});
+    });
+    await page.addInitScript(()=>{
+      const fetchOriginal=window.fetch;
+      window.fetch=async(url,opts)=>{
+        if(url!=='/api/diagnostics/delays')return fetchOriginal(url,opts);
+        window.request=JSON.parse(opts.body);
+        const stream=new ReadableStream({start(controller){
+          const send=value=>new TextEncoder().encode(JSON.stringify(value)+'\n');
+          // 最后一条明确留在挂起状态，直到调用放行函数或测试取消。
+          controller.enqueue(send({index:3,delay:500}));
+          const timeout=send({index:4,error:'连接超时（8 秒）'});
+          controller.enqueue(timeout.slice(0,-7));
+          controller.enqueue(timeout.slice(-7));
+          [299,300,499].forEach((delay,index)=>controller.enqueue(send({index,delay,firstDelayMs:532})));
+          window.complete=()=>{controller.enqueue(send({index:5,delay:33,fallback:true}));controller.close()};
+          opts.signal.addEventListener('abort',()=>controller.error(new DOMException('Cancelled','AbortError')));
+        }});
+        return new Response(stream,{headers:{'Content-Type':'application/x-ndjson'}});
+      };
+    });
+    const click=selector=>page.locator(selector).first().click();
+    const shot=async name=>{if(process.env.PORTSHUNT_GROUP_PREVIEW)await page.screenshot({path:path.join(process.env.PORTSHUNT_GROUP_PREVIEW,name+'.png')})};
+    const grid='[data-owner=asia]', first='[data-expand=asia]';
+    await page.goto(origin);
+    await page.locator('#sideVersion').filter({hasText:fixture.version}).waitFor();
+    await click('[data-view=system]');
+    assert.equal(await page.locator('.group-top [data-locate-group]').count(),4);
+    assert.equal(await page.locator('.group-top [data-test-group] svg').count(),4);
+    assert.equal(await page.locator('#view-system [role=switch], #systemNetwork, #routeValue').count(),0);
+    assert.ok((await page.locator('.system-panel').boundingBox()).height<90);
+    await click('[data-test-group=asia]');
+    await page.waitForFunction(()=>document.querySelector('#testState').textContent.includes('5 / 6'));
+    assert.equal(await page.locator(grid).count(),0);
+    // 在测速尚未结束时展开，已完成的读数要立刻有颜色。快速反向两次也应正常完成。
+    const times=await page.evaluate(()=>{
+      const head=document.querySelector('[data-expand=asia]');
+      head.click();
+      const duration=()=>document.querySelector('.group-body')?.getAnimations()[0]?.effect.getTiming().duration;
+      const enter=duration();
+      document.querySelector('[data-fold-group=asia]').click();
+      const exit=duration();
+      document.querySelector('[data-expand=asia]').click();
+      return [enter,exit,duration()];
+    });
+    assert.deepEqual(times,[210,160,210]);
+    await click('[data-expand=child]');
+    await click('[data-expand=url]');
+    const colors=()=>page.locator(grid+' .probe').evaluateAll(els=>els.map(el=>{
+      const probe=document.createElement('span');
+      el.parentNode.append(probe);
+      probe.style.color='var(--'+({good:'green',bad:'red',slow:'amber',idle:'muted'})[el.dataset.tone]+')';
+      const ok=getComputedStyle(probe).color===getComputedStyle(el).color;
+      probe.remove();
+      return [el.textContent.trim(),el.dataset.tone,ok,el.disabled];
+    }));
+    const pending=[['299 ms','good'],['300 ms','slow'],['499 ms','slow'],['500 ms','bad'],['超时','bad'],['测速中…','idle']].map(r=>[...r,true,true]);
+    for(const theme of ['light','dark']){
+      await page.emulateMedia({colorScheme:theme});
+      await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme==='light'?'white':'black');
+      await page.waitForTimeout(250);
+      assert.deepEqual(await colors(),pending);
+      assert.equal(await page.locator('[data-owner=child] [data-tone=good]').count(),2);
+      assert.equal(await page.locator('[data-owner=url] [data-tone=good]').count(),0);
+      await shot('groups-'+theme);
+    }
+    await page.evaluate(()=>window.complete());
+    await page.locator('[data-test-group=asia]:enabled').waitFor();
+    assert.equal((await colors())[5][0],'33 ms *');
+    // 点击测试时已经展开，验证增量返回确实直接修改了按钮而非重绘后才变色。
+    await click('[data-test-group=asia]');
+    await page.waitForFunction(()=>document.querySelector('#testState').textContent.includes('5 / 6'));
+    assert.deepEqual(await colors(),pending);
+    await click('#groupTest + .press button, #groupTest:visible');
+    await page.locator('#testState').filter({hasText:'已取消'}).waitFor();
+    assert.equal(await page.locator(grid+' .probe:disabled').count(),0);
+    assert.equal(await page.locator(grid+' .probe svg').count(),1);
+    await page.locator('#groupSearch').fill('北区 1');
+    await click('[data-locate-group="long #组"]');
+    assert.equal(await page.locator('#groupSearch').inputValue(),'');
+    const end=page.locator('.located [data-member="node-419"]');
+    await end.waitFor();
+    assert.ok(await end.evaluate(n=>n.closest('.members').scrollTop>0));
+    await click('[data-locate-group=child]');
+    assert.equal(await page.locator('.located [data-group=child][data-member=asia]').count(),1);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await click(first);
+    assert.equal(await page.locator(grid).count(),0);
+    await click(first);
+    assert.equal(await page.locator(grid).evaluate(el=>el.parentNode.getAnimations().length),0);
+    // 组网址按目标独立，用户手填网址后优先使用该地址，两个同名节点仍按 ID 区分。
+    await click('[data-test-group=url]');
+    await page.waitForFunction(()=>window.request.targets[0]?.group==='url');
+    await page.evaluate(()=>window.complete());
+    await page.locator('#delayUrl:enabled').fill('https://example.org/test');
+    await click('[data-test-group=url]');
+    await page.waitForFunction(()=>window.request.url==='https://example.org/test');
+    assert.deepEqual(await page.evaluate(()=>window.request.targets),ids.map(id=>({id})));
+    await page.evaluate(()=>window.complete());
+    await page.locator('#delayUrl:enabled').waitFor();
+    await click('#resetDelay');
+    assert.equal(await page.locator('#delayUrl').inputValue(),'https://www.gstatic.com/generate_204');
+    state.subscriptions[0].name='超长订阅名称'.repeat(30);
+    await page.evaluate(()=>refresh());
+    for(const width of [740,920,1024,1280,1440]){
+      await page.setViewportSize({width,height:800});
+      const overflow=await page.evaluate(()=>[...document.querySelectorAll('.system-panel,.group-top,.group-actions,#delayTools,.group-body,.system-main,.routing-shortcuts')]
+        .filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.scrollWidth,el.clientWidth]));
+      assert.deepEqual(overflow,[],String(width));
+    }
+    state.nodes=[];state.catalog={source:'',mode:'rule',groups:[]};state.subscriptions=[];
+    await page.evaluate(()=>refresh());
+    assert.equal(await page.isDisabled('#systemSource'),true);
+    assert.equal(await page.locator('.group-top').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('OK · 组内定位、420 个同名与嵌套候选、切换动画、流式着色、取消、网址优先级、五种宽度及空订阅');
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

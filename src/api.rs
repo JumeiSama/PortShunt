@@ -67,6 +67,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
             post(exit_quality::exit).layer(axum::extract::DefaultBodyLimit::max(5 * 1024 * 1024)),
         )
         .route("/api/diagnostics/delay", post(diagnostics::delay))
+        .route("/api/diagnostics/delays", post(diagnostics::delays))
         .route("/api/tun", post(tun))
         .route("/api/rules", post(rule_list))
         .route("/api/advanced", post(advanced_api::handle))

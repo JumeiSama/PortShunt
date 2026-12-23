@@ -249,7 +249,7 @@ const run = async () => {
     await fit('routing','#routingStudio,#routingContent,#routingTools,.rs-body,#routingStudio footer');
     await click('#routingClose');
     await view('subscriptions');
-    assert.equal(await text('[data-sub-action=edit]'),'Edit');
+    assert.equal(await page.locator('[data-sub-action=edit]').first().getAttribute('aria-label'),'Edit');
     assert.match(await text('.subscription-details small[title]'),/Direct$/);
     await click('[data-sub-action=edit]');
     await shown('#renameDialog');

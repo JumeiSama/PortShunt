@@ -10,8 +10,10 @@ $('openLive').addEventListener('click',()=>{
 function syncDashboardDelay() {
   const route=currentRoute;
   $('dashDelay').disabled = !route.node || !!delayRun;
-  $('dashDelay').textContent = delayText(route.node?.id,'测延迟');
-  $('dashDelay').title = delayHint(measured.get(route.node?.id), '使用系统代理页的测速网址');
+  const {key}=routeTarget();
+  $('dashDelay').textContent = delayText(key,'测延迟');
+  $('dashDelay').dataset.tone=delayTone(measured.get(key));
+  $('dashDelay').title = delayHint(measured.get(key), '使用系统代理页的测速网址');
 }
 function renderDashboard(menu,sub,status) {
   const ready = hasSystem(), tun = appState.tun || {}, route = currentRoute;

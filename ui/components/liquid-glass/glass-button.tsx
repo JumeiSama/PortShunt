@@ -17,13 +17,13 @@ export type GlassButtonProps = {
   /** An icon element (e.g. a Hugeicons icon). */
   icon?: ReactNode
   iconPosition?: 'start' | 'end'
-  /** Clear glass: how much tint covers the backdrop (0–1). */
+  /** 兼容旧调用参数，按钮不再使用可变形镜片。 */
   tint?: number
-  /** Hold and drag: the button follows the pointer a little way, stretches along the pull and swings back when let go. Default `true`. */
+  /** 兼容旧调用参数，按钮不再使用可变形镜片。 */
   pull?: boolean
   /** Render the glass on the single child element (e.g. a router `<Link>`) instead of a `<button>`. */
   asChild?: boolean
-  /** `quick`: a label or an icon that changes comes in over 250 ms instead of about 400 (Emil Kowalski's timings). Default: the page's tempo (`setGlassTempo`), else `default`. */
+  /** 兼容旧调用参数，按钮不再使用可变形镜片。 */
   tempo?: GlassTempo
   className?: string
 } & Omit<ComponentProps<typeof Button>, 'children' | 'className' | 'render'>
@@ -35,9 +35,8 @@ const sizes: Record<GlassButtonSize, string> = {
   xl: 'h-16 gap-2.5 px-8 text-lg [&_svg]:size-5',
 }
 
-// The look before the glass draws (first paint, and the permanent look without WebGL2).
+// 使用普通样式绘制底色和字体，控件不依赖 WebGL。
 const fallback: Record<GlassMaterial, string> = {
-  // Text follows the glass's own tone once it draws, so it reads on any backdrop.
   clear:
     'border border-black/10 bg-white/60 text-neutral-900 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900',
   tinted: '',

@@ -243,6 +243,12 @@ pub struct Catalog {
     pub invalid_override: Option<usize>,
     #[serde(skip)]
     options: HashMap<String, Value>,
+    // 前端只要知道哪些组使用相同目标。仅发地址摘要，不把可能含参数的 URL 暴露给状态接口。
+    #[serde(
+        rename = "delayKeys",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
+    delay_keys: std::collections::BTreeMap<String, String>,
 }
 fn group_id(name: &str) -> String {
     format!("group:{name}")
@@ -262,6 +268,9 @@ fn source(n: &ProxyNode) -> &str {
     n.subscription_id.as_deref().unwrap_or("manual")
 }
 impl Catalog {
+    pub(crate) fn delay_url(&self, id: &str) -> Option<&str> {
+        self.options.get(id)?.get("url")?.as_str()
+    }
     pub fn contains(&self, id: &str) -> bool {
         self.exits.contains(id)
     }
@@ -431,6 +440,18 @@ impl Catalog {
             skipped,
             rules: compiled.len(),
             compiled,
+            delay_keys: options
+                .iter()
+                .filter_map(|(id, options)| {
+                    let value = crate::jobs::public_target(options.get("url")?.as_str()?).ok()?;
+                    (value.as_str() != crate::jobs::DEFAULT_TARGET).then(|| {
+                        (
+                            id.clone(),
+                            crate::resources::hash(value.as_str().as_bytes()),
+                        )
+                    })
+                })
+                .collect(),
             options,
         }
     }
@@ -721,6 +742,32 @@ pub(crate) fn validate_edit(state: &AppState, source_id: &str) -> Result<(), Str
 mod tests {
     use super::*;
     use crate::state::Subscription;
+    #[test]
+    fn group_targets_are_stable_private_and_public_only() {
+        // 组地址可能带有个性化参数。页面只需要知道两个组能否合并探测，
+        // 无效地址与默认地址都回退到全局目标，不能阻止其他组测试。
+        let raw = r#"proxies: [{name: A, type: http, server: localhost, port: 9000}]
+proxy-groups:
+  - {name: One, type: url-test, proxies: [A], url: 'https://example.org/a?private=redact'}
+  - {name: Two, type: fallback, proxies: [A], url: 'https://example.org/a?private=redact'}
+  - {name: Local, type: url-test, proxies: [A], url: 'http://127.0.0.1/'}
+  - {name: Default, type: url-test, proxies: [A], url: 'https://www.gstatic.com/generate_204'}
+"#;
+        let nodes = crate::parser::parse_import(raw, Some("feed".into())).unwrap();
+        let mut state = AppState {
+            nodes,
+            ..Default::default()
+        };
+        state.subscriptions.push(serde_json::from_value(json!({
+            "id":"feed","name":"Test","url":"","nodeIds":[],"profile":Profile::parse(raw,&state.nodes)
+        })).unwrap());
+        let menu = Catalog::new(&state);
+        assert_eq!(menu.delay_keys.len(), 2);
+        assert_eq!(menu.delay_keys["group:One"], menu.delay_keys["group:Two"]);
+        assert_eq!(menu.delay_keys, Catalog::new(&state).delay_keys);
+        assert!(!serde_json::to_string(&menu).unwrap().contains("redact"));
+    }
+
     #[test]
     fn extensions_remain_skippable_but_new_invalid_targets_are_rejected() {
         let raw = "proxies: [{name: A, type: http, server: localhost, port: 9000}]\nrules: ['VENDOR,feature,A','MATCH,DIRECT']";

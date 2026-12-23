@@ -496,3 +496,18 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
 .network-option .flip > span { display:flex; }
 .network-option #tunBadge { padding:0; font:inherit; font-size:12px; font-weight:400; background:none; }
 .network-option .switch-tile + .switch-tile { border:0; }
+
+/* 所有页面、对话框共用操作按钮的圆角和焦点。低优先级的默认值让窗口控制键、
+   表格和专用组件仍按自己的形状布局；图标只负责绘制，操作交给外层按钮。 */
+:where(button:not([data-window])) { border-radius:var(--radius-sm); }
+button svg { pointer-events:none; }
+.link-button,.copy-address,.star,.icon-action,.probe,.rail > [data-goto] { border-radius:999px; }
+:where(.link-button,.copy-address,.star,.icon-action,.probe):enabled:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.link-button:enabled:hover,.copy-address:enabled:hover { background-color:var(--primary-soft); }
+#dashDelay[data-tone=good] + .press .glass-primary { --button-fill:#067253; }
+#dashDelay[data-tone=slow] + .press .glass-primary { --button-fill:#945200; }
+#dashDelay[data-tone=bad] + .press .glass-primary { --button-fill:#b62641; }
+.subscription-actions .icon-action { background:var(--surface-soft); border:0; }
+.subscription-actions .danger:enabled { color:var(--red); }
+.subscription-actions .icon-action:enabled:hover { background:var(--primary-soft); }
+.subscription-actions .danger:enabled:hover { background:color-mix(in srgb,var(--red) 12%,var(--surface)); }

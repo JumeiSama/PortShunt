@@ -5,8 +5,6 @@ import { useLayoutEffect, useRef } from 'react'
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { ReactNode } from 'react'
 
-
-
 export type GlassTabOption<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; 'aria-label'?: string }
 
 export type GlassTabsProps<T extends string> = {
@@ -19,7 +17,7 @@ export type GlassTabsProps<T extends string> = {
   /** Submits the selected value under this name with the form around it. */
   name?: string
   size?: 'sm' | 'md' | 'lg'
-  /** Classes of the selected (resting) pill; its background colour is the lens colour. */
+  /** 平移底片的样式，跟随选项的实际宽度。 */
   highlightClassName?: string
   className?: string
 }
