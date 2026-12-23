@@ -96,6 +96,28 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       await page.evaluate(()=>setScope('all'));
       assert.equal(await page.locator('#favoritesOnly svg').count(),1);
       assert.equal(await page.getAttribute('#favoritesOnly','aria-pressed'),'false');
+      // 分组标题的跨列数也要随隐藏列变化，否则 WebKit 为不存在的列留白。
+      // 大订阅使用表内滚动，不能让整个窗口滚走操作栏或遮住最后一行。
+      state.nodes.push(...Array.from({length:230},(_,i)=>({...second,id:'extra-'+i,
+        name:'Long name '.repeat(10)+i,enabled:false,localPort:0,subscriptionId:'personal'})));
+      await page.evaluate(()=>{document.documentElement.style.setProperty('--ui-size','14px');return refresh()});
+      await page.click('[data-fold=personal]');
+      for (const width of [1280,920,1051,1191,1440]) {
+        await page.setViewportSize({width,height:840});
+        await page.waitForFunction(()=>document.querySelector('.node-group [colspan]').colSpan===
+          [...document.querySelectorAll('#portsTable th')].filter(el=>el.offsetWidth).length-1);
+        const [height,overflow,name,end]=await page.evaluate(()=>{
+          const box=document.querySelector('.grouped-table');
+          box.scrollTop=box.scrollHeight;
+          const result=[box.clientHeight,box.scrollWidth-box.clientWidth,
+            document.querySelector('[data-node=extra-229] .node-name').clientWidth,
+            document.querySelector('#nodeRows tr:last-child').getBoundingClientRect().bottom-box.getBoundingClientRect().bottom];
+          box.scrollTop=0;
+          return result;
+        });
+        assert.ok(height>480 && overflow<=1 && name>=85 && Math.abs(end)<=1,
+          JSON.stringify({language,width,height,overflow,name,end}));
+      }
       assert.deepEqual(errors,[]);
       await page.close();
     }

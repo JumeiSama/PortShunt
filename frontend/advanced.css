@@ -139,3 +139,23 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
   background:var(--surface);color:var(--ink);
 }
 #portsTable .fix-exit {display:block;padding:4px 0}
+
+/* 仅「全部节点」把可用空间交给节点列表。工具栏换行、顶部警告和 Windows
+   标题栏都会占据真实高度，不再固定预扣 345 px。极矮窗口仍允许页面滚动。 */
+@media(min-width:821px) {
+  .main-area:has(#view-nodes.active .grouped-table) {display:flex;flex-direction:column;height:100vh}
+  .windows .main-area:has(#view-nodes.active .grouped-table) {height:calc(100vh - 42px)}
+  .main-area:has(#view-nodes.active .grouped-table)>:not(#view-nodes) {flex:none}
+  #view-nodes.active:has(.grouped-table),#view-nodes .panel:has(.grouped-table) {
+    display:flex;flex-direction:column;flex:1 1 auto;min-height:min-content;margin-bottom:0
+  }
+  #view-nodes .panel:has(.grouped-table)>:not(.table-wrap) {flex:none}
+  #view-nodes .grouped-table {flex:1 1 240px;min-height:240px;max-height:none}
+}
+#view-nodes .grouped-table #portsTable {min-width:0}
+#view-nodes .grouped-table .node-group-toggle strong {max-width:45vw}
+#view-nodes .grouped-table #portsTable .node-name {max-width:100%}
+@media (min-width:1051px) {
+  .grouped-table #portsTable th:nth-child(5) {width:16%}
+  .grouped-table #portsTable th:nth-child(7) {width:clamp(144px,18%,186px)}
+}

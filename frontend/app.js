@@ -240,6 +240,13 @@ $("nodeSource").onchange=()=>renderNodes();
 const sourceExpansion = new Map(), searchExpansion = new Map();
 let expansion = sourceExpansion, lastFilter = "", nodeGroups = new Map();
 let shownNodes = [];
+// 表格隐藏列时同步扣减分组标题跨列数。否则 WebKit 仍会在右侧为两列
+// 预留空白，节点名只剩一两个字。宽度切换只改表头，避免重建数百行。
+const portBreakpoints=[matchMedia('(max-width:1190px)'),matchMedia('(max-width:1050px)')];
+const sourceSpan=()=>7-portBreakpoints.filter(query=>query.matches).length;
+for(const query of portBreakpoints)query.addEventListener('change',()=>{
+  for(const cell of $('nodeRows').querySelectorAll('.node-group td[colspan]'))cell.colSpan=sourceSpan();
+});
 function groupedRows(sources, matches, criteria) {
   if (lastFilter !== criteria) {
     searchExpansion.clear();
@@ -261,7 +268,7 @@ function groupedRows(sources, matches, criteria) {
     group.open = expansion.get(key) ?? (Boolean(criteria) || nodeGroups.size===1);
     const id = escapeHtml(key), title = escapeHtml(name), enabled = nodes.filter(n=>n.enabled).length;
     sections.push(`<tr class="node-group"><td><input type="checkbox" data-pick-group="${id}" aria-label="勾选 ${title} 的 ${nodes.length} 个节点" title="勾选本组符合筛选的 ${nodes.length} 个节点"></td>
-      <td colspan="7"><button class="node-group-toggle" data-fold="${id}" aria-expanded="${group.open}">
+      <td colspan="${sourceSpan()}"><button class="node-group-toggle" data-fold="${id}" aria-expanded="${group.open}">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
         <strong title="${title}">${title}</strong><span class="group-size">${nodes.length} 个节点</span>
         <span class="group-picked"></span><span>已启用 ${enabled}</span></button></td></tr>`);
