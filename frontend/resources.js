@@ -4,11 +4,21 @@ const postData=(path,body)=>api(path,{method:'POST',body});
 const monitor=(scope,action,id)=>postData('/monitor',{scope,action,id});
 const geoLabels={GEOIP:'IP 所属国家和地区',GEOSITE:'域名分类','IP-ASN':'自治系统编号'};
 // 文件从系统选择器传入。不给远程配置开放按路径读取用户磁盘的能力。
+attachHint($('routeHelp'),()=>$('routeHint').textContent);
+attachHint($('openGroupIcons'));
+const localFiles=$('localFiles');
+$('openLocalFiles').onclick=()=>{
+  $('localStatus').replaceChildren();
+  localFiles.showModal();
+};
+$('closeLocalFiles').onclick=()=>localFiles.close();
+localFiles.oncancel=e=>{if($('localLoad').disabled)e.preventDefault();};
+localFiles.onclose=()=>{$('localYaml').value=$('localAssets').value='';};
 $('localLoad').onclick=async()=>{
-  const main=$('localYaml').files[0];if(!main)return notify('请先选择主配置');
+  const main=$('localYaml').files[0];if(!main){$('localStatus').textContent='请先选择主配置';$('localYaml').focus();return;}
   const button=$('localLoad');
-  const finish=subscriptionProgress($('importStatus'), '正在导入配置及附件');
-  button.disabled=$('addSubscription').disabled=true;
+  const finish=subscriptionProgress($('localStatus'), '正在导入配置及附件');
+  button.disabled=$('closeLocalFiles').disabled=$('localYaml').disabled=$('localAssets').disabled=$('addSubscription').disabled=true;
   try{
     const files=Object.create(null);
     for(const file of $('localAssets').files){
@@ -18,8 +28,9 @@ $('localLoad').onclick=async()=>{
     const result=await postData('/subscriptions/local',{name:$('subscriptionName').value.trim()||main.name,text:await main.text(),files});
     $('localYaml').value=$('localAssets').value=$('subscriptionName').value='';
     finish(`已导入 ${result.imported} 个节点`);
+    localFiles.close();
     await refresh();notify(geoHint(result) || `已导入 ${result.imported} 个节点`);
-  }catch(e){finish(e.message,true);notify(e.message)}finally{button.disabled=$('addSubscription').disabled=false}
+  }catch(e){finish(e.message,true)}finally{button.disabled=$('closeLocalFiles').disabled=$('localYaml').disabled=$('localAssets').disabled=$('addSubscription').disabled=false}
 };
 // 两个面板都保留在订阅页，来回查看资源不丢失尚未提交的订阅链接或文件。
 const subscriptionTabs = $('subscriptionTabs').querySelectorAll('button');
@@ -124,11 +135,54 @@ async function loadRules(){
     imported=(result.rules||[]).map((text,i)=>({text,index:i+1}));rulePage=0;drawRules()}
   catch(e){$('importedCount').textContent=e.message}
 }
+// 只接受能无歧义转换的订阅行。复合条件、进程和外部规则集仍由订阅解释，
+// 防止丢弃条件后把原本局部的直连或拒绝错误应用到所有固定端口。
+function portableRule(text) {
+  const [type,value,target,flag,...extra]=text.split(',').map(v=>v.trim());
+  const kind=new Map([['DOMAIN','domain'],['DOMAIN-SUFFIX','suffix'],['DOMAIN-KEYWORD','keyword'],
+    ['IP-CIDR','cidr'],['IP-CIDR6','cidr'],['GEOIP','geoip'],['GEOSITE','geosite'],
+    ['IP-ASN','asn'],['DST-PORT','port'],['NETWORK','network']]).get(type.toUpperCase());
+  if(!kind || !value || !target || extra.length || (flag!==undefined && !(kind==='cidr' && flag==='no-resolve')))return;
+  if(kind==='port' && !/^\d+$/.test(value))return;
+  const known=new Map([['DIRECT','direct'],['REJECT','reject'],['REJECT-DROP','drop'],['PROXY','proxy']]);
+  const action=known.get(target) || (appState.catalog.groups.some(g=>g.name===target)?'proxy':null);
+  if(!action)return;
+  return {kind,value:kind==='network'?value.toLowerCase():value,action};
+}
+$('importedRules').onclick=event=>{
+  const button=event.target.closest('[data-copy-rule]');
+  if(!button || savingRules)return;
+  const row=imported[Number(button.dataset.copyRule)-1];
+  const rule=row && portableRule(row.text);
+  if(!rule)return;
+  switchRuleScope(true);
+  if(ruleDraft.length>=128)return notify('最多添加 128 条规则');
+  ruleDraft.push(rule);
+  markDirty();
+  renderRules();
+  $('ruleNotice').textContent=rule.action==='proxy'?'已加入草稿，代理将使用端口绑定节点':'已加入端口草稿，请核对后保存';
+  const field=$('ruleRows').lastElementChild.querySelector('input');
+  field.focus();
+  field.scrollIntoView({block:'center'});
+};
 function drawRules(){
-  const search=$('filterRules').value.toLowerCase();const rows=imported.filter(r=>r.text.toLowerCase().includes(search));
+  // “ai”恰好是 DOMAIN 中的两个字母。类型只按前缀检索，内容和策略
+  // 仍支持子串；复合规则的内嵌类型也遵守这一约定。整行粘贴照常检索。
+  const search=$('filterRules').value.trim().toLowerCase();
+  const rows=imported.filter(({text})=>{
+    const line=text.toLowerCase();
+    if (!search || search.includes(',')) return line.includes(search);
+    const comma=line.indexOf(',');
+    if (comma<0) return line.includes(search);
+    if (line.slice(0,comma).startsWith(search)) return true;
+    const content=line.slice(comma+1);
+    return /^(and|or|not|sub-rule),/.test(line)
+      ? content.replace(/\(([a-z][a-z0-9-]*),/g,(_,type)=>type.startsWith(search)?'('+type+',':'(').includes(search)
+      : content.includes(search);
+  });
   const pages=Math.max(1,Math.ceil(rows.length/40));
   $('importedCount').textContent=`匹配 ${rows.length} / ${imported.length} 条 · 已导入 ${appState.catalog?.rules||0} 条`;
-  $('importedRules').innerHTML=rows.slice(rulePage*40,rulePage*40+40).map(r=>`<div class="asset"><small>${r.index}</small><div>${escapeHtml(r.text)}</div></div>`).join('')||'<div class="empty-state">暂无匹配规则</div>';
+  $('importedRules').innerHTML=rows.slice(rulePage*40,rulePage*40+40).map(r=>`<div class="asset"><small>${r.index}</small><div>${escapeHtml(r.text)}</div>${portableRule(r.text)?`<button class="link-button" data-copy-rule="${r.index}">加入端口规则</button>`:''}</div>`).join('')||'<div class="empty-state">暂无匹配规则</div>';
   $('prevRules').disabled=rulePage===0;$('nextRules').disabled=rulePage+1>=pages;$('rulePage').textContent=`${rulePage+1} / ${pages}`;
 }
 $('filterRules').oninput=()=>{rulePage=0;drawRules()};

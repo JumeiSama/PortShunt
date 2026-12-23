@@ -48,3 +48,14 @@
 @media(max-width:780px) {
   .health-row,#healthSummary {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* 头尾按内容决定高度。列表吸收高度差，打开说明时依旧能看见尾部操作和完整末行。 */
+#healthDialog[open] {max-height:94vh;overflow:auto}
+#healthDialog :is(header,footer) {flex:none;padding-block:12px}
+#healthBody {min-height:120px;flex:1 1 auto;padding-bottom:10px}
+#healthDialog footer {overflow:visible;max-height:none}
+#healthDialog footer .health-flex {gap:8px}
+#healthHelp {padding:5px 12px 10px;margin-top:8px;max-height:21vh;overflow:auto;border-radius:12px;background:var(--surface-soft)}
+#healthMessage {overflow-wrap:anywhere;max-height:13vh;overflow:auto;padding-bottom:2px}
+#healthDialog .button {min-height:34px;height:auto;padding-block:6px}
+#healthDialog .health-row:last-child {padding-bottom:6px}

@@ -309,7 +309,9 @@ pub async fn test(context: &AppContext) -> Result<Vec<Value>, String> {
             // 质量记录必须归入本次实测的实际出口，失效链路不产生误导性的失败样本。
             let exit = crate::advanced::port_exit(&state, target);
             // 首连成功但无法复用时保留诊断信息，不让它拉高平均值、抖动或触发误切换。
-            if first.is_some() || error.is_some() {
+            // 固定端口可以按目标直连或拒绝。此时端口读数仍然有效，却不能断言
+            // 请求经过某一节点，避免把本地直连的速度或策略拒绝写入节点选优历史。
+            if state.port_rules.is_empty() && (first.is_some() || error.is_some()) {
                 context
                     .store
                     .quality

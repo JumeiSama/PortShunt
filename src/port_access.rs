@@ -19,8 +19,8 @@ use std::{
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 enum Lan {
-    #[default]
     Inherit,
+    #[default]
     Local,
     Allow,
 }
@@ -50,6 +50,8 @@ pub(crate) struct Policy {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Form {
+    // 新策略未提交访问范围时收窄为回环。旧策略记录始终显式保存原值。
+    #[serde(default)]
     lan: Lan,
     networks: Vec<String>,
     username: String,
@@ -392,4 +394,14 @@ impl crate::core::CoreManager {
         }
         Ok(registry.list())
     }
+}
+
+#[test]
+fn omitted_lan_is_local_and_explicit_inheritance_is_preserved() {
+    let mut raw = json!({"networks":[],"username":"","password":"","requireAuth":false,
+        "limitMiB":0,"warning":80,"cycle":"month"});
+    let form: Form = serde_json::from_value(raw.clone()).unwrap();
+    assert!(form.lan == Lan::Local);
+    raw["lan"] = json!("inherit");
+    assert!(serde_json::from_value::<Form>(raw).unwrap().lan == Lan::Inherit);
 }

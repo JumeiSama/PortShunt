@@ -511,3 +511,105 @@ button svg { pointer-events:none; }
 .subscription-actions .danger:enabled { color:var(--red); }
 .subscription-actions .icon-action:enabled:hover { background:var(--primary-soft); }
 .subscription-actions .danger:enabled:hover { background:color-mix(in srgb,var(--red) 12%,var(--surface)); }
+
+/* 将说明浮在内容上方，避免搜索展开或本地化后把操作按钮挤到窗外。 */
+#actionHint {
+  position:fixed;z-index:100;pointer-events:none;max-width:min(310px,90vw);
+  padding:7px 11px;border:1px solid var(--line);border-radius:11px;
+  background:var(--surface);color:var(--ink);box-shadow:0 4px 16px #07173524;
+  white-space:normal;line-height:1.5;font-size:13px;overflow-wrap:anywhere;
+}
+@media(prefers-reduced-motion:no-preference){
+  #actionHint {animation:hint-enter .14s ease-out}
+  @keyframes hint-enter {from{transform:translateX(-5px);opacity:0}}
+}
+.quick-dialog {
+  color:var(--ink);background:var(--surface);border:1px solid var(--line);
+  border-radius:20px;padding:20px;width:min(400px,94vw);box-shadow:0 22px 68px #050e2330;
+}
+.quick-dialog::backdrop {background:#050e234f}
+.quick-dialog header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.quick-dialog h2 {font-size:17px;margin:0}
+.quick-dialog header button,#closeGroupSearch {font-size:20px;border:0;background:var(--surface-soft);color:var(--muted)}
+#commandsDialog #systemCommands {display:flex;margin:10px 0 0;gap:8px}
+#systemCommands small {width:100%;font-variant-numeric:tabular-nums}
+#systemCommands .link-button {flex:1;background:var(--surface-soft);border-radius:12px;font-size:13px}
+.system-grid .system-panel #systemSource {max-width:100%}
+.system-grid .routing-shortcuts {margin-right:clamp(0px,8vw,105px)}
+#routingPath:not([hidden]) {flex-basis:100%;overflow-wrap:anywhere}
+.probe-bar #delayTools {flex-wrap:wrap;align-items:center}
+.group-filters,#groupSearchBox {display:flex;align-items:center;gap:5px;min-width:0}
+.group-filters .icon-action {border:0;background:var(--surface-soft);color:var(--muted)}
+.group-filters .icon-action:is(:hover,[aria-pressed=true]) {background:var(--primary-soft);color:var(--primary)}
+#sortDelay[aria-pressed=false] .direction {display:none}
+#sortDelay[aria-pressed=false] svg path:first-child {transform:translateX(2px) scaleX(1.2)}
+#importedRules .asset button {flex:none;white-space:nowrap}
+#importedRules .asset > div {overflow-wrap:anywhere;min-width:0}
+#sortDelay[aria-pressed=true] svg {stroke-width:2.35}
+#hideTimeout[aria-pressed=false] .strike {display:none}
+#hideTimeout[aria-pressed=true] .strike {stroke-width:2.6}
+#delayTools #groupSearch {width:clamp(140px,18vw,265px);height:34px;border-radius:12px}
+#delayTools #testState {white-space:normal;overflow-wrap:anywhere}
+#delayTools #testState:empty {display:none}
+@media(max-width:1040px){.system-grid .routing-shortcuts {margin-right:0}}
+
+#rulesForm .button-row {flex-wrap:wrap;align-items:center;justify-content:flex-end;flex-shrink:0}
+#rulesForm .panel-foot {height:auto;min-height:70px;padding-block:12px;gap:12px}
+#ruleNotice {flex:1;overflow-wrap:anywhere}
+#ruleTitle {font-size:16px}
+#rulesForm .empty-state {padding:34px 12px}
+#ruleRows .rule-row {min-width:0}
+@media(max-width:1020px) {
+  #rulesForm .panel-heading {flex-wrap:wrap;gap:12px}
+  #rulesForm .button-row {max-width:100%;justify-content:flex-start}
+}
+
+#subscriptionList .subscription-form {padding-bottom:22px}
+#subscriptionList .button-row {flex-shrink:0;align-items:center}
+.route-caption {display:flex;align-items:center;gap:4px}
+.subscription-form .route-caption label {width:auto}
+#routeHelp {width:22px;height:22px;margin:-2px 0;padding:0;color:var(--muted);border:none}
+#routeHelp:hover {color:var(--primary)}
+#localFiles {width:min(490px,92vw)}
+#localFiles p {color:var(--muted);font-size:13px;margin:12px 0}
+#localFiles label {display:grid;gap:6px;font-weight:600;margin-block:16px}
+#localFiles input {width:100%;min-width:0;padding:10px;border-radius:10px;background:var(--surface-soft);font-size:13px;font-weight:400}
+#localFiles footer {display:flex;justify-content:flex-end}
+#localStatus {margin:0 0 12px;padding:0;overflow-wrap:anywhere}
+#overviewFlag {width:1em;height:1em;font-size:clamp(22px,2.25vw,30px)}
+
+/* 图标跟随字号，路由摘要和成员使用小一档的图形。只重置图标自身的描边和
+   变换，避免旧版展开箭头的旋转样式影响组图标。 */
+.group-glyph, .exit-flag.group-flag {
+  display:inline-grid; place-items:center; width:1.62em; height:1.62em;
+  vertical-align:middle; margin-inline-end:.48em; flex:none; color:var(--primary);
+}
+.group-summary small .group-glyph,.member .group-glyph,.exit-flag.group-flag {width:1.34em;height:1.34em}
+.group-glyph[class] svg {
+  width:89%; height:89%; stroke:currentColor; fill:none; stroke-linejoin:round;
+  stroke-linecap:round; stroke-width:1.95; transform:none;
+}
+.group-glyph:is(.variant-B,.variant-C) {color:var(--hue)}
+.group-glyph.variant-B svg {fill:var(--light);fill-opacity:.5}
+.group-glyph.solid svg {stroke:none;fill:currentColor;fill-opacity:1}
+.group-glyph.variant-C {background:color-mix(in srgb,var(--hue) 12%,transparent);border-radius:30%}
+.group-glyph.variant-C svg {width:70%;height:70%;stroke-width:2.15}
+:root:is([data-theme=black],[data-theme=pure-black]) .group-glyph.variant-B {color:color-mix(in srgb,var(--hue) 78%,white)}
+:root:is([data-theme=black],[data-theme=pure-black]) .group-glyph.variant-C {color:var(--light);background:color-mix(in srgb,var(--hue) 25%,transparent)}
+.glyph-caption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#groupIcons {width:min(490px,94vw);max-height:92vh;overflow:auto}
+#groupIcons label {display:block;font-size:13px;margin:14px 0 6px;color:var(--muted)}
+#iconScope {width:100%;height:36px;color:var(--ink);background:var(--surface-soft);border-radius:10px;border:1px solid var(--line);padding-inline:10px}
+#iconStyles {display:grid;gap:8px;margin:14px 0}
+#iconStyles button {
+  display:flex;align-items:center;gap:10px;padding:14px;font-size:14px;
+  border:1px solid var(--line);color:var(--ink);border-radius:14px;background:var(--surface);text-align:left;
+}
+#iconStyles button:hover {background:var(--surface-soft)}
+#iconStyles button[aria-pressed=true] {border-color:var(--primary);background:var(--primary-soft)}
+#iconStyles strong {text-align:center;line-height:24px;width:24px;border-radius:50%;color:var(--muted);background:var(--surface-soft)}
+#iconStyles [aria-pressed=true] strong {background:var(--primary);color:white}
+.glyph-sample {margin-inline-start:auto;display:flex;gap:9px}
+.glyph-sample .group-glyph {margin:0;font-size:15px}
+#groupIcons footer {display:flex;align-items:center;justify-content:space-between;font-size:13px;min-height:30px;color:var(--muted)}
+@media (max-width:500px) {#iconStyles button {flex-wrap:wrap}.glyph-sample{width:100%;justify-content:space-evenly}}

@@ -2,14 +2,14 @@
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
-#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Hash)]
 #[serde(rename_all = "camelCase")]
 pub struct Rule {
     pub kind: Kind,
     pub value: String,
     pub action: Action,
 }
-#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Domain,
@@ -23,7 +23,7 @@ pub enum Kind {
     Port,
     Network,
 }
-#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Action {
     Direct,
@@ -34,7 +34,19 @@ pub enum Action {
     Proxy,
 }
 
-/// 自定义规则只编入系统入口。固定端口走独立内核，永远不经过这份规则表。
+/// 固定端口内核收到的是本机转发器的连接，无法可靠地按源应用匹配。
+/// 它也没有系统订阅的代理组。拒绝这些歧义输入，不静默改成直连或其它出口。
+pub fn compile_ports(rules: &[Rule], bound: &str) -> Result<Vec<String>, String> {
+    if rules
+        .iter()
+        .any(|r| matches!(r.action, Action::Group { .. }) || r.kind == Kind::Process)
+    {
+        return Err("端口规则不支持进程名或系统代理组".into());
+    }
+    compile(rules, bound)
+}
+
+/// 系统与端口复用格式校验器。调用方分别提供当前入口的默认出口。
 pub fn compile(rules: &[Rule], default: &str) -> Result<Vec<String>, String> {
     compile_for(rules, default, None)
 }
@@ -147,6 +159,25 @@ pub fn compile_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fixed_rules_reject_system_groups_and_invalid_fields() {
+        let rule = Rule {
+            kind: Kind::Domain,
+            value: "test.example".into(),
+            action: Action::Group {
+                source: "primary".into(),
+                id: "group:1".into(),
+            },
+        };
+        assert!(compile_ports(&[rule], "ps-20001").is_err());
+        let malformed = Rule {
+            kind: Kind::Port,
+            value: "443,DIRECT".into(),
+            action: Action::Proxy,
+        };
+        assert!(compile_ports(&[malformed], "ps-20001").is_err());
+    }
+
     #[test]
     fn validates_input_and_preserves_route_precedence() {
         let mut rule = Rule {

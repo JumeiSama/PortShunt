@@ -288,6 +288,8 @@ function ruleChoices(r){
 function createDraft(kind){
   const choice=ruleChoices(detail).find(([key])=>key===kind);
   if(!choice)return;
+  if(savingRules)return;
+  switchRuleScope(false);
   const [,value]=choice;
   let index=ruleDraft.findIndex(rule=>rule.kind===kind&&rule.value===value);
   if(index<0){

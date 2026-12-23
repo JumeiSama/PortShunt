@@ -62,7 +62,7 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     assert.equal(await page.locator('#view-system [role=switch], #systemNetwork, #routeValue').count(),0);
     assert.ok((await page.locator('.system-panel').boundingBox()).height<90);
     await click('[data-test-group=asia]');
-    await page.waitForFunction(()=>document.querySelector('#testState').textContent.includes('5 / 6'));
+    await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1 && measured.size===6);
     assert.equal(await page.locator(grid).count(),0);
     // 在测速尚未结束时展开，已完成的读数要立刻有颜色。快速反向两次也应正常完成。
     const times=await page.evaluate(()=>{
@@ -101,12 +101,25 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     assert.equal((await colors())[5][0],'33 ms *');
     // 点击测试时已经展开，验证增量返回确实直接修改了按钮而非重绘后才变色。
     await click('[data-test-group=asia]');
-    await page.waitForFunction(()=>document.querySelector('#testState').textContent.includes('5 / 6'));
+    await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1 && measured.size===6);
     assert.deepEqual(await colors(),pending);
     await click('#groupTest + .press button, #groupTest:visible');
     await page.locator('#testState').filter({hasText:'已取消'}).waitFor();
     assert.equal(await page.locator(grid+' .probe:disabled').count(),0);
     assert.equal(await page.locator(grid+' .probe svg').count(),1);
+    assert.equal(await page.locator('.routing-shortcuts button').count(),4);
+    await page.hover('#openChain');
+    assert.equal(await page.locator('#actionHint').innerText(),'代理链');
+    await click('#hideTimeout');
+    assert.equal(await page.locator(grid+' .probe').count(),5);
+    assert.equal(await page.locator(grid+' .probe:has-text("500 ms")').count(),1);
+    await click('#sortDelay');
+    assert.equal(await page.getAttribute('#sortDelay','aria-pressed'),'true');
+    await click('#openGroupSearch');
+    await page.locator('#groupSearch').fill('北区 1');
+    await page.locator('#groupSearch').press('Escape');
+    assert.equal(await page.isVisible('#groupSearch'),false);
+    await click('#openGroupSearch');
     await page.locator('#groupSearch').fill('北区 1');
     await click('[data-locate-group="long #组"]');
     assert.equal(await page.locator('#groupSearch').inputValue(),'');

@@ -161,6 +161,10 @@ fn launch_local(ctx: &AppContext, id: &str) -> Result<Pending, String> {
 }
 
 async fn echo(listener: &TcpListener, chain: bool, value: &str) {
+    echo_host(listener, chain, value, "health.invalid").await;
+}
+
+async fn echo_host(listener: &TcpListener, chain: bool, value: &str, host: &str) {
     let (mut peer, _) = listener.accept().await.unwrap();
     if chain {
         assert!(headers(&mut peer).await.starts_with("CONNECT 127.0.0.1:1 "));
@@ -171,7 +175,7 @@ async fn echo(listener: &TcpListener, chain: bool, value: &str) {
     assert!(
         headers(&mut peer)
             .await
-            .starts_with("CONNECT health.invalid:80 ")
+            .starts_with(&format!("CONNECT {host}:80 "))
     );
     peer.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
         .await
@@ -461,4 +465,82 @@ async fn real_core_confirmed_connections_and_rebind_keep_the_original_chain() {
     .await
     .expect("真实连接切换与批量断开回环测试超时");
     sampler.abort();
+}
+
+// 仅回环服务。通过真实转发器、真实内核和两个不同上游，核实运行中保存
+// 规则后的流量方向；只检查生成的 JSON 无法发现内核对嵌套规则的解释差异。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fixed_rules_live_reload_preserves_each_exit() {
+    let f = Fixture::new().await;
+    f.select(false);
+    let direct = listener().await;
+    let target = format!("http://127.0.0.1:{}/test", number(&direct));
+    let rules: Vec<crate::routing::Rule> = serde_json::from_value(json!([
+      {"kind":"domain","value":"health.invalid","action":"proxy"},
+      {"kind":"suffix","value":"invalid","action":"reject"},
+      {"kind":"cidr","value":"127.0.0.0/8","action":"direct"}
+    ]))
+    .unwrap();
+    let old = f.ctx.cores.fixed_binding("owner").unwrap();
+    // 使用真实保存处理器，以覆盖旧草稿冲突和事务校验。无效更改不能更换监听标签。
+    let save = |previous, rules| {
+        crate::api::save_port_rules(
+            axum::extract::State(f.ctx.clone()),
+            axum::Json(crate::api::PortRuleChange { previous, rules }),
+        )
+    };
+    let invalid = serde_json::from_value(json!([
+        {"kind":"process","value":"app","action":"direct"}
+    ]))
+    .unwrap();
+    assert!(save(vec![], invalid).await.is_err());
+    assert_eq!(f.ctx.cores.fixed_binding("owner").unwrap(), old);
+    assert!(save(vec![], rules.clone()).await.is_ok());
+    assert!(save(vec![], vec![]).await.is_err());
+    assert_eq!(f.ctx.store.snapshot().port_rules, rules);
+    assert_ne!(f.ctx.cores.fixed_binding("owner").unwrap(), old);
+    let client = exit::diagnostic_client(Some(f.owner_port)).unwrap();
+    let second = exit::diagnostic_client(Some(f.other_port)).unwrap();
+    tokio::time::timeout(Duration::from_secs(12), async {
+        for (c, peer) in [(&client, &f.primary), (&second, &f.other)] {
+            let (result, ()) = tokio::join!(
+                c.get("http://health.invalid/test").send(),
+                echo(peer, false, "192.0.2.5")
+            );
+            assert_eq!(result.unwrap().text().await.unwrap(), "192.0.2.5");
+        }
+        // 未命中时分别收到各自上游的响应。使用精确域名和保留域，避免真实 DNS。
+        for (c, peer) in [(&client, &f.primary), (&second, &f.other)] {
+            let (result, ()) = tokio::join!(
+                c.get("http://other.example/test").send(),
+                echo_host(peer, false, "unmatched", "other.example")
+            );
+            assert_eq!(result.unwrap().text().await.unwrap(), "unmatched");
+        }
+        let denied = client.get("http://blocked.invalid/test").send().await;
+        assert!(!denied.is_ok_and(|r| r.status().is_success()));
+        let (result, ()) = tokio::join!(client.get(&target).send(), async {
+            let (mut stream, _) = direct.accept().await.unwrap();
+            assert!(headers(&mut stream).await.starts_with("GET /test "));
+            stream
+                .write_all(b"HTTP/1.1 204 OK\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        });
+        assert_eq!(result.unwrap().status(), 204);
+    })
+    .await
+    .unwrap();
+    assert!(save(rules, vec![]).await.is_ok());
+    assert!(f.ctx.store.snapshot().port_rules.is_empty());
+    // 清空规则后，先前被拒绝的目标也应回到绑定出口。
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (result, ()) = tokio::join!(
+            client.get("http://blocked.invalid/test").send(),
+            echo_host(&f.primary, false, "restored", "blocked.invalid")
+        );
+        assert_eq!(result.unwrap().text().await.unwrap(), "restored");
+    })
+    .await
+    .unwrap();
 }

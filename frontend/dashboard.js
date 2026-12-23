@@ -15,6 +15,16 @@ function syncDashboardDelay() {
   $('dashDelay').dataset.tone=delayTone(measured.get(key));
   $('dashDelay').title = delayHint(measured.get(key), '使用系统代理页的测速网址');
 }
+// 国旗单独绘制，避免某些系统缺少区域表情时将它渲染成方框。
+// 匹配地区码时要求完整分词，不能让 network 一类普通单词误触发。
+const flagCode=code=>code==='TW'?'CN':code;
+function dashboardTitle(title,isNode) {
+  const taiwan=isNode && /🇹🇼|台[湾灣]|臺[湾灣]|台北|臺北|高雄|(?:^|[^a-z])(?:tw(?:n)?|taiwan|taipei)(?=$|[^a-z])/i.test(title);
+  const flag=$('overviewFlag');
+  flag.hidden=!taiwan;
+  flag.dataset.code=taiwan?flagCode('TW'):'';
+  $('systemOverview').textContent=taiwan?(title.replace(/🇹🇼|🇨🇳/gu,'').trim() || '台湾'):title;
+}
 function renderDashboard(menu,sub,status) {
   const ready = hasSystem(), tun = appState.tun || {}, route = currentRoute;
   const warning = status.message || tun.warning || (ready && appState.coreHealth?.warning) || status.pending;
@@ -23,7 +33,7 @@ function renderDashboard(menu,sub,status) {
   $('outState').title = warning || '';
   // 节点名称来自订阅，即使与“连接失败”等界面词完全重名也不可翻译。
   $('systemOverview').translate = !route.node;
-  $('systemOverview').textContent = menu.mode === 'direct' ? '直接连接' : route.names.at(-1) || '未选择节点';
+  dashboardTitle(menu.mode==='direct'?'直接连接':route.names.at(-1)||'未选择节点',!!route.node && menu.mode!=='direct');
   $('systemOverview').title = route.text;
   syncDashboardDelay();
   for(const button of $('dashModes').children) {
@@ -171,7 +181,7 @@ function showOnlineExit(reports,rating) {
   const country=/^[A-Z]{2}$/.test(primary.country||'')?primary.country:'';
   const turn=country && country!==previousCountry;
   previousCountry=country;
-  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${country}" aria-hidden="true"></span>`:'';
+  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${flagCode(country)}" aria-hidden="true"></span>`:'';
   const region=country?`<span class="exit-region" translate="no" data-code="${country}">${escapeHtml(regionName(country))}</span>`:'';
   $('exitResult').innerHTML=`<div class="quality-summary ${tone}">
     <div class="quality-mark" style="--quality:${rated?rating.value*100/maximum:0}%"><strong>${rated?rating.value:'—'}</strong><small>/${maximum}</small></div>

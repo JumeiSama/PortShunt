@@ -169,6 +169,10 @@ pub struct AppState {
     // 与节点、模板独立存放。换绑端口或临时移除后不能意外放宽局域网权限。
     #[serde(default)]
     pub port_policies: std::collections::BTreeMap<u16, crate::port_access::Policy>,
+    // 与系统的 settings.rules 和订阅覆写分开持久化。旧配置、旧备份升级后
+    // 仍只走原绑定，普通偏好提交也无法意外打开端口直连。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub port_rules: Vec<crate::routing::Rule>,
     // 备注归本地端口所有，切换上游不搬动浏览器身份。失效记录只存展示信息，
     // 不保留可被路由选中的旧凭据，防止刷新后误连已经撤销的节点。
     #[serde(default)]

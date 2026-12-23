@@ -865,7 +865,7 @@ impl Import<'_> {
     }
 }
 
-// 只给系统内核安装规则集。内核的工作目录是一次性的，缓存和固定端口不能被它改写。
+// 仅系统入口携带订阅来源，固定端口只安装所需地理库，不能加载系统订阅的规则集。
 pub fn configure(
     state: &AppState,
     source: &str,
@@ -881,7 +881,9 @@ pub fn configure(
         Ok(())
     };
     let mut dependencies = HashSet::new();
-    if let Some(sub) = state.subscriptions.iter().find(|s| s.id == source) {
+    if !source.is_empty()
+        && let Some(sub) = state.subscriptions.iter().find(|s| s.id == source)
+    {
         for a in sub.profile.assets.iter().filter(|a| a.category == "rule") {
             dependencies.extend(a.dependencies.iter().map(String::as_str));
             let file = format!("rule-{}.{}", a.sha, a.format);

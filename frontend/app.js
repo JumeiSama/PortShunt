@@ -175,9 +175,17 @@ $("showLan").onclick = () => {
   $("lanRow").focus({preventScroll:true});
 };
 function addressFor(node, host = "127.0.0.1") { return node.localPort ? `${host}:${node.localPort}` : "未分配"; }
+// 部分节点允许自动切到别的订阅。用当前出口的到期时间解释实测失败，
+// 不凭日期跳过网络请求，也不把一条仍能收到 204 的线路误判为失效。
+function expiredExit(node) {
+  const selected = appState.advanced?.ports?.[node.id]?.selected;
+  const exit = selected ? appState.nodes.find(n=>n.id===selected) : node;
+  const expiry = appState.subscriptions.find(s=>s.id===exit?.subscriptionId)?.quota?.expire;
+  return expiry>0 && Date.now()>=expiry*1000;
+}
 function delayLabel(node) {
   if (node.delayMs == null) return "未测试";
-  if (node.delayMs < 0) return "连接失败";
+  if (node.delayMs < 0) return expiredExit(node) ? "订阅已到期" : "连接失败";
   // 旧版只保存首轮值，没法证明连接复用。主读数与首页、托盘采用相同口径。
   return node.firstDelayMs == null ? "仅首连" : node.delayMs + " ms";
 }
@@ -188,7 +196,7 @@ function fixedStatus(node) {
   const h=appState.portsHealth, event=h?.events?.[node.localPort];
   const fault=h?.local;
   const status=node.needsImport?'需重新导入':fault?'等待恢复':!node.listening?'未监听':
-    event && !event.ok && event.age<60?'拨号失败':event?.ok && event.age<60?'拨号成功':'监听中';
+    event && !event.ok && event.age<60?'拨号失败':event?.ok && event.age<60?(node.delayMs<0?'已建立连接':'拨号成功'):'监听中';
   const detail=[node.needsImport?'旧记录缺少代理参数，请刷新订阅或重新导入':fault,
     event && (event.time+' · '+(event.ok?'最近拨号成功':'最近拨号失败')),
     event?.ok && event.failure && ('上次失败 '+event.failure)].filter(Boolean).join(' · ');
@@ -200,6 +208,9 @@ const favoriteIcon = $("favoritesOnly").querySelector("svg").outerHTML;
 function portDelay(node) {
   const ms = node.delayMs;
   const value = escapeHtml(delayLabel(node));
+  if (ms < 0 && node.enabled && expiredExit(node)) {
+    return `<td class="delay-bad">${value}<button class="link-button fix-exit" data-manage="${Number(node.localPort)}" title="保留端口并选择其他上游">更换节点</button></td>`;
+  }
   if (ms == null || ms < 0) return `<td class="${ms < 0 ? "delay-bad" : "muted"}">${value}</td>`;
   // 成功收到 204 只表示可达。慢速的成功值也要有提示，不能把数秒的延迟染成绿色。
   const tone = "delay-" + delayTone({delay:ms});
@@ -580,7 +591,7 @@ function renderSubscriptions() {
   const markup = appState.subscriptions.map((subscription) => {
     const count = appState.nodes.filter((node) => node.subscriptionId === subscription.id).length;
     const url = escapeHtml(subscription.host || "本地订阅");
-    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url}${subscription.local ? "" : " · " + subscriptionRouteLabel(subscription)}</small><small>更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions">${subscriptionActions(subscription.id)}</div>${quotaCard(subscription)}</article>`;
+    return `<article class="subscription-card">${qrSubscriptionIcon(subscription)}<div class="subscription-details"><b>${escapeHtml(subscription.name)} <span class="node-meta">· ${count} 个节点</span></b><small title="${url}">${url} · 更新于 ${formatDate(subscription.updatedAt,true)} · ${subscription.groupCount || 0} 个代理组${subscription.rollbackHold?' · 已回滚，自动更新已暂停':subscription.localFile?' · 已修改本地文件':''}</small>${geoHint(subscription) ? `<small class="delay-bad">${escapeHtml(geoHint(subscription))}</small>` : ""}</div><div class="subscription-actions">${subscriptionActions(subscription.id)}</div>${quotaCard(subscription)}</article>`;
   }).join("");
   if (markup !== lastSubscriptionMarkup) {
     target.innerHTML = markup;
@@ -647,11 +658,10 @@ function syncPortsSwitch() {
     (missing && missing+' 个旧节点缺少代理参数，请刷新订阅或重新导入');
   $("portsAlert").hidden=!alert;
   $("portsAlertText").textContent=alert || '';
-  $("portHealthSummary").hidden=!on || !h;
-  $("portHealthSummary").textContent=on && h ? [
-    h.local || (h.checkedSeconds==null?'等待本地握手':'本地抽检 '+h.checkedSeconds+' 秒前'),
-    h.fresh?'流量读数正常':'等待流量读数', h.lastRecovery
-  ].filter(Boolean).join(' · '):'';
+  // 正常采样在后台继续进行，异常和最近恢复信息仍有独立的显示位置。
+  const recovery=on && h && [h.local!==warning && h.local, !h.fresh && "等待流量读数",h.lastRecovery].filter(Boolean).join(" · ");
+  $("portHealthSummary").hidden=!recovery;
+  $("portHealthSummary").textContent=recovery || "";
   $("serviceBadge").textContent = portsBusy ? '切换中…' : warning ? '需检查' : on ? `已开启 · ${count} 个` : '已关闭';
 }
 function renderState() {
@@ -755,8 +765,13 @@ $("testButton").addEventListener("click", async (event) => {
     const failed = result.results.filter((item) => !item.success).length;
     const firstFailure = result.results.find((item) => !item.success);
     const summary = `连接测试完成，成功 ${result.results.length - failed} 个，失败 ${failed} 个`;
-    notify(firstFailure?.error ? `${summary}。${firstFailure.error}` : summary);
     await refresh();
+    const expired=result.results.filter(item=>{
+      const node=appState.nodes.find(n=>n.id===item.id);
+      return !item.success && node && node.delayMs<0 && expiredExit(node);
+    }).length;
+    const detail=expired ? `${expired} 个出口的订阅已到期，请刷新订阅或更换节点` : firstFailure?.error;
+    notify(detail ? `${summary}。${detail}` : summary);
   } catch (error) { notify(error.message); }
   finally { button.disabled = false; syncDashboardSwitches(); }
 });
@@ -768,7 +783,7 @@ $("addSubscription").addEventListener("click", async (event) => {
   const name = $("subscriptionName").value.trim();
   const downloadRoute = $("subscriptionRoute").value;
   const finish = subscriptionProgress($("importStatus"), `正在下载并导入订阅 · ${subscriptionRouteLabel({downloadRoute})}`);
-  button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("subscriptionRoute").disabled = $("localLoad").disabled = true;
+  button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("subscriptionRoute").disabled = $("openLocalFiles").disabled = $("localLoad").disabled = true;
   button.textContent = "导入中…";
   try {
     const result = await api("/subscriptions/add", { method: "POST", body: { name, url, downloadRoute } });
@@ -783,7 +798,7 @@ $("addSubscription").addEventListener("click", async (event) => {
     finish(error.message, true);
     notify(error.message);
   } finally {
-    button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("subscriptionRoute").disabled = $("localLoad").disabled = false;
+    button.disabled = $("subscriptionName").disabled = $("subscriptionUrl").disabled = $("subscriptionRoute").disabled = $("openLocalFiles").disabled = $("localLoad").disabled = false;
     button.textContent = "导入订阅";
   }
 });

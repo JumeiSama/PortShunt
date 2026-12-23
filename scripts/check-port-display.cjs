@@ -55,14 +55,23 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
           await document.fonts.ready;
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const issues = [];
-          const rect = selector => document.querySelector(selector).getBoundingClientRect();
+          const rect = selector => {
+            const source = document.querySelector(selector);
+            // 玻璃分段和主按钮挂载后，原生源控件隐藏，量取实际可点击的同级控件。
+            return (source.getBoundingClientRect().width ? source : source.nextElementSibling || source).getBoundingClientRect();
+          };
           const start = selector => rect(selector).left + parseFloat(getComputedStyle(document.querySelector(selector)).paddingLeft);
           const row = '[data-node=personal-0] ';
           const align = (name,values) => {
             if (Math.max(...values)-Math.min(...values)>1) issues.push([name,...values]);
           };
           // 比较文字起点和首行中心，避免仅凭截图判断中英文字体、DPI 和按钮默认边距。
-          align('panel',[rect('#searchNodes').left,start('#portHealthSummary'),rect('#portSummary').left,rect('#nodesCount').left]);
+          align('panel',[rect('#nodeTabs').left,rect('#portSummary').left,rect('#nodesCount').left]);
+          if (innerWidth>=1280 && size<=14 && document.documentElement.lang!=='en') {
+            const centers=['#nodeTabs','#searchNodes','#favoritesOnly','#disableSelected','#testButton','#nodeSource'].map(s=>rect(s).top+rect(s).height/2);
+            align('toolbar',centers);
+          }
+          if(document.querySelector('#portHealthSummary').getBoundingClientRect().height>0) issues.push('unexpected polling summary');
           align('node',[start('#portsTable th:nth-child(3)'),...['.node-name','.node-meta','.manage-port'].map(key=>rect(row+key).left)]);
           align('address',[start('#portsTable th:nth-child(7)'),rect(row+'.copy-address').left]);
           align('delay',[start('#portsTable th:last-child'),start(row+'.port-delay')]);

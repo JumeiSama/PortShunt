@@ -54,21 +54,21 @@
             <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
             仪表盘
           </button>
-          <button class="nav-item" data-view="nodes">
-            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
-            多端口代理<span id="nodeCountNav" class="nav-count" title="已选节点">0</span>
-          </button>
           <button class="nav-item" data-view="system">
             <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
             系统代理
           </button>
+          <button class="nav-item" data-view="nodes">
+            <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.25"/><rect x="16" y="16" width="5" height="5" rx="1.25"/><path d="M9 12h3.5m3.5-6.5h-2a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
+            端口代理<span id="nodeCountNav" class="nav-count" title="已选节点">0</span>
+          </button>
           <button class="nav-item" data-view="routing">
             <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg>
-            系统规则<span class="nav-count" id="ruleCount" title="自定义规则" hidden></span>
+            规则<span class="nav-count" id="ruleCount" title="自定义规则" hidden></span>
           </button>
           <button class="nav-item" data-view="subscriptions">
             <svg class="nav-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="18.5" r="1.5"/><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4a15.5 15.5 0 0 1 15.5 15.5"/></svg>
-            订阅管理<span id="subscriptionCountNav" class="nav-count" title="订阅数量">0</span>
+            订阅<span id="subscriptionCountNav" class="nav-count" title="订阅数量">0</span>
           </button>
           <span class="nav-group" aria-hidden="true">监控</span>
           <button class="nav-item" data-view="connections">
@@ -137,7 +137,7 @@
           <section class="route-console" aria-label="网络入口">
             <section class="tile outlet">
               <div class="tile-head"><h2>系统出口</h2><span id="outState" class="state-pill"></span></div>
-              <button class="outlet-name" data-goto="system" title="打开系统代理，切换线路"><strong id="systemOverview">未选择节点</strong><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
+              <button class="outlet-name" data-goto="system" title="打开系统代理，切换线路"><span class="exit-flag" id="overviewFlag" aria-hidden="true" hidden></span><strong id="systemOverview">未选择节点</strong><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
               <div class="out-buttons"><button class="icon-action" id="dashLocate" aria-label="定位当前节点" title="定位当前节点"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button><button class="link-button" id="dashDelay">测延迟</button></div>
               <button class="link-button rule-shortcut" data-goto="routing">系统规则 <span id="dashRules"></span></button>
             </section>
@@ -151,14 +151,14 @@
               <div id="networkControls">
                 <div class="network-pair">
                   <div class="network-option">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="6" rx="1.5"/><path d="M12 9v4M5 17v-4h14v4"/><rect x="2" y="17" width="6" height="4" rx="1"/><rect x="16" y="17" width="6" height="4" rx="1"/></svg>
-                    <div>局域网代理<small id="lanBadge"></small></div>
-                    <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" aria-label="局域网代理" title="共享当前系统线路，与系统代理使用同一端口"><i></i></button>
-                  </div>
-                  <div class="network-option">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM12 11v4"/><circle cx="12" cy="10" r="1"/></svg>
                     <div>虚拟网卡 TUN<small id="tunBadge"></small></div>
                     <button class="switch-tile" id="dashTun" role="switch" aria-label="虚拟网卡 TUN" aria-checked="false" disabled><i></i></button>
+                  </div>
+                  <div class="network-option">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="6" rx="1.5"/><path d="M12 9v4M5 17v-4h14v4"/><rect x="2" y="17" width="6" height="4" rx="1"/><rect x="16" y="17" width="6" height="4" rx="1"/></svg>
+                    <div>局域网代理<small id="lanBadge"></small></div>
+                    <button class="switch-tile lan-switch" id="dashLan" role="switch" aria-checked="false" aria-label="局域网代理" title="共享当前系统线路，与系统代理使用同一端口"><i></i></button>
                   </div>
                 </div>
                 <div class="lan-address">
@@ -253,22 +253,21 @@
           <section class="panel system-panel" aria-label="系统线路">
             <div class="system-main">
               <select id="systemSource" aria-label="系统代理来源"></select>
-              <button class="icon-action" data-goto="routing" title="系统规则" aria-label="系统规则"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a6 6 0 0 1 6-6h9m-4-3 4 3-4 3M5 12h6a6 6 0 0 1 6 6v2m-3-3 3 3 3-3"/></svg></button>
             </div>
             <div class="route-picker"><label for="routeChoice" id="routeLabel">全局出口</label><select id="routeChoice"></select></div>
             <div class="routing-shortcuts">
-              <button class="icon-action" id="openComposite" title="自定义配置" aria-label="自定义配置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg></button>
-              <button class="icon-action" id="openChain" title="代理链" aria-label="代理链"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg></button>
-              <button class="icon-action" id="previewEffective" title="生效配置" aria-label="生效配置" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-              <span id="routingPath"></span>
+              <button class="icon-action" id="openComposite" aria-haspopup="dialog" aria-label="自定义配置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg></button>
+              <button class="icon-action" id="openChain" aria-haspopup="dialog" aria-label="代理链"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-3-2 2-2a4 4 0 1 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/></svg></button>
+              <button class="icon-action" id="previewEffective" aria-haspopup="dialog" aria-label="生效配置" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+              <button class="icon-action" id="openCommands" aria-label="复制代理命令" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="8" height="4.5" rx="1.6"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 12h6M9 16h4"/></svg></button>
             </div>
-            <small id="lastRecovery" hidden></small><div class="env-row" id="systemCommands" hidden></div><p id="systemHint" role="status"></p>
+            <span id="routingPath"></span>
+            <small id="lastRecovery" hidden></small><p id="systemHint" role="status"></p>
           </section>
         </div>
         <div class="probe-bar">
         <div class="group-head">
           <h2>代理组 <span id="groupCount"></span></h2>
-          <input class="search-input" id="groupSearch" type="search" placeholder="搜索代理组或节点" aria-label="搜索代理组或节点">
           <button class="button button-primary button-small" id="groupTest">全部测速</button>
         </div>
         <div class="action-strip" id="delayTools">
@@ -276,7 +275,15 @@
           <input type="url" id="delayUrl" maxlength="2048" spellcheck="false" autocomplete="off" list="delayUrls" aria-label="自定义测速网址">
           <datalist id="delayUrls"><option value="https://www.gstatic.com/generate_204"><option value="https://www.apple.com/library/test/success.html"><option value="https://www.cloudflare.com/cdn-cgi/trace"></datalist>
           <button id="resetDelay" class="icon-action" title="恢复默认" aria-label="恢复默认"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
-          <label><input type="checkbox" id="sortDelay"> 按延迟排序</label>
+          <div class="group-filters">
+            <button type="button" class="icon-action" id="sortDelay" aria-label="按延迟排序" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10M4 11h7M4 17h4"/><path class="direction" d="M18 4v16m-4-4 4 4 4-4"/></svg></button>
+            <button type="button" class="icon-action" id="hideTimeout" aria-label="隐藏超时节点" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path class="strike" d="M3 3l18 18"/></svg></button>
+            <button type="button" class="icon-action" id="openGroupSearch" aria-label="搜索代理组或节点" aria-expanded="false" aria-controls="groupSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg></button>
+            <div id="groupSearchBox" hidden>
+              <input class="search-input" id="groupSearch" type="search" placeholder="搜索代理组或节点" aria-label="搜索代理组或节点">
+              <button type="button" class="icon-action" id="closeGroupSearch" aria-label="关闭搜索">×</button>
+            </div>
+          </div>
           <span id="testState" role="status"></span>
         </div>
         </div>
@@ -291,13 +298,14 @@
         </div>
         <section class="panel">
           <div class="port-head"><div class="segments" id="nodeTabs" aria-label="节点范围"><button data-scope="selected" aria-pressed="true">已选节点</button><button data-scope="all" aria-pressed="false">全部节点</button></div>
+            <input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…">
+            <div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div>
             <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
           <details id="importDetails" hidden><summary>＋ 粘贴分享链接或 Clash 配置</summary>
           <div class="import-area"><label for="importLinks">粘贴节点链接</label><textarea id="importLinks" rows="4" placeholder="支持 Clash YAML、VMess、VLESS、Shadowsocks、Trojan、Hysteria2 链接"></textarea><div class="import-actions"><span>导入后进入全部节点，选中后才分配端口。</span><button type="button" class="button button-small" data-read-qr>识别二维码</button><button id="importButton" class="button button-primary">导入节点</button></div></div>
           </details>
-          <div class="toolbar"><input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…"><div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div></div>
           <p id="portHealthSummary" class="muted" hidden></p>
           <div id="lostPorts" hidden></div>
           <div id="portTools" class="port-tools">
@@ -306,7 +314,8 @@
             <button class="button button-small" id="openPortTemplates">端口模板</button>
             <button class="button button-small" id="openPortPolicies" aria-haspopup="dialog"><span>端口策略</span><b id="policyCount" hidden></b></button>
             <button class="button button-small" id="scanPorts" title="仅经运行中的固定端口查询 IPv4 和 IPv6">检测重复 IP</button>
-            <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
+            <select id="portNotation" aria-label="TXT 地址写法" title="TXT 地址写法"><option value="txt">IP:端口</option><option value="http">http://</option><option value="socks5">socks5://</option></select>
+            <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
           </div>
           <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点。粘贴分享链接或添加订阅开始使用。</div></div>
@@ -322,18 +331,29 @@
         </div>
         <div id="subscriptionList">
           <section class="panel">
-            <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div><button type="button" class="button button-small" data-read-qr>识别二维码</button></div>
-            <details class="local-files"><summary>导入本地配置及附件</summary><p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p><div class="file-row"><label>主配置 <input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label><label>集合附件 <input type="file" id="localAssets" multiple></label><button class="button" id="localLoad">导入文件</button></div></details>
+            <div class="panel-heading compact"><div><h2>添加订阅</h2><p>支持 Clash YAML、v2ray 明文与 Base64，自动识别格式。</p></div>
+              <div class="button-row">
+                <button type="button" id="openLocalFiles" class="icon-action" aria-label="导入本地配置及附件" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7M12 10v9m-4-4 4 4 4-4M3 20h18"/></svg></button>
+                <button type="button" class="button button-small" data-read-qr>识别二维码</button>
+              </div>
+            </div>
             <div class="subscription-form">
               <label>订阅名称<input id="subscriptionName" maxlength="80" placeholder="选填，可稍后改名"></label>
               <label class="grow">订阅链接<input id="subscriptionUrl" type="url" placeholder="https://example.com/subscribe?token=…"></label>
-              <label class="setting-field">下载路线<select id="subscriptionRoute" aria-describedby="routeHint"></select></label>
+              <div class="setting-field">
+                <div class="route-caption"><label for="subscriptionRoute">下载路线</label>
+                  <button class="icon-action" id="routeHelp" type="button" aria-label="下载路线说明" aria-describedby="routeHint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1-2 2.3M12 17h.01"/></svg></button>
+                </div>
+                <select id="subscriptionRoute" aria-describedby="routeHint"></select>
+              </div>
               <button id="addSubscription" class="button button-primary">导入订阅</button>
             </div>
-            <p class="route-hint" id="routeHint"></p>
+            <span id="routeHint" hidden></span>
             <div class="subscription-status" id="importStatus" role="status"></div>
           </section>
-          <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div></div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
+          <section class="panel subscriptions-panel"><div class="panel-heading compact"><div><h2>我的订阅</h2><p>刷新会保留节点的启用状态和本地端口。</p></div>
+            <button class="icon-action" id="openGroupIcons" aria-label="代理组图标" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c2 0 2.7-1.8 1.5-3.2-1.2-1.5-.4-3.1 1.2-3.1H17A4 4 0 0 0 21 11c0-4.8-4.6-8-9-8Z"/><circle cx="7.5" cy="10.5" r=".8"/><circle cx="11.5" cy="7.5" r=".8"/><circle cx="16" cy="9.5" r=".8"/></svg></button>
+          </div><div id="subscriptionCards" class="subscription-list"></div><div id="emptySubscriptions" class="empty-state">尚未添加订阅。</div></section>
         </div>
         <!-- 资源与订阅共用同一个导航入口。没有外部集合时，仍可检查内联配置和管理本机地理库。 -->
         <div id="subscriptionTools" hidden>
@@ -362,13 +382,23 @@
 
       <section class="view" id="view-routing">
 
+        <div class="page-heading">
+          <div class="segments" id="ruleScopes" role="group" aria-label="规则范围">
+            <button type="button" id="systemRuleTab" aria-pressed="true">系统代理 / TUN</button>
+            <button type="button" id="portRuleTab" aria-pressed="false">端口代理</button>
+          </div>
+        </div>
         <form id="rulesForm" class="panel rules">
-          <div class="panel-heading compact"><div><h2>自定义规则</h2><p>丢弃会静默拦截连接。指定代理组的规则仅在对应订阅下生效。</p></div><button type="button" class="button" id="addRule">＋ 添加规则</button></div>
+          <div class="panel-heading compact"><div><h2 id="ruleTitle">自定义规则</h2><p id="ruleHelp">丢弃会静默拦截连接。指定代理组的规则仅在对应订阅下生效。</p></div>
+            <div class="button-row"><button type="button" class="button button-small" id="copyPortRules" disabled>应用到端口代理</button>
+            <button type="button" class="button" id="addRule">＋ 添加规则</button></div></div>
           <div id="ruleRows"></div>
-          <div class="panel-foot"><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
+          <div class="panel-foot"><button id="resetRuleDraft" type="button" class="link-button" hidden>重新载入</button><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
         </form>
+        <div id="systemRulePanels">
         <details class="panel extra"><summary>当前订阅的规则覆写</summary><p>每行一条，按自定义规则、覆写、订阅原始规则的顺序匹配。刷新订阅会保留覆写。</p><textarea id="overrides" rows="5" placeholder="DOMAIN-SUFFIX,example.org,DIRECT&#10;GEOSITE,category-ads-all,REJECT" aria-label="订阅规则覆写"></textarea><button id="saveOverrides" class="button">保存覆写</button><span id="overrideStatus" role="status"></span></details>
         <section class="panel assets" style="margin-top:22px"><div class="panel-heading compact"><div><h2 id="importedTitle">当前订阅的原始规则</h2><p id="importedCount"></p><button type="button" class="link-button" id="editCompositeRules" hidden>编辑配置规则</button></div><input class="search-input" type="search" id="filterRules" placeholder="搜索类型、匹配内容或策略…" aria-label="搜索订阅规则"></div><div id="importedRules"></div><div class="panel-foot"><button type="button" id="prevRules" class="icon-action" title="上一页" aria-label="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><span id="rulePage"></span><button type="button" id="nextRules" class="icon-action" title="下一页" aria-label="下一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></section>
+        </div>
       </section>
 
       <section class="view" id="view-connections">
@@ -656,7 +686,7 @@
     </div>
     <footer>
       <div class="health-flex">
-        <label for="healthInterval">全部监听端口的 IP 变化监控</label>
+        <label for="healthInterval">IP 变化监控</label>
         <select id="healthInterval">
           <option value="0">关闭</option><option value="15">每 15 分钟</option>
           <option value="30">每 30 分钟</option><option value="60">每小时</option><option value="180">每 3 小时</option>
@@ -665,9 +695,9 @@
         <button class="link-button danger" id="healthClear">清空健康记录</button>
       </div>
       <div id="healthHelp" hidden>
-        <p>监控开启后，仅经监听端口访问 icanhazip 或 ident.me。首次成功建立基线，后续按 IPv4 和 IPv6 分别提醒。IP 和变化仅保留在本次运行的内存中，最长 24 小时。</p>
-        <p>手动检测还会访问 IPQuery 和 gstatic。地区与 ASN 只关联同一 IP，重复仅比较同轮检测。节点统计基于近 24 小时默认网址的测速，抖动取相邻成功样本的延迟差绝对值均值。</p>
-        <p>脱敏报告不含地址、节点名、应用名、访问域名或凭据。仅在本机复制，不会自动发送。</p>
+        <p>监控通过各监听端口访问 icanhazip 或 ident.me。IP 和变化记录仅在本次运行中保留，最长 24 小时。</p>
+        <p>手动检测还会访问 IPQuery 和 gstatic。重复 IP 只比较本轮结果。</p>
+        <p>脱敏报告仅复制到本机剪贴板。</p>
       </div>
       <p id="healthMessage" role="status"></p>
     </footer>
@@ -682,7 +712,7 @@
           <section>
             <h3>局域网访问</h3>
             <label class="setting-field">允许的设备<select id="policyLan">
-              <option value="inherit">跟随全局开关</option><option value="local">仅本机</option><option value="allow">仅允许列表中的设备</option>
+              <option value="local" selected>仅本机</option><option value="inherit">跟随全局开关</option><option value="allow">仅允许列表中的设备</option>
             </select></label>
             <label id="policyNetworksRow" class="setting-field" hidden>IPv4 地址或网段<textarea id="policyNetworks" rows="3" maxlength="2048" spellcheck="false" placeholder="192.168.1.12&#10;192.168.10.0/24"></textarea></label>
             <label id="policyAuthRow"><input id="policyAuth" type="checkbox"><span>要求局域网用户认证</span></label>
@@ -746,6 +776,26 @@
     <h2 id="routingQuestion"></h2>
     <div class="button-row"><button class="button" id="routingKeep">取消</button><button class="button danger" id="routingDiscard"></button></div>
   </dialog>
+  <span id="actionHint" role="tooltip" hidden></span>
+  <dialog class="quick-dialog" id="groupIcons" aria-labelledby="iconTitle">
+    <header><h2 id="iconTitle">代理组图标</h2><button class="icon-action" id="closeGroupIcons" aria-label="关闭">×</button></header>
+    <label for="iconScope">应用范围</label>
+    <select id="iconScope"></select>
+    <div id="iconStyles" role="group" aria-labelledby="iconTitle"></div>
+    <footer><span id="iconStatus" role="status"></span><button class="link-button" id="inheritIcons">跟随默认样式</button></footer>
+  </dialog>
+  <dialog class="quick-dialog" id="localFiles" aria-labelledby="localTitle">
+    <header><h2 id="localTitle">导入本地配置及附件</h2><button type="button" class="icon-action" id="closeLocalFiles" aria-label="关闭">×</button></header>
+    <p>选择主配置文件。如果引用了本地集合，一并选入文件名与配置相同的附件。</p>
+    <label>主配置<input type="file" id="localYaml" accept=".yml,.yaml,.txt,.json"></label>
+    <label>集合附件<input type="file" id="localAssets" multiple></label>
+    <div class="subscription-status" id="localStatus" role="status"></div>
+    <footer><button class="button button-primary" id="localLoad">导入文件</button></footer>
+  </dialog>
+  <dialog class="quick-dialog" id="commandsDialog" aria-labelledby="commandsTitle">
+    <header><h2 id="commandsTitle">复制代理命令</h2><button type="button" class="icon-action" aria-label="关闭" id="closeCommands">×</button></header>
+    <div class="env-row" id="systemCommands"></div>
+  </dialog>
   <dialog id="portTemplates" aria-labelledby="templateTitle">
     <div id="templateFrame">
       <header><h2 id="templateTitle">端口模板</h2>
@@ -756,7 +806,7 @@
         <input id="templateName" maxlength="64" required autocomplete="off" placeholder="新模板名称">
         <button class="button button-small" id="templateSave">保存当前组合</button>
       </form>
-      <p class="pt-help">保存所有已选端口，不受筛选和勾选影响。模板不复制代理凭据。</p>
+      <p class="pt-help">保存全部端口和线路，方便以后切换。模板不复制代理凭据。</p>
       <div class="pt-divider"></div>
       <div class="pt-tools">
         <label for="templateChoice">应用预览</label>
@@ -778,6 +828,7 @@
       </div>
       <footer>
         <span role="status" aria-live="polite" id="templateStatus"></span>
+        <button class="button button-small button-primary" id="templateSelectPorts" hidden>选择节点</button>
         <button class="button button-small" id="templateApply">确认应用</button>
         <button class="button button-small button-primary" id="templateStart">应用并启动</button>
       </footer>
@@ -814,6 +865,8 @@
   <script src="/qr.js" defer></script>
   <script src="/import-link.js" defer></script>
   <script src="/shortcuts.js" defer></script>
+  <script src="/group-symbols.js" defer></script>
+  <script src="/group-icons.js" defer></script>
   <script src="/system.js" defer></script>
   <script src="/resources.js" defer></script>
   <script src="/monitor.js" defer></script>

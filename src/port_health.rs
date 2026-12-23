@@ -76,6 +76,7 @@ fn now() -> i64 {
 // 请求发出前与完成后仍逐跳比对身份和实际配置。指纹与凭据均不序列化。
 fn route_stamp(state: &AppState, owner: &ProxyNode) -> Option<u64> {
     let mut fingerprint = DefaultHasher::new();
+    state.port_rules.hash(&mut fingerprint);
     for node in advanced::port_path(state, owner).ok()? {
         node.id.hash(&mut fingerprint);
         node.proxy.hash(&mut fingerprint);
@@ -315,7 +316,11 @@ impl Batch {
                 continue;
             };
             let exit = advanced::port_exit(&self.snapshot, owner);
-            if let Some(delay) = observation.delay {
+            // 与手动测速一致。分流后的实际出口由规则决定，保留端口 IP 观察，
+            // 但不把直连或主动拒绝的结果错误归到绑定节点。
+            if state.port_rules.is_empty()
+                && let Some(delay) = observation.delay
+            {
                 quality.record(&exit.id, delay.ok());
             }
             health.collect(

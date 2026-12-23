@@ -119,3 +119,17 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
 
 #upstreamAlert{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 15px;border-radius:12px;border:1px solid color-mix(in srgb,#d28923 45%,var(--line));background:color-mix(in srgb,#d28923 9%,var(--surface));color:var(--ink)}
 #upstreamAlert span{flex:1;min-width:210px}
+
+/* 在常规桌面宽度留出可伸缩搜索栏。空间不足时让操作组自然换行，
+   不裁掉清除选择、折叠来源和全部节点页的额外动作。 */
+#view-nodes .port-head {justify-content:flex-start;gap:10px;align-items:center}
+#view-nodes #searchNodes {flex:1 1 150px;min-width:132px;max-width:none;width:auto}
+#view-nodes .toolbar-actions {gap:6px;align-items:center;flex-wrap:wrap}
+#view-nodes .node-sources {min-width:0;max-width:100%;margin-left:auto;display:flex;align-items:center;gap:7px}
+#view-nodes #nodeSource {max-width:clamp(106px,12vw,188px);height:35px;padding-inline:9px}
+#view-nodes .toolbar-actions .button {padding-inline:10px}
+#portTools :is(#portFormat,#portNotation) {
+  height:34px;border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:12px;
+  background:var(--surface);color:var(--ink);
+}
+#portsTable .fix-exit {display:block;padding:4px 0}

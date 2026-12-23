@@ -93,7 +93,7 @@ function renderSystemProxy() {
   for(const group of menu.groups)labels.set(group.id,group.name);
   const describe=id=>labels.get(id)||'未选择';
   const runtime=hasSystem()&&liveGroups.source===menu.source?liveGroups:{};
-  const sorted=$('sortDelay').checked;
+  const sorted=isEnabled('sortDelay'), hideTimeout=isEnabled('hideTimeout');
   const route = group => resolveRoute(group,groups,runtime,describe);
   // 内部选择器仍负责全局模式、用户规则和没有 MATCH 的订阅。将它移至紧凑控件，
   // 保留旧选择和未归组节点；只有裸节点订阅才需要显示整张可选节点列表。
@@ -127,10 +127,11 @@ function renderSystemProxy() {
   $('groupTest').disabled = !delayRun && (direct || !menu.groups.length);
   $('delayUrl').disabled = $('resetDelay').disabled = !!delayRun;
   if(menu.source!==previousSource){expanded.clear();previousSource=menu.source;$('groupSearch').value='';}
-  $('groupCount').textContent=direct?0:visible.length;
+  if (direct || !visible.length) $('groupCount').textContent=0;
   const query=$('groupSearch').value.trim().toLowerCase();
   $('groupTest').textContent = delayRun ? '取消测速' : query ? '测试匹配节点' : '全部测速';
-  const key=JSON.stringify([runtime.groups,sorted,menu,[...labels],query,[...expanded],systemBusy,resultVersion]);
+  const variant=groupIcons.style(menu.source);
+  const key=JSON.stringify([variant,runtime.groups,sorted,hideTimeout,menu,[...labels],query,[...expanded],systemBusy,resultVersion]);
   if(key===renderedGroups)return;
   renderedGroups=key;
   // 只绘制展开组，几百个节点被多个分组引用时仍然可以轻量浏览。
@@ -141,7 +142,7 @@ function renderSystemProxy() {
   }
   // 测速、内核轮询和选择节点都会刷新列表。按订阅、筛选条件和组 ID 保存组内位置，
   // 避免重绘后跳回数百个节点的开头，切换订阅则从第一项开始。
-  const scope = JSON.stringify([menu.source,query,sorted]);
+  const scope = JSON.stringify([menu.source,query,sorted,hideTimeout]);
   const focus=list.contains(document.activeElement) ? document.activeElement.dataset : null;
   const owner=focus?.measure && document.activeElement.closest('.members')?.dataset.owner;
   const offsets = new Map();
@@ -149,15 +150,24 @@ function renderSystemProxy() {
     for (const grid of list.querySelectorAll('.members')) offsets.set(grid.dataset.owner,grid.scrollTop);
   }
   list.dataset.scope=scope;
+  let shown=0;
   list.innerHTML=visible.map(group=>{
     const title = group===root ? '全部节点' : group.name;
     const matches=title.toLowerCase().includes(query);
-    const members=group.members.filter(id=>matches||describe(id).toLowerCase().includes(query));
-    if (!members.length) return '';
     const open=!!query||expanded.has(group.id), manual=group.kind==='select';
     const id=escapeHtml(group.id);
     const targets = new Map();
-    if(open)for(const item of members) targets.set(item,probeTarget(item,group.id,groups,nodes,runtime));
+    // 只隐藏明确超时的样本，保留未测、一般失败和慢但可用的节点。
+    // 分组可能有独立的目标地址，不能只凭节点 ID 过滤其它组的同名结果。
+    const members=group.members.filter(item=>{
+      if (!matches && !describe(item).toLowerCase().includes(query)) return false;
+      if (!open && !hideTimeout) return true;
+      const target=probeTarget(item,group.id,groups,nodes,runtime);
+      targets.set(item,target);
+      return !hideTimeout || !timedOut(measured.get(target?.key));
+    });
+    if (!members.length) return '';
+    shown++;
     const score=item=>measured.get(targets.get(item)?.key)?.delay || Infinity;
     if(open && sorted && !delayRun) members.sort((a,b)=>score(a)-score(b));
     const items=open?members.map(item=>{
@@ -165,14 +175,16 @@ function renderSystemProxy() {
       const type=appState.advanced?.broken?.[item] || nodes.get(item)?.protocol.toUpperCase() || (groups.has(item)?'代理组':'内置策略');
       const target=targets.get(item), sample = measured.get(target?.key), name = escapeHtml(describe(item));
       // 选择和测速是两个同级按钮，自动组只锁定选择，测速不会触发切换。
-      return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${name}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
+      return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${groupIcons.label(describe(item),variant,!groups.has(item))}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
         ${target?`<button class="probe" data-tone="${delayTone(sample)}" data-measure="${escapeHtml(target.key)}" data-target-group="${escapeHtml(target.group || '')}" data-probe="${escapeHtml(target.id)}" title="${escapeHtml(delayHint(sample, '单独测试该节点'))}" aria-label="测试 ${name} 延迟" ${delayRun?'disabled':''}>${sample?delayText(target.key):boltSvg}</button>`:''}</div>`;
     }).join(''):'';
-    const label=escapeHtml(title);
+    const label=escapeHtml(title), path=route(group);
+    // 仅重绘确属代理组的路径段，普通节点、内置动作和链路仍沿用原文本。
+    const routeText=path.names.map((name,i)=>groupIcons.label(name,variant,!groups.has(path.steps[i]?.choice))).join(' → ') || escapeHtml(path.text);
     return `<article class="panel group"><div class="group-top">
       <button class="group-summary" data-expand="${id}" aria-expanded="${open}">
-        <span><b>${label}</b><small><em>${kindNames[group.kind]}</em>${escapeHtml(route(group).text)}</small></span>
-        <span class="member-count">${group.members.length}</span>
+        <span><b>${groupIcons.label(title,variant)}</b><small><em>${kindNames[group.kind]}</em><span>${routeText}</span></small></span>
+        <span class="member-count">${members.length}</span>
       </button>
       <div class="group-actions">
         <button class="icon-action" data-locate-group="${id}" title="定位当前节点" aria-label="定位「${label}」当前节点">${locateSvg}</button>
@@ -181,6 +193,7 @@ function renderSystemProxy() {
       <button class="icon-action group-arrow" data-fold-group="${id}" aria-expanded="${open}" aria-label="展开或收起「${label}」"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
       </div>${open?`<div class="group-body"><div class="members" data-owner="${id}">${items}</div></div>`:''}</article>`;
   }).join('') || '<div class="panel empty-state">没有匹配的代理组或节点</div>';
+  $('groupCount').textContent=shown;
   for (const grid of list.querySelectorAll('.members')) grid.scrollTop=offsets.get(grid.dataset.owner) || 0;
   // 原生按钮在重建后会失焦。按组 ID 恢复焦点，避免键盘用户从页面开头重新定位。
   if (focus) {
@@ -241,7 +254,53 @@ $('proxyButton').onclick=()=>{
 $('routeChoice').onchange=e=>changeSystem({action:'select',source:appState.catalog.source,group:'default',member:e.target.value});
 $('systemSource').onchange=e=>changeSystem({action:'source',source:e.target.value});
 $('modes').onclick=e=>{if(e.target.dataset.mode)changeSystem({action:'mode',mode:e.target.dataset.mode})};
+function isEnabled(id) {return $(id).getAttribute('aria-pressed')==='true';}
+for (const id of ['sortDelay','hideTimeout']) {
+  $(id).onclick=()=>{
+    $(id).setAttribute('aria-pressed',String(!isEnabled(id)));
+    renderSystemProxy();
+  };
+}
+function setGroupSearch(open) {
+  $('openGroupSearch').setAttribute('aria-expanded',String(open));
+  $('openGroupSearch').hidden=open;
+  $('groupSearchBox').hidden=!open;
+  if (!open) { $('groupSearch').value=''; renderSystemProxy(); }
+  $(open?'groupSearch':'openGroupSearch').focus();
+}
+$('openGroupSearch').onclick=()=>setGroupSearch(true);
+$('closeGroupSearch').onclick=()=>setGroupSearch(false);
+$('groupSearch').onkeydown=event=>{
+  if (event.key==='Escape' && !event.isComposing) {
+    event.preventDefault();
+    setGroupSearch(false);
+  }
+};
 $('groupSearch').oninput=renderSystemProxy;
+
+// 提示层独立于可能裁剪内容的面板。优先靠右，窗口边缘改到下方，
+// 不挪动光标下的按钮。文本来自当前语言的可访问名称，键盘也能看到。
+function attachHint(control, description) {
+  const hint=$('actionHint');
+  const hide=()=>{ if (hint.owner===control) { hint.hidden=true; hint.owner=null; } };
+  const show=()=>{
+    hint.owner=control;
+    hint.textContent=description?.() || control.getAttribute('aria-label');
+    hint.hidden=false;
+    const r=control.getBoundingClientRect(), w=hint.offsetWidth,h=hint.offsetHeight;
+    const right=r.right+8+w<=innerWidth-8;
+    const x=right?r.right+8:Math.min(innerWidth-w-8,r.left);
+    const y=right?r.top+(r.height-h)/2:r.bottom+6;
+    hint.style.left=Math.max(8,x)+'px';
+    hint.style.top=(y+h+8>innerHeight?Math.max(8,r.top-h-6):Math.max(8,y))+'px';
+  };
+  control.addEventListener('mouseenter',show);
+  control.addEventListener('focus',()=>{if(control.matches(':focus-visible'))show();});
+  for (const type of ['mouseleave','blur','click']) control.addEventListener(type,hide);
+}
+for(const button of document.querySelectorAll('.routing-shortcuts button,.group-filters > button,#openLocalFiles')) attachHint(button);
+for (const type of ['scroll','resize','blur']) window.addEventListener(type,()=>{$('actionHint').hidden=true;},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('actionHint').hidden=true;});
 $('groupList').onclick=e=>{
   const button=e.target.closest('button');if(!button)return;
   const {group,member,probe,testGroup,locateGroup}=button.dataset;

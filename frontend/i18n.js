@@ -79,7 +79,7 @@
     '.member:not([data-member=DIRECT]):not([data-member=REJECT]):not([data-member=REJECT-DROP]) b',
     '#portTitle', '#assetRows .asset > div:nth-child(2) > b',
     '#importedRules .asset div', '#tunInterfaces option', '#exitScope option:not([value=system]):not([value=local]):not([value=offline])',
-    '#nodeSource option:not([value=""]):not([value=manual])', '#assetSource option:not([value=""])',
+    '#iconScope option:not([value=""])', '#nodeSource option:not([value=""]):not([value=manual])', '#assetSource option:not([value=""])',
     '#routeChoice option:not([value=DIRECT]):not([value=REJECT]):not([value=REJECT-DROP])',
     '#ruleRows optgroup option', '#routingContent optgroup option',
     '.rs-chips label', '#rsOptions label', '#rsOptions b', '#rsOptions small', '#rsChosen b',
@@ -98,6 +98,8 @@
   // title 和 aria-label 保留完整操作名，窄窗口也能看清列的边界。
   function compact(el,text) {
     if (el.tagName === 'OPTION' && el.value === '0' && text === '关闭') return 'Off';
+    if (text === '订阅' && el.matches('.nav-item')) return 'Subscriptions';
+    if (text === '端口代理' && el.matches('.nav-item')) return 'Port proxy';
     if (text === '多端口代理' && el.matches('.nav-item,.rail span')) return 'Multi-port';
     if (text === '已选' && el.tagName === 'TH') return 'On';
     if (text === '本次流量 / 连接' && el.tagName === 'TH') return 'Traffic / active';
@@ -111,7 +113,8 @@
   }
   function contextual(el,text) {
     if (el.matches('.subscription-details small[title]')) {
-      const split = text.lastIndexOf(' · ');
+      // 主机名是订阅元数据，只对后面的更新时间和代理组数应用整句翻译。
+      const split = text.indexOf(' · 更新于 ');
       if (split > 0) return text.slice(0,split+3) + translate(text.slice(split+3));
     }
     if (el.classList.contains('service-line')) {

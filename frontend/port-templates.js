@@ -2,11 +2,15 @@
 // 多端口页可按来源、标签、收藏筛选。模板始终描述全部已选端口，不能把过滤掉的
 // 浏览器身份当作用户要求释放的端口。全部差异和生效前的检查都由 Rust 从同一份快照生成。
 (() => {
-  const desk = $('portTemplates'), frame = $('templateFrame'), pick = $('templateChoice');
+  const desk = $('portTemplates'), pick = $('templateChoice');
   const name = $('templateName'), status = $('templateStatus'), consent = $('templateConsent');
   const changed = $('templateOnlyChanges'), table = $('templateRows');
   const h = escapeHtml, t = text => window.psT?.(text) || text, tr = text => h(t(text));
-  const post = (action, fields = {}) => api('/port-templates', {method:'POST',body:{action,...fields}});
+  // 读取超时时确保能再次打开或关闭窗口。写入请求由后端事务决定结果，不能在本地宣称已取消。
+  const post = (action, fields = {}) => api('/port-templates', {
+    method:'POST',body:{action,...fields},
+    signal:['list','preview'].includes(action)?AbortSignal.timeout(15000):undefined
+  });
   const actions = {add:'新增',remove:'移除',route:'更换线路',notes:'更新备注或标签',keep:'保持'};
   let book, review, busy = false, rows, pageEnd;
   const conflict = () => review?.rows.some(r => r.issue);
@@ -85,7 +89,13 @@
     const blocked = busy || !review || conflict() || (review.requiresConsent && !consent.checked);
     $('templateApply').disabled = blocked || !different();
     $('templateStart').disabled = blocked;
-    $('templateSave').disabled = busy || !book?.current || !name.value.trim();
+    // 有端口时始终允许尝试保存。空名称交给表单提示并把焦点送回输入框。
+    $('templateSave').disabled = busy || !book?.current;
+    $('templateSave').classList.toggle('button-primary',!!book?.current && !book.templates.length);
+    $('templateRemove').hidden = !book?.templates.length;
+    pick.closest('.pt-tools').hidden = !book?.templates.length && !!book;
+    $('templateReload').disabled = busy;
+    name.disabled = !book?.current;
     $('templateRemove').disabled = busy || !pick.value;
     pick.disabled = busy || !book?.templates.length;
     $('templateClose').disabled = busy;
@@ -99,13 +109,14 @@
   async function run(task) {
     if (busy) return;
     busy = true;
-    frame.inert = true;
+    // 只锁定会更改当前任务的控件，状态行不设 inert，读屏可读到完成或失败原因。
+    consent.disabled = changed.disabled = true;
     desk.setAttribute('aria-busy','true');
     enable();
     try { await task(); }
     catch (error) { report(error.message,true); }
     finally {
-      frame.inert = false;
+      consent.disabled = changed.disabled = false;
       busy = false;
       desk.removeAttribute('aria-busy');
       enable();
@@ -136,8 +147,9 @@
     else if (review) {
       const mode = review.running ? (hasChanges ? '正在运行，确认后立即生效' : '当前组合与模板一致') :
         (review.allowLan ? '启动后允许局域网访问' : '启动后仅限本机访问');
-      report(mode);
-    } else report(book?.current ? '' : '暂无已选端口');
+      report(review.requiresConsent?'请先勾选确认，再应用模板。':mode);
+    } else report(book?.current ? '输入名称，保存当前端口组合。' : '暂无已选端口');
+    $('templateSelectPorts').hidden=!book || !!book.current;
     showRows();
     enable();
   }
@@ -167,6 +179,7 @@
     const recent = pick.value;
     book = review = null;
     name.value = '';
+    name.setCustomValidity('');
     $('templateCurrent').textContent = '—';
     pick.replaceChildren();
     paint();
@@ -181,11 +194,22 @@
   pick.onchange = () => run(preview);
   $('templateReload').onclick = () => run(() => load(pick.value));
   changed.onchange = showRows;
-  consent.onchange = name.oninput = enable;
+  consent.onchange = () => {
+    enable();
+    if (review?.requiresConsent) report(consent.checked ? '已确认，可以应用模板。' : '请先勾选确认，再应用模板。');
+  };
+  name.oninput = () => {name.setCustomValidity('');enable();};
+  name.oninvalid = () => report('请输入模板名称',true);
+  $('templateSelectPorts').onclick=()=>{desk.close();setScope('all');$('searchNodes').focus();};
 
   $('templateSaveForm').onsubmit = event => {
     event.preventDefault();
     if ($('templateSave').disabled) return;
+    if (!name.value.trim()) {
+      name.setCustomValidity(t('请输入模板名称'));
+      name.reportValidity();
+      return;
+    }
     run(async () => {
       report('正在保存端口模板…');
       const {id} = await post('save',{name:name.value.trim(),revision:book.revision});

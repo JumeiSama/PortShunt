@@ -119,6 +119,7 @@ async fn restore(
     crate::parser::upgrade_nodes(&mut state);
     state.assign_selected()?;
     let mut rules = crate::routing::compile(&state.settings.rules, "default")?;
+    rules.extend(crate::routing::compile_ports(&state.port_rules, "bound")?);
     state.settings.network.apply(&mut json!({}))?;
     crate::advanced::prune(&mut state);
     state.advanced.revision = new_id();

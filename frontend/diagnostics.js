@@ -49,6 +49,8 @@ function locateCurrent(groupId) {
   if (!step) return;
   const {group,choice,control} = step;
   $('groupSearch').value = '';
+  // 定位优先于隐藏条件，否则无法找回当前选中但已超时的出口。
+  $('hideTimeout').setAttribute('aria-pressed','false');
   // 聚焦最后一层，每个祖先都可能重复包含数百个节点。没有唯一出口时只定位组标题。
   if (!groupId) expanded.clear();
   if (choice || groupId) expanded.add(group);
@@ -106,7 +108,7 @@ $('resetDelay').onclick = () => {
   rememberDelayUrl();
   urlField.value = defaultUrl; urlField.oninput();
 };
-$('sortDelay').onchange = renderSystemProxy;
+const timedOut = sample=>/超时|timed? ?out/i.test(sample?.error || '');
 // 同一个节点可以在不同组使用不同的测试地址。键只含节点 ID 和后端生成的
 // 地址标识；订阅中的 URL 参数不进入前端、浏览器存储和日志。
 function targetFor(id, group) {
@@ -130,7 +132,7 @@ function delayHint(result, fallback) {
 function delayText(key, fallback='测速') {
   const result = measured.get(key);
   if (!result) return fallback;
-  if (result.error) return /超时|timed? ?out/i.test(result.error) ? '超时' : '失败';
+  if (result.error) return timedOut(result) ? '超时' : '失败';
   if (!result.delay && result.firstDelayMs != null) return '仅首连';
   return result.delay ? `${result.delay} ms${result.fallback?' *':''}` : '测速中…';
 }
@@ -206,7 +208,7 @@ async function measure(input) {
   const source=appState.catalog.source, targets=[...new Map(input.map(t=>[t.key,t])).values()];
   const total=targets.length, run=delayRun=new AbortController();
   let count=0,success=0,message='',timer;
-  const progress=()=>$('testState').textContent=`已测试 ${count} / ${total} · 连通 ${success}`;
+  $('testState').textContent='';
   // 每个实际结果都刷新等待上限，不会因为几百个节点排队就中断整轮。
   const watchdog=()=>{
     clearTimeout(timer);
@@ -223,7 +225,7 @@ async function measure(input) {
       measured.set(key,data);
       success++;
     }
-    count++; progress();
+    count++;
     // disabled 只控制能否重复点击。每个已完成的按钮同步更新文案、颜色与悬停说明，
     // 同一节点在其他展开组里的副本也一起变更，排序延后到整轮结束。
     for (const btn of $('groupList').querySelectorAll(`[data-measure="${CSS.escape(key)}"]`)) {
@@ -231,11 +233,16 @@ async function measure(input) {
       btn.dataset.tone=delayTone(measured.get(key));
       btn.title=delayHint(measured.get(key),'单独测试该节点');
     }
+    // 流式结果只在当前可见成员变为超时时重绘，不在每个完成事件后重建全部卡片。
+    if (isEnabled('hideTimeout') && timedOut(measured.get(key))) {
+      resultVersion++;
+      renderSystemProxy();
+    }
     if (key===routeTarget().key) syncDashboardDelay();
   };
   for(const {key} of targets) measured.set(key,{pending:true});
   try {
-    progress();watchdog();
+    watchdog();
     resultVersion++; renderSystemProxy();
     if (total===1) {
       const [{id,group}]=targets;
@@ -253,7 +260,7 @@ async function measure(input) {
   } finally {
     clearTimeout(timer);
     if (delayRun===run) {
-      if (run.signal.aborted && run.signal.reason!=='timeout') $('testState').textContent=`已取消 · 完成 ${count} / ${total}`;
+      if (run.signal.aborted && run.signal.reason!=='timeout') $('testState').textContent='已取消';
       else if(!success && message){$('testState').textContent=message;notify(message);}
       delayRun=null;
       run.abort();

@@ -3,7 +3,7 @@ const portPost=(path,body)=>api(path,{method:"POST",body});
 let portDraft=null, portMeters={}, measuring=false, scanning=false;
 const portAddresses=new Map();
 // 固定端口可显式启用候选。出口变化后立即清理上一身份的 IP，延迟返回的旧请求同样不再写入。
-const routeIdentity=n=>JSON.stringify([n.id,appState.advanced?.revision,appState.advanced?.ports?.[n.id]?.selected]);
+const routeIdentity=n=>JSON.stringify([n.id,appState.portRules,appState.advanced?.revision,appState.advanced?.ports?.[n.id]?.selected]);
 function portAction(port,m){
   const label=[m?.note,...(m?.tags||[]).map(t=>"#"+t)].filter(Boolean).join(" · ");
   return '<button class="manage-port" '+(label?'translate="no" ':'')+'data-manage="'+Number(port)+'" title="'+escapeHtml(label||"备注、流量与上游节点")+'">'+escapeHtml(label||"管理端口")+' ↗</button>';
@@ -86,9 +86,12 @@ $("scanPorts").onclick=async()=>{
   try{await Promise.all(Array.from({length:5},worker));}
   finally{scanning=false;updatePortCount();paintIps();}
 };
+// 文件扩展名与 TXT 每一行的写法是两个选择。原生导出器按内容编码区分
+// 三种文本形式，CSV 始终使用独立列，不继承隐藏的协议前缀。
+$("portFormat").onchange=()=>{$("portNotation").hidden=$("portFormat").value!=="txt";};
 $("exportPorts").onclick=async()=>{
   try{
-    const res=await portPost("/ports/export",{format:$("portFormat").value,ids:batchPorts().map(n=>n.id),host:$("addressHost").value});
+    const res=await portPost("/ports/export",{format:$("portFormat").value==="csv"?"csv":$("portNotation").value,ids:batchPorts().map(n=>n.id),host:$("addressHost").value});
     notify("已导出到 "+res.path);
   }catch(e){notify(e.message);}
 };
@@ -116,6 +119,8 @@ $("view-nodes").addEventListener("click",event=>{
   $("portRoute").hidden=!n;
   $("portCommands").hidden=!n;
   populateTargets();paintMeters();$("portDialog").showModal();
+  // 只提供选择，保存前绝不改动原端口。避免将身份绑定到另一个同名节点。
+  if(btn.classList.contains("fix-exit")) $("portTarget").focus();
 });
 $("portDialog").onclose=()=>{portDraft=null;};
 $("portCancel").onclick=()=>$("portDialog").close();
@@ -147,10 +152,20 @@ function setupCommands(container,getPort){
   };
 }
 setupCommands($("portCommands"),()=>portDraft?.port);
-setupCommands($("systemCommands"),()=>appState.systemProxy?.port);
-function systemCommands(){
-  $("systemCommands").hidden=!appState.systemProxy?.port;
+// 入口关闭时也允许打开对话框查看原因。只复制已启用入口的真实端口，
+// 不向终端写入离线配置中的旧地址。轮询期间保留“已复制”结果。
+const commands = $("systemCommands");
+setupCommands(commands,()=>appState.systemProxy?.port);
+function systemCommands(reset=false){
+  const port=appState.systemProxy?.port;
+  if (!reset && commands.dataset.port===String(port)) return;
+  commands.dataset.port=String(port);
+  commands.querySelector("small").setAttribute("role","status");
+  commands.querySelector("small").textContent=port ? "127.0.0.1:"+port : "请先开启系统代理";
+  for (const button of commands.querySelectorAll("button")) button.disabled=!port;
 }
+$("openCommands").onclick=()=>{systemCommands(true); $("commandsDialog").showModal();};
+$("closeCommands").onclick=()=>$("commandsDialog").close();
 let customAccent=false;
 function readLook(){
   return {accent:customAccent?$("accent").value:"",fontSize:Number($("fontSize").value),blur:Number($("railBlur").value),glass:Number($("glassLevel").value)};

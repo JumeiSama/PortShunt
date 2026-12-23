@@ -111,7 +111,11 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     await page.waitForFunction(()=>document.querySelector('#scanSummary').textContent.includes('1 个重复'));
     assert.equal(await page.locator('.exit-ip.delay-bad').count(),2);
     for(const f of ['txt','csv','http','socks5']){
-      await page.selectOption('#portFormat',f);await click('#exportPorts');
+      assert.equal(await page.locator('#portFormat option').count(),2);
+      await page.selectOption('#portFormat',f==='csv'?'csv':'txt');
+      assert.equal(await page.isVisible('#portNotation'),f!=='csv');
+      if (f!=='csv') await page.selectOption('#portNotation',f);
+      await click('#exportPorts');
       assert.equal(calls.at(-1)[1].format,f);
     }
     await click('#view-nodes [data-manage="20001"]');

@@ -13,6 +13,11 @@ writeFileSync('frontend/qr-licenses.txt', [
   ['jsQR','jsqr/LICENSE'],['qrcode','qrcode/license'],['dijkstrajs','dijkstrajs/LICENSE.md']
 ].map(([name,file])=>name+'\n'+read('node_modules/'+file)).join('\n'));
 
+// 随应用提供代理组图形，样式共用一份路径，订阅名称从不参与构建。
+const symbols = require('../ui/group-symbols.cjs')();
+writeFileSync('frontend/group-symbols.js','/*! npm run build:ui | ui/group-symbols.cjs | See glass-licenses.txt */\n' +
+  'window.psGroupSymbols='+JSON.stringify(symbols)+';\n');
+
 // 每个模块可独立维护词典。构建时一次合并到随应用分发的脚本，启动无需额外
 // 读取 JSON、连接翻译服务或提交任何页面内容。文件名排序保证 Windows/macOS/Linux
 // 生成完全相同的包。共用词在短按钮和长错误里经常译法不同，优先采用桌面短标签。

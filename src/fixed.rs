@@ -40,7 +40,8 @@ fn same_path(a: Result<Vec<&ProxyNode>, &str>, b: Result<Vec<&ProxyNode>, &str>)
 }
 
 fn same(a: &AppState, x: &ProxyNode, b: &AppState, y: &ProxyNode) -> bool {
-    x.id == y.id
+    a.port_rules == b.port_rules
+        && x.id == y.id
         && x.proxy == y.proxy
         && same_path(advanced::port_path(a, x), advanced::port_path(b, y))
 }
@@ -169,10 +170,6 @@ pub(super) fn plan(
 
     let mut proxies = advanced::Proxies::default();
     let mut listeners = Vec::<Value>::new();
-    let ports = enabled_nodes
-        .iter()
-        .map(|n| n.local_port)
-        .collect::<Vec<_>>();
     let bind = "127.0.0.1";
     let modified = previous
         .map(|(old, _)| changes(old, state))
@@ -227,11 +224,25 @@ pub(super) fn plan(
         listeners.push(json!({"name":next.tags[&node.local_port],"type":"mixed","listen":bind,"port":next.backend[&node.local_port]}));
     }
 
-    // 固定入口只按自身编号路由。即使系统模式为直连或订阅中有 MATCH，也没有共享的规则表。
-    let mut routes = ports
-        .iter()
-        .map(|p| format!("IN-NAME,{},ps-{p}", next.tags[p]))
-        .collect::<Vec<_>>();
+    // 先核对入站标签，再进入该端口的规则。不能把 DIRECT 放在顶层，
+    // 否则失效端口、旧连接或丢失中转的链路可能绕过原有的拒绝保护。
+    let mut routes = Vec::new();
+    let mut tables = serde_json::Map::new();
+    for node in state.nodes.iter().filter(|n| n.enabled) {
+        let p = node.local_port;
+        let tag = &next.tags[&p];
+        let bound = format!("ps-{p}");
+        if state.port_rules.is_empty() || advanced::port_blocked(state, node) {
+            routes.push(format!("IN-NAME,{tag},{bound}"));
+            continue;
+        }
+        let name = format!("fixed-{p}");
+        let mut scoped = crate::routing::compile_ports(&state.port_rules, &bound)?;
+        // 代理动作和未命中的请求都保留原端口出口，绝不借用系统选择器。
+        scoped.push(format!("MATCH,{bound}"));
+        routes.push(format!("SUB-RULE,(IN-NAME,{tag}),{name}"));
+        tables.insert(name, json!(scoped));
+    }
     // 缺失节点继续占住原入口，显式拒绝请求。其他代理、系统规则和自动分配均不能接管它。
     for port in state.blocked() {
         listeners.push(json!({"name":next.tags[&port],"type":"mixed","listen":bind,"port":next.backend[&port]}));
@@ -239,6 +250,11 @@ pub(super) fn plan(
     }
     routes.push("MATCH,REJECT".into());
     let mut mihomo = json!({"mode":"rule","log-level":"info","ipv6":true,"proxies":proxies.values,"listeners":listeners,"rules":routes});
+    if !tables.is_empty() {
+        mihomo["sub-rules"] = Value::Object(tables);
+        mihomo["geodata-mode"] = json!(true);
+        mihomo["geo-auto-update"] = json!(false);
+    }
     crate::tun::bind_outbound(&mut mihomo, uplink);
     socket.configure(&mut mihomo);
     next.config = mihomo;
@@ -426,6 +442,19 @@ impl CoreManager {
         *self.applied.lock().unwrap() = Some(state.clone());
     }
 
+    // 只安装端口规则实际引用的地理库。构造一份临时规则清单给资源检查，
+    // 复用同一套缓存完整性校验，不把订阅的远程规则集装入固定入口。
+    fn prepare_port_geo(&self, state: &AppState) -> Result<(), String> {
+        if state.port_rules.is_empty() {
+            return Ok(());
+        }
+        let rules = crate::routing::compile_ports(&state.port_rules, "bound")?;
+        let root = self.store.directory();
+        let dir = root.join("runtime");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        crate::resources::configure(state, "", &mut json!({"rules":rules}), Some((root, &dir)))
+    }
+
     pub(super) fn start_locked(self: &Arc<Self>) -> Result<(), String> {
         let state = self.store.snapshot();
         let channel = crate::traffic::Channel::new()?;
@@ -435,6 +464,7 @@ impl CoreManager {
             self.uplink.lock().unwrap().as_deref(),
             None,
         )?;
+        self.prepare_port_geo(&state)?;
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.stop_processes();
         let opened = self.front.prepare(
@@ -481,6 +511,9 @@ impl CoreManager {
             self.uplink.lock().unwrap().as_deref(),
             Some((old, &current)),
         )?;
+        if old.port_rules != applied.port_rules {
+            self.prepare_port_geo(&applied)?;
+        }
         let modified = changes(old, &applied);
         let opened = self.front.prepare(
             next.reserve_new(Some(&current), applied.settings.allow_lan)?,

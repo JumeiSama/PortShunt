@@ -90,7 +90,7 @@
     current = Number(port) || 0;
     $("policyPort").value = String(current);
     const model = models[current] || {};
-    $("policyLan").value = model.lan || "inherit";
+    $("policyLan").value = model.lan || "local";
     $("policyNetworks").value = (model.networks || []).join("\n");
     $("policyAuth").checked = !!model.requireAuth;
     $("policyUser").value = model.username || "";

@@ -86,7 +86,8 @@ async function check() {
     assert.equal(await page.inputValue('#addressHost'),'127.0.0.1');
     await navigate('subscriptions');
     assert.equal(await page.inputValue('#subscriptionRoute'),'direct');
-    assert.match(await page.innerText('#routeHint'),/首次安装/);
+    await page.hover('#routeHelp');
+    assert.match(await page.innerText('#actionHint'),/首次安装/);
     await page.fill('#subscriptionUrl','https://subscription.example/private');
     await click('.subscription-form .press button');
     await page.waitForFunction(() => document.querySelector('#importStatus').textContent.includes('1 秒'));
@@ -99,7 +100,8 @@ async function check() {
     assert.ok(await page.isEnabled('#addSubscription'));
     assert.ok(await page.inputValue('#subscriptionUrl'));
     await page.selectOption('#subscriptionRoute','proxy');
-    assert.match(await page.innerText('#routeHint'), /不会改用直连/);
+    await page.hover('#routeHelp');
+    assert.match(await page.innerText('#actionHint'), /不会改用直连/);
     const retry = page.waitForRequest('**/api/subscriptions/add');
     await click('.subscription-form .press button');
     await retry;
@@ -113,7 +115,8 @@ async function check() {
     await refresh();
     assert.doesNotMatch(await page.innerText('#subscriptionCards'), /下载 GEOIP/);
     assert.equal(await page.inputValue('#subscriptionRoute'),'direct');
-    assert.match(await page.innerText('#subscriptionCards'), /仅用代理/);
+    assert.doesNotMatch(await page.innerText('#subscriptionCards'), /仅用代理|跟随系统/);
+    assert.match(await page.innerText('#subscriptionCards'), /personal.example · 更新于 \d{4}-/);
     const office = '[data-sub-id=office]';
     const updating = page.waitForRequest('**/api/subscriptions/refresh');
     await click(office+'[data-sub-action=refresh]');
@@ -168,7 +171,7 @@ async function check() {
     assert.deepEqual(calls[5],['/api/subscriptions/rename',{id:'personal',name:'个人网络',downloadRoute:'proxy'}]);
     state.subscriptions[0].downloadRoute='proxy';
     await respond({json:{saved:true}});
-    await page.waitForFunction(()=>document.querySelector('#subscriptionCards').textContent.includes('仅用代理'));
+    await page.waitForFunction(()=>appState.subscriptions[0].downloadRoute==='proxy' && !document.querySelector('#renameSave'));
     await click('[data-sub-id=personal][data-sub-action=edit]');
     assert.equal(await page.innerText('#editRoute [aria-pressed=true]'),'仅用代理');
     await click('#renameCancel');

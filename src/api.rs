@@ -116,6 +116,7 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
         .route("/api/settings/hide-on-close", post(save_hide_on_close))
         .route("/api/settings/theme", post(save_theme))
         .route("/api/settings/rules", post(save_rules))
+        .route("/api/settings/port-rules", post(save_port_rules))
         .route("/api/update", get(check_update))
         .route("/api/update/preference", post(update::preference))
         .route("/api/update/prepare", post(update::prepare))
@@ -262,7 +263,7 @@ async fn get_state(State(context): State<AppContext>) -> Json<Value> {
     let core_status = serde_json::from_str(crate::core::MANIFEST)
         .unwrap_or(json!({"target":"unknown","cores":[]}));
     Json(
-        json!({"portAlerts":context.cores.access.warnings(),"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"systemEntry":context.cores.system_entry(),"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
+        json!({"portRules":snapshot.port_rules,"portAlerts":context.cores.access.warnings(),"advanced":crate::advanced::summary(&snapshot),"hasImport":crate::import_link::pending(),"display":snapshot.display,"pacEnabled":snapshot.pac.enabled,"exitChanges":exit_changes,"portsHealth":ports_health,"coreHealth":context.cores.recovery_status(),"portInfo":snapshot.ports,"databases":snapshot.databases.values().map(resources::Asset::view).collect::<Vec<_>>(),"catalog":crate::profile::Catalog::new(&snapshot),"pendingRestart":context.cores.pending_restart(&snapshot),"settings":snapshot.settings,"nodes":nodes,"subscriptions":subscriptions,"systemProxy":system_proxy,"systemEntry":context.cores.system_entry(),"tun":context.cores.tun_status(),"running":snapshot.running,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"cores":core_status}),
     )
 }
 
@@ -770,6 +771,53 @@ async fn save_settings(
         *context.store.dns.lock().unwrap() = Default::default();
     }
     context.store.save().map_err(ApiError::internal)?;
+    Ok(Json(json!({"saved":true})))
+}
+
+// 端口规则按完整草稿一次提交。热重载、保存和回滚共用已有生命周期锁，
+// 旧窗口提交时尊重其它窗口已保存的修改，不能在轮询后覆盖新规则。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PortRuleChange {
+    previous: Vec<crate::routing::Rule>,
+    rules: Vec<crate::routing::Rule>,
+}
+
+async fn save_port_rules(
+    State(context): State<AppContext>,
+    Json(change): Json<PortRuleChange>,
+) -> Result<Json<Value>, ApiError> {
+    let compiled =
+        crate::routing::compile_ports(&change.rules, "bound").map_err(ApiError::bad_request)?;
+    let _guard = context.cores.refreshing.lock().await;
+    let db = resources::geo(
+        context.store.directory(),
+        &context.store.snapshot().databases,
+        &compiled,
+        false,
+    )
+    .await
+    .map_err(ApiError::bad_request)?;
+    let cores = context.cores.clone();
+    tokio::task::spawn_blocking(move || {
+        cores.edit_nodes_saved(|state| {
+            if state.port_rules != change.previous {
+                return Err("端口规则已变化，请重新载入后再保存".into());
+            }
+            if state.port_rules != change.rules {
+                state.databases = db;
+                state.port_rules = change.rules;
+                // 不显示旧规则下的速度。运行中的测试还会按监听版本再次校验。
+                for node in state.nodes.iter_mut().filter(|n| n.enabled) {
+                    node.clear_delay();
+                }
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|_| ApiError::internal("端口规则保存中断"))?
+    .map_err(ApiError::bad_request)?;
     Ok(Json(json!({"saved":true})))
 }
 

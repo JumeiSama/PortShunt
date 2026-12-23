@@ -17,7 +17,7 @@ const first=process.env.PORTSHUNT_TEMPLATE_FIRST, blocked=process.env.PORTSHUNT_
   });
   const page=await browser.newPage({viewport:{width:1280,height:830},reducedMotion:'reduce'});
   const errors=[], requests=[];
-  let stale=false, many=false;
+  let stale=false, many=false, emptyBook=true;
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   page.setDefaultTimeout(8000);
   await page.addInitScript(key=>{window.__PORTSHUNT_UI__=key;},process.env.PORTSHUNT_TEMPLATE_KEY);
@@ -28,6 +28,11 @@ const first=process.env.PORTSHUNT_TEMPLATE_FIRST, blocked=process.env.PORTSHUNT_
     if(key==='/api/port-templates'){
       const data=request.postDataJSON();
       requests.push(data);
+      // 第一次进入时仅隐藏预设模板，保存仍走真实后端及版本校验。
+      if (data.action==='list' && emptyBook) {
+        const result=await route.fetch(), book=await result.json();
+        return route.fulfill({json:{...book,templates:[]}});
+      }
       if(data.action==='apply' && stale) {
         stale=false;
         return route.continue({postData:JSON.stringify({...data,revision:'expired'})});
@@ -72,6 +77,23 @@ const first=process.env.PORTSHUNT_TEMPLATE_FIRST, blocked=process.env.PORTSHUNT_
     await page.goto(origin);
     await page.locator('[data-view=nodes]').click();
     await open();
+    assert.ok(await f('templateChoice').isHidden());
+    assert.ok(await f('templateRemove').isHidden());
+    assert.ok(await f('templateSave').isEnabled());
+    await f('templateSave').click();
+    assert.match(await f('templateStatus').innerText(),/请输入模板名称/);
+    assert.equal(requests.filter(r=>r.action==='save').length,0);
+    emptyBook=false;
+    await f('templateName').fill('首次保存');
+    await f('templateSave').click();
+    await wait();
+    assert.match(await f('templateStatus').innerText(),/端口模板已保存/);
+    assert.match(await page.locator('#templateChoice option:checked').innerText(),/首次保存/);
+    await f('templateRemove').click();
+    await f('templateDelete').click();
+    await wait();
+    requests.length=0;
+    await select(first);
     assert.equal(await f('templateChoice').inputValue(),first);
     assert.equal(await f('templateCurrent').innerText(),'2');
     assert.equal(await page.locator('#templateRows .pt-row[data-change]').count(),3);
