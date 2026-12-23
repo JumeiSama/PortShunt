@@ -280,7 +280,7 @@
   "开启多端口代理后，定时检测各端口访问 Google 204 的延迟。": "While the multi-port proxy is running, periodically test latency to Google 204 through each port.",
   "每 5 分钟": "Every 5 minutes",
   "自动检测 IP 纯净度与服务": "Automatically check IP reputation and services",
-  "仪表盘通过所选入口访问 IPQuery、IP 回显和六个服务的公开页面，按需向 country.is 查询地区。风险名单在本机匹配，离线查询不联网。": "The dashboard contacts IPQuery, IP echo services and six public service pages through the selected entry, using country.is for missing regions. Blocklists are checked locally. Offline checks use no network.",
+  "仪表盘通过所选入口访问 IPQuery、IP 回显和八个服务的公开页面，按需向 country.is 查询地区。风险名单在本机匹配，离线查询不联网。": "The dashboard contacts IPQuery, IP echo services and eight public service pages through the selected entry, using country.is for missing regions. Blocklists are checked locally. Offline checks use no network.",
   "每日更新地理库": "Update geo databases daily",
   "仅更新已下载的 GEOIP、GEOSITE 和 IP-ASN 数据库。": "Updates only downloaded GEOIP, GEOSITE and IP-ASN databases.",
   "系统代理与 TUN": "System proxy & TUN",

@@ -117,7 +117,7 @@ async function main() {
       page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
       await page.clock.setFixedTime(new Date(fixture.capturedAt));
       await page.goto(origin);
-      await page.waitForFunction(v => document.getElementById('sideVersion').textContent === v && document.querySelectorAll('.service-line').length === 6, fixture.version);
+      await page.waitForFunction(v => document.getElementById('sideVersion').textContent === v && document.querySelectorAll('.service-line').length === 8, fixture.version);
       // 图表也调用产品现有绘制函数；仅输入可重复的示例采样，不把虚构测速解释为实测数据。
       await page.evaluate(({data,series}) => {
         // 模拟网卡数据延迟到达，确保它不会抢走系统代理默认范围。
@@ -237,6 +237,7 @@ async function main() {
       await save('resources');
       await page.locator('[data-view="routing"]').click();
       await page.waitForFunction(() => document.querySelectorAll('#importedRules .asset').length > 0);
+      await page.locator('#savedRuleList summary').click();
       await save('rules');
       await page.locator('[data-view="connections"]').click();
       await page.waitForFunction(() => document.querySelectorAll('#connectionRows .connection').length > 0);
