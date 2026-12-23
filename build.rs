@@ -8,6 +8,8 @@ fn main() {
         other => panic!("不支持的目标操作系统 {other}"),
     };
     let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        // 先检查目标系统，避免旧构建目录里残留的内核让已停发的 macOS 架构重新通过。
+        "x86_64" if os == "darwin" => panic!("macOS 仅支持 Apple Silicon (arm64)"),
         "x86_64" => "amd64",
         "aarch64" => "arm64",
         other => panic!("不支持的目标架构 {other}"),

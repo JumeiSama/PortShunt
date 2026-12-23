@@ -598,7 +598,6 @@ fn digest_hex(value: ring::digest::Digest) -> String {
 fn current_target() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "darwin-arm64",
-        ("macos", "x86_64") => "darwin-amd64",
         ("windows", "x86_64") => "windows-amd64",
         ("windows", "aarch64") => "windows-arm64",
         ("linux", "aarch64") => "linux-arm64",

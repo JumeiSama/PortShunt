@@ -19,13 +19,13 @@ const verifyOnly = args[0] === '--verify';
 const release = args[0] === '--release';
 if (verifyOnly || release) args.shift();
 const platforms = {};
-// 每个平台只允许一个升级目标。Mac 的两个 DMG 可单独验证，但应用内安装仍然使用
+// 每个平台只允许一个升级目标。Mac 的 DMG 可单独验证，但应用内安装仍然使用
 // 完整的 .app.tar.gz，不能让同架构磁盘镜像覆盖 Tauri 的更新归档条目。
 const targets = new Map([
-  ['aarch64.app.tar.gz', 'darwin-aarch64'], ['x86_64.app.tar.gz', 'darwin-x86_64'],
+  ['aarch64.app.tar.gz', 'darwin-aarch64'],
   ['windows_x64_setup.exe', 'windows-x86_64'], ['windows_arm64_setup.exe', 'windows-aarch64'],
   ['linux_amd64.deb', 'linux-x86_64'], ['linux_arm64.deb', 'linux-aarch64'],
-  ['arm64_adhoc.dmg', null], ['x86_64_adhoc.dmg', null]
+  ['arm64_adhoc.dmg', null]
 ]);
 if (release && args.length) throw Error('--release 从 dist/v' + version + ' 读取全部预期产物');
 const packages = release ? [...targets.keys()].map(suffix => join(output, prefix + suffix)) : args.map(p => resolve(p));
@@ -45,7 +45,7 @@ function verifyPackage(file) {
   const bytes = readFileSync(file);
   const type = record.toString('ascii', 0, 2);
   const message = type === 'ED' ? createHash('blake2b512').update(bytes).digest() : bytes;
-  // 同一版本的六个架构共用公钥。连同签名中的原始文件名一起核对，
+  // 同一版本的五个目标共用公钥。连同签名中的原始文件名一起核对，
   // 防止把一对有效的文件和签名改名后，误当作另一个架构的安装包发布。
   if (!['ED','Ed'].includes(type) || record.length !== 74 || !comment.startsWith('trusted comment: ') ||
       !pub.subarray(2,10).equals(record.subarray(2,10)) || !fields.includes('version:' + version) ||

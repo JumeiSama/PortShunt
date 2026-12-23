@@ -25,7 +25,6 @@ const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
 fn official_asset(target: &str, version: &str, url: &url::Url) -> bool {
     let suffix = match target {
         "darwin-aarch64" => "aarch64.app.tar.gz",
-        "darwin-x86_64" => "x86_64.app.tar.gz",
         "windows-x86_64" => "windows_x64_setup.exe",
         "windows-aarch64" => "windows_arm64_setup.exe",
         "linux-x86_64" => "linux_amd64.deb",
@@ -654,11 +653,10 @@ pub async fn check_update(app: &tauri::AppHandle) -> Result<UpdateInfo, String> 
 mod tests {
     use super::*;
     #[test]
-    fn stable_update_resolves_the_six_release_artifacts() {
+    fn stable_update_resolves_only_the_five_supported_targets() {
         // 使用锁定版本的插件解析与 0.8.4 客户端相同的静态清单，全部使用合成数据。
         let files = [
             ("darwin-aarch64", "aarch64.app.tar.gz"),
-            ("darwin-x86_64", "x86_64.app.tar.gz"),
             ("windows-x86_64", "windows_x64_setup.exe"),
             ("windows-aarch64", "windows_arm64_setup.exe"),
             ("linux-x86_64", "linux_amd64.deb"),
@@ -674,6 +672,12 @@ mod tests {
         let release: tauri_plugin_updater::RemoteRelease =
             serde_json::from_value(manifest).unwrap();
         assert!(release.version > Version::parse("0.8.4").unwrap());
+        // 旧版 Mac 即使找到最新清单也不能回退到 ARM 包，手工拼出的旧地址同样应被拒绝。
+        assert!(release.download_url("darwin-x86_64").is_err());
+        let retired = "https://github.com/JumeiSama/PortShunt/releases/download/v1.0.0/PortShunt_1.0.0_x86_64.app.tar.gz"
+            .parse()
+            .unwrap();
+        assert!(!official_asset("darwin-x86_64", "1.0.0", &retired));
         for (target, _) in files {
             let url = release.download_url(target).unwrap();
             assert_eq!(
