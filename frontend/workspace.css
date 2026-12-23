@@ -544,7 +544,22 @@ button svg { pointer-events:none; }
 #ruleNotice {flex:1;overflow-wrap:anywhere}
 #ruleTitle {font-size:16px}
 #rulesForm .empty-state {padding:34px 12px}
-#ruleRows .rule-row {min-width:0}
+#rulesForm .rule-row {
+  --actions:3;min-width:0;gap:clamp(5px,.75vw,10px);
+  grid-template-columns:24px var(--rule-kind,120px) minmax(90px,1fr) minmax(124px,24%) repeat(var(--actions),30px)
+}
+#rulesForm .rule-row:has([data-sync-port]) {--actions:4}
+#rulesForm .rule-tip {margin:0;color:var(--muted);font-size:13px}
+#savedRuleCount {display:inline-block;margin-left:6px;padding:2px 8px;background:var(--primary-soft);color:var(--primary);font-size:12px;border-radius:10px}
+#savedRuleRows {margin-top:16px;max-height:50vh;overflow:auto;overscroll-behavior:contain;padding:3px}
+#savedRuleRows .rule-row:last-child {margin-bottom:0}
+@media(max-width:920px) {
+  #rulesForm .rule-row {gap:6px;grid-template-columns:20px var(--rule-kind,105px) minmax(72px,1fr) 120px repeat(var(--actions),28px)}
+}
+@media(max-width:700px) {
+  #rulesForm .rule-row {grid-template-columns:minmax(120px,1fr) repeat(var(--actions),30px);row-gap:8px}
+  #rulesForm .rule-row [data-field=action] {grid-column:1}
+}
 @media(max-width:1020px) {
   #rulesForm .panel-heading {flex-wrap:wrap;gap:12px}
   #rulesForm .button-row {max-width:100%;justify-content:flex-start}
@@ -610,4 +625,3 @@ button svg { pointer-events:none; }
 #rulesForm [data-sync-port] svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rulesForm [data-sync-port][aria-pressed=true] {color:white;background:var(--fill);border-color:var(--fill)}
 #rulesForm [data-sync-port]:disabled {opacity:.4;cursor:not-allowed}
-#rulesForm .rule-row:has([data-sync-port]) {grid-template-columns:22px 120px minmax(90px,1fr) minmax(125px,24%) repeat(4,30px)}

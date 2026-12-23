@@ -219,6 +219,36 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium, origin='http://127.0.
     await save();
     await match('#ruleNotice','适用于系统代理');
     assert.ok(!calls.filter(([key])=>key==='/api/settings/rules').at(-1)[1].ports);
+    // 新增区域保存后清空，原有和新规则都进入默认收起的同一列表。
+    assert.equal(await page.locator('#ruleRows input').count(),0);
+    assert.equal(await page.locator('#savedRuleList').evaluate(el=>el.open),false);
+    await click('#savedRuleList summary');
+    assert.equal(await page.locator('#savedRuleRows input').count(),5);
+    assert.ok(await page.locator('#savedRuleRows [data-sync-port]').nth(2).isDisabled());
+    await click('#savedRuleRows [data-move="1"]:enabled');
+    assert.equal(await $('#savedRuleRows input').inputValue(),'192.168.0.0/16');
+    await page.locator('#savedRuleRows [data-move="-1"]').nth(1).click();
+    await click('#savedRuleRows [data-move="0"]');
+    await page.evaluate(()=>refresh());
+    assert.equal(await $('#savedRuleRows input').inputValue(),'192.168.0.0/16');
+    await $('#savedRuleRows input').fill('');
+    await click('#savedRuleList summary');
+    await save();
+    assert.ok(await page.locator('#savedRuleList').evaluate(el=>el.open));
+    await $('#savedRuleRows input').fill('10.0.0.0/8');
+    await shot('saved-rules');
+    for (const width of [920,1024,1280]) {
+      await page.setViewportSize({width,height:840});
+      assert.ok(await page.locator('#savedRuleRows').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await save();
+    await match('#ruleNotice','已保存');
+    assert.deepEqual(state.settings.rules.map(r=>r.value),['10.0.0.0/8','app','jobs.example','test.example']);
+    for (let i=0;i<4;i++) await click('#savedRuleRows [data-move="0"]');
+    await save();
+    await match('#ruleNotice','已保存');
+    assert.equal(state.settings.rules.length,0);
+    assert.equal(state.portRules.length,2);
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'· 三套图标与继承、旗帜、开关、附件、测速、策略、健康、规则查找与保存通过');
   } finally { await browser.close(); }

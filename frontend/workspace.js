@@ -6,6 +6,14 @@ const ruleBuffers=new Map();
 // 额外状态只存在界面，按对象跟随移位。重新载入与保存后创建新对象，
 // 不向配置文件写入勾选标记，也不会因删除、切换范围或下次保存误同步。
 const syncToPorts=new WeakSet();
+// 行号是实际匹配优先级。新增、已保存仅为两种显示分区，不能把从实时连接
+// 插入首位的草稿误排到末尾，也不能因两个同内容的旧规则而移动错误的行。
+const savedRows=new WeakSet();
+function populateRules() {
+  ruleBase=savedRules();
+  ruleDraft=ruleBase.map(rule=>({...rule}));
+  if (!editingPorts) for (const rule of ruleDraft) savedRows.add(rule);
+}
 function portSelection() {
   return ruleDraft.flatMap((rule,index)=>syncToPorts.has(rule)?[index]:[]);
 }
@@ -25,8 +33,7 @@ const systemNotice=$("ruleNotice").textContent;
 const portNotice='适用于全部固定端口，未匹配的流量仍走各自的节点。';
 function savedRules() {return (editingPorts?appState.portRules:appState.settings.rules) || [];}
 function readRuleDraft() {
-  ruleDraft=savedRules().map(rule=>({...rule}));
-  ruleBase=savedRules();
+  populateRules();
   rulesDirty=false;
   $("ruleNotice").textContent=editingPorts?portNotice:systemNotice;
   renderRules();
@@ -41,6 +48,7 @@ function switchRuleScope(ports) {
   $("systemRuleTab").setAttribute('aria-pressed',String(!ports));
   $("portRuleTab").setAttribute('aria-pressed',String(ports));
   $("systemRulePanels").hidden=ports;
+  $("savedRuleList").hidden=ports;
   $("ruleTitle").textContent=ports?'端口代理规则':'新增自定义规则';
   $("ruleHelp").textContent=ports?'按顺序匹配所有固定端口。直连会使用本机网络，代理保留各端口的出口。':systemHelp;
   const buffer=ruleBuffers.get(ports);
@@ -66,9 +74,8 @@ function renderWorkspace() {
   const count = (appState.settings.rules?.length || 0)+(appState.portRules?.length || 0);
   $("ruleCount").hidden = !count;
   $("ruleCount").textContent = count;
-  if (!rulesDirty && !savingRules && !$("ruleRows").contains(document.activeElement)) {
-    ruleBase=savedRules();
-    ruleDraft = savedRules().map(rule => ({...rule}));
+  if (!rulesDirty && !savingRules && !$("rulesForm").contains(document.activeElement)) {
+    populateRules();
     renderRules();
   }
 }
@@ -92,15 +99,23 @@ function renderRules() {
 
   }
   $("resetRuleDraft").hidden=!rulesDirty;
-  $("ruleRows").innerHTML = ruleDraft.map(({kind, value, action}, i) => `<div class="rule-row" data-index="${i}">
+  const pending=[], saved=[];
+  ruleDraft.forEach((rule,i)=>(savedRows.has(rule)?saved:pending).push(i));
+  const rows = indices => indices.map((i,order) => {
+    const {kind,value,action}=ruleDraft[i];
+    return `<div class="rule-row" data-index="${i}">
     <span>${String(i+1).padStart(2,'0')}</span>
     <select aria-label="匹配类型" data-field="kind">${options({domain:'精确域名',suffix:'域名后缀',cidr:'IP 网段',geoip:'GEOIP',geosite:'GEOSITE',asn:'IP-ASN',keyword:'域名关键词',...(!editingPorts && {process:'进程名'}),port:'目标端口',network:'网络协议'},kind)}</select>
     <input aria-label="匹配内容" data-field="value" value="${escapeHtml(value)}" maxlength="254" required placeholder="${ruleExample(kind)}">
     <select aria-label="动作" data-field="action">${actionOptions(action)}</select>
     ${syncButton(ruleDraft[i])}
-    <button type="button" data-move="-1" aria-label="上移" ${i===0?'disabled':''}>↑</button>
-    <button type="button" data-move="1" aria-label="下移" ${i===ruleDraft.length-1?'disabled':''}>↓</button>
-    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`).join('') || (editingPorts?'<p class="empty-state">没有端口规则，各端口使用自己的绑定节点。</p>':'<p class="empty-state">没有自定义规则，按订阅规则分流。</p>');
+    <button type="button" data-move="-1" aria-label="上移" ${order===0?'disabled':''}>↑</button>
+    <button type="button" data-move="1" aria-label="下移" ${order===indices.length-1?'disabled':''}>↓</button>
+    <button type="button" data-move="0" aria-label="删除规则">×</button></div>`;
+  }).join('');
+  $("ruleRows").innerHTML=rows(pending) || (editingPorts?'<p class="empty-state">没有端口规则，各端口使用自己的绑定节点。</p>':'<p class="rule-tip">点亮端口图标，可在本次保存时同步该条规则。</p>');
+  $("savedRuleCount").textContent=saved.length;
+  $("savedRuleRows").innerHTML=rows(saved) || '<p>没有已保存的自定义规则。</p>';
 }
 function markDirty() {
   rulesDirty=true;
@@ -112,7 +127,9 @@ $("addRule").onclick = () => {
   ruleDraft.push({kind:'suffix',value:'',action:'proxy'}); markDirty(); renderRules();
   $("ruleRows").lastElementChild.querySelector('input').focus();
 };
-$("ruleRows").oninput = ({target}) => {
+// 即使用户把存在必填空项的列表收起，提交时也要展开并让浏览器定位到输入框。
+$("savedRuleList").addEventListener("invalid",()=>{$("savedRuleList").open=true;},true);
+$("rulesForm").oninput = ({target}) => {
   const row = target.closest('.rule-row');
   if (!row || !target.dataset.field) return;
   const rule=ruleDraft[Number(row.dataset.index)];
@@ -124,7 +141,7 @@ $("ruleRows").oninput = ({target}) => {
   if (!editingPorts && target.dataset.field!=='value') row.querySelector('[data-sync-port]').outerHTML=syncButton(rule);
   markDirty();
 };
-$("ruleRows").onclick = ({target}) => {
+$("rulesForm").onclick = ({target}) => {
   const toggle=target.closest('[data-sync-port]');
   if (toggle) {
     const rule=ruleDraft[Number(toggle.closest('.rule-row').dataset.index)];
@@ -137,9 +154,20 @@ $("ruleRows").onclick = ({target}) => {
   }
   if (!target.matches('button[data-move]')) return;
   const index = Number(target.closest('.rule-row').dataset.index), offset = Number(target.dataset.move);
-  const [rule] = ruleDraft.splice(index,1);
-  if (offset) ruleDraft.splice(index+offset,0,rule);
+  const row=target.closest('.rule-row');
+  const block=row.parentElement;
+  const next=offset<0?row.previousElementSibling:row.nextElementSibling;
+  const place=Number(next?.dataset.index);
+  const position=[...block.children].indexOf(row);
+  if (offset) {
+    if (!Number.isInteger(place)) return;
+    [ruleDraft[index],ruleDraft[place]]=[ruleDraft[place],ruleDraft[index]];
+  } else ruleDraft.splice(index,1);
   markDirty(); renderRules();
+  // 连续移动时跟随同一条规则。到达边界后将焦点留在该行的可用控件上。
+  const current=block.children[Math.min(position+offset,block.children.length-1)];
+  (current?.querySelector(`button[data-move="${offset}"]:enabled`) || current?.querySelector('input') ||
+    (block.id==='savedRuleRows'?$('savedRuleList').querySelector('summary'):$('addRule'))).focus();
 };
 $("rulesForm").onsubmit = async event => {
   event.preventDefault();
@@ -167,7 +195,11 @@ $("rulesForm").onsubmit = async event => {
     await refresh();
     $("ruleNotice").textContent=editingPorts?'已保存，端口代理将按新规则连接':
       indices.length?'已保存，点亮的规则已同步到端口代理':'已保存，适用于系统代理与 TUN 的规则模式';
-  } catch(error){ $("ruleNotice").textContent=error.message; }
+  } catch(error){
+    $("ruleNotice").textContent=error.message;
+    const number=error.message.match(/^第 (\d+) 条规则/);
+    if (number && !editingPorts && savedRows.has(ruleDraft[Number(number[1])-1])) $("savedRuleList").open=true;
+  }
   finally {savingRules=false;$("rulesForm").inert=$("ruleScopes").inert=false;}
 };
 // 同一操作在仪表盘、系统页和待生效提示中共享忙碌状态。轮询不能提前解锁，

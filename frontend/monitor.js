@@ -298,7 +298,9 @@ function createDraft(kind){
     ruleDraft.unshift({kind,value,action:'proxy'});index=0;markDirty();renderRules();
   }
   detailDialog.close();navigate('routing');
-  const input=$('ruleRows').children[index]?.querySelector('input');
+  // 已保存的同一条件可能在折叠区。按全局优先级找回它，避免再次插入或误选新草稿。
+  if(savedRows.has(ruleDraft[index])) $('savedRuleList').open=true;
+  const input=$('rulesForm').querySelector(`[data-index="${index}"] input`);
   input?.focus();input?.select();
   notify(monitorText('请确认匹配内容和动作。保存后仅用于系统代理与 TUN 的规则模式。'));
 }

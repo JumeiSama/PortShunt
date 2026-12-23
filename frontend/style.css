@@ -209,5 +209,5 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
   #resourceStatus { padding-inline: 16px; }
 }
 
-#ruleRows .rule-row {grid-template-columns:24px 120px minmax(110px,1fr) minmax(130px,25%) repeat(3,28px)}
+
 #pauseLogs[aria-pressed=true] {color:var(--primary);border-color:currentColor}

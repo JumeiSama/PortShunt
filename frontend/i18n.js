@@ -81,7 +81,7 @@
     '#importedRules .asset div', '#tunInterfaces option', '#exitScope option:not([value=system]):not([value=local]):not([value=offline])',
     '#iconScope option:not([value=""])', '#nodeSource option:not([value=""]):not([value=manual])', '#assetSource option:not([value=""])',
     '#routeChoice option:not([value=DIRECT]):not([value=REJECT]):not([value=REJECT-DROP])',
-    '#ruleRows optgroup option', '#routingContent optgroup option',
+    '#rulesForm optgroup option', '#routingContent optgroup option',
     '.rs-chips label', '#rsOptions label', '#rsOptions b', '#rsOptions small', '#rsChosen b',
     '#rsPath b', '#rsPath li small', '#rsOrigin option:not([value=""])', '#routeProfile option:not([value=""])',
     '.rs-tab[data-do=group] b', '.editorBrand span', '.pickList label', '.memberTokens button span',

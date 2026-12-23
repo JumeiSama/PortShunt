@@ -387,12 +387,18 @@
             <button type="button" id="portRuleTab" aria-pressed="false">端口代理</button>
           </div>
         </div>
-        <form id="rulesForm" class="panel rules">
+        <form id="rulesForm" class="rules">
+          <section class="panel">
           <div class="panel-heading compact"><div><h2 id="ruleTitle">新增自定义规则</h2><p id="ruleHelp">丢弃会静默拦截连接。指定代理组的规则仅在对应订阅下生效。</p></div>
             <div class="button-row">
             <button type="button" class="button" id="addRule">＋ 添加规则</button></div></div>
           <div id="ruleRows"></div>
           <div class="panel-foot"><button id="resetRuleDraft" type="button" class="link-button" hidden>重新载入</button><span id="ruleNotice" role="status">保存后应用于系统代理与 TUN 的规则模式</span><button class="button button-primary" type="submit">保存规则</button></div>
+          </section>
+          <details id="savedRuleList" class="panel extra">
+            <summary>自定义规则列表 <span id="savedRuleCount"></span></summary>
+            <div id="savedRuleRows"></div>
+          </details>
         </form>
         <div id="systemRulePanels">
         <details class="panel extra"><summary>当前订阅的规则覆写</summary><p>每行一条，按自定义规则、覆写、订阅原始规则的顺序匹配。刷新订阅会保留覆写。</p><textarea id="overrides" rows="5" placeholder="DOMAIN-SUFFIX,example.org,DIRECT&#10;GEOSITE,category-ads-all,REJECT" aria-label="订阅规则覆写"></textarea><button id="saveOverrides" class="button">保存覆写</button><span id="overrideStatus" role="status"></span></details>
