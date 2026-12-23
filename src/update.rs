@@ -130,14 +130,21 @@ pub async fn prepare(
         return Ok(Json(json!({"disabled":true})));
     }
     if ready.is_none() {
-        let info = check_update().await.map_err(failure)?;
+        let info = check_update(&app).await.map_err(failure)?;
         if !info.update_available {
             return Ok(Json(
                 json!({"available":false,"current":info.current_version}),
             ));
         }
         check_location().map_err(failure)?;
-        let builder = app.updater_builder().timeout(UPDATE_TIMEOUT);
+        if !req.manual && !enabled(&ctx) {
+            return Ok(Json(json!({"disabled":true})));
+        }
+        // 明确指定刚才检查的系统和架构，避免插件优先选取另一条带安装器后缀的记录。
+        let builder = app
+            .updater_builder()
+            .target(info.target)
+            .timeout(UPDATE_TIMEOUT);
         // 默认钩子在 ShellExecuteW 之前销毁窗口资源和托盘。NSIS 启动被拒绝时
         // 当前进程仍在运行，因此仅暂时隐藏图标；失败可原样显示并允许再次确认。
         #[cfg(windows)]
@@ -146,15 +153,14 @@ pub async fn prepare(
             move || set_tray_visible(&handle, false)
         });
         let updater = builder.build().map_err(failure)?;
+        // 直接交给插件同一次请求取得的清单。再次调用 check 会重复联网，发布切换时
+        // 还可能读取两个不同版本。restore_update 强制校验包签名中绑定的版本。
         let mut update = updater
-            .check()
-            .await
+            .restore_update(info.manifest)
             .map_err(failure)?
             .ok_or_else(|| failure("新版本的签名更新包尚未就绪"))?;
-        let target =
-            tauri_plugin_updater::target().ok_or_else(|| failure("当前平台不支持应用内更新"))?;
         if update.version != info.latest_version
-            || !official_asset(&target, &update.version, &update.download_url)
+            || !official_asset(&update.target, &update.version, &update.download_url)
         {
             return Err(failure("更新清单与正式发布版本不符"));
         }
@@ -370,7 +376,6 @@ mod debian {
             )
             .build(context)
             .unwrap();
-        let updater = app.updater_builder().build().unwrap();
         let target = tauri_plugin_updater::target().unwrap();
         let arch = match target.as_str() {
             "linux-aarch64" => "arm64",
@@ -386,10 +391,20 @@ mod debian {
                 "signature": signature.trim()
             }}
         });
-        let package = updater.restore_update(manifest.clone()).unwrap().unwrap();
+        // 走正式清单解析与精确平台选择，防止安装测试绕过应用实际使用的检查。
+        let info = super::manifest_info(
+            manifest.clone(),
+            &app.package_info().version,
+            target.clone(),
+        )
+        .unwrap();
+        assert!(info.update_available);
+        let updater = app.updater_builder().target(info.target).build().unwrap();
+        let package = updater.restore_update(info.manifest).unwrap().unwrap();
         assert_eq!(package.version, version);
+        assert_eq!(package.target, target);
         assert!(super::official_asset(
-            &target,
+            &package.target,
             version,
             &package.download_url
         ));
@@ -534,84 +549,107 @@ pub struct UpdateInfo {
     pub release_url: String,
     pub published_at: Option<String>,
     pub notes: Option<String>,
+    // 本地查询继续返回原来的摘要字段。清单只留在进程内，安装流程不接受界面回传的 URL。
+    #[serde(skip)]
+    target: String,
+    #[serde(skip)]
+    manifest: Value,
 }
 
-#[derive(serde::Deserialize)]
-struct GithubRelease {
-    tag_name: String,
-    html_url: String,
-    published_at: Option<String>,
-    body: Option<String>,
-    draft: bool,
-    prerelease: bool,
-}
+// 正式清单只有几 KB。即使服务器未声明 Content-Length，也限制实际读取量，
+// 避免重定向错误时把安装包或很大的 HTML 页面当成版本信息读入内存。
+const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 
-pub async fn check_update() -> Result<UpdateInfo, String> {
-    // 环境变量便于后续将发行仓库迁到全新项目，而无需改动更新检查逻辑。
-    let current_text = env!("CARGO_PKG_VERSION");
-    let current = Version::parse(current_text).map_err(|e| e.to_string())?;
-    let releases = "https://api.github.com/repos/JumeiSama/PortShunt/releases";
-    let endpoint = std::env::var("PORTSHUNT_RELEASES_API").unwrap_or_else(|_| {
-        if current.pre.is_empty() {
-            format!("{releases}/latest")
-        } else {
-            format!("{releases}?per_page=100")
-        }
-    });
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")))
-        .timeout(std::time::Duration::from_secs(12))
-        .build()
-        .map_err(|e| format!("创建更新检查请求失败：{e}"))?;
-    let response = client
+async fn fetch_manifest(client: &reqwest::Client, endpoint: &str) -> Result<Value, String> {
+    let mut response = client
         .get(endpoint)
+        .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
-        .map_err(|e| format!("连接 GitHub 失败：{e}"))?;
+        // 请求可能已经跟随 GitHub 的临时签名地址，报错时不要显示其查询参数。
+        .map_err(|e| format!("连接 GitHub 失败：{}", e.without_url()))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err("更新仓库尚未发布正式版本，请稍后再试".into());
+        return Err("未找到更新清单 latest.json，请稍后重试".into());
     }
     if !response.status().is_success() {
-        return Err(format!("GitHub 返回状态 {}，请稍后重试", response.status()));
+        return Err(format!("获取更新清单失败，HTTP {}", response.status()));
     }
-    let body: serde_json::Value = response
-        .json()
+    if response
+        .content_length()
+        .is_some_and(|n| n > MAX_MANIFEST_BYTES as u64)
+    {
+        return Err("更新清单过大".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|e| format!("读取版本信息失败：{e}"))?;
-    let candidates: Vec<GithubRelease> = serde_json::from_value(if body.is_array() {
-        body
-    } else {
-        serde_json::json!([body])
-    })
-    .map_err(|e| format!("发行信息格式异常：{e}"))?;
-    let (latest, release) =
-        choose(candidates, !current.pre.is_empty()).ok_or("尚无适用于当前更新渠道的版本")?;
+        .map_err(|e| format!("读取版本信息失败：{}", e.without_url()))?
+    {
+        if chunk.len() > MAX_MANIFEST_BYTES - bytes.len() {
+            return Err("更新清单过大".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| "更新清单格式无效".into())
+}
+
+fn manifest_info(manifest: Value, current: &Version, target: String) -> Result<UpdateInfo, String> {
+    // 与下载阶段使用同一套 Tauri 解析规则。只接受按平台列出的正式发布清单，
+    // 不让动态 URL、预览版、缺少签名的条目或错误架构触发大文件下载。
+    let release: tauri_plugin_updater::RemoteRelease =
+        serde_json::from_value(manifest.clone()).map_err(|_| "更新清单格式无效")?;
+    let latest = release.version.to_string();
+    if !release.version.pre.is_empty()
+        || !matches!(
+            release.data,
+            tauri_plugin_updater::RemoteReleaseInner::Static { .. }
+        )
+        || !release
+            .download_url(&target)
+            .is_ok_and(|url| official_asset(&target, &latest, url))
+    {
+        return Err("更新清单与正式发布版本不符".into());
+    }
+    if !release
+        .signature(&target)
+        .is_ok_and(|s| !s.trim().is_empty())
+    {
+        return Err("新版本的签名更新包尚未就绪".into());
+    }
     Ok(UpdateInfo {
-        current_version: current_text.into(),
-        latest_version: latest.to_string(),
-        update_available: latest > current,
-        release_url: release.html_url,
-        published_at: release.published_at,
-        notes: release.body,
+        current_version: current.to_string(),
+        update_available: release.version.cmp_precedence(current).is_gt(),
+        release_url: format!("https://github.com/JumeiSama/PortShunt/releases/tag/v{latest}"),
+        latest_version: latest,
+        published_at: manifest["pub_date"].as_str().map(str::to_owned),
+        notes: release.notes,
+        target,
+        manifest,
     })
 }
 
-// GitHub 列表按发布时间排列。按语义版本比较才能避免把刚回补的旧版本误认为更新。
-fn choose(releases: Vec<GithubRelease>, previews: bool) -> Option<(Version, GithubRelease)> {
-    releases
-        .into_iter()
-        .filter_map(|r| {
-            let version = Version::parse(r.tag_name.trim_start_matches('v')).ok()?;
-            if r.draft
-                || (!previews && (r.prerelease || !version.pre.is_empty()))
-                || !r.html_url.starts_with("https://")
-            {
-                return None;
-            }
-            Some((version, r))
-        })
-        .max_by(|a, b| a.0.cmp(&b.0))
+pub async fn check_update(app: &tauri::AppHandle) -> Result<UpdateInfo, String> {
+    // 自动、手动和只读查询共用应用内置的 latest.json 地址。直接访问发布附件，
+    // 共享出口的 GitHub REST API 配额用尽时也可以检查更新，不需要用户提供令牌。
+    let endpoint = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|config| config["endpoints"][0].as_str())
+        .ok_or("更新清单地址未配置")?;
+    let target = tauri_plugin_updater::target().ok_or("当前平台不支持应用内更新")?;
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("PortShunt/", env!("CARGO_PKG_VERSION")))
+        .https_only(true)
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|e| format!("创建更新检查请求失败：{e}"))?;
+    let manifest = fetch_manifest(&client, endpoint).await?;
+    manifest_info(manifest, &app.package_info().version, target)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,30 +744,115 @@ mod tests {
         confirm(&mut ticket, "1.0.0", &first).unwrap();
     }
 
+    fn fixture(version: &str) -> Value {
+        json!({
+            "version": version,
+            "platforms": {"darwin-aarch64": {
+                "url": format!("https://github.com/JumeiSama/PortShunt/releases/download/v{version}/PortShunt_{version}_aarch64.app.tar.gz"),
+                "signature": "test-signature"
+            }}
+        })
+    }
+
     #[test]
-    fn stable_and_preview_tracks_exclude_drafts() {
-        let releases = || {
-            [
-                ("v0.3.0-preview.1", true, false),
-                ("v0.2.0", false, false),
-                ("v1.0.0", false, true),
-                ("v0.1.0", false, false),
-            ]
-            .into_iter()
-            .map(|(tag, prerelease, draft)| GithubRelease {
-                tag_name: tag.into(),
-                html_url: "https://github.com/example".into(),
-                published_at: None,
-                body: None,
-                draft,
-                prerelease,
-            })
-            .collect()
-        };
+    fn manifest_is_the_only_release_source_and_preserves_query_fields() {
+        let cfg: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let settings = &cfg["plugins"]["updater"];
         assert_eq!(
-            choose(releases(), true).unwrap().0.to_string(),
-            "0.3.0-preview.1"
+            settings["endpoints"],
+            json!(["https://github.com/JumeiSama/PortShunt/releases/latest/download/latest.json"])
         );
-        assert_eq!(choose(releases(), false).unwrap().0.to_string(), "0.2.0");
+        assert_eq!(settings["requireSignedVersion"], true);
+        let mut data = fixture("1.10.0");
+        data["pub_date"] = json!("2026-12-23T00:00:00Z");
+        data["notes"] = json!("Release notes");
+        let info = manifest_info(
+            data.clone(),
+            &Version::new(1, 9, 9),
+            "darwin-aarch64".into(),
+        )
+        .unwrap();
+        assert_eq!(info.manifest, data);
+        assert_eq!(
+            serde_json::to_value(info).unwrap(),
+            json!({
+                "current_version": "1.9.9", "latest_version": "1.10.0", "update_available": true,
+                "release_url": "https://github.com/JumeiSama/PortShunt/releases/tag/v1.10.0",
+                "published_at": data["pub_date"], "notes": "Release notes"
+            })
+        );
+    }
+
+    #[test]
+    fn never_offer_same_older_preview_unsigned_or_wrong_platform_packages() {
+        let inspect = |value| manifest_info(value, &Version::new(1, 0, 8), "darwin-aarch64".into());
+        for v in ["1.0.7", "1.0.8", "1.0.8+rebuild"] {
+            assert!(!inspect(fixture(v)).unwrap().update_available);
+        }
+        assert!(inspect(fixture("1.0.9")).unwrap().update_available);
+        assert!(inspect(fixture("1.1.0-beta.1")).is_err());
+        assert!(inspect(fixture("bad")).is_err());
+        for signature in [Value::Null, json!("  ")] {
+            let mut data = fixture("1.0.9");
+            data["platforms"]["darwin-aarch64"]["signature"] = signature;
+            assert!(inspect(data).is_err());
+        }
+        let data = fixture("1.0.9");
+        let item = &data["platforms"]["darwin-aarch64"];
+        assert!(inspect(json!({"version":"1.0.9","url":item["url"],"signature":"test"})).is_err());
+        assert!(inspect(json!({"version":"1.0.9","platforms":{"linux-aarch64":item}})).is_err());
+        let mut mismatch = data;
+        mismatch["version"] = json!("1.0.10");
+        assert!(inspect(mismatch).is_err());
+    }
+
+    #[tokio::test]
+    async fn one_manifest_request_handles_redirect_and_reports_invalid_responses() {
+        use axum::{Router, response::Redirect, routing::get};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        // 在回环接口模拟发布附件的重定向。失败测试不访问公网，也不会下载真实安装包。
+        let hits = Arc::new(AtomicUsize::new(0));
+        let count = hits.clone();
+        let router = Router::new()
+            .route(
+                "/latest/download/latest.json",
+                get(|| async { Redirect::temporary("/file") }),
+            )
+            .route(
+                "/file",
+                get(move || async move {
+                    count.fetch_add(1, Ordering::Relaxed);
+                    Json(fixture("1.0.9"))
+                }),
+            )
+            .route("/denied", get(|| async { StatusCode::FORBIDDEN }))
+            .route(
+                "/large",
+                get(|| async { "x".repeat(MAX_MANIFEST_BYTES + 1) }),
+            )
+            .route("/bad", get(|| async { "<html>error</html>" }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let data = fetch_manifest(&client, &format!("{origin}/latest/download/latest.json"))
+            .await
+            .unwrap();
+        assert_eq!(data, fixture("1.0.9"));
+        assert_eq!(hits.load(Ordering::Relaxed), 1);
+        for (path, reason) in [
+            ("missing", "latest.json"),
+            ("denied", "403"),
+            ("large", "过大"),
+            ("bad", "格式无效"),
+        ] {
+            assert!(
+                fetch_manifest(&client, &format!("{origin}/{path}"))
+                    .await
+                    .unwrap_err()
+                    .contains(reason)
+            );
+        }
+        server.abort();
     }
 }

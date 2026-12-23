@@ -9,7 +9,7 @@
       "endpoints": ["https://github.com/JumeiSama/PortShunt/releases/latest/download/latest.json"]
     }
   },
-  "version": "1.0.7",
+  "version": "1.0.8",
   "identifier": "io.jumeisama.portweaver.rust",
   "build": {
     "frontendDist": "frontend"
@@ -17,7 +17,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self' http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:* https://api.github.com https://github.com; img-src 'self' data:"
+      "csp": "default-src 'self' http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data:"
     }
   },
   "bundle": {

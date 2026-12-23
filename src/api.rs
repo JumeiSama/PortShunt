@@ -865,8 +865,10 @@ async fn autostart(
     Ok(Json(json!({"enabled":enabled})))
 }
 
-async fn check_update() -> Result<Json<Value>, ApiError> {
-    update::check_update()
+async fn check_update(
+    axum::Extension(app): axum::Extension<tauri::AppHandle>,
+) -> Result<Json<Value>, ApiError> {
+    update::check_update(&app)
         .await
         .map(|info| {
             Json(
