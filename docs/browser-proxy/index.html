@@ -18,7 +18,7 @@
     <meta property="og:title" content="指纹浏览器多端口代理设置：HTTP 与 SOCKS5 主机、端口怎么填 | PortShunt" />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-proxy/" />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-106" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-107" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
     <script type="application/ld+json">
@@ -148,22 +148,22 @@
             选中所需端口，按 TXT、CSV、HTTP 或 SOCKS5
             格式导出。每个端口的流量条和活跃连接数来自本次运行的定时采样，极短连接可能遗漏。
           </p>
-          <a class="shot" href="../assets/fixed-ports.png?v=pair-106">
+          <a class="shot" href="../assets/fixed-ports.png?v=pair-107">
             <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-106" />
+              <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-107" />
               <img
                 loading="lazy"
-                src="../assets/fixed-ports.png?v=pair-106"
+                src="../assets/fixed-ports.png?v=pair-107"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000"
               />
             </picture> </a
           ><noscript
-            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-106"
+            ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-107"
               ><img
                 loading="lazy"
-                src="../assets/fixed-ports-dark.png?v=pair-106"
+                src="../assets/fixed-ports-dark.png?v=pair-107"
                 alt="两个固定端口的环境备注、流量和活跃连接"
                 width="1300"
                 height="1000" /></a
@@ -198,28 +198,14 @@
           </p>
           <h2 id="lan">如何让同一局域网的设备使用代理？</h2>
           <ol>
-            <li>在「多端口代理」为所需节点分配固定端口。回到仪表盘，在「局域网代理」旁选择与另一台设备同网段的网卡。</li>
-            <li>
-              先打开「端口策略」，选中要共享的端口，将「允许的设备」设为「仅允许列表中的设备」。
-              填入另一台设备的 IPv4 地址，例如 <code>192.168.1.12</code>。也可按 CIDR 填写网段，每行一条，最多 64 条。
-              其他不想共享的端口请设为「仅本机」。
-            </li>
-            <li>
-              确认在可信网络中，再打开仪表盘的「局域网代理」。默认跟随全局开关的端口也会对局域网开放。
-              若固定端口尚未启动，点击「开启并启动端口」。正在运行的固定端口会重新连接。
-            </li>
-            <li>
-              在开关旁选择允许共享的端口，点击 <code>IP:端口</code> 复制完整地址。也可以直接复制列表中对应节点的地址。系统代理入口仍然只允许本机连接。
-            </li>
+            <li>确认两台设备位于同一个可信网络，在仪表盘选择对应网卡，开启「局域网代理」。</li>
+            <li>点击开关旁的完整地址即可复制。例如 <code>192.168.1.24:7890</code>，另一台设备的主机填 <code>192.168.1.24</code>，端口填 <code>7890</code>，协议可选 HTTP 或 SOCKS5。</li>
+            <li>局域网代理沿用系统代理的线路、规则和端口，不需要为节点分配端口。共享无需密码，用完请关闭。无法连接时，检查防火墙和路由器的设备隔离设置。</li>
           </ol>
-          <p>
-            例如，另一台设备的代理主机填 <code>192.168.1.24</code>，端口填
-            <code>20001</code>。请替换为你复制的地址和端口。若无法连接，请检查防火墙和路由器的设备隔离设置。
-          </p>
-          <p>
-            开启「要求局域网用户认证」后，远端设备需使用 HTTP Basic 或 SOCKS5 用户名和密码，远端 UDP 不可用。
-            认证凭据传输未经加密，请使用独立密码，只在可信网络中共享。本机回环访问免认证。
-          </p>
+          <p>本机系统代理默认使用 <code>127.0.0.1:7890</code>。端口冲突时，先关闭系统代理、TUN 和局域网代理，再进入「应用设置 → 系统代理与 TUN → 系统代理端口」修改并保存。</p>
+          <h3>单独共享某个节点的固定端口</h3>
+          <p>如需让不同设备一直使用指定节点，在「多端口代理」分配端口。先在「端口策略」设置允许的设备，其他端口可设为「仅本机」。在「应用设置 → 多端口代理」打开「共享固定端口」并保存，再启动或重启多端口代理。</p>
+          <p>固定端口的白名单支持最多 64 条 IPv4 或 CIDR。可要求 HTTP Basic 或 SOCKS5 认证，启用后远端 UDP 不可用。凭据在网络中未经加密，请使用独立密码。这些设置只作用于固定端口。</p>
           <h2 id="quota">怎样给一个固定端口设置流量配额？</h2>
           <p>
             在「端口策略 → 流量配额」设置上限、预警比例和重置周期。上限以 MiB 计，填 <code>0</code> 表示不限。
@@ -239,9 +225,9 @@
           </p>
           <p>
             在「实时连接」切换到「多端口代理」，搜索固定端口号，点击连接可查看出口节点。在「历史流量」选择<a
-              href="../assets/history.png?v=pair-106"
+              href="../assets/history.png?v=pair-107"
               >统计周期</a
-            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-106">统计周期</a></noscript
+            ><noscript><a class="night-link" href="../assets/history-dark.png?v=pair-107">统计周期</a></noscript
             >，再点「固定端口」比较各个入口的流量。多个浏览器共用同一端口时，用量会合并。
           </p>
           <h2 id="troubleshooting">连接失败时怎么排查？</h2>
