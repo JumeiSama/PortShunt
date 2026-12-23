@@ -2228,6 +2228,10 @@ mod tests {
     async fn unnamed_import_rename_refresh_and_restart() {
         let file = std::env::temp_dir().join(format!("{}.json", new_id()));
         let store = StateStore::from_file(file.clone());
+        // 正在运行的客户端可能已监听 20001。先为这份临时配置预留独立的
+        // TCP 和 UDP 端口，既不干扰真实代理，也能精确验证刷新前后的端口值。
+        let (initial_port, reservation) = crate::core::reserve_test_port();
+        store.data.write().unwrap().settings.base_port = initial_port;
         let cores = CoreManager::new(store.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -2308,11 +2312,17 @@ mod tests {
             StateStore::from_file(file.clone()).snapshot().nodes[0].local_port,
             0
         );
+        // 只有启用节点时才应分配端口。此时才归还预留，让真实分配逻辑探测它。
+        drop(reservation);
         post("nodes/enabled", json!({"ids":[node],"enabled":true}))
             .await
             .unwrap()
             .error_for_status()
             .unwrap();
+        assert_eq!(
+            StateStore::from_file(file.clone()).snapshot().nodes[0].local_port,
+            initial_port
+        );
         post("nodes/favorite", json!({"id":node,"favorite":true}))
             .await
             .unwrap()
@@ -2356,7 +2366,7 @@ mod tests {
         assert_eq!(saved.subscriptions[0].name, "家庭网络");
         assert_eq!(&saved.nodes[0].id, node);
         assert!(saved.nodes[0].enabled && saved.nodes[0].favorite);
-        assert_eq!(saved.nodes[0].local_port, 20001);
+        assert_eq!(saved.nodes[0].local_port, initial_port);
         // 地址失效必须保留原订阅和端口。等待新订阅完整解析后，才能替换旧链接。
         assert!(
             post(
