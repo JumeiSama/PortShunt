@@ -92,6 +92,17 @@ async function main() {
           requests.push(url.pathname);
           try {
             const body = req.postDataJSON() || {};
+            // 截图使用保留域名的虚构节点。通过产品的批量响应接口展示延迟分级，
+            // 不访问用户网络，也不对生成后的图片或页面节点直接写入结果。
+            if (url.pathname === '/api/diagnostics/delays') {
+              const examples=[42,71,86,168,352,527];
+              const lines=body.targets.map(({id},index)=>{
+                if (!/^personal-[0-5]$/.test(id)) throw Error('未知的测速示例节点');
+                const delay=examples[Number(id.at(-1))];
+                return JSON.stringify({index,delay,firstDelayMs:delay+136});
+              });
+              return route.fulfill({contentType:'application/x-ndjson',body:lines.join('\n')+'\n'});
+            }
             const result = example.read(url.pathname, body, platform);
             // 模拟用户保存后的外观，定时刷新与首次读取保持一致，避免截图出现未保存提示。
             if (url.pathname === '/api/state') result.settings.theme = savedTheme;
@@ -278,6 +289,8 @@ async function main() {
       await page.locator('[data-view="system"]').click();
       await page.locator('[data-expand="asia"]').click();
       await page.locator('[data-expand="global"]').click();
+      await page.locator('#groupTest + .press button').click();
+      await page.locator('[data-owner=global] .probe[data-tone=bad]:enabled').waitFor();
       await save('system');
       await coverImage(context,origin,language);
       if (english) { await context.close(); return; }
