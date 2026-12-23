@@ -424,9 +424,9 @@ document.querySelector('.main-area').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
     button.classList.add('copied');
-    notify('代理地址已复制');
+    notify(button.closest('.quality-address')?'出口 IP 已复制':'代理地址已复制');
     setTimeout(() => button.classList.remove('copied'), 1200);
-  } catch { notify(`代理地址：${button.dataset.copy}`); }
+  } catch { notify(button.closest('.quality-address')?button.dataset.copy:`代理地址：${button.dataset.copy}`); }
 });
 
 // 耗时只反映本次请求已经等待的时间。订阅可能还要排队或下载外部集合，

@@ -246,19 +246,34 @@
 /* 以实际卡片宽度决定列数；长进程名与 IPv6 不挤压右侧数值。 */
 
 #exitScope,#serviceScope { min-width:0; max-width:50%; margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.quality-summary { display:flex; gap:16px; align-items:center; min-height:92px; --tone:var(--muted); }
-.quality-summary.good { --tone:var(--green); }
-.quality-summary.medium { --tone:var(--amber); }
+/* 数字与刻度共用右边界。地址在复制按钮前折行，IPv6 也能读到末段。 */
+.quality-summary { display:grid; grid-template-columns:minmax(0,1fr) minmax(118px,38%); width:100%; gap:16px; align-items:center; --tone:var(--muted); --bar:var(--tone); }
+.quality-summary.good { --tone:var(--green); --bar:var(--signal); }
+.quality-summary.medium { --tone:var(--amber); --bar:#f99b1c; }
 .quality-summary.poor { --tone:var(--red); }
-.quality-mark { position:relative; flex:none; width:78px; height:78px; border-radius:50%; background:conic-gradient(var(--tone) var(--quality),var(--surface-soft) 0); display:flex; flex-direction:column; align-items:center; justify-content:center; }
-.quality-mark:before { content:''; position:absolute; inset:6px; background:var(--surface); border-radius:50%; }
-.quality-mark strong,.quality-mark small { position:relative; line-height:1.14; }
-.quality-mark strong { color:var(--tone); font-size:24px; }
-.quality-mark small { font-size:10px; }
-.quality-copy { display:grid; gap:5px; min-width:0; font-size:14px; }
+.quality-mark { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:flex-end; column-gap:7px; }
+.quality-mark strong { font-size:clamp(36px,3.5vw,48px); font-weight:700; letter-spacing:-.04em; color:var(--tone); line-height:1.1; }
+.quality-mark small { font-size:17px; font-weight:500; }
+.quality-ticks { display:grid; grid-template-columns:repeat(18,1fr); gap:3px; margin-top:12px; width:100%; height:26px; }
+.quality-ticks i { border-radius:5px; background:var(--line); }
+.quality-ticks .lit { background:var(--bar); }
+.medium .quality-ticks .lit:nth-child(-n+9) { background:#ffb336; }
+.medium .quality-ticks .lit:nth-child(-n+4) { background:#ffc654; }
+.quality-copy { display:grid; gap:6px; min-width:0; font-size:14px; }
+#exitResult .quality-copy b { font-size:12px; padding:3px 8px; background:var(--surface-soft); color:var(--muted); border-radius:7px; font-weight:550; }
 .quality-copy b,.tile #exitNote { white-space:normal; overflow-wrap:anywhere; }
-.quality-copy code { overflow-wrap:anywhere; font-size:12px; }
-#serviceResults { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; min-height:92px; align-content:center; font-size:12px; margin:8px 0; color:var(--muted); }
+.quality-address { display:flex; align-items:center; gap:4px; }
+.quality-address code { overflow-wrap:anywhere; font:500 .98rem/1.4 ui-monospace,Menlo,Consolas,monospace; min-width:0; }
+.quality-address .icon-action { color:var(--muted); }
+.quality-address .icon-action.copied { color:var(--green); }
+.quality-copy small { font-size:.88rem; }
+.quality #exitResult,#serviceResults { min-height:120px; }
+.compact-tile .quality-summary { grid-template-columns:1fr; gap:8px; }
+.compact-tile .quality-mark { flex-wrap:nowrap; gap:6px; align-items:center; }
+.compact-tile .quality-mark strong { font-size:28px; flex:none; }
+.compact-tile .quality-mark small { font-size:14px; flex:none; }
+.compact-tile .quality-ticks { margin:0; height:19px; }
+#serviceResults { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; align-content:center; font-size:12px; margin:8px 0; color:var(--muted); }
 .service-line { display:flex; align-items:center; justify-content:space-between; gap:5px; min-height:30px; }
 .service-line b { color:var(--ink); font-weight:550; }
 .service-line span { display:inline-flex; align-items:center; font-size:12px; font-weight:600; white-space:nowrap; min-width:3.2em; gap:7px; }

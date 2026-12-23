@@ -65,7 +65,7 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium, origin='http://127.0.
     const match=(s,hasText)=>page.locator(s).filter({hasText}).first().waitFor();
     const shot=async name=>{if(process.env.PORTSHUNT_PREVIEW)await page.screenshot({path:path.join(process.env.PORTSHUNT_PREVIEW,name+'.png')})};
     await page.goto(origin);
-    await see('#exitResult .exit-flag[data-code=CN]');
+    await see('#exitResult .exit-flag[data-code=TW]');
     await see('#overviewFlag[data-code=CN]');
     assert.match(await $('#systemOverview').innerText(),/^台湾 01/);
     assert.equal(await $('#exitResult .exit-region').getAttribute('data-code'),'TW');

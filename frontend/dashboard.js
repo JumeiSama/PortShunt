@@ -2,7 +2,8 @@
 // WebKit 每秒替换速率和用量时会重新计算祖先容器查询，在中间布局时把滚动
 // 位置截到较短的页面。只在真实宽度跨过排版断点时换列，不写 scrollTop，
 // 因此触控板惯性、主动上滚以及用量排行自己的滚动位置都不受轮询干扰。
-const dashboardSize = new ResizeObserver(entries=>{
+// 写样式推迟到下一帧，避免 WebKit 在同一轮测量中收到自身高度变化。
+const dashboardSize = new ResizeObserver(entries=>requestAnimationFrame(()=>{
   const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
   for(const {target,contentRect:{width}} of entries) {
     if(!width) continue;
@@ -11,7 +12,7 @@ const dashboardSize = new ResizeObserver(entries=>{
         target.classList.toggle('within-'+breakpoint,width<=breakpoint*rem);
     } else target.classList.toggle('compact-tile',width<=320);
   }
-});
+}));
 for (const tile of document.querySelectorAll('#view-dashboard,.usage-tile,.service-tile,.quality'))
   dashboardSize.observe(tile);
 
@@ -197,12 +198,21 @@ function showOnlineExit(reports,rating) {
   const country=/^[A-Z]{2}$/.test(primary.country||'')?primary.country:'';
   const turn=country && country!==previousCountry;
   previousCountry=country;
-  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${flagCode(country)}" aria-hidden="true"></span>`:'';
+  const flag=country?`<span class="exit-flag${turn?' turn':''}" data-code="${country}" aria-hidden="true"></span>`:'';
   const region=country?`<span class="exit-region" translate="no" data-code="${country}">${escapeHtml(regionName(country))}</span>`:'';
+  // 18 格对应默认上限 90 的 18 个五分区间，按真实上限取比例。
+  // 缺失或与当前 IP 不匹配的评分显示空刻度，不能把它当成 0 分。
+  const filled=rated?Math.round(18*rating.value/maximum):0;
+  const ticks=Array.from({length:18},(_,i)=>`<i${i<filled?' class="lit"':''}></i>`).join('');
   $('exitResult').innerHTML=`<div class="quality-summary ${tone}">
-    <div class="quality-mark" style="--quality:${rated?rating.value*100/maximum:0}%"><strong>${rated?rating.value:'—'}</strong><small>/${maximum}</small></div>
     <div class="quality-copy"><div class="quality-title">${flag}${region}<b>${escapeHtml(signals)}</b></div>
-    <code>${escapeHtml(primary.ip)}</code><small>${escapeHtml([primary.asn?`AS${primary.asn}`:'',primary.org].filter(Boolean).join(' · '))}</small></div></div>`;
+      <div class="quality-address"><code>${escapeHtml(primary.ip)}</code>
+        <button type="button" class="icon-action" data-copy="${escapeHtml(primary.ip)}" title="复制出口 IP" aria-label="复制出口 IP">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="14" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2"/></svg>
+        </button></div>
+      <small>${escapeHtml([primary.asn?`AS${primary.asn}`:'',primary.org].filter(Boolean).join(' · '))}</small></div>
+    <div class="quality-mark"><strong>${rated?rating.value:'—'}</strong><small>/${maximum}</small>
+      <div class="quality-ticks" aria-hidden="true">${ticks}</div></div></div>`;
   const detail=rated?[(rating.sources||[]).join(' · '),'本地估算，分数越高表示已知风险越少'].join('\n'):'缺少同一 IP 的网络属性或风险记录';
   $('exitResult').title=[checkedAt(),info,detail].join('\n');
 }
