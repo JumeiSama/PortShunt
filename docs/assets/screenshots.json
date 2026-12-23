@@ -1,5 +1,5 @@
 {
-  "version": "1.0.14",
+  "version": "1.0.15",
   "data": "isolated-example-fixture",
   "captured": [
     {
@@ -8,7 +8,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-dashboard-dark.png",
@@ -16,7 +16,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-port-health.png",
@@ -24,7 +24,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-port-health-dark.png",
@@ -32,7 +32,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-ports.png",
@@ -40,7 +40,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-ports-dark.png",
@@ -48,7 +48,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscriptions.png",
@@ -56,7 +56,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscriptions-dark.png",
@@ -64,7 +64,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscription-file.png",
@@ -72,7 +72,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscription-file-dark.png",
@@ -80,7 +80,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscription-rules.png",
@@ -88,7 +88,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscription-rules-dark.png",
@@ -96,7 +96,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscription-groups.png",
@@ -104,7 +104,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-subscription-groups-dark.png",
@@ -112,7 +112,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-resources.png",
@@ -120,7 +120,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-resources-dark.png",
@@ -128,7 +128,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-rules.png",
@@ -136,7 +136,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-rules-dark.png",
@@ -144,7 +144,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-connections.png",
@@ -152,7 +152,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-connections-dark.png",
@@ -160,7 +160,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-connection-detail.png",
@@ -168,7 +168,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-connection-detail-dark.png",
@@ -176,7 +176,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-history.png",
@@ -184,7 +184,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-history-dark.png",
@@ -192,7 +192,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-logs.png",
@@ -200,7 +200,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-logs-dark.png",
@@ -208,7 +208,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-settings.png",
@@ -216,7 +216,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-settings-dark.png",
@@ -224,7 +224,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-shortcuts.png",
@@ -232,7 +232,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-shortcuts-dark.png",
@@ -240,7 +240,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-proxy-chain.png",
@@ -248,7 +248,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-proxy-chain-dark.png",
@@ -256,7 +256,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-system.png",
@@ -264,7 +264,7 @@
       "height": 1000,
       "platform": "windows",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "en-system-dark.png",
@@ -272,7 +272,7 @@
       "height": 1000,
       "platform": "windows",
       "language": "en",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "dashboard.png",
@@ -280,7 +280,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "dashboard-dark.png",
@@ -288,7 +288,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "dashboard-black.png",
@@ -296,7 +296,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "fixed-ports.png",
@@ -304,7 +304,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "fixed-ports-dark.png",
@@ -312,7 +312,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "port-health.png",
@@ -320,7 +320,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "port-health-dark.png",
@@ -328,7 +328,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "ports.png",
@@ -336,7 +336,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "ports-dark.png",
@@ -344,7 +344,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscriptions.png",
@@ -352,7 +352,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscriptions-dark.png",
@@ -360,7 +360,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-info.png",
@@ -368,7 +368,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-info-dark.png",
@@ -376,7 +376,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-file.png",
@@ -384,7 +384,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-file-dark.png",
@@ -392,7 +392,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-rules.png",
@@ -400,7 +400,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-rules-dark.png",
@@ -408,7 +408,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-groups.png",
@@ -416,7 +416,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "subscription-groups-dark.png",
@@ -424,7 +424,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "resources.png",
@@ -432,7 +432,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "resources-dark.png",
@@ -440,7 +440,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "rules.png",
@@ -448,7 +448,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "rules-dark.png",
@@ -456,7 +456,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "connections.png",
@@ -464,7 +464,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "connections-dark.png",
@@ -472,7 +472,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "connection-detail.png",
@@ -480,7 +480,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "connection-detail-dark.png",
@@ -488,7 +488,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "history.png",
@@ -496,7 +496,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "history-dark.png",
@@ -504,7 +504,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "logs.png",
@@ -512,7 +512,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "logs-dark.png",
@@ -520,7 +520,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "settings.png",
@@ -528,7 +528,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "settings-dark.png",
@@ -536,7 +536,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "shortcuts.png",
@@ -544,7 +544,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "shortcuts-dark.png",
@@ -552,7 +552,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "settings-update.png",
@@ -560,7 +560,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "settings-update-dark.png",
@@ -568,7 +568,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "proxy-chain.png",
@@ -576,7 +576,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "proxy-chain-dark.png",
@@ -584,7 +584,7 @@
       "height": 1000,
       "platform": "macos",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "system.png",
@@ -592,7 +592,7 @@
       "height": 1000,
       "platform": "windows",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     },
     {
       "file": "system-dark.png",
@@ -600,47 +600,50 @@
       "height": 1000,
       "platform": "windows",
       "language": "zh-CN",
-      "version": "1.0.14"
+      "version": "1.0.15"
     }
   ],
   "frontend": {
-    "frontend/advanced-routing.css": "2844da8d74852ae3125cd041911b66fe3744390a2715b907aee16d14a37943c6",
+    "frontend/advanced-routing.css": "60fc7f7ecde651bbfcdba950c609a0d0d138fd6e2f0a09b5c01c713280278c20",
     "frontend/advanced-routing.js": "cb8e7ef1c733c7da3b3db895a7883e01a72ae3931aeafc8ca7ed2304ff3cd970",
-    "frontend/advanced.css": "ca9553fe41c59ab49553e92a62ddf7754828690ed5e4fb4aa58e5dfafd2b9405",
-    "frontend/advanced.js": "994ed765d287788577d35ff61b9179d8ab1e2d1a51385938cd54a76638e5ba08",
+    "frontend/advanced.css": "1fd9ec9758584ddb617049fb8aeb29e332f87e736d13e9868d9b54ce2a8de494",
+    "frontend/advanced.js": "0bc487e391a8db0858d125b0c001d7679b3fb5447d9490a75b152264782d8692",
     "frontend/app-icon.png": "f3f8c56eeec9e36f2058220861c0d6143f6b76d99065f9944f78de4c3b9dc2e6",
-    "frontend/app.js": "74065595de612bf81c9e43d57e1335c974b17bf656cdeeb8df2f981cc4ff9b1a",
+    "frontend/app.js": "7492cc5f2fc3ddbe9c25701b7997f72bf4bda191c2eac246f5f0d403e2ff6c5e",
     "frontend/dashboard-ports.js": "42f0588d5bf55fefa29ff6d2bbfc7e36c4307efe319eefc5373978c4d8c01e18",
-    "frontend/dashboard.css": "ccd3ced29baec37674c201d166cf4a261321716b3d02fc8d22513a302d22bde5",
-    "frontend/dashboard.js": "19fa1369c46a6639d963fc8a782a86cac392b256b413989d199cb18b9b5e675f",
-    "frontend/diagnostics.js": "defdc35f13979fb10cfaae4a63fb42ee9d58a5e89fd6632359c4965184ef4564",
+    "frontend/dashboard.css": "e4b7a4b3c72270b332f9c20a2b7495390c4e9e4a7914b5ff4fd0d896439e418b",
+    "frontend/dashboard.js": "374612a658c21722605897f351a272ac98b69982938ad604b81fa76e2dacac74",
+    "frontend/diagnostics.js": "1f33a8e7119b20753a873181dbbb56ccd49f540e10b126066a650e456c00d3f8",
     "frontend/editor.css": "94494067a3698ca6c2ae1a0ab3195767dca1e25e59e3f47804ba602083158b57",
     "frontend/glass.css": "cf396b0a31ac5bf4744c38f49a1986368235f0b9105076a37f31f10c2b390eb5",
-    "frontend/glass.js": "c7cac546703aa8f98b3e9389d02d90d6c4eed53aac8c87e03221b66031ce5e4f",
+    "frontend/glass.js": "12990bec0ef7b54241dba643341533981315caa152284946ae457fd47ad1d7f4",
     "frontend/group-icons.js": "a599a07dc2d404271a449432d0f71696dcd500064ca1017c2e7b36941e5443b2",
     "frontend/group-symbols.js": "29e8d0c7cf93983a22623ba4c5a34f3007975791ff7080badefa6ba327f319b4",
     "frontend/health.css": "8a357e3fb863d80347f74d5e06e3437ff7ad4054d226e3bde228f5bfece0f106",
     "frontend/health.js": "126ad1f7c1843932dcf8972d067d653d9db64ead58507edcc0be4d7fda288775",
     "frontend/i18n.css": "43ec27d3bbaf2d32e9d3d0c47ffb6f67a4cee3657da78d9fa936c166c73fa623",
-    "frontend/i18n.js": "da36e0ff93d57dcf8881e6da16aafc00f6b267dc725d6f4dd814d720c6807dd6",
-    "frontend/import-link.js": "7d77e721b1313cd18cf7355b3bf69697df47f45c53687c5b061598a3e07c8a19",
-    "frontend/index.html": "6776b5d336eb4584362eaaa6a7d297cde48b8b69179f09c042109e6c46be1324",
+    "frontend/i18n.js": "f187e74306ff39f08b5ef42d0cca40956af3949b846238329d08e68abd53d326",
+    "frontend/import-link.js": "c53b275a6e0e4232dbb361c36e02942cfcd7475455087fbebfddd7d72da5f1de",
+    "frontend/index.html": "bf433f97dc28c64f0dce20c4407a8f098f17a5d997be6ba6faf678da288dd9eb",
     "frontend/locale-config.json": "8190dc6e7f017340b2d1899bc3bc9d2f7ca1c30e8bc0177abf62ed02c5857ee1",
     "frontend/locale-dashboard.json": "74eef7b2b6e4f932d536fb35dd4292bb8fbb15d8d37bb79efbd90d9888a5f161",
-    "frontend/locale-desktop.json": "cc110683177f7a2c4a50455523df1460c97c95e8947a1e1b26a6feac7ea38bad",
+    "frontend/locale-desktop.json": "7f24e315e3fbe2583bf0a1420abafabfedab2fabc0b6c1dd8ffc4e0614deead5",
     "frontend/locale-diagnostics.json": "1bc80ee4f3db59a94b610038f0708ce27578a0e106c12f441920139f5aae852c",
-    "frontend/locale-editor.json": "d258422e8cf4e63d3e0627e9debaeadf16e746c730590229624f00e20e5ab6b4",
+    "frontend/locale-editor.json": "4e541484372e74f6c31575af9de08e249bb9f16c5ff35f3e5b64ec02009202e2",
     "frontend/locale-errors.json": "c2ad3448a2a60d3eacd35a57c6a838db5216f26c5c519ce74adc23dea28a27f2",
     "frontend/locale-interaction.json": "185971977a6215b4b780897b6c0376964576f33df127c9ae6281d50c59a90587",
-    "frontend/locale-layout.json": "3be45add7620fa2a8869c7b8942588ad1d383fc47f6335c1d2556efea156fac6",
-    "frontend/locale-main.json": "bb95a39f7c6e5973b631903804bdce58c4d49ecd6b351b6fb622497a704b6428",
+    "frontend/locale-layout.json": "8cd731004993643730eac7ac5239ff87800d5ba51e61a65b6fcd881a7e961dc9",
+    "frontend/locale-main.json": "0ef0e4c833295b24f17c0ce1a84965091f0563b98b6f17dfaf4a16b2a6a48958",
     "frontend/locale-network.json": "a2edddbb5a429b79fc343706efce7bcbd7c138b6d810721abd9dadfbe8acdbe0",
-    "frontend/locale-personal.json": "42eaa461f616e7fbc5b97c0e6810ad1e7486a424fb0f3965ad8aa364241aefdd",
+    "frontend/locale-personal.json": "f2d958f632585adb3bfe075d69562364bcad7c33f00d50668b91cedb9588b6a7",
     "frontend/locale-policy.json": "46baea2ad3375f91fe67596c6c95f11826198197f159d9d6b341406446774f1a",
+    "frontend/locale-port-transfer.json": "bda6fca572ddd0010c8f7cff698b89f98f44176fe088682d93ba2734fdf3db27",
     "frontend/locale-proxy.json": "5c00f46e0d7122596baa5f3d38755b73facec74ec858b5ef5b69eb1f7ebd43e5",
     "frontend/locale-routing.json": "c805df2fc783cfb73ebc599115806fdbbb04aad5b1b8a9db0d0bf3d2b6ec8561",
+    "frontend/locale-subscription-files.json": "620afcd593094ba01afadfa266882e0ff1c4419d45ce158361c45c81bb8539c7",
     "frontend/locale-templates.json": "3b1cf3885a9d2700f473a4d3b5d0b300f85521965a0e87a317d0ab48b431740e",
-    "frontend/locales.js": "cf454afca0c8ab7234dd470ca3c4d7ddee45d8d7cad0708542c2aa8207dc40a6",
+    "frontend/locale-usage.json": "d7f5c674beac5192c54acb81f75a32d7c8ee57ba5eaff344640e11be41efd15e",
+    "frontend/locales.js": "ddee4a34badef9ba1aaddf01d32efef8cb6072d97b99c1c3bace7297ad1ca7c0",
     "frontend/mark.svg": "43c70878218fb2c6c5bed91bc3daf90d520c16f8b16c9e354a984eee68ee5d0f",
     "frontend/monitor.css": "23dc85acd14d9f917deacbeb01cc91a7d2bf33d4c9ae5084445479d2b4d52fed",
     "frontend/monitor.js": "4f8da59c89a59fba3f0317bcdab5f7bd610e2178f9820ac4f2eb5ed22fac4c04",
@@ -648,95 +651,97 @@
     "frontend/port-policy.js": "4016c3644715432a0e14575a45265cf34dc54039f501dbe24f8cc6eb9b63d623",
     "frontend/port-templates.css": "15f145b6c4fb91c8da7ce8c4a3f75b4a59acc57481953a0c8649a6505b5a8f30",
     "frontend/port-templates.js": "3090c03e3c6277a314d9fa3d1915b1081f1e5073130060b73445eb35985964af",
+    "frontend/port-transfer.css": "9b040921a1207a569d7aa9bf81cf56c089ce18c644d3e83fb131e6e7f1d3aeca",
+    "frontend/port-transfer.js": "a8b741f1aca22d652c899f58d85324a75b2b7344e267ba35dddc2d622703bf68",
     "frontend/preferences.css": "80ad41157ff7a4645ebce6c576d307cc8c1d78c0b9eee7acc01a0dcb20bd06a6",
-    "frontend/preferences.js": "dbf0570a0ee7a9331f44735e44444bd375eebcf3c7fb27df9a92a0dc9ebff8b5",
+    "frontend/preferences.js": "dce8c15b8a382708110a46790deda2e42911337d979838c945fa51b05fdd01b1",
     "frontend/qr.js": "98cc9c68a0373209fff6777b01c140ef7ec00ca301dcb9a2d4bb80c2e9c869e6",
     "frontend/regions.css": "6febf5d6aa3d01e317b341fdffd0ee466e2c8cd498b60f4bcebb7fd424f0315f",
-    "frontend/resources.js": "6918f08100a3880e49d1b00a758d558572fa5a9bb50c477b3562df3f2b735f96",
+    "frontend/resources.js": "c7d22aa7eac6ef5079d96ae7de00e734db1432e478ba52dfbe217fe4f5ef8ef5",
     "frontend/routes.svg": "94510bd123af5d3533b5c5d56290cce6cdd7dbb4836da559cd493f1f64eade9e",
     "frontend/shortcuts.js": "229f3bdfa85e48ff1ea5fd1478f3bde27c34fdb14f5acbbd901390a6a568a928",
     "frontend/style.css": "c8d9b30f58a12d9e44e94059d32f8f30e689f489375b71be2ed20794c21f3075",
-    "frontend/system.js": "6fd4260289836aad6aaeff82f1f70efdd6e9edaea17515e8e253ed6737fa272d",
-    "frontend/workspace.css": "d35ec343c57b9f25f25a5dce35ce1ea852f37f12ebcae982efa560919ef0d3de",
-    "frontend/workspace.js": "16e5dcec2cd03e1ea59e578ea776ae1687603b64c94f96926b059ae4780183ef"
+    "frontend/system.js": "6247984a0da8a0d8932005bfa6801f765f0e97e700310573b92e8355ac914856",
+    "frontend/workspace.css": "da1332a42d69d50d3d1c972f194feeaabb1c539fd5a4f1858fe2e139a290ddb0",
+    "frontend/workspace.js": "2b37152c3196caf5f90bd5260874a85a657998f29494ece6326e43fc54358c8a"
   },
   "images": {
-    "en-dashboard.png": "4a460bbc3a089f8b959986d2f6cd8b5fc971d7763473750ca4ba3e4acf44e784",
-    "en-dashboard-dark.png": "91e7fbceacbbd9e9276739516f021198d05270b25e836b709e0369d21ce73a18",
-    "en-port-health.png": "6894ddfae8a086f2e7bb80d276c8cb5cb53331cb278d92f37e4b71155b927686",
-    "en-port-health-dark.png": "b0b06df25c84fc0a57eebedd1f3a181e544c5afb5d75090e2e08790c931b1094",
-    "en-ports.png": "505c55b42fdd35bdf97b8d054feafef908961c762905391e2800ce0958cf766f",
-    "en-ports-dark.png": "c8a00f52e15b41063437f61f7be4d733da93278e903039c9c1ff61f089a586b8",
-    "en-subscriptions.png": "0b73bbc89f3d8ac481de667cc2018dddc2e5ef1446a8dd6943ebe3efb97b64c9",
-    "en-subscriptions-dark.png": "912e01b684b437471487dd5456d0f752fc141d41aadb8a0d3a920a9affe275f6",
-    "en-subscription-file.png": "8add987dad064ea75f2c4deb767e670971405514a8905808a3d35a0ee45de6e9",
-    "en-subscription-file-dark.png": "924d106d4909485658fac17bc1f9bb811757f46b30889039787ec2ce44fedaa0",
-    "en-subscription-rules.png": "3c2c8638db6cd0970d360467b848e11f3178d83a2e11143116bc1f33c57909cf",
-    "en-subscription-rules-dark.png": "86658392011fd8ae2e3ab7c2c74a6a7697f02d8ef84b43df44579357214221b8",
-    "en-subscription-groups.png": "2de0227ee89fa0b97b1928e0ef448c791b3bb6f5b26f47d6173247fd953231ba",
-    "en-subscription-groups-dark.png": "0be713804eb58123e9e076dccfea020f6ede8a3807991607a612e4af88e6fa83",
-    "en-resources.png": "c42061f537f1bc9a5115495b1df033567a87f1d157d61b0473210597eb2b9e9d",
-    "en-resources-dark.png": "8fca1feebf0eafa92bd5f6597383cdb56c4ff55da7e4fcb594fa8588583f0443",
-    "en-rules.png": "117e21594e61e6bb927bb94691dde06274b851b9226198b0ab3eca8cf1e48715",
-    "en-rules-dark.png": "28cca180a46b11ac2a807feebcf8308e90808892b1d896ec4b129ea3c1559843",
-    "en-connections.png": "917a82c28c62f1085185a41ea49a103723eeca7b1525f88b571abbb4b1202be6",
-    "en-connections-dark.png": "f232822d95470603db24d887e84c22cc08d1140108d1ccf590a3a9c901ff6da8",
-    "en-connection-detail.png": "1fb9eab63ae5f5044092f768202df657358b6bc40a9b121da389fc5c7acceea5",
-    "en-connection-detail-dark.png": "1d5f5904c69fb30ac31598d3a032d2d6f9dcbc1b023c070f9e49d290403f8e4e",
-    "en-history.png": "d2ed80aa102e0b32fbb73030f9b9ba1ad975d10a9589127e41659315af377f03",
-    "en-history-dark.png": "89c27fc2e513b81493ef913cab6e255beafb554b35c9668786904f523832c99d",
-    "en-logs.png": "a320d74b4ffcb838650152b0577c130e63dc908d84bc0c8566be6ca9c8940292",
-    "en-logs-dark.png": "ad734f7e8b365dc2d9d47a1de48d92c435dab1e756f05f1ca809b382e960d870",
-    "en-settings.png": "40acd2d80325322f25fd2c02e79d6ac2fa2c76b8a7032f109ee69f67f631b4df",
-    "en-settings-dark.png": "b09a74a0d38fffdbd1f34c2bb84c31a2c637fbfc7e67699bcd9cf949e0be8137",
-    "en-shortcuts.png": "edfefc9db29a8b693649892d82bd084f87d5d8f0e73bc66ec8f20f7ca8558dd1",
-    "en-shortcuts-dark.png": "152f76997c42bc44a0d4c0a8a44adeddfe49ef565b74cbef5e0ebcf30c1a2d57",
-    "en-proxy-chain.png": "a3df2c100c4df4feb2eeddfe52258d05746b1ab44ed213d0617ac1fe3f5e0f1c",
-    "en-proxy-chain-dark.png": "a83ddf9c7ad058faa5b8ffa3c63452b26401d4dd4566c720944807d93a99a203",
-    "en-system.png": "5168b87db12c69aa8f7cd8a63e352636cb413d187cc047285584a0f090c655d6",
-    "en-system-dark.png": "02d26a7d1f155097702003774a2f84f7a75bf77478d0181e4312141fe1a37921",
-    "en-cover.png": "9dfbeab521b74769250068bf5c082e0efd6021ee79c01be0c317aadaa787fa20",
-    "dashboard.png": "9abad1b16f90c35dba723aed646597d91d920299448dcf2098008f54ae9c1823",
-    "dashboard-dark.png": "0fec807e4b34d2e2dc18b7b61f5bb94c1fdf3621f725f07ababacbea43166106",
-    "dashboard-black.png": "afb692e05416252e3e06f4d00e723df4b54ef6a386188516d0c049724df27924",
-    "fixed-ports.png": "90e4528bafe7cc29c898d91b7d10864a535e1577e19505eec6d3c33ce61fef42",
-    "fixed-ports-dark.png": "1c75bf2214bba0af6cb37e732939e553f3dd9b6ca693d228643d6332e13871c9",
-    "port-health.png": "f12e0cdfdde11af1ff117a7dae6ff48bca51a96c2d3d4090a0ed689913de29fe",
-    "port-health-dark.png": "7037af0f06851ac5c39a83d684079551caa8fa66a44bac478f244b9d4175769f",
-    "ports.png": "c26a2a1fb27ab540d776601184ed695882c321598c9b3fa250e668b5fd14d27a",
-    "ports-dark.png": "c71ba34b3891fa8446231bc451c639df7d184cfe69f6f9fb8d3747929ce7274d",
-    "subscriptions.png": "5768a7b0954806c357eea98068cdf76a70092db13d0ee3eb9a9db80c7c76f4a1",
-    "subscriptions-dark.png": "62e930fcf74e9922f78d39f401c994d10433c3577ac44e04f670f558d6268c90",
-    "subscription-info.png": "2d609087ca48c9dd1b5fdc70d858b0e30d1e3974ac4c8edf1dc266e4ca9e1b05",
-    "subscription-info-dark.png": "81cd64b03891a389015377720945b1191246197962ddb53fbb497109ad47f268",
-    "subscription-file.png": "85c8671a4f3abfccc151e5205784c715d529f2daf716d528eceb1236c4d3a240",
-    "subscription-file-dark.png": "ff25b78a8e92a676952c2de891a39c1b7d9fcd65ae313f29e9c96890de967217",
-    "subscription-rules.png": "1d662569d2560e0c0f0474f70b50880be32de9cfcd5d39f749481bc58407f63c",
-    "subscription-rules-dark.png": "358b9b2e79ad98b6eaa43beaefacbe4a14605b19cdd5e88f78625f24983b3967",
-    "subscription-groups.png": "0b4f15d8d709a17d5848e3fb2a28953b22c0726df23b0c3fd422f86bafd65f5c",
-    "subscription-groups-dark.png": "c44618e9ee2e19accb7c43bbb019688f8d5ff75008e4ccc9ee3a47d28bfbd39f",
-    "resources.png": "c7082310845fba743b6b1ad742359825304cb3d9a59785511e9c930f9adb944d",
-    "resources-dark.png": "696d539b928d0289cc0ef74a4cd66e22cca5b2da146ebc1f9f689c89f127fca2",
-    "rules.png": "fc11fca48be44ea8a8e77798fb0cd55e165a177f8ce3372e2125eaf20b18d1d3",
-    "rules-dark.png": "34dfa0dc9a01bf8d7cdb471a8a7aa8bb880acac4149be67c3f5f390c499a60b5",
-    "connections.png": "22d0edce19049718dafa5b1e46d18ed87f94d6c79fe6f699d33e5392c2e29ce9",
-    "connections-dark.png": "972ca12ed6c90e1c6237b6396c71b703194e4d2fc1e8af6185921e4ef2694199",
-    "connection-detail.png": "08eecebc8381a55b0226b35bc996a63ed1f5a6027b530c9ef54acb5b39a505e6",
-    "connection-detail-dark.png": "04e06b44048acfdc87f3fcbd6bcd70fefb0e2b6a2962890bb2c343cb4ac6af31",
-    "history.png": "a0c67d94ee0be20cd61d162dae5c74311fcf13805ff81ae5f0a25fd2bbc9a68b",
-    "history-dark.png": "e92f99c18695b62312241eacb388e2ed5de96f9d0832c7b6b7f67eb22ca08683",
-    "logs.png": "67ef96f5d9373d4d4a981fa482221aa356422e859f247c91521591a0df87c5e6",
-    "logs-dark.png": "c06cf77d9cfb654acad23798c74168a0486758b03e44986179b2e48726d59628",
-    "settings.png": "62284fadd99bfd03b9f672303dc1dda3ddc3aa207b0ddea7a0d6b0f2052ba420",
-    "settings-dark.png": "7eaddd346024052f90dd347c2b7b2eeb3d5d30702ec0ebb050bf1d4864d558ff",
-    "shortcuts.png": "ed9c938ad479c70b7a682ae6ef8fa513845aec52488d1e8ca0c7c67a3a315bbf",
-    "shortcuts-dark.png": "f4d828811dc6c69f5f892f557a12e769bd253cfea09e95fa23155d7eb4dae185",
-    "settings-update.png": "9e9f4a8412ab963caa4f9ef3427b02eaa1e8cac1703cb5923c04060d3a8d3783",
-    "settings-update-dark.png": "35cafbbbd1c45c9c2399e34fc2f6b1d737afde6604ebef83462ff15d258a9c7b",
-    "proxy-chain.png": "87a2c7ccb4d05d0e4ceb5849f144af9057e69d1acf5142cc951891d29ac586cc",
-    "proxy-chain-dark.png": "e99fda99cc6a5f415ac417a497dd4741427218b3795742cdddcd349537bfbafe",
-    "system.png": "c5793d9a1118afbb2a9625dd6f93643c6f5077de08e34d1b596b95c820e87881",
-    "system-dark.png": "bb86d95d7c2225b1e65206a8af182d5e6faf21e41471982dcc4322321b9d793a",
-    "cover.png": "e7f729e0d7728029447002a93397cd7a0f0ea87ed139544e8bb0b30a99198ede"
+    "en-dashboard.png": "6521e45208975fa88dbb247438ebcbca4e349816704f65b90a1e0948f1136324",
+    "en-dashboard-dark.png": "c57416315b3270cada6f6eb93a230379767c4a0e286a70548e932cdcf8cc777c",
+    "en-port-health.png": "597a8b90d99f2cdeff231bf7bf0d30d12360323b90fe377c25a1c546ad30491f",
+    "en-port-health-dark.png": "d771cdae15611e45e92fc52684eec0caf583d0cae6c3bb43a3690dcc0a8a3923",
+    "en-ports.png": "ac9a8c2ee34f52007e0bf58ddaafaed681b87b43b51f2e4f1399c504fd91e73d",
+    "en-ports-dark.png": "4ba59fcfad2da54c0346c556840a41bfe7e86272e7b53b60e077bcc2a607384c",
+    "en-subscriptions.png": "1a849f0caf27747855fc6e3f9a19387200f100bf185277055509802435d7e083",
+    "en-subscriptions-dark.png": "1ac88a1926eb6d0935292c49f42a65f061e687f168c220c283c344ec23ca8b86",
+    "en-subscription-file.png": "8b285a78bcdcd14b8133d23e00873ef8f4cbc0e1a8c3c3cf9d7118747fa3094b",
+    "en-subscription-file-dark.png": "7f2f5e3a76ba395450ef6acc4419c67545acb0a8ee9d380907cc2835d59b740a",
+    "en-subscription-rules.png": "3e2b99c4e03fb64d201cb77a1334c9d742495eeb033fed89b0bd9cc4e78e1fea",
+    "en-subscription-rules-dark.png": "f1cb47f0349ac0a99ea98ceeff7122658b03ba345f2d018260f5e00c1f88b20c",
+    "en-subscription-groups.png": "27c189ee5b3e3a185a51cb1abbae2d12bf7630370e37ef571fa03cbea379f30d",
+    "en-subscription-groups-dark.png": "501ed8834bf7912d4059bc932643b2c5c085999207df2c052cf17836a63e6065",
+    "en-resources.png": "b658e5329f0dc8ae093cf09fb8f06e35cc8c89c4302e567b8762373426e2014d",
+    "en-resources-dark.png": "9e5903c88dead0dc70b3141432e5eaa0ae64c0348b0225dd86547b81540d4256",
+    "en-rules.png": "2fca5f0d70b6b854abbf237279825d1bc2dbea167b169f971fdd5df8accf5f34",
+    "en-rules-dark.png": "9c4800b643b945a659fabcb9cb749218ee50da5864ade8ed8bfb57677e13a67c",
+    "en-connections.png": "3f3bdf6b28d72080a5e5767107d504145e6ac6928a440282859bcc3dd01b27e9",
+    "en-connections-dark.png": "428c218cedada58b4a69702634a2f88a809c618b7ac3c41033b0d6eaf98e2578",
+    "en-connection-detail.png": "66b713b936a176b3d464769571972c28c5003db7cb52ab452f72b88983bf341a",
+    "en-connection-detail-dark.png": "d920b295521e97806133a156c92b320ccf55a631072b7366fb7575a210f3f44c",
+    "en-history.png": "97f227fc1ba47e9fa3f12e36bd3f0f0006f4e8eb1cdb5b5119d1535087ede987",
+    "en-history-dark.png": "7e1608ce46775523b1bdc041d3145b42539089f8504033e3d1b20d6379c4ac0e",
+    "en-logs.png": "4bbbbb59cec24339c691d42a5eb98cb1596182942c59ea668ff008815a849384",
+    "en-logs-dark.png": "b483a61f23c3f1c4aa434d57106cde8d0cf13a0c6b07a642da6ae2d14c79080f",
+    "en-settings.png": "eca47115a50b582e3b70fc7b20f02868ab574cb1474da153b2bbda806b2ac1b7",
+    "en-settings-dark.png": "494e03edf08774c83a636d0f9d3bbc8ce38d9d90120eefe015072f9974ee9460",
+    "en-shortcuts.png": "930ab7ec4e3b7eb10aae95b7d27316cfd890b4dfc412ac57c99261850e2b9776",
+    "en-shortcuts-dark.png": "162385eacb08012c3c5e7bde9ea3e6ed20e4676d26b0e09a28bcc7e0dc65cd78",
+    "en-proxy-chain.png": "7564aa00a71017731d1c0994deb7c442046e9e7c2f242a18ae7eb137f1892ecc",
+    "en-proxy-chain-dark.png": "a21b90f2b9274b7acae393d69e7d2bf9aff521eb320a71981746ad72f6c9003a",
+    "en-system.png": "00de90749be92ae2dbb4e38186cefca59b1cc49358c9045dbac95fa70f805b50",
+    "en-system-dark.png": "6c9079321baa17aa5330c876f5bebaf330ea99f5a7c8602053e753325f50b804",
+    "en-cover.png": "ee63e7b1b0f841a9017ca6d22b75073f71a8182dd6aec173ec9cf24080e6d585",
+    "dashboard.png": "3eaac0c712ae72add0a47d4a2d5d72e34a1361be3d5c420218d24bf6a7d6b706",
+    "dashboard-dark.png": "f228ef5f8bdfe76788f91cc9465a2e56c05a80a153655ba897472b373430fb30",
+    "dashboard-black.png": "dfc6d665c1768b45003a4397cb175631b8143507b73b7a02b340d7d1d40a56a8",
+    "fixed-ports.png": "da10871f82d9dc9dbb44d6cfc5ed386647c0d509203f0d05f2d66884a38f2628",
+    "fixed-ports-dark.png": "1760acec4cb4922c7f0ca38377126896954e8877930e30f26b709ef43dee7fce",
+    "port-health.png": "33f0818732bfa0037cff5d9f76e9c6b51344de665075053c3937174825cd968a",
+    "port-health-dark.png": "9004fed5f6011fa57ba116528461108b228b9cd284a421d20a4c66aa4373a556",
+    "ports.png": "ea8f05c871dab674c58e35d793c35ab778729891ad84beed8ddb2e72476d83b7",
+    "ports-dark.png": "100896698c26b0b4f6dfef4532f38eb0003748b81aaa8720661af18c8e34b8c8",
+    "subscriptions.png": "a621dcf794d96f5267c81eeb760557b6ff6b802ebaba919ea1dd7085e9d6ac5b",
+    "subscriptions-dark.png": "dfdb7565b6f5a9d2907a9325006f4e478b98e946cdf0db6521f9878cc7382cf5",
+    "subscription-info.png": "7a8708199e57ee9b3cea1e8cbeaeadd085286dae35fd6a8d169e06a3508f1852",
+    "subscription-info-dark.png": "910bb30e4090e8ef22ed28dc0435af3bd4aaf20000c828fe615024452369213a",
+    "subscription-file.png": "cad44615c917a6e02b38b4809b7fe778e53176a423224ef142e37be57d1b3693",
+    "subscription-file-dark.png": "904971069bfaeb4bfd64a49954fe2422ba089ac15f39510d3f045a72527bc3f1",
+    "subscription-rules.png": "dbd6b5c880b286977beaafcd5c20fab422201503816b07ea3f685152146a426c",
+    "subscription-rules-dark.png": "78de05d1abd9d271ad4b157134788e3ca992d9adb3af7c91e25286bc3c3d29d6",
+    "subscription-groups.png": "4597077261672419a3f9a005d90d23c3f9439981de018f7d6b7a94247a8604a1",
+    "subscription-groups-dark.png": "8c5cfdd20b223d0a560b0fb89148f052c27c14f4260b059752bcad018c33f8c8",
+    "resources.png": "55a34a077c386ec58a652fc4756dbb7e6d25fc81c844ff580f08fcd32700c6ae",
+    "resources-dark.png": "12ad10a172dbae4a99ae67c8cb08ea4e1e9c9e7959a15ed8dc0a15467cddce65",
+    "rules.png": "1080fb2d6cf80c17928ecd5ff53d3e4c0f5fefa87f77d7d9eaff564c432834d1",
+    "rules-dark.png": "59de9e22a9a5945ac84bf2ff13ad433436115f870bbf494598079f4383ff8a19",
+    "connections.png": "38b9c0fe4e6fe67bc7c48fe3e2986ef9e054c9e2120e72b359dc225f8ad91825",
+    "connections-dark.png": "394a702a98b5723c56e10c3228d6842c6b0408e90b4ae877a76e6c77952607f0",
+    "connection-detail.png": "a7614e00afddadca87ec16a27a61d01ab3cbc8eebd7532812795cf152610ebac",
+    "connection-detail-dark.png": "b4cb12ded3f4bbe73e557b5601787c9000258785cf403eba728d63fb7dba97b4",
+    "history.png": "42e18278bb7901e94014a8a507f61035bdee2c2c3df92f78ae5564f7a4b7472c",
+    "history-dark.png": "ccc38ef4612006d2195f64d3a625dd0c352ea7cefbd9afac216dd227903ad7e3",
+    "logs.png": "76ec4df2cc0490480fd56fcdb6c939627397ba0a929b453c4ec3d8c31f9eab7d",
+    "logs-dark.png": "e4f436453f8fa862cf2ce3a784210e05bda21f6f4aee94e634e6d0ea7257d5e0",
+    "settings.png": "0ee8892a8a861511e8350de4b2e13219386cc93ca59f8c0229577080a08a3fab",
+    "settings-dark.png": "b2199a0095147d09f4e70bcede26d1e1d71d7d395ef689b86a64c881234739f2",
+    "shortcuts.png": "6d1d5e49187d263bc9983bd94f0401cb061d08f7617778406d7de8216b83e873",
+    "shortcuts-dark.png": "deb36d64babc9471b4e827ec116a2215b6313c46f214c83f198c5f40bae9cbd4",
+    "settings-update.png": "16b1da625a8ee8f1f1bc07c9239626458ee976c1ed470bd92ce3bbcfb06bd6cd",
+    "settings-update-dark.png": "741d90e3f3f81baefe51d4df3807a0593e878a3e7b708836a0021a40795271e7",
+    "proxy-chain.png": "707c2204ae0a72cf388b4e9544ae6db967f8e7c5a730f6e6c62f65d16402ffd9",
+    "proxy-chain-dark.png": "288adb967754ccb2eb3fbf0b212de115e8239cf80d41a4b4c2c8365d2e7e2814",
+    "system.png": "b5bc012cce6b132de8bc4bde593313aca5debf308fb297cde3cf00beee16987c",
+    "system-dark.png": "731dcc3a4c5547e75f370fbb6d43fc43f3d72d5c554300272db07aac461c557b",
+    "cover.png": "8bafd85e6c361b7f32a06ac519e0d62d7b7f2794010617f9f1315e95bf33c596"
   }
 }

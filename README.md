@@ -4,7 +4,7 @@
 
 PortShunt 是面向 **Windows、macOS 和 Linux 桌面** 的开源多端口代理工具。导入 Clash 订阅后，可同时运行多个代理节点，为每个指纹浏览器环境或本地应用指定独立的 HTTP / SOCKS5 端口。切换系统代理时，固定端口仍使用原来的节点。
 
-PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-114) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
+PortShunt is an open-source **multi-port proxy manager** for Windows, macOS and Linux. Run multiple Clash nodes simultaneously and assign one local HTTP or SOCKS5 proxy port per browser profile. System proxy and TUN share a separate routing policy. The desktop app supports English and Simplified Chinese. [View the English dashboard](docs/assets/en-dashboard.png?v=glass-115) · [Compatibility notes](COMPATIBILITY.md#english-quick-checks)
 
 ## 如何同时使用两个 Clash 节点
 
@@ -33,7 +33,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 ## 下载与升级
 
-[PortShunt 1.0.14 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.14) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
+[PortShunt 1.0.15 正式版](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.15) 提供以下安装包。下载后请核对发布页中同名的 `.sha256` 文件。
 
 > **自 1.0.10 起，macOS 仅支持 Apple Silicon。** 后续版本只提供 arm64 安装包和更新。
 >
@@ -43,13 +43,20 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 | 平台 | x64 | ARM64 | 安装说明 |
 | --- | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.14/PortShunt_1.0.14_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.14/PortShunt_1.0.14_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
-| macOS | — | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.14/PortShunt_1.0.14_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
-| Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.14/PortShunt_1.0.14_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.14/PortShunt_1.0.14_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
+| Windows | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.15/PortShunt_1.0.15_windows_x64_setup.exe) | [ARM64 EXE · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.15/PortShunt_1.0.15_windows_arm64_setup.exe) | 当前没有发布者签名。[安装与校验](https://portshunt.luxsylva.tech/windows/) |
+| macOS | — | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.15/PortShunt_1.0.15_arm64_adhoc.dmg) | 本地临时签名，未经 Apple 公证。请先将应用移到「应用程序」目录 |
+| Linux | [amd64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.15/PortShunt_1.0.15_linux_amd64.deb) | [arm64 DEB · 需自行验证](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.15/PortShunt_1.0.15_linux_arm64.deb) | 适用于支持 WebKitGTK 4.1 的 Debian 系桌面。[安装说明](https://portshunt.luxsylva.tech/multiportproxy/#linux) |
 
 **升级之前**，建议在「应用设置 → 加密备份与恢复」导出 `.psbackup`，记录重要端口与账号的对应关系。0.6.5 及以上版本可以检查应用内更新，更早版本请退出后手动安装。macOS 曾经安装过网络服务的用户，若提示应用签名已变化，请先关闭系统代理和 TUN，再到「应用设置 → macOS 网络服务」点击「修复服务」。
 
 **1.0 已移除内置 Xray**，VLESS XHTTP 由 mihomo v1.19.35 原生处理。启动和恢复备份时会转换可以确认的旧记录。参数不全时保留原端口并阻止转发，请刷新订阅或重新导入原始链接，再检查账号和出口。[XHTTP 迁移说明](https://portshunt.luxsylva.tech/multiportproxy/#xhttp) · [Mac 安装指南](https://portshunt.luxsylva.tech/macos/) · [Upgrade guide](https://portshunt.luxsylva.tech/en/#migration)
+
+## 1.0.15 更新
+
+- **仪表盘**的总用量可独立查看系统代理、多端口和两者合计，应用排行随选择变化。「应用设置 → 常规 → 自定义主题」可以调节所有页面的卡片阴影，设为 0% 即可关闭。
+- **端口代理**按订阅分组展开，组内可全选。点击工具栏图标在弹窗中导入或导出 TXT、CSV、JSON。导入会先预览需要新增、更新和保留的项目，确认后才写入。
+- **系统代理与规则**将订阅选择和四个工具移至标题旁。规则同步说明在悬停或聚焦时显示。重新载入按钮放在顶部，添加规则后才展开保存栏。
+- **文件与备份**支持把本地集合与订阅主文件一起另存为明文 `.pssub`。迁移端口策略、覆写和偏好请使用加密 `.psbackup`。恢复前会自动创建可再次恢复的加密快照。[文件对照与验收记录](development/1.0.15.md)
 
 ## 1.0.14 更新
 
@@ -110,10 +117,10 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 ### 1.0.5 的仪表盘与延迟改进
 
-- [仪表盘](docs/assets/dashboard-dark.png?v=glass-114)可选择网卡、切换局域网代理、复制地址和测速。1.0.9 起从固定端口卡进入完整列表搜索。
+- [仪表盘](docs/assets/dashboard-dark.png?v=glass-115)可选择网卡、切换局域网代理、复制地址和测速。1.0.9 起从固定端口卡进入完整列表搜索。
 - IP 纯净度统一为满分 90 分。出口地区变化时会切换旗帜。系统代理、局域网代理与 TUN 均关闭时，默认检测本机网络。流媒体与 AI 卡片按各服务的反馈显示地区、受限或超时。
 - 测速主读数只显示同一连接的第二次请求耗时。把鼠标停在结果上可查看首连耗时。未能确认连接复用时显示「仅首连」。
-- [历史流量](docs/assets/history.png?v=glass-114)优先显示应用原图标，缺失时按类别显示内置图标。修复了按下代理组时出现黑条的问题。
+- [历史流量](docs/assets/history.png?v=glass-115)优先显示应用原图标，缺失时按类别显示内置图标。修复了按下代理组时出现黑条的问题。
 
 ### 1.0.4 的端口冲突修复
 
@@ -124,7 +131,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 - Windows 桌面快捷方式与任务栏从同一份应用图标中选择合适的尺寸。多端口页的星标改用 SVG 绘制，收藏、取消和筛选均保留原有操作。
 - 搜索框、本地抽检、端口汇总和页脚使用相同缩进。节点名称、来源和管理按钮按列对齐。
-- [多端口代理](docs/assets/fixed-ports.png?v=glass-114)开始区分首连和复用延迟。应用设置的默认值见[首次安装说明](DEFAULTS.md)。
+- [多端口代理](docs/assets/fixed-ports.png?v=glass-115)开始区分首连和复用延迟。应用设置的默认值见[首次安装说明](DEFAULTS.md)。
 
 ### 为什么端口延迟会达到几秒？
 
@@ -142,16 +149,16 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 | 你想做的事 | 从哪里开始 |
 | --- | --- |
-| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-114)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-114)，从目标创建规则，或按应用、端口和出口批量断开连接 |
-| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-114)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
+| 追踪一次请求 | 打开[实时连接](docs/assets/connections.png?v=glass-115)，组合筛选应用、端口、域名、节点、规则和状态。查看[时间线](docs/assets/connection-detail.png?v=glass-115)，从目标创建规则，或按应用、端口和出口批量断开连接 |
+| 查看端口健康 | 在[端口健康](docs/assets/port-health.png?v=glass-115)对比 IP、地区、ASN、重复出口、延迟、抖动和近 24 小时成功率。查看哪些应用在用端口，按需开启出口变化提醒，复制脱敏诊断报告 |
 | 配置固定端口 | [端口模板](https://portshunt.luxsylva.tech/browser-proxy/#templates)可保存多套组合，套用前核对差异。「端口策略」可为每个端口设置局域网访问、认证、流量上限和预警 |
 | 组合多条订阅 | 在「系统代理 → 自定义配置」手选节点，按来源、地区预设或正则添加动态成员，还可嵌套代理组并独立配置规则。地区预设匹配节点名称，实际位置请检查出口 |
-| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-114)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
+| 设置中转和智能选路 | 在[代理链](docs/assets/proxy-chain.png?v=glass-115)中配置共享前置或为单个固定端口指定中转，逐跳测试最多 8 个节点。智能组根据近期质量选路。固定端口默认保持绑定，只有主动设置候选才会自动换线 |
 | 跟踪订阅变化 | 在[订阅编辑器](https://portshunt.luxsylva.tech/providers/#edit)为规则、代理组选择增量修改或整段替换，单独覆写 DNS 和 TUN 参数。「管理」可查看脱敏生效配置、版本历史和回滚入口。手动刷新前预览差异和受影响端口 |
 | 调整桌面 | 在仪表盘调整卡片顺序、显隐和宽度，设置中选择简体中文、English 或跟随系统。支持 PAC、TUN 协议栈、MTU、指定网卡、DNS 接管和排除网段 |
-| 导入和分享 | 从二维码图片或 `portshunt://import` 链接填入待确认草稿，确认前不下载订阅。二维码含完整地址和访问凭据，请只向可信设备展示 |
+| 导入和分享 | 从粘贴的二维码图片或 `portshunt://import` 链接填入待确认草稿，确认前不下载订阅。二维码含完整地址和访问凭据，请只向可信设备展示 |
 
-![PortShunt 1.0.14 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-114)
+![PortShunt 1.0.15 的端口健康与出口检查示例](docs/assets/port-health.png?v=glass-115)
 
 ### 端口策略、监控与隐私
 
@@ -176,7 +183,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 - **[基本信息](docs/assets/subscription-info.png)** 隐藏原链接中的路径和密钥。选择下载路线，或在「更换链接」中填入新地址。
 - **[规则](docs/assets/subscription-rules.png)** 可选择类型、匹配内容和策略，搜索、拖动排序、复制、删除和撤销。后置规则位于兜底规则 `MATCH` 之前。
 - **[代理组](docs/assets/subscription-groups.png)** 可选择节点、其他代理组与代理集合，设置测速、故障转移和负载均衡。点「高级」可编辑原文。
-- 0.8.3 保存规则或代理组会覆盖整个区块，1.0 也支持增量修改。点击「恢复订阅原值」并保存即可取消覆盖。[配置文件](docs/assets/subscription-file.png)中的导出、取消和保存按钮等高对齐。导出仅包含主文件，请妥善保管其中的凭据。
+- 0.8.3 保存规则或代理组会覆盖整个区块，1.0 也支持增量修改。点击「恢复订阅原值」并保存即可取消覆盖。[配置文件](docs/assets/subscription-file.png)中的导出、取消和保存按钮等高对齐。导出默认仅含主文件，请妥善保管其中的凭据。
 
 ### [0.8.2 · 固定端口绑定与故障恢复](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.2)
 
@@ -188,7 +195,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 ### [0.8.1 · 新版仪表盘与浅深色界面](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.1)
 
-- [浅色仪表盘](docs/assets/dashboard.png?v=glass-114)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-114)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
+- [浅色仪表盘](docs/assets/dashboard.png?v=glass-115)和[深色仪表盘](docs/assets/dashboard-dark.png?v=glass-115)把系统出口、固定端口和运行状态放在同一页。点阵地图用于示意，实际出口请以 IP 检测结果为准。
 - 上传与下载共用一条时间轴。把鼠标移到曲线上，或用 Tab 聚焦后按左右方向键，查看同一时刻的上下行速率。Home 和 End 可跳到最早和最新的采样点。
 - 可收起侧栏为列表腾出空间。展开后仍可单独控制系统代理和多端口代理。
 
@@ -197,7 +204,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 - **系统入口**可从仪表盘、系统代理页或托盘重启。先验证新规则内核，再切换系统代理和 TUN 的转发目标。系统代理端口保持不变。多端口代理可单独重启。重启会中断对应的活动连接。
 - **自动恢复**会检查本机握手和进程退出状态。系统内核连续无响应或退出时会受限重试。定时器间隔达到 30 秒时，默认在网络稳定后重连系统规则内核，可在设置中关闭「唤醒后重连」。
 - **上游超时**说明请求可能已到达本机代理。如果多个端口连接同一服务器均超时，先尝试不同主机的节点，再检查网络和服务状态。此类失败不会触发反复重启。
-- **订阅编辑**优先使用本地副本。即使更新失败，也能查看已保存的文件、代理组与规则。「导出文件」只导出主文件，不合并单独的覆写。旧版缺少原文时使用本地数据重建，注释和未保存字段可能缺失。请妥善保管文件中的凭据。
+- **订阅编辑**优先使用本地副本。即使更新失败，也能查看已保存的文件、代理组与规则。「导出文件」默认只导出主文件。引用本地集合时，可勾选「包含本地集合附件」导出明文 `.pssub`，在「导入本地配置及附件」单独选择该文件即可。两种方式都不合并单独的覆写和远程缓存。旧版缺少原文时使用本地数据重建，注释和未保存字段可能缺失。请妥善保管文件中的凭据。
 - **网络与外观**支持分流 DNS、Fake-IP 排除、清理缓存、系统代理绕过列表、Terminal / PowerShell / CMD 代理命令，以及强调色、字号、侧栏模糊与玻璃强度。可选 DNS 查询记录保留系统规则内核最近 200 条 A / AAAA 记录，默认关闭，仅驻留内存。
 
 [**0.8.0 正式版**](https://github.com/JumeiSama/PortShunt/releases/tag/v0.8.0) 支持为每条订阅选择独立的[下载路线](https://portshunt.luxsylva.tech/providers/#route)。手动和定时刷新都会使用该订阅保存的选择。
@@ -208,7 +215,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 在「订阅 → 编辑 → 基本信息」可单独更改下载路线，无需重新粘贴链接。这个选择只影响订阅主链接，外部集合、地理库和节点流量各自独立。
 
-[实时连接](docs/assets/connections.png?v=glass-114) · [连接详情](docs/assets/connection-detail.png?v=glass-114) · [历史流量](docs/assets/history.png?v=glass-114)
+[实时连接](docs/assets/connections.png?v=glass-115) · [连接详情](docs/assets/connection-detail.png?v=glass-115) · [历史流量](docs/assets/history.png?v=glass-115)
 
 </details>
 
@@ -220,22 +227,22 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 - **全局快捷键**。在「应用设置 → 全局快捷键」点击操作，按下组合键或手动选择后点击「应用快捷键」。可显示主窗口、打开系统代理页、切换三种服务、切换规则／全局／直连模式以及测试多端口延迟。默认均未绑定，仅保存在本机。点击已绑定项可更换或解除。
 - **侧栏**。点击左下角代理名称或状态进入对应页面，只有右侧开关会启停代理。
 
-[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-114) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-114)
+[查看全局快捷键示例](docs/assets/shortcuts.png?v=glass-115) · [查看新版仪表盘](docs/assets/dashboard.png?v=glass-115)
 
 ### 界面主题
 
 点击窗口上方的外观按钮可在浅色与深色之间切换。若设置页还有未保存的修改，切换只会预览，请回到「应用设置」确认并保存。也可以在「界面主题」中选择跟随系统、绿色或纯黑色。
 
-![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-114)
+![PortShunt 纯黑色仪表盘与示例数据](docs/assets/dashboard-black.png?v=glass-115)
 
-[查看主题选择](docs/assets/settings.png?v=glass-114) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-114)
+[查看主题选择](docs/assets/settings.png?v=glass-115) · [查看软件更新与悬停效果](docs/assets/settings-update.png?v=glass-115)
 
 订阅管理支持编辑订阅文件、规则和代理组。系统自定义规则可选择「丢弃」或当前订阅的代理组，切换订阅后仅使用对应来源的代理组规则。
 
 ## 仪表盘与网络诊断
 
 - 首页固定端口卡最多显示四条摘要。点击卡片进入「端口代理」，可搜索名称、端口、备注和标签，或复制地址。没有绑定端口时，点击卡片进入「全部节点」。终端命令保留在系统代理页。
-- 实时流量卡中的「流量范围」同时切换速度、累计和总用量。默认选择「系统代理 / TUN」。仅使用固定端口时，切换到「多端口」或「全部代理」。Mac 还可选择「Mac 网卡」。系统代理与 TUN 共用同一份总量，转发时只计一次。切换节点或重启内核保留本次运行已采集的用量，完全退出应用后清零。
+- 实时流量卡切换速度和累计。下方「总用量」单独切换本次运行用量和应用排行，默认都选择「系统代理 / TUN」。仅使用固定端口时，切换到「多端口」或「全部代理」。Mac 还可选择「Mac 网卡」。系统代理与 TUN 共用同一份总量，转发时只计一次。切换节点或重启内核保留本次运行已采集的用量，完全退出应用后清零。
 - 首页准星定位实际出口。各代理组的准星独立定位本组当前选项，保留其他已展开的组。大组可以单独滚动。规则模式按订阅中第一条有效的 `MATCH` 或 `FINAL` 定位兜底线路，实际请求可能匹配其他规则，可在「实时连接」核对。负载均衡没有唯一出口时会定位到组。
 - 系统代理页支持单节点、整组、全部节点和搜索结果测速。优先使用有效的代理组目标，未设置时使用 `https://www.gstatic.com/generate_204`，手动填写其他公开的 HTTP 或 HTTPS 网址可覆盖组目标。地址含查询参数时仅在本次会话使用。测试通过独立临时内核执行，关闭系统代理时也能测。
 - 手动测速优先显示复用连接的第二次 HEAD 响应耗时。独立测速内核使用当前来源的 DNS，对节点的多个解析地址并行建连，关闭进程查询和嗅探，不修改应用中的网络开关。对比客户端时请使用同一节点和同一网址，核对是否都计入握手时间。切换网址或来源会清空当前测速结果。「应用设置」里的统一延迟开关仅控制内核自带的自动测速组。
@@ -270,11 +277,19 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 「端口代理 → 全部节点」按订阅分组，手动导入的节点单列。有多个来源时默认收起，搜索会展开匹配的组。表头只勾选已展开的节点，组头勾选本组内符合筛选的节点。可以跨订阅勾选后点击「加入端口」，也可以直接打开单个节点的开关。可在「已选节点」点击端口号修改固定端口、复制地址、测试延迟或移出。手动导入的节点可修改名称、主机和远端端口。移出会释放端口并保留节点。运行中增减端口会更新相关监听，移出或换绑会关闭该入口的已有连接。仅切换系统代理时不会重启固定端口。
 
-在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。可导出 TXT 或 CSV。TXT 可选普通地址、HTTP 或 SOCKS5 链接。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
+在「已选节点」管理备注与标签，查看每个端口本次运行的上传、下载、活跃及累计连接数。采样可能遗漏极短连接。点击「检测重复 IP」会通过运行中的入口请求公网回显，比较 IPv4 和 IPv6。在这一页的工具栏可导入或导出端口文件。需要更换节点时可保留端口，选择尚未占用的节点。订阅更新中消失的绑定保留为待重绑，拒绝转发。保护只覆盖实际通过这些入口的请求，客户端本身也应关闭失败后直连。
 
-![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-114)
+| 端口文件 | 包含内容 | 导入时如何匹配 |
+| --- | --- | --- |
+| TXT | 普通地址、HTTP 或 SOCKS5 链接 | 保留已有绑定，新增号码需要手动指定节点 |
+| CSV | 地址、端口、节点名、备注、标签 | 按唯一节点名匹配，允许改选，同名时需要手动指定 |
+| PortShunt JSON | 端口、节点标识、端点摘要、名称、备注、标签 | 核对本地节点身份和端点，适合恢复映射 |
 
-![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-114)
+导入前请先准备好本地节点。这些文件不包含上游密码、规则和访问策略。程序忽略文件中的监听地址，保留本机的访问控制。预览中若有冲突或配置已改变，需先处理并重新预览。
+
+![固定端口与用量示例](docs/assets/fixed-ports.png?v=glass-115)
+
+![按订阅分组与跨组勾选](docs/assets/ports.png?v=glass-115)
 
 ## 订阅管理
 
@@ -316,7 +331,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 关闭系统代理不会关闭 TUN。macOS 用户可以先关闭两个开关，在「应用设置 → macOS 网络服务」选择「安装服务」，按系统提示授权一次。显示「服务已就绪」后，日常切换和重启应用无需重复输入密码。服务限定安装用户和同一签名摘要的应用，升级后如提示不匹配，请在同一位置选择「修复服务」。关闭两个开关后可移除服务，恢复按需授权。应用不保存密码。详见 [TUN 设置与恢复指南](https://portshunt.luxsylva.tech/tun/)。
 
-![仪表盘示例，局域网代理和 TUN 并排显示在实时状态下方](docs/assets/dashboard.png?v=glass-114)
+![仪表盘示例，局域网代理和 TUN 并排显示在实时状态下方](docs/assets/dashboard.png?v=glass-115)
 
 ## 外部集合和地理规则
 
@@ -324,7 +339,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 系统代理使用 `GEOIP`、`GEOSITE` 或 `IP-ASN` 时，首次下载相应数据库并校验 SHA-256。「应用设置」可以打开每日更新，也可以在「订阅 → 资源与检查」逐个下载。详见[配置示例与排错](https://portshunt.luxsylva.tech/providers/)。
 
-![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-114)
+![代理集合、规则集和地理库](docs/assets/resources.png?v=glass-115)
 
 ## 网络与备份
 
@@ -332,7 +347,7 @@ Windows 仪表盘优先显示当前默认路由对应的私网 IPv4。切换 Wi-
 
 - 在「应用设置」选择登录启动、系统代理守卫、DNS、IPv6、TCP 并发、统一延迟和域名嗅探。登录启动只打开应用。守卫只在当前网络恢复到启用前的设置时重新应用，不抢占其他软件设置的代理。
 - 在「应用设置 → 加密备份与恢复」用至少 10 个字符的口令生成 `.psbackup` 文件，也可以通过 HTTPS WebDAV 上传和取回。备份使用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，包含订阅、节点、端口、模板、端口策略、偏好和集合附件。WebDAV 凭据不写入备份。加密文件上限为 64 MiB。
-- 恢复前需停止多端口代理，关闭系统代理、局域网代理和 TUN。应用会用本次口令在数据目录保存 `before-restore-*.psbackup`。地理库优先使用本机缓存，缺少时按需下载。备份不自动开启代理，不同步系统网络恢复记录、流量历史、订阅版本历史、已用配额或登录启动项。自定义 PAC 需检查后重新启用。
+- 恢复前需停止多端口代理，关闭系统代理、局域网代理和 TUN。应用会用本次口令在数据目录保存 `before-restore-*.psbackup`。地理库优先使用本机缓存，缺少时按需下载。离线时可先恢复配置。若仍缺库，请在「订阅 → 资源与检查」补齐后启用相关规则。备份不自动开启代理，不同步系统网络恢复记录、流量历史、订阅版本历史、已用配额或登录启动项。自定义 PAC 需检查后重新启用。
 
 ## 本机开发
 
