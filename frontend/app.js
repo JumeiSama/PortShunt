@@ -222,6 +222,51 @@ function nodeRow(node, selectable) {
   </tr>`;
 }
 
+// 两页共用切换逻辑，分别记忆偏好。切换时只改变布局，保留原生开关、勾选、
+// 单独测速和正在执行的请求。按钮图形与读屏名称都描述下一次点击的目标视图。
+function bindGroupLayout(id, root, fallback) {
+  const button = $(id), key = 'portshunt-'+id;
+  const icons = {
+    list:'<path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/>',
+    cards:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'
+  };
+  function apply(layout) {
+    const cards = layout==='cards';
+    root.dataset.layout = layout;
+    button.title = cards?'切换为列表视图':'切换为卡片视图';
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'+(cards?icons.list:icons.cards)+'</svg>';
+  }
+  const saved = localStorage.getItem(key);
+  apply(['cards','list'].includes(saved)?saved:fallback);
+  button.onclick = () => {
+    // 多个组可同时滚动。切换列数时按原可见节点锚定，避免按旧像素偏移
+    // 落到完全不同的节点。端口表头及组头吸顶，会遮挡列表顶部的一段空间。
+    const boxes = root.matches('.table-wrap')?[root]:root.querySelectorAll('.members');
+    const anchors = [];
+    for (const box of boxes) {
+      const inset = box===root?92:0;
+      const {top,bottom} = box.getBoundingClientRect();
+      const located = box.querySelector('.member-tile.located');
+      const bounds = located?.getBoundingClientRect();
+      // 刚点过「定位当前节点」时优先保证它仍可见，特别是最后一排仅有一项时。
+      const keep = bounds && bounds.bottom>top+inset && bounds.top<bottom;
+      if (!keep && !box.scrollTop) continue;
+      const item = keep?located:[...box.querySelectorAll('[data-node],.member-tile')].find(el=>el.getBoundingClientRect().bottom>top+inset);
+      if (item) anchors.push({box,item,offset:item.getBoundingClientRect().top-top,inset});
+    }
+    apply(root.dataset.layout==='cards'?'list':'cards');
+    for (const {box,item,offset,inset} of anchors) {
+      const rect = item.getBoundingClientRect();
+      const y = Math.min(box.clientHeight-rect.height,Math.max(offset,inset));
+      box.scrollTop += rect.top-box.getBoundingClientRect().top-y;
+    }
+    localStorage.setItem(key,root.dataset.layout);
+  };
+}
+bindGroupLayout('systemLayout',$('groupList'),'cards');
+bindGroupLayout('portLayout',$('portsTable').closest('.table-wrap'),'list');
+
 let scope = "selected";
 function setScope(next) {
   if (scope===next) return;
@@ -313,6 +358,12 @@ $("nodeRows").addEventListener("change",({target})=>{
   }
 });
 $("nodeRows").addEventListener("click",event=>{
+  // 卡片空白处仅切换批选。独立按钮和开关各自处理点击，避免收藏时分配端口。
+  const card = event.target.closest('.grouped-table[data-layout=cards] [data-node]');
+  if (card && !event.target.closest('button,input,label,a,[role=switch]') && !window.getSelection()?.toString()) {
+    card.querySelector('.node-select').click();
+    return;
+  }
   const button = event.target.closest("[data-fold]");
   if (!button) return;
   const key = button.dataset.fold;
@@ -343,6 +394,7 @@ function renderNodes() {
     button.textContent=button.dataset.scope==="selected"?`已选节点 · ${appState.nodes.filter(n=>n.enabled).length}`:`全部节点 · ${appState.nodes.length}`;
   }
   for (const id of ["deleteSelected","enableSelected"]) $(id).hidden=selected;
+  $("portLayout").hidden=selected;
   $("testButton").hidden=!selected;
   $("disableSelected").hidden=!selected;
   const sources=sourceOptions();

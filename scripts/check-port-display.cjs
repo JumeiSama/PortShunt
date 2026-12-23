@@ -118,6 +118,28 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
         assert.ok(height>480 && overflow<=1 && name>=85 && Math.abs(end)<=1,
           JSON.stringify({language,width,height,overflow,name,end}));
       }
+      // 点卡片只勾选，键盘也能取消，不能触发实际分配端口。
+      await page.click('#portLayout');
+      const box=page.locator('[data-node=extra-0] .node-select');
+      await page.click('[data-node=extra-0] .node-name');
+      assert.ok(await box.isChecked());
+      assert.ok(!await page.isChecked('[data-node=extra-0] .node-toggle'));
+      await box.press('Space');
+      assert.ok(!await box.isChecked());
+      await box.press('Space');
+      await page.click('#portLayout');
+      assert.ok(await box.isChecked());
+      await page.fill('#searchNodes','Long name');
+      await page.click('#portLayout');
+      assert.equal(await page.locator('#nodeRows [data-node]').count(),230);
+      assert.ok(await box.isChecked());
+      await page.setViewportSize({width:920,height:840});
+      assert.ok(await page.locator('.grouped-table').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.reload();
+      await page.click('[data-view=nodes]');
+      await page.evaluate(()=>setScope('all'));
+      assert.equal(await page.getAttribute('.grouped-table','data-layout'),'cards');
+      assert.equal(await page.getAttribute('#groupList','data-layout'),'cards');
       assert.deepEqual(errors,[]);
       await page.close();
     }

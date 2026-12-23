@@ -284,6 +284,7 @@
               <button type="button" class="icon-action" id="closeGroupSearch" aria-label="关闭搜索">×</button>
             </div>
             <button class="icon-action" id="openGroupIcons" aria-label="代理组图标" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c2 0 2.7-1.8 1.5-3.2-1.2-1.5-.4-3.1 1.2-3.1H17A4 4 0 0 0 21 11c0-4.8-4.6-8-9-8Z"/><circle cx="7.5" cy="10.5" r=".8"/><circle cx="11.5" cy="7.5" r=".8"/><circle cx="16" cy="9.5" r=".8"/></svg></button>
+            <button type="button" class="icon-action" id="systemLayout" aria-controls="groupList" aria-label="切换为列表视图"></button>
           </div>
           <span id="testState" role="status"></span>
         </div>
@@ -301,6 +302,7 @@
             <input id="searchNodes" aria-label="搜索节点名称、服务器或端口" class="search-input" placeholder="搜索名称、服务器或端口…">
             <div class="toolbar-actions"><button class="link-button" id="clearPicked" hidden></button><button class="button button-small" id="favoritesOnly" aria-pressed="false"><svg class="favorite-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="M12 2.5l2.95 6.12 6.7.93-4.86 4.72 1.16 6.68L12 17.78l-5.95 3.17 1.16-6.68-4.86-4.72 6.7-.93Z"/></svg><span>仅收藏</span></button><button id="enableSelected" class="button button-small button-primary">加入端口</button><button id="disableSelected" class="button button-small">移出端口</button><button id="testButton" title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。" class="button button-small">测试延迟</button><button id="deleteSelected" class="button button-small danger">删除所选</button></div>
             <div class="node-sources"><button class="link-button" id="foldNodes" hidden>全部展开</button>
+            <button type="button" class="icon-action" id="portLayout" aria-controls="portsTable" aria-label="切换为卡片视图" hidden></button>
             <select id="nodeSource" aria-label="筛选来源"><option value="">全部来源</option><option value="[连接]">应用连接</option></select></div>
           </div>
           <p id="portHealthSummary" class="muted" hidden></p>
@@ -315,7 +317,7 @@
             <select id="portFormat" aria-label="端口导出格式"><option value="txt">TXT</option><option value="csv">CSV</option></select>
             <button class="button button-small" id="exportPorts">导出</button>
           </div>
-          <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点，请前往订阅页导入。</div></div>
+          <div class="table-wrap"><table id="portsTable"><thead><tr><th><input id="selectAll" type="checkbox" aria-label="全选展开的节点" title="全选展开的节点"><label for="selectAll">全选展开的节点</label></th><th>已选</th><th>节点名称</th><th>协议</th><th id="portColumn">服务器</th><th>本地端口</th><th>代理地址</th><th title="仅显示同一连接的第二次请求耗时。首连耗时可悬停查看。">延迟</th></tr></thead><tbody id="nodeRows"></tbody></table><div id="emptyNodes" class="empty-state">还没有节点，请前往订阅页导入。</div></div>
           <div class="panel-foot"><span id="nodesCount">0 个节点</span><span id="enabledCount" class="enabled-count">已启用 0 个</span></div>
         </section>
       </section>

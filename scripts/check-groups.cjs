@@ -100,6 +100,14 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
       assert.equal(await page.locator('[data-owner=url] [data-tone=good]').count(),0);
       await shot('groups-'+theme);
     }
+    // 布局不重建节点，进行中的测速结果、展开状态、选择都应保留。
+    assert.equal(await page.getAttribute('#groupList','data-layout'),'cards');
+    await click('#openGroupIcons + #systemLayout');
+    assert.equal(await page.getAttribute('#groupList','data-layout'),'list');
+    assert.deepEqual(await colors(),pending);
+    assert.equal(await page.locator(grid+' [aria-pressed=true]').count(),1);
+    assert.equal(await page.locator(grid).evaluate(el=>el.children[0].offsetLeft===el.children[1].offsetLeft),true);
+    await click('#systemLayout');
     await page.evaluate(()=>window.complete());
     await page.locator('[data-test-group=asia]:enabled').waitFor();
     assert.equal((await colors())[5][0],'33 ms *');
@@ -130,6 +138,8 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     const end=page.locator('.located [data-member="node-419"]');
     await end.waitFor();
     assert.ok(await end.evaluate(n=>n.closest('.members').scrollTop>0));
+    await click('#systemLayout');
+    assert.ok(await end.evaluate(el=>el.getBoundingClientRect().top<el.closest('.members').getBoundingClientRect().bottom));
     await click('[data-locate-group=child]');
     assert.equal(await page.locator('.located [data-group=child][data-member=asia]').count(),1);
     await page.emulateMedia({reducedMotion:'reduce'});

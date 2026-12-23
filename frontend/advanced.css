@@ -159,3 +159,64 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
   .grouped-table #portsTable th:nth-child(5) {width:16%}
   .grouped-table #portsTable th:nth-child(7) {width:clamp(144px,18%,186px)}
 }
+
+/* 两页使用相同的视图按钮。列表让长名称占用剩余空间，测速仍有独立点击区。 */
+#portLayout {background:var(--surface-soft);border:0;color:var(--muted)}
+#portLayout:hover {background:var(--primary-soft);color:var(--primary)}
+#groupList[data-layout=list] .members {grid-template-columns:minmax(0,1fr);gap:4px;padding:8px}
+#groupList[data-layout=list] .member {
+  display:flex;align-items:center;gap:12px;min-height:42px;padding:7px 102px 7px 12px;
+  background:transparent;border-color:transparent;border-radius:9px
+}
+#groupList[data-layout=list] .member:is([aria-pressed=true],:enabled:hover) {
+  background:var(--primary-soft);border-color:var(--primary)
+}
+#groupList[data-layout=list] .member b {flex:1;min-width:0}
+#groupList[data-layout=list] .member small {margin:0;padding:0;max-width:30%;text-align:right}
+#groupList[data-layout=list] .member i {position:static;order:-1}
+#groupList[data-layout=list] .probe {top:50%;bottom:auto;transform:translateY(-50%);max-width:96px}
+
+/* 卡片和表格使用同一个复选框及同一组事件。保留整组与全选操作，
+   仅将表头和组标题横跨整行，已选节点的固定端口管理表不受影响。 */
+#portsTable label[for=selectAll] {display:none}
+.grouped-table[data-layout=cards] #portsTable {display:block}
+.grouped-table[data-layout=cards] #portsTable thead {display:block;position:sticky;top:0;z-index:3}
+.grouped-table[data-layout=cards] #portsTable thead tr {display:flex}
+.grouped-table[data-layout=cards] #portsTable th {display:none}
+.grouped-table[data-layout=cards] #portsTable th:first-child {
+  display:flex;align-items:center;gap:10px;width:100%;padding:0 14px
+}
+.grouped-table[data-layout=cards] #portsTable label {display:inline;cursor:pointer}
+.grouped-table[data-layout=cards] #nodeRows {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(274px,100%),1fr));
+  gap:9px;padding:0 12px 12px;align-items:stretch
+}
+.grouped-table[data-layout=cards] #nodeRows .node-group {
+  display:flex;grid-column:1/-1;position:sticky;top:42px;z-index:2;margin-inline:-12px
+}
+.grouped-table[data-layout=cards] #nodeRows .node-group td {display:flex;align-items:center;position:static;padding:0 14px}
+.grouped-table[data-layout=cards] #nodeRows .node-group td+td {flex:1;padding-left:0;min-width:0}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-content:start;
+  gap:7px 8px;min-width:0;cursor:pointer;border:1px solid var(--line);border-radius:12px;
+  background:var(--surface-soft);padding:10px 12px
+}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node]:hover {border-color:var(--primary)}
+.grouped-table[data-layout=cards] #nodeRows tr:has(.node-select:checked) {
+  background:var(--primary-soft);border-color:var(--primary)
+}
+#portsTable tr:has(.node-select:checked) td {background-color:var(--primary-soft)}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td {
+  padding:0;border:0;background:transparent;min-width:0;height:auto
+}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(2) {grid-column:3;grid-row:1;justify-self:end}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(3) {grid-column:2;grid-row:1}
+.grouped-table[data-layout=cards] #nodeRows .node-identity {padding:0}
+.grouped-table[data-layout=cards] #nodeRows .node-meta:not(:has(.node-edit)) {display:none}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(4) {grid-column:1/3;grid-row:2}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:last-child {grid-column:3;grid-row:2;text-align:right}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:is(:nth-child(5),:nth-child(6)) {display:none}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(7) {grid-column:1/-1;grid-row:3}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(7):not(:has(.copy-address)) {display:none}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(6):has(.port-input) {display:block;grid-column:3;grid-row:3;justify-self:end}
+.grouped-table[data-layout=cards] #nodeRows tr[data-node] td:nth-child(7):has(.copy-address) {grid-column:1/3}
