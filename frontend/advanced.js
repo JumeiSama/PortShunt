@@ -43,7 +43,9 @@ function paintMeters(){
     const m=portMeters[cell.dataset.meter];
     const sum=m?m.upload+m.download:0;
     // 这里通过 innerHTML 比较避免每秒重建表格。先翻译固定标签让比较结果始终稳定。
-    const html='<b>'+bytes(sum)+'</b> · '+(appState.running&&m?m.active:0)+' '+(window.psT?.('活跃')||'活跃')+'<div class="meter-line"><i style="width:'+(sum/max*100)+'%"></i></div>';
+    const active=appState.running && Number.isFinite(m?.active)?m.active:0;
+    const html='<div class="meter-values"><b>'+byteReading(sum)+'</b> <span>'+active+' '+(window.psT?.('活跃')||'活跃')+'</span></div>'+
+      '<div class="meter-line"><i style="width:'+(sum/max*100)+'%"></i></div>';
     if(cell.innerHTML!==html)cell.innerHTML=html;
   }
   if(portDraft){

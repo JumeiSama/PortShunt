@@ -116,6 +116,7 @@ pub fn dispatch(handle: &AppHandle, id: &str) {
     let handle = handle.clone();
     let id = id.to_owned();
     tauri::async_runtime::spawn(async move {
+        // 全局快捷键仍会派发 ps-test。移除托盘入口时保留这条独立的测速路径。
         let result = if id == "ps-test" {
             crate::jobs::test(&context).await.map(|_| ())
         } else {
@@ -565,24 +566,22 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
     )?;
     line()?;
     menu.append(&submenu(app, model.sources)?)?;
-    let mut groups = model.groups.into_iter();
-    if let Some(first) = groups.next() {
-        menu.append(&submenu(app, first)?)?;
-    }
-    if groups.len() > 0 {
-        let other = Submenu::new(app, language.text("其他代理组", "More proxy groups"), true)?;
-        for group in groups {
-            other.append(&submenu(app, group)?)?;
+    // 首组随规则和代理模式变化。把它和其余组放在同一个固定入口内，
+    // 既保留 routes 排好的优先顺序，也避免长节点名撑宽整个状态栏菜单。
+    if !model.groups.is_empty() {
+        let groups = Submenu::new(app, language.text("代理组", "Proxy groups"), true)?;
+        for group in model.groups {
+            groups.append(&submenu(app, group)?)?;
         }
-        other.append(&PredefinedMenuItem::separator(app)?)?;
-        other.append(&MenuItem::with_id(
+        groups.append(&PredefinedMenuItem::separator(app)?)?;
+        groups.append(&MenuItem::with_id(
             app,
             "ps-system",
             language.text("查看全部代理组…", "View all proxy groups…"),
             true,
             None::<&str>,
         )?)?;
-        menu.append(&other)?;
+        menu.append(&groups)?;
     }
     let modes = Submenu::new(app, language.text("代理模式", "Proxy mode"), true)?;
     for (id, name, mode) in [
@@ -643,11 +642,6 @@ fn menu(app: &AppHandle, services: Services, model: Routes) -> tauri::Result<Men
     item(
         "ps-restart-ports",
         language.text("重启多端口内核", "Restart Multi-port engine"),
-        services.ports,
-    )?;
-    item(
-        "ps-test",
-        language.text("测试多端口延迟", "Test fixed port latency"),
         services.ports,
     )?;
     line()?;

@@ -80,6 +80,20 @@ const origin='http://127.0.0.1:23456', out=process.env.PORTSHUNT_SELECT_PREVIEW;
     await page.waitForSelector('#testMinutes:open');
     await shot('settings');
     await page.keyboard.press('Escape');
+    // 下载路线复用了设置页的收起样式。WebView2 使用自己的箭头时，
+    // 不应再画背景箭头或保留它占用的空白，也不能阻断键盘对原生选项的选择。
+    await page.locator('[data-view=subscriptions]').click();
+    const route=page.locator('#subscriptionRoute');
+    await route.click();
+    await page.waitForSelector('#subscriptionRoute:open');
+    assert.deepEqual(await route.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return [el.offsetHeight,css.appearance,css.backgroundImage,css.paddingRight];
+    }),[40,'base-select','none','12px']);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await route.inputValue(),'proxy');
+    assert.match(await page.textContent('#routeHint'),/不会改用直连/);
     assert.deepEqual(errors,[]);
     console.log('Windows 布局 · 原生下拉面板、深浅主题、轮询、键盘、长列表与窄窗口通过');
   } finally {await browser.close()}

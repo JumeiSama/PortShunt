@@ -1,5 +1,4 @@
 /* 端口看板沿用工作区的配色、玻璃背景与原生焦点。列表独立滚动，长 IPv6 和大字号均可换行。 */
-#openHealth {display:inline-flex;align-items:center;gap:5px}
 #healthCount {background:var(--amber);color:var(--surface);min-width:18px;border-radius:10px;padding:1px 5px;font-size:11px}
 #healthDialog {width:min(1000px,94vw); max-height:92vh; padding:0; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:23px; box-shadow:0 18px 70px #08173538; font-variant-numeric:tabular-nums; font-size:13px;}
 #healthDialog[open] {display:flex;flex-direction:column}

@@ -305,6 +305,13 @@ function bytes(n) {
   while(n>=1024 && i<u.length-1){n/=1024;i++;}
   return `${n.toFixed(i && n<100 ? 1 : 0)} ${u[i]}`;
 }
+// 列表共用原来的进位和舍入规则。仅将固定单位单独排版，保留可复制的空格；
+// 缺失的采样没有单位，不能把它显示成已测得的 0 B。
+function byteReading(n) {
+  if (!Number.isFinite(n)) return '—';
+  const [value,unit]=bytes(n).split(' ');
+  return `${value} <span class="byte-unit">${unit}</span>`;
+}
 refresh().then(()=>{refreshTraffic();pollGroups();});
 setInterval(refreshTraffic,1000);
 setInterval(() => { if (!document.hidden) refresh(); },5000);

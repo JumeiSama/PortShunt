@@ -194,7 +194,7 @@ function renderSystemProxy() {
         <span><b>${groupIcons.label(title,variant)}</b><small><em>${kindNames[group.kind]}</em><span>${routeText}</span></small></span>
         <span class="member-count">${members.length}</span>
       </button>
-      <div class="group-actions">
+      <div class="group-actions icon-tools">
         <button class="icon-action" data-locate-group="${id}" title="定位当前节点" aria-label="定位「${label}」当前节点">${locateSvg}</button>
         <button class="icon-action group-probe" data-test-group="${id}" title="测试本组延迟" aria-label="测试「${label}」延迟" ${delayRun?'disabled':''}>${boltSvg}</button>
       </div>

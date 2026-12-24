@@ -74,6 +74,37 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
       }
     };
     await checkHeading();
+    // 覆盖静态按钮及 API 刷新后重新创建的组内、订阅操作。只比较可见的计算样式，
+    // 避免主题变量或原生 WebKit 按钮的默认内边距让点击区和图标位置分离。
+    const checkTools=async(selector,count)=>{
+      const group=page.locator(selector).first();
+      await group.waitFor();
+      const shapes=await group.evaluate(el=>[...el.querySelectorAll(':scope > .icon-action')].map(b=>{
+        // 徽标使用绝对定位。检查实际中心，能发现旧的 flex 规则将图标推到按钮边缘。
+        const css=getComputedStyle(b), icon=b.querySelector('svg').getBoundingClientRect(), box=b.getBoundingClientRect();
+        return [b.offsetWidth,b.offsetHeight,css.borderRadius,getComputedStyle(el).columnGap,
+          icon.width,icon.height,Math.abs(icon.left+icon.right-box.left-box.right)<1,
+          Math.abs(icon.top+icon.bottom-box.top-box.bottom)<1,!!b.getAttribute('aria-label')];
+      }));
+      assert.deepEqual(shapes,Array(count).fill([34,34,'10px','8px',18,18,true,true,true]),selector);
+    };
+    await checkTools('.routing-shortcuts',4);
+    await checkTools('.group-actions',2);
+    await page.locator('#openComposite').focus();
+    await page.keyboard.press(engine===webkit && process.platform==='darwin'?'Alt+Tab':'Tab');
+    assert.deepEqual(await page.evaluate(()=>[document.activeElement.id,
+      getComputedStyle(document.activeElement).outlineWidth]),['openChain','2px']);
+    await click('[data-view=subscriptions]');
+    await checkTools('.subscription-import .button-row',2);
+    await checkTools('.subscription-actions',3);
+    assert.ok(await page.locator('.subscription-actions').first().evaluate(el=>
+      getComputedStyle(el.querySelector('.danger')).color!==getComputedStyle(el.querySelector('button')).color));
+    await click('[data-view=nodes]');
+    await checkTools('#portTools',6);
+    await page.hover('#importPorts');
+    assert.equal(await page.locator('#actionHint').innerText(),'导入端口');
+    await click('[data-view=system]');
+    await page.mouse.move(0,0);
     assert.equal(await page.isVisible('.system-panel'),false);
     state.catalog.mode='global';
     await page.evaluate(()=>refresh());
@@ -213,11 +244,18 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
         .filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.scrollWidth,el.clientWidth]));
       assert.deepEqual(overflow,[],String(width));
     }
+    // 缩放后若标题、订阅与工具无法并排，四个按钮仍须同一行、保持顺序且完整可见。
+    await page.setViewportSize({width:375,height:800});
+    const positions=await page.locator('.routing-shortcuts button').evaluateAll(buttons=>
+      buttons.map(button=>{const r=button.getBoundingClientRect();return [r.top,r.left,r.right]}));
+    assert.ok(positions.every(([top,left,right],i)=>top===positions[0][0] && right<=375 &&
+      left>=(i?positions[i-1][2]+8:0)),JSON.stringify(positions));
+    await page.setViewportSize({width:1280,height:800});
     state.nodes=[];state.catalog={source:'',mode:'rule',groups:[]};state.subscriptions=[];
     await page.evaluate(()=>refresh());
     assert.equal(await page.isDisabled('#systemSource'),true);
     assert.equal(await page.locator('.group-top').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('OK · 组内定位、420 个同名与嵌套候选、切换动画、流式着色、取消、网址优先级、五种宽度及空订阅');
+    console.log('OK · 组内定位、420 个同名与嵌套候选、切换动画、流式着色、取消、网址优先级、六种宽度及空订阅');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

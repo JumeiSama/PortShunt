@@ -46,3 +46,68 @@ module.exports=async page=>{
     assert.deepEqual(requests.filter(r=>r.action==='close'),[{scope:'ports',action:'close',id:'connection-2'}]);
   }finally{page.off('request',record);}
 };
+
+// 由端口显示脚本在独立的中英文页面中调用。沿用同一组用量，让不同单位、
+// 不同字号和断开按钮宽度都参与比较；不修改官网截图使用的示例响应。
+module.exports.checkNumbers=async (page,layouts,sizes)=>{
+  await page.click('[data-view=connections]');
+  await page.locator('.live-row').first().waitFor();
+  await page.click('#pauseLive');
+  await page.evaluate(values=>{
+    liveData.connections.forEach((entry,i)=>{
+      entry.download=values[i];
+      entry.upload=values.at(-1-i);
+    });
+    liveData.ended=[{...liveData.connections[0],id:'ended',endedBy:Date.now()}];
+    liveData.failures[0].id='timeout';
+  },sizes);
+  await page.click('#requestState [data-state=all]');
+  await page.selectOption('#liveOrder','download');
+  assert.equal(await page.locator('.connection').first().locator('.live-bytes b').textContent(),'↓ 1024 TB');
+  assert.equal(await page.locator('[data-status=failed] .live-bytes').textContent(),'—');
+  assert.equal(await page.locator('[data-status=ended] .live-bytes small').count(),2);
+  for(const view of ['connections','history']){
+    if(view==='history'){
+      await page.click('[data-view=history]');
+      await page.locator('.history-row').first().waitFor();
+      await page.evaluate(values=>{
+        const totals=historic.totals;
+        totals.upload=0;
+        totals.download=values.reduce((sum,n)=>sum+n,0);
+        totals.apps=Object.fromEntries(values.map((value,i)=>['App '+i,value]));
+        renderHistory();
+      },sizes);
+      assert.equal(await page.locator('.history-row>small:last-of-type').first().textContent(),'100.0%');
+      assert.equal(await page.locator('.history-row strong').last().textContent(),'9 B');
+    }
+    for(const [width,font] of layouts){
+      await page.setViewportSize({width,height:840});
+      const issues=await page.evaluate(async ({view,font})=>{
+        document.documentElement.style.setProperty('--ui-size',font+'px');
+        await document.fonts.ready;
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const live=view==='connections', violations=[];
+        const all=selector=>[...document.querySelectorAll(selector)];
+        // 普通连接、结束记录的下载与上传单位要共用同一条起始线。
+        const units=all((live?'.live-bytes':'.history-row')+' .byte-unit');
+        const starts=units.map(el=>el.getBoundingClientRect().left);
+        if(units.length!==(live?12:5)||Math.max(...starts)-Math.min(...starts)>1)violations.push(['units',starts]);
+        const cells=live?'#connectionRows,.connection,.live-row,.live-bytes,.live-bytes>*':
+          '#historyRows,.history-row,.history-row>small,.history-row strong';
+        for(const el of all(cells)){
+          if(el.scrollWidth>el.clientWidth+1)violations.push([el.className,el.scrollWidth,el.clientWidth]);
+        }
+        return violations;
+      },{view,font});
+      assert.deepEqual(issues,[],view+' '+width+' / '+font+'px '+JSON.stringify(issues));
+    }
+    if(view==='history'){
+      await page.evaluate(()=>{
+        Object.assign(historic.totals,{apps:{},download:0,upload:0});
+        renderHistory();
+      });
+      const empty=page.locator('#historyRows>.empty-state');
+      assert.ok(await empty.evaluate(el=>Math.abs(el.clientWidth-el.parentElement.clientWidth)<=1));
+    }
+  }
+};

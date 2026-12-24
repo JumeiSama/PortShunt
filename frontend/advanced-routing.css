@@ -1,7 +1,6 @@
 /* 所有颜色继承桌面的主题变量。正文各自滚动，较矮的窗口和较大字号下仍可操作保存、返回。 */
-.routing-shortcuts {display:flex;align-items:center;flex-wrap:wrap;gap:4px 15px;margin:7px 0}
-.routing-shortcuts .link-button, #portRoute {display:inline-flex;align-items:center;gap:5px;font-size:12px;min-height:26px;padding:0}
-.routing-shortcuts svg, .rs-device svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#portRoute {display:inline-flex;align-items:center;gap:5px;font-size:12px;min-height:26px;padding:0}
+.rs-device svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #routingPath {min-width:65px;flex:1;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted)}
 #routingPath.warning, .route-broken {color:var(--red)!important}
 .route-row {display:block;border:0;color:var(--primary);font-size:12px;padding:1px 0;background:none;max-width:175px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}

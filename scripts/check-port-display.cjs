@@ -6,12 +6,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
 const fixture = require('./site-fixture.cjs');
+const checkMonitor = require('./check-monitor.cjs');
 const origin = 'http://127.0.0.1:23456';
 const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
+const layouts = [[375,18],[740,18],[920,14],[1024,18],[1051,12],[1191,14],[1280,14],[1440,18]];
 (async () => {
   const browser = await engine.launch(engine === chromium && !fs.existsSync(chromium.executablePath())
     ? {executablePath:process.env.PORTSHUNT_BROWSER || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'} : {});
-  const dir = path.join(__dirname,'../target/qa');
+  const dir = process.env.PORTSHUNT_QA_DIR || path.join(__dirname,'../target/qa');
   fs.mkdirSync(dir,{recursive:true});
   try {
     for (const language of ['zh-CN','en']) {
@@ -25,12 +27,25 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       const first = state.nodes[0], second = state.nodes[7];
       Object.assign(first,{name:'HK 香港 01 | 1x HK',favorite:false,delayMs:92,firstDelayMs:5844});
       Object.assign(second,{delayMs:3014,firstDelayMs:null});
+      // 保留原来的两个收藏样本。额外四个端口覆盖个位、四位、失败和未测，
+      // 最后一个故意没有采样，不能残留上一行的读数或进度。
+      state.subscriptions[0].quota.expire=0;
+      [9,1036,-1,null].forEach((delayMs,i)=>Object.assign(state.nodes[i+2],{
+        enabled:true,listening:true,localPort:20003+i,delayMs,firstDelayMs:delayMs>0?88:null,
+      }));
+      const traffic=fixture.response('/api/traffic',{},'windows');
+      const sizes=[9,1023*1024,96*1024**2,Math.round(1.3*1024**3),1024**5];
+      traffic.usage.fixed=Object.fromEntries(sizes.map((download,i)=>[
+        20001+i,{download,upload:0,active:[0,2,12,105,1024][i],connections:1234}
+      ]));
+      await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copied=value;}}}));
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url()), key = url.pathname;
         if (url.origin !== origin) return route.abort();
         const reply = json => route.fulfill({json});
         if (key === '/window') return reply({});
         if (key === '/api/state') return reply(state);
+        if (key === '/api/traffic') return reply(traffic);
         if (key === '/api/nodes/favorite') {
           const {id,favorite} = request.postDataJSON();
           state.nodes.find(node => node.id === id).favorite = favorite;
@@ -81,7 +96,14 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       assert.match(await page.innerText('[data-node=office-1] .port-delay'),language==='en'?/First only/:/仅首连/);
       await page.evaluate(()=>window.finishPorts());
       await page.waitForFunction(()=>!$('testButton').disabled);
-      for (const [width,font] of [[920,14],[1024,18],[1051,12],[1191,14],[1280,14],[1440,18]]) {
+      await page.waitForFunction(()=>document.querySelector('[data-meter="20001"] b')?.textContent==='9 B');
+      assert.deepEqual(await page.locator('.meter-values>b').allTextContents(),
+        ['1023 KB','9 B','96.0 MB','1.3 GB','1024 TB','0 B']);
+      assert.equal(await page.locator('[data-meter="20005"] i').evaluate(el=>el.style.width),'100%');
+      assert.equal(await page.locator('[data-meter="20006"] i').evaluate(el=>el.style.width),'0%');
+      assert.match(await page.innerText('[data-node=personal-4] td:last-child'),language==='en'?/Connection failed/:/连接失败/);
+      assert.match(await page.innerText('[data-node=personal-5] td:last-child'),language==='en'?/Untested/:/未测试/);
+      for (const [width,font] of layouts) {
         await page.setViewportSize({width,height:840});
         const violations = await page.evaluate(async size => {
           document.documentElement.style.setProperty('--ui-size',size+'px');
@@ -107,9 +129,40 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
           if(document.querySelector('#portHealthSummary')) issues.push('unexpected polling summary');
           align('node',[start('#portsTable th:nth-child(3)'),...['.node-name','.node-meta','.manage-port'].map(key=>rect(row+key).left)]);
           align('address',[start('#portsTable th:nth-child(7)'),rect(row+'.copy-address').left]);
-          align('delay',[start('#portsTable th:last-child'),start(row+'.port-delay')]);
+          // 量文字本身。仅比较单元格的边界，即使所有数字仍然左对齐也会通过。
+          const all=selector=>[...document.querySelectorAll(selector)];
+          const textBox=(el,digitsOnly=false)=>{
+            const range=document.createRange();
+            range.selectNodeContents(el.firstChild);
+            if(digitsOnly)range.setEnd(el.firstChild,el.firstChild.data.indexOf(' '));
+            return range.getBoundingClientRect();
+          };
+          const delay=all('#portsTable tr[data-node]>td:last-child');
+          align('delay',[textBox(document.querySelector('#portsTable th:last-child')).right,...delay.map(el=>textBox(el).right)]);
+          align('usage',all('.meter-values>b').map(el=>textBox(el,true).right));
+          align('unit',all('.meter-values .byte-unit').map(el=>el.getBoundingClientRect().left));
+          align('active',all('.meter-values>span').map(el=>textBox(el,true).right));
+          align('meter header',[textBox($('portColumn')).right,...all('.meter-values>span').map(el=>textBox(el).right)]);
+          const edit=rect(row+'.port-input'), head=textBox(document.querySelector('#portsTable th:nth-child(6)'));
+          if(edit.width)align('local port',[edit.left+edit.width/2,head.left+head.width/2]);
+          for(const el of all('.meter-values')){
+            const [bytes,count]=[...el.children].map(item=>item.getBoundingClientRect());
+            if(innerWidth===1280 && Math.abs(bytes.top-count.top)>1)issues.push('desktop meter wrapped');
+            if(innerWidth===375 && bytes.bottom>count.top+1)issues.push('narrow meter not stacked');
+          }
+          if(innerWidth===375){
+            // 窄窗下名称与地址复用第三列，延迟与用量复用第四列。
+            // 同时检查表头和正文，避免自动排版把其中一格推入隐式的第五列。
+            for(const tr of all('#portsTable tr')){
+              const [, , name,protocol,meter,,address,delay]=[...tr.cells].map(el=>el.getBoundingClientRect());
+              if(name.right>delay.left+1 || protocol.right>address.left+1 || address.right>meter.left+1 ||
+                name.bottom>address.top+1 || delay.bottom>meter.top+1)issues.push('compact cells overlap');
+              align('column 3',[name.left,address.left]);
+              align('column 4',[delay.left,meter.left]);
+            }
+          }
           align('star',['.star','.node-name'].map(key=>{const b=rect(row+key);return b.top+b.height/2;}));
-          for (const el of document.querySelectorAll('.port-delay small,#favoritesOnly')) {
+          for (const el of all('#portsTable th,#portsTable td:last-child,.meter-cell,.meter-values>*,.byte-unit,#favoritesOnly,#view-nodes .table-wrap')) {
             if (el.scrollWidth>el.clientWidth+1) issues.push([el.className,el.scrollWidth,el.clientWidth]);
           }
           if (document.documentElement.scrollWidth > innerWidth+1) issues.push('window overflow');
@@ -117,6 +170,10 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
         },font);
         if (width===1280 || violations.length) await page.screenshot({path:path.join(dir,`ports-${engine.name()}-${language}-${width}.png`)});
         assert.deepEqual(violations,[],`${language} ${width} / ${font}px ${JSON.stringify(violations)}`);
+        if(width===375) {
+          await page.click('[data-node=personal-0] .copy-address');
+          assert.equal(await page.evaluate(()=>window.copied),'127.0.0.1:20001');
+        }
       }
       await page.click('#favoritesOnly');
       assert.equal(await star.count(),0);
@@ -189,9 +246,10 @@ const engine = process.env.PORTSHUNT_WEBKIT ? webkit : chromium;
       await page.evaluate(()=>setScope('all'));
       assert.equal(await page.getAttribute('.grouped-table','data-layout'),'cards');
       assert.equal(await page.getAttribute('#groupList','data-layout'),'cards');
+      await checkMonitor.checkNumbers(page,layouts,sizes);
       assert.deepEqual(errors,[]);
       await page.close();
     }
-    console.log(engine.name(),'中英文、6 种窗口、3 种字号、SVG 收藏和两种延迟读数通过');
+    console.log(engine.name(),'中英文、8 种窗口、3 种字号、SVG 收藏、端口与连接及流量排行数字列通过');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

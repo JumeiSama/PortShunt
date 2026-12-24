@@ -114,7 +114,8 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
 
 /* 一行一个控件，由正常文档流决定高度。所有面板共用同一条左右边线，
    长说明、系统错误和缩放后的文字都可以把下一行自然推开。 */
-#view-settings { --inset: 26px; max-width: 980px; }
+#view-settings, .subscription-import { --inset: 20px; }
+#view-settings { max-width: 980px; }
 #view-settings .panel { margin: 0 0 18px; }
 /* 由更新面板统一留白，标题、开关和检查结果共用左右边线。
    无论玻璃开关是否加载，子项都不需要再根据窗口宽度单独估算边距。 */
@@ -123,24 +124,38 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
 }
 #view-settings .update-panel :is(.panel-heading, .update-result) { padding-inline: 0; }
 .update-result:not(:empty) { padding-top: 10px; }
-.settings-panel { padding-block: 20px 5px; }
-.settings-panel h2 { font-size: 16px; line-height: 1.5; margin: 0 0 3px; }
+.settings-panel { padding-block: 16px 6px; }
+.settings-panel h2 { font-size: 16px; line-height: 1.5; margin: 0 0 4px; }
 .preference-row, .setting-toggle {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px 24px; position: relative; padding: 15px 0; min-width: 0;
+  gap: 8px 16px; position: relative; min-width: 0;
 }
+/* 原生开关与增强开关共用行距。允许说明列收窄，给右侧控件留出完整的点击范围。 */
+#view-settings :is(.preference-row, .setting-toggle, .flip.preference) { padding-block: 12px; }
+:is(.preference-row, .setting-toggle) > :is(span,label) { min-width: 0; }
 /* 只在独立的设置行之间画线。DNS 操作与绕过标签属于上一行，不能紧贴分隔线。 */
 .settings-panel > :is(label,div) + :is(.preference-row,.setting-toggle,.flip.preference) { border-top: 1px solid var(--line); }
 :is(.settings-panel, .update-panel .setting-toggle) :is(b,small) { display: block; overflow-wrap: anywhere; }
 :is(.settings-panel, .update-panel .setting-toggle) b { font-size: 14px; font-weight: 600; }
 :is(.settings-panel, .update-panel .setting-toggle) small { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.settings-panel :where(select, input[type=number], textarea) {
-  flex: none; width: 164px; max-width: 100%; min-height: 38px;
+/* 大窗口也限制说明行长。按字号留宽，窄窗口仍能随所在行继续换行。 */
+#view-settings :is(.preference-row small, .setting-toggle small, .flip.preference label span + span) {
+  max-width: 39em; overflow-wrap: anywhere; line-height: 1.5;
+}
+#view-settings :is(.setting-toggle small, .flip.preference label span + span) {
+  margin-top: 4px; font-size: max(12px, calc(var(--ui-size, 14px) - 2px));
+}
+.settings-panel :where(select, input[type=number], input[type=text], textarea) {
+  flex: none; width: 164px; max-width: 100%;
   padding: 7px 11px; border: 1px solid var(--line); border-radius: 9px;
   background: var(--surface-soft); color: var(--ink); font: inherit; font-size: 13px;
 }
+/* 单行控件同高，保留多行输入和独立的小型操作按钮原有的尺寸。 */
+.settings-panel :is(select, input[type=number], input[type=text]), #saveSettings,
+#view-settings :is(.setting-field input, .button:not(.button-small)),
+.subscription-form :is(input, select, .button) { height: 40px; }
 /* WebKit 原生菜单可能忽略高度。保留原生选项列表，只统一收起时的边框、箭头与点击区域。 */
-.settings-panel select, #assetSource {
+.settings-panel select, #assetSource, .subscription-form select {
   -webkit-appearance: none; appearance: none; cursor: pointer;
   border: 1px solid var(--line); border-radius: 9px; background-color: var(--surface-soft);
   background-image: linear-gradient(45deg, transparent 49%, var(--muted) 51%),
@@ -149,7 +164,7 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
   background-repeat: no-repeat; background-size: 5px 5px;
   padding-inline: 11px 32px; color: var(--ink); text-overflow: ellipsis;
 }
-#assetSource:disabled { cursor: default; }
+#assetSource:disabled, .subscription-form select:disabled { cursor: default; }
 .settings-panel textarea { resize: vertical; width: 100%; }
 .dns-field { flex-direction: column; align-items: stretch; }
 .appearance-options, .theme-swatches { display: flex; align-items: center; gap: 12px; }
@@ -197,14 +212,11 @@ td .status-dot{display:inline-block}td .status-dot.offline{background:var(--fain
 #view-settings .extra input { max-width: 100%; }
 #backupStatus, #updateResult { overflow-wrap: anywhere; }
 @media (max-width: 1050px) {
-  #view-settings { --inset: 20px; }
-  .preference-row, .setting-toggle { column-gap: 16px; }
   .appearance-options select { width: 124px; }
 }
 @media (max-width: 700px) {
-  #view-settings { --inset: 16px; }
   .preference-row { flex-direction: column; align-items: stretch; }
-  .preference-row > :is(input[type=number],select) { width: 100%; }
+  .preference-row > :is(input[type=number],select), .preference-row #tunInterface { width: 100%; }
   #view-settings .panel-heading { flex-wrap: wrap; }
   #resourceStatus { padding-inline: 16px; }
 }

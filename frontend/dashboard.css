@@ -91,15 +91,12 @@
 .group-summary small { margin-top:3px; }
 /* 展开动画只裁剪外层高度，网格保留自己的滚动位置和定位描边。 */
 .group-body { overflow:hidden; }
-.group-actions,.system-actions .routing-shortcuts { display:flex; align-items:center; gap:2px; padding:2px; background:var(--surface-soft); border-radius:999px; margin:0; }
-.system-actions .routing-shortcuts { flex-wrap:nowrap; max-width:100%; }
+.group-actions,.routing-shortcuts { display:flex; align-items:center; flex:none; }
 #routingPath { padding:0 10px 0 4px; font-size:12px; max-width:18em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .system-panel #systemCommands { gap:3px; margin:0 0 0 auto; }
 #systemCommands small { margin-right:5px; }
-.group-top .icon-action,.system-actions .icon-action,#resetDelay { border:0; background:transparent; color:var(--muted); }
-.group-top .group-probe,.system-actions .icon-action { color:var(--primary); }
-.group-top .icon-action:enabled:hover,.system-actions .icon-action:enabled:hover,#resetDelay:enabled:hover { color:var(--primary); background:var(--primary-soft); }
-.group-actions .icon-action:disabled,.system-actions .icon-action:disabled { color:var(--muted); opacity:.62; }
+.group-top .group-arrow,#resetDelay { border:0; background:transparent; color:var(--muted); }
+.group-top .group-arrow:enabled:hover,#resetDelay:enabled:hover { color:var(--primary); background:var(--primary-soft); }
 .group-arrow[aria-expanded=true] svg { transform:rotate(180deg); }
 @media(prefers-reduced-motion:no-preference) { .group-arrow svg { transition:transform .18s ease; } }
 .group-summary small em { border-radius:999px; }
@@ -197,12 +194,13 @@
 #offlineCheck input { flex:1; min-width:0; background:var(--surface-soft); border:1px solid var(--line); border-radius:8px; padding:5px 8px; color:var(--ink); font-size:13px; }
 #offlineCheck .button { height:32px; font-size:12px; padding:0 10px; }
 /* 复用现有页头槽和按钮，避免切页或轮询时复制控件、重绑事件。
-   来源始终靠标题，重启和模式为第二组，窄窗只把第二组移到下一行。 */
+   先把重启和模式移到下一行。空间仍不足时，四个快捷操作作为整体换行，
+   避免长订阅名称挤压按钮，也保留来源选择器的可用宽度。 */
 .system-actions { flex-wrap:wrap; gap:12px; }
-.system-actions .system-main { min-width:0; flex-wrap:nowrap; gap:8px; }
+.system-actions .system-main { min-width:0; flex-wrap:wrap; gap:8px; }
 .system-actions #systemSource {
   flex:0 1 auto; width:clamp(130px,13vw,180px); height:35px;
-  min-width:0; overflow:hidden; text-overflow:ellipsis;
+  min-width:min(115px,100%); overflow:hidden; text-overflow:ellipsis;
 }
 .system-runtime-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .topbar:has(.system-actions:not([hidden])) { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; }
@@ -214,6 +212,10 @@
 @media (max-width:1220px) {
   html[lang=en] .topbar:has(.system-actions:not([hidden])) { grid-template-columns:auto minmax(0,1fr) auto; row-gap:8px; }
   html[lang=en] .system-runtime-actions { grid-column:1/-1; order:1; }
+}
+@media (max-width:600px) {
+  .topbar:has(.system-actions:not([hidden])) .system-main { grid-column:1/-1; order:1; }
+  .topbar:has(.system-actions:not([hidden])) .window-tools { grid-column:-2/-1; }
 }
 .system-grid .system-panel { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:11px 14px; min-width:0; }
 .system-grid .route-picker { display:flex; flex:1 1 190px; align-items:center; gap:8px; min-width:0; font-size:12px; }

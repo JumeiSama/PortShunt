@@ -164,7 +164,7 @@
 .group-summary { -webkit-tap-highlight-color:transparent; }
 .button-primary { box-shadow:inset 0 1px #ffffff35,0 4px 12px -4px #185bda52; }
 .button-primary:enabled:hover { box-shadow:0 5px 18px -5px #185bda80; }
-.button-row,.toolbar-actions,.subscription-actions { gap:8px; }
+.button-row,.toolbar-actions { gap:8px; }
 .panel-heading,.toolbar { background:var(--surface); }
 .subscription-card,.settings-panel,.system-panel { border-radius:var(--radius); }
 .subscription-card { background:var(--surface); box-shadow:var(--shadow); }
@@ -190,7 +190,8 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .flip label { flex:1; min-width:0; text-align:left; }
 .flip label span:first-child { color:var(--ink); font-weight:600; font-size:14px; }
 .flip label span+span { color:var(--muted); margin-top:3px; font-size:12px; font-weight:400; line-height:1.55; }
-.flip.preference { padding:15px 0; }
+.flip.preference > div { gap:16px; }
+.flip.preference label span:first-child { font-size:var(--ui-size,14px); overflow-wrap:anywhere; }
 /* 高亮独立于内容排版，向两侧各延伸最多 14px，窄窗口仍保留 8px 外沿。
    隔离层叠顺序让底色位于文字和开关下方，避免改变分隔线、点击区域或键盘焦点。 */
 #view-settings :is(.setting-toggle, .flip.preference) {
@@ -273,6 +274,8 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 .monitor-pair { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,2fr) minmax(270px,1fr); gap:var(--gap); }
 .trends,.runtime { display:flex; flex-direction:column; min-height:244px; }
 .rate-pair { display:flex; flex-wrap:wrap; gap:12px clamp(24px,4vw,64px); }
+/* 流量列统一预留 MB 的宽度，B 或 KB 不会带着前面的数字左右跳动。 */
+.byte-unit { display:inline-block; width:1.75em; text-align:left; }
 .speed { display:grid; grid-template-columns:auto 1fr; width:max-content; gap:4px 12px; align-items:center; max-width:100%; }
 .speed h2 { color:var(--primary); font-size:13px; }
 .speed.up h2 { color:var(--green); }
@@ -430,24 +433,35 @@ input:is(.node-select,#selectAll,[data-pick-group]) { width:16px; height:16px; c
 .key-actions { justify-content:flex-end; }
 #keyClear { margin-right:auto; }
 
+/* 由卡片统一留白，标题、输入框和导入反馈始终共用左右边线。
+   即使错误提示里含有长网址，也能在卡片内换行，不推挤其它字段。 */
+.subscription-import { padding:var(--inset); }
+.subscription-import .panel-heading { padding:0; margin-bottom:16px; gap:16px; align-items:flex-start; }
+.subscription-import .panel-heading h2 { margin-bottom:4px; }
+.view .subscription-import .panel-heading p { margin:0; font-size:max(12px,calc(var(--ui-size,14px) - 2px)); }
+#importStatus { margin-top:16px; }
 /* 宽屏优先给订阅链接留空间。小窗口让链接占一整行，避免路线和导入按钮被挤出视口。 */
 .subscription-form {
-  display:grid;
-  grid-template-columns:minmax(138px, .55fr) minmax(220px, 1.5fr) 132px auto;
-  padding-bottom:10px;
+  display:grid; gap:16px; padding:0;
+  grid-template-columns:minmax(max-content,.55fr) minmax(0,1.5fr) minmax(142px,max-content) auto;
 }
-.subscription-form :is(label, input, select) { min-width:0; width:100%; }
-.subscription-form .grow { min-width:0; }
-.route-hint { font-size:12px; color:var(--muted); }
-#routeHint { margin:0; padding:0 26px 20px; }
+.subscription-form :is(label, .setting-field, input, select) { min-width:0; width:100%; }
+.subscription-form label { font-size:max(12px,calc(var(--ui-size,14px) - 2px)); }
+.subscription-form > label > span { display:flex; flex-wrap:wrap; column-gap:6px; }
+.subscription-import .subscription-form label small { font-size:inherit; font-weight:400; color:var(--muted); }
+.subscription-form :is(input, select) { font-size:max(13px,calc(var(--ui-size,14px) - 1px)); }
 @media(max-width:1120px) {
-  .subscription-form { grid-template-columns:minmax(0,1fr) 142px auto; }
+  .subscription-form { grid-template-columns:minmax(0,1fr) minmax(142px,max-content) auto; }
   .subscription-form .grow { grid-column:1/-1; grid-row:1; }
 }
-@media(max-width:680px) {
+/* 侧栏刚移到左侧时，正文会比 820px 窗口更窄。名称独占一行，保留英文选填提示。 */
+@media(max-width:700px), (min-width:821px) and (max-width:890px) {
   .subscription-form { grid-template-columns:minmax(0,1fr) auto; }
   .subscription-form > label:first-child { grid-column:1/-1; }
-  #routeHint { padding-inline:16px; }
+}
+@media(max-width:480px) {
+  .subscription-form { grid-template-columns:minmax(0,1fr); }
+  .subscription-form > :is(.button, .press) { justify-self:end; }
 }
 
 .lan-address { display:flex; align-items:center; gap:6px; justify-content:flex-end; max-width:100%; flex-wrap:wrap; }
@@ -510,10 +524,25 @@ button svg { pointer-events:none; }
 #dashDelay[data-tone=good] + .press .glass-primary { --button-fill:#067253; }
 #dashDelay[data-tone=slow] + .press .glass-primary { --button-fill:#945200; }
 #dashDelay[data-tone=bad] + .press .glass-primary { --button-fill:#b62641; }
-.subscription-actions .icon-action { background:var(--surface-soft); border:0; }
+/* 只统一五组并列工具。单独的展开箭头、帮助和窗口按钮保留原本的辨识方式。
+   复用 .icon-action 的 34px 点击区、18px 图标和键盘焦点环，悬停时不改变盒子尺寸。 */
+.icon-tools { gap:8px; }
+.icon-tools > .icon-action {
+  padding:0; border:0; border-radius:10px; background-color:var(--tool-face,var(--surface-soft));
+  color:var(--primary);
+}
+/* 浅色背景与页头底色接近，用少量主题色标明各自的边界。深色主题保留原有层次。 */
+:root:is([data-theme=white],[data-theme=green]) {
+  --tool-face:color-mix(in srgb,var(--primary) 5%,var(--surface-soft));
+}
+.icon-tools > .icon-action:enabled:hover {
+  background-color:var(--primary-soft);
+}
+.icon-tools > .icon-action:disabled {
+  color:var(--muted); opacity:.62;
+}
 .subscription-actions .danger:enabled { color:var(--red); }
-.subscription-actions .icon-action:enabled:hover { background:var(--primary-soft); }
-.subscription-actions .danger:enabled:hover { background:color-mix(in srgb,var(--red) 12%,var(--surface)); }
+.subscription-actions .danger:enabled:hover { background-color:color-mix(in srgb,var(--red) 12%,var(--surface)); }
 
 /* 将说明浮在内容上方，避免搜索展开或本地化后把操作按钮挤到窗外。 */
 #actionHint {
@@ -584,7 +613,6 @@ button svg { pointer-events:none; }
   #rulesForm .button-row {max-width:100%;justify-content:flex-start}
 }
 
-#subscriptionList .subscription-form {padding-bottom:22px}
 #subscriptionList .button-row {flex-shrink:0;align-items:center}
 .route-caption {display:flex;align-items:center;gap:4px}
 .subscription-form .route-caption label {width:auto}
@@ -662,7 +690,7 @@ button svg { pointer-events:none; }
     align-items:center; gap:8px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
     background-image:none !important;
   }
-  .windows .settings-panel select, .windows #assetSource,
+  .windows .settings-panel select, .windows #assetSource, .windows #subscriptionRoute,
   .windows #profileEditor .select select { padding-inline-end:12px; }
   .windows #profileEditor .select:has(select:not([multiple], [size])) > svg { display:none; }
   .windows select:not([multiple], [size])::picker-icon {

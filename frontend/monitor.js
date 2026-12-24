@@ -150,14 +150,16 @@ function drawLive(){
     const failed=r.status==='failed',active=r.status==='active';
     const title=failed?monitorText(r.cause):r.route[0]||monitorText(active?'等待选路':'未提供');
     const sub=failed?shortTime(r.at):elapsed(r);
-    const sizes=failed?'—':'↓ '+bytes(r.download);
-    const extra=failed?'':(r.endedBy?monitorText('末次采样')+' · ':'')+'↑ '+bytes(r.upload);
+    // 结束记录的说明独占一行，不能把上传量推到省略号后。失败日志仍只显示空值。
+    const sizes=failed?'—':'↓ '+byteReading(r.download);
+    const extra=failed?'':'<small>↑ '+byteReading(r.upload)+'</small>'+
+      (r.endedBy?'<small>'+monitorText('末次采样')+'</small>':'');
     const status=active?'<button class="button button-small" data-cut="'+esc(r.id)+'">'+monitorText('断开')+'</button>':'<span class="journal-state">'+stateText(r.status)+'</span>';
     return '<div class="connection" data-status="'+r.status+'"><button class="live-row" data-detail="'+esc(r.id)+'">'+
       badge(r)+'<span><b'+(r.app?' translate="no"':'')+'>'+esc(appLabel(r))+'</b>'+(r.process&&r.process!==r.app?'<small title="'+esc(r.process)+'">'+esc(r.process)+'</small>':'')+'<small>'+esc(r.entry)+'</small></span>'+
       '<span><b translate="no">'+esc(targetLabel(r))+'</b><small>'+esc([r.network?.toUpperCase(),failed?null:ruleLabel(r)].filter(Boolean).join(' · '))+'</small></span>'+
       '<span><b'+(!failed&&r.route[0]?' translate="no"':'')+' title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+
-      '<span class="live-bytes"><b>'+sizes+'</b><small>'+extra+'</small></span></button>'+status+'</div>';
+      '<span class="live-bytes"><b>'+sizes+'</b>'+extra+'</span></button>'+status+'</div>';
   }).join('')||'<div class="empty-state">'+monitorText(d.error?'暂时无法读取连接':!liveData?'正在读取…':
     state!=='active'?'暂无匹配记录':d.active?'没有匹配的活动连接':liveScope==='system'?'请先开启系统代理或 TUN':'请先启动多端口代理')+'</div>';
 }
@@ -432,7 +434,7 @@ function renderHistory(){
   const html=entries.map(([label,value],index)=>{
     const share=100*value/Math.max(denominator,1);
     const icon=rank==='apps'?badge({app:Object.hasOwn(t.apps||{},label)?label:''},historic.icons||{}):'';
-    return '<div class="history-row"><small>'+(index+1)+'</small><b'+(Object.hasOwn(t[rank]||{},label)?' translate="no"':'')+'>'+icon+escapeHtml(label)+'</b><span><i style="width:'+share+'%"></i></span><small>'+share.toFixed(1)+'%</small><strong>'+bytes(value)+'</strong></div>';
+    return '<div class="history-row"><small>'+(index+1)+'</small><b'+(Object.hasOwn(t[rank]||{},label)?' translate="no"':'')+'>'+icon+escapeHtml(label)+'</b><span><i style="width:'+share+'%"></i></span><small>'+share.toFixed(1)+'%</small><strong>'+byteReading(value)+'</strong></div>';
   }).join('')||'<div class="empty-state">'+monitorText(isDomain&&!historic.trackDomains?'域名统计默认关闭':'这个时段暂无流量')+'</div>';
   if($('historyRows').innerHTML!==html)$('historyRows').innerHTML=html;
   $('historyNote').textContent=error||monitorText(paused?'历史记录已暂停。实时统计仍在运行。':'本机仅保存近 31 天的流量汇总，域名不写入磁盘。极短连接可能无法识别。');

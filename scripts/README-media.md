@@ -42,16 +42,19 @@ node scripts/check-navigation.cjs
 node scripts/check-dashboard.cjs
 node scripts/check-groups.cjs
 node scripts/check-port-display.cjs
+node scripts/check-forms.cjs
+node scripts/check-windows-select.cjs
 npx playwright install webkit
 PORTSHUNT_WEBKIT=1 node scripts/check-navigation.cjs
 PORTSHUNT_WEBKIT=1 node scripts/check-dashboard.cjs
 PORTSHUNT_WEBKIT=1 node scripts/check-groups.cjs
 PORTSHUNT_WEBKIT=1 node scripts/check-port-display.cjs
+PORTSHUNT_WEBKIT=1 node scripts/check-forms.cjs
 ```
 
 代理组回归检查会保留最后一个请求，核对其余节点在整批完成前的颜色、取消操作和各组定位。系统代理截图通过同一批量接口注入示例延迟。
 
-多端口回归检查覆盖中英文、6 种窗口和 3 种字号。用本地示例验证表头与文字起点、星形路径与选中填充、收藏筛选、首连和复用读数。Windows 构建流程还会读取已安装应用的桌面快捷方式，比较两个原生窗口图标与 ICO 的实际像素。
+表单回归检查订阅及设置的原生和增强控件，覆盖键盘选择、选填提示和报错后的输入保留。多端口回归检查覆盖中英文、8 种窗口、3 种字号。用本地示例验证表头、端口流量与延迟对齐、地址复制、收藏筛选、首连与复用读数、实时连接及历史排行的单位位置。Windows 构建流程还会读取已安装应用的桌面快捷方式，比较两个原生窗口图标与 ICO 的实际像素。
 
 ## 测试范围
 

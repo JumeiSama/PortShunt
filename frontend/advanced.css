@@ -8,11 +8,10 @@
 #view-nodes :is(.port-head,.toolbar,#portTools,#lostPorts>div,.panel-foot){padding-inline:var(--port-inset)}
 #scanSummary:empty{display:none}
 #portTools{border-top:0}
-#portTools .icon-action,#view-nodes #testButton{
-  position:relative;display:grid;place-items:center;border:0;background:var(--surface-soft);padding:0
-}
-#portTools .icon-action:enabled:hover,#view-nodes #testButton:enabled:hover{background:var(--primary-soft)}
-#portTools .icon-action:disabled,#testButton:disabled{opacity:.6}
+#portTools .icon-action{position:relative}
+#view-nodes #testButton{border:0;background:var(--surface-soft);padding:0}
+#view-nodes #testButton:enabled:hover{background:var(--primary-soft)}
+#testButton:disabled{opacity:.6}
 #portTools .icon-action b{
   position:absolute;right:-4px;top:-5px;line-height:16px;font-size:11px;min-width:17px;
   padding:0 4px;border-radius:10px;box-shadow:0 0 0 2px var(--surface)
@@ -20,8 +19,13 @@
 #view-nodes .toolbar{align-items:center;border-top:0}
 #portsTable .copy-address{margin:0;text-align:left;vertical-align:middle}
 #portsTable .exit-ip:empty{display:none}
-#portsTable .port-input{font-family:inherit;font-variant-numeric:tabular-nums}
-#portsTable .port-delay{white-space:nowrap}
+#portsTable .port-input{font-family:inherit}
+/* 已选端口使用原生表格，全部节点使用 flex 单元格。两种布局都需要
+   对齐表头和读数；无法测速时允许英文状态换行，避免挤入地址列。 */
+#view-nodes #portsTable tr:not(.node-group)>:nth-child(6){text-align:center;align-items:center}
+#view-nodes #portsTable tr:not(.node-group)>:last-child,
+.table-wrap:not(.grouped-table) #portColumn{text-align:right;align-items:flex-end;white-space:normal;overflow-wrap:anywhere}
+.table-wrap:not(.grouped-table) #portColumn{word-break:keep-all}
 #portsTable .delay-slow{color:var(--amber)}
 /* 名称、来源与管理按钮共享文本列。星标有独立点击区域，不参与文字排版。 */
 #portsTable .node-identity{display:flex;align-items:flex-start;gap:5px;padding-block:7px}
@@ -30,12 +34,12 @@
 #portsTable .node-name{line-height:24px;min-width:0}
 #portsTable th:nth-child(3){padding-left:35px}
 /* 表头决定宽度。折叠后即使只剩一个跨列单元格，列宽也不会重算。 */
-#portsTable{table-layout:fixed;min-width:904px}
+#portsTable{table-layout:fixed;font-variant-numeric:tabular-nums}
 #portsTable :is(td,th){padding-inline:9px}
 #portsTable th:nth-child(1){width:43px}
 #portsTable th:nth-child(2){width:60px}
 #portsTable th:nth-child(4){width:90px}
-#portsTable th:nth-child(5){width:153px}
+#portsTable th:nth-child(5){width:157px}
 #portsTable th:nth-child(6){width:96px}
 #portsTable th:nth-child(7){width:175px}
 #portsTable th:nth-child(8){width:calc(7.6em + 18px)}
@@ -45,8 +49,12 @@
 #portsTable .node-meta{margin-top:1px}
 #portsTable .port-live,.exit-ip,.port-tools small,#portForm small,.meter-cell{display:block;font-size:12px;color:var(--muted);margin-top:4px}
 #portsTable .exit-ip.delay-bad{color:var(--danger,#c85639);font-weight:650}
-#portsTable .meter-cell{display:table-cell;font-size:12px}
-.meter-cell b{color:var(--ink)}
+#portsTable .meter-cell{display:table-cell;font-size:max(12px,calc(var(--ui-size,14px) - 2px));text-align:right}
+/* 两个位置都按四位数字预留空间。可用宽度或字号变化时整列一起换行，
+   否则只有较大的读数换行，会把其他行的单位留在不同位置。 */
+.meter-values{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.5em}
+.meter-values>b{flex:1 0 4.7em;color:var(--ink)}
+.meter-values>span{flex:1 0 6.25em}
 .meter-line{height:4px;width:100%;border-radius:4px;background:var(--line);margin-top:7px;overflow:hidden}
 .meter-line i{display:block;height:100%;background:var(--primary)}
 .manage-port{display:block;color:var(--primary);background:var(--primary-soft);padding:3px 7px;border:none;border-radius:7px;font-size:12px;text-align:left;margin:3px 0}
@@ -84,18 +92,34 @@
 #portStats>small{grid-column:1/-1;overflow-wrap:anywhere}
 #portStats b{font-variant-numeric:tabular-nums}
 #view-nodes .grouped-table{scrollbar-gutter:stable}
-@media(max-width:1190px){#portsTable{min-width:790px}}
 @media(max-width:1050px){
   #view-nodes #portsTable tr>:nth-child(5){display:table-cell}
   #view-nodes .grouped-table #portsTable tr>:nth-child(5){display:none}
-  #portsTable{min-width:698px}
-  .grouped-table #portsTable{min-width:610px}
   #portsTable th:nth-child(1){width:36px}
   #portsTable th:nth-child(2){width:57px}
   #portsTable th:nth-child(4){width:78px}
   #portsTable th:nth-child(5){width:130px}
   #portsTable th:nth-child(7){width:155px}
+  #portsTable th:nth-child(8){width:calc(5.6em + 18px)}
   #view-nodes .panel{--port-inset:14px}
+}
+/* 侧栏和系统缩放都影响表格可用宽度。极窄时让协议、地址、流量移到第二行，
+   表头和各行仍用同一套列宽，保留勾选、地址复制和延迟提示的原始控件。 */
+#view-nodes .table-wrap:not(.grouped-table){container:fixed-ports / inline-size}
+@container fixed-ports (max-width:665px){
+  #portsTable,#portsTable thead,#portsTable tbody{display:block}
+  #portsTable tr{display:grid;align-items:center;grid-template-columns:32px 52px minmax(0,1fr) max(110px,6.8em);padding-block:6px}
+  #portsTable tbody tr{border-top:1px solid var(--line);background:var(--row)}
+  #portsTable tbody tr:nth-child(even){background:var(--row-alt)}
+  #portsTable tr>:nth-child(n){min-width:0;width:auto;height:auto;padding:3px 6px;border:0;background:none}
+  #portsTable tr>th:nth-child(3){padding-left:32px;white-space:normal}
+  #portsTable tr>:nth-child(4){grid-area:2/1/3/3}
+  #portsTable tr>:nth-child(5){grid-area:2/4}
+  #portsTable tr>:nth-child(7){grid-area:2/3}
+  #portsTable tr>:last-child{grid-area:1/4}
+  #portsTable .meter-cell{margin:0}
+  #portsTable .meter-values{flex-direction:column;align-items:flex-end}
+  #portsTable .meter-values>*{flex:none}
 }
 [hidden]{display:none!important}
 .env-row,#portCommands,.dns-actions,#bypassPills{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -162,7 +186,7 @@ body,.view .setting-field,.view .preference-row b,.view .setting-toggle b,.view 
 #view-nodes .node-sources {min-width:0;max-width:100%;margin-left:auto;display:flex;align-items:center;gap:7px}
 #view-nodes #nodeSource {max-width:clamp(106px,12vw,188px);height:35px;padding-inline:9px}
 #view-nodes .toolbar-actions .button {padding-inline:10px}
-#portsTable .fix-exit {display:block;padding:4px 0}
+#portsTable .fix-exit {display:block;padding:4px 0;margin-left:auto;text-align:right}
 
 /* 仅「全部节点」把可用空间交给节点列表。工具栏换行、顶部警告和 Windows
    标题栏都会占据真实高度，不再固定预扣 345 px。极矮窗口仍允许页面滚动。 */
