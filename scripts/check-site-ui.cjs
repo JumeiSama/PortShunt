@@ -139,6 +139,15 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       await page.emulateMedia({colorScheme, reducedMotion:'reduce'});
       await page.goto(home + route);
       await verifyScheme(colorScheme);
+      // 窄屏显示全称、宽屏显示缩写，示例按钮分行显示地名和端口。朗读名称都应保留相同的文字顺序。
+      const mismatch = await page.locator('a.language, .port-line button').evaluateAll(nodes =>
+        nodes.filter(node => !(node.getAttribute('aria-label') || node.textContent)
+          .trim().startsWith(node.textContent.trim().replace(/\s+/g, ' '))).map(node => node.outerHTML));
+      assert.deepEqual(mismatch, [], '可见文字与辅助名称不符 ' + route);
+      assert.ok(await page.locator('a.shot:has(picture)').evaluateAll(links => links.every(a => {
+        const alt = a.querySelector('img').alt;
+        return alt && a.getAttribute('aria-label')?.includes(alt);
+      })), '大图链接缺少对应的图片说明 ' + route);
       assert.equal(await page.locator('header section').count(), 0, '正文被插入导航 ' + route);
       const top = route === '' || route === 'en/';
       const gallery = route === 'preview/' || route === 'en/preview/';

@@ -45,6 +45,9 @@
     const img = link.querySelector('picture img');
     if (!img) return;
     const source = link.querySelector('source');
+    // 等待延迟加载或切换主题时，图片会暂时隐藏。为链接保留当前图片的名称，
+    // 让键盘焦点在图片可见之前也能说明将要打开的内容。
+    link.setAttribute('aria-label', (en ? 'View full image · ' : '查看原图 · ') + img.alt);
     img.classList.remove('ready');
     link.setAttribute('aria-busy', 'true');
     img.onload = () => {
@@ -318,7 +321,10 @@
       const route = button.closest('.port-line').querySelector('.client').textContent;
       const label = (en ? 'Copy example address ' : '复制示例地址 ') + address;
       button.title = label;
-      button.setAttribute('aria-label', route + ' · ' + button.querySelector('span').textContent + ' · ' + label);
+      // 用可见的“地名 端口”开头，语音控制可按屏幕文字选择按钮，随后补充复制操作和来源。
+      const visible = button.querySelector('span').textContent + ' ' + button.dataset.port;
+      const action = en ? 'Copy example address for ' + route : '复制' + route + '的示例地址';
+      button.setAttribute('aria-label', visible + ' · ' + action);
       button.disabled = false;
       button.onclick = async () => {
         // 连点多个端口时只播报最后一次操作，避免延迟的权限提示把新结果覆盖。

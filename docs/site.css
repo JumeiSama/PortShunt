@@ -335,7 +335,7 @@ figcaption { font-size: .875rem; color: var(--muted); padding-top: 16px; }
 .faq > div:first-child { position: sticky; top: calc(var(--bar) + 36px); align-self: start; }
 .text-link { width: fit-content; min-height: 44px; gap: 4px; margin-top: 16px; }
 .text-link, p a, li a, .kicker a { color: var(--link); }
-.text-link:hover, p a, li a, .kicker a:hover { text-decoration: underline; text-underline-offset: .22em; }
+.text-link:hover, p a, li a, .kicker a { text-decoration: underline; text-underline-offset: .22em; }
 p a:hover, li a:hover { text-decoration-thickness: 2px; }
 .faq details { border-bottom: 1px solid var(--rule); }
 .faq summary, .notes summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 68px; padding-block: 16px; font-size: 1.1rem; font-weight: 500; }
