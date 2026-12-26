@@ -64,6 +64,47 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
     await page.evaluate(() => { delete navigator.clipboard; });
   }
 
+  async function verifyPortBuilder(en) {
+    const port = page.locator('#localPort');
+    const address = page.locator('#proxyURL'), command = page.locator('#curlCommand');
+    const copy = target => page.locator('#portBuilder [data-copy="' + target + '"]');
+    assert.ok(await port.isVisible());
+    assert.equal(await address.innerText(), 'socks5://127.0.0.1:20001');
+    assert.equal(await command.innerText(),
+      'curl --disable --noproxy localhost --max-time 15 --head --proxy socks5h://127.0.0.1:20001 https://example.com/');
+    assert.equal(await page.locator('#portBuilder :is(input,select)').evaluateAll(inputs =>
+      inputs.every(input => input.labels.length === 1 && input.getBoundingClientRect().height >= 44)), true);
+    // 无效端口不能被静默截断成另一个有效值，旧地址和旧命令也不能继续留在复制按钮旁。
+    for (const value of ['', '0', '01', '65536', '200010', '-1', '1e3', '1.5', '23 test']) {
+      await port.fill(value);
+      assert.equal(await port.getAttribute('aria-invalid'), 'true', value);
+      assert.equal(await page.locator('#portBuilder button:disabled').count(), 2);
+      assert.equal(await address.innerText(), '—');
+      assert.equal(await command.innerText(), '—');
+    }
+    await port.fill('1');
+    assert.equal(await address.innerText(), 'socks5://127.0.0.1:1');
+    await port.fill(' 65535 ');
+    await page.selectOption('#proxyScheme','http');
+    await page.selectOption('#curlPlatform','windows');
+    assert.equal(await port.getAttribute('aria-invalid'), 'false');
+    assert.equal(await address.innerText(), 'http://127.0.0.1:65535');
+    assert.equal(await command.innerText(),
+      'curl.exe --disable --noproxy localhost --max-time 15 --head --proxy http://127.0.0.1:65535 https://example.com/');
+    // 只替换测试页自己的剪贴板，避免测试过程中向用户系统写入地址或可执行的文本。
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable:true, value:{writeText:async text => {window.example = text;}}
+    }));
+    for (const target of ['proxyURL', 'curlCommand']) {
+      await copy(target).click();
+      assert.equal(await page.evaluate(() => window.example), await page.locator('#' + target).innerText());
+    }
+    await page.evaluate(() => {navigator.clipboard.writeText = async () => {throw new Error('denied');};});
+    await copy('proxyURL').click();
+    assert.equal(await page.evaluate(() => window.getSelection().toString()), 'http://127.0.0.1:65535');
+    assert.match(await page.locator('#portMessage').innerText(), en ? /manually/ : /手动复制/);
+    await page.evaluate(() => {delete navigator.clipboard;});
+  }
   async function demo(en) {
     await page.locator('.stepper button').nth(1).click();
     await page.locator('#routes button').last().click();
@@ -106,6 +147,8 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
         assert.equal(await page.locator('main .switchboard button:enabled').count(), 3);
         assert.equal(await page.locator('main #faq').count(), 1);
         assert.equal(await page.locator('main .directory a').count(), routes.length / 2 - 2);
+        assert.equal(await page.locator('.setup a[href="https://github.com/JumeiSama/PortShunt"]').count(), 1);
+        assert.equal(await page.locator('.setup a[href="multiportproxy/#address"]').count(), 1);
       }
       if (route.endsWith('providers/')) {
         // 对浏览器中能复制的文本做 YAML 解析，能识别生成器误缩进引起的错层。
@@ -123,6 +166,10 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
           const zoom = await page.addStyleTag({content:':root{font-size:200%!important}'});
           await inspect('site-large-' + key);
           await zoom.evaluate(el => el.remove());
+        }
+        if (route.endsWith('multiportproxy/') && [1440, 320].includes(width)) {
+          await page.locator('#portBuilder').screenshot({path:path.join(artifacts,
+            'builder-' + (route.startsWith('en/') ? 'en-' : '') + width + '-' + colorScheme + '.png')});
         }
         if (!top && !gallery) continue;
         if (top) {
@@ -148,6 +195,7 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
           assert.ok(!await page.locator('#links').isVisible());
         }
       }
+      if (route.endsWith('multiportproxy/')) await verifyPortBuilder(route.startsWith('en/'));
     }
   }
   // 两种语言、相反系统外观与手动选择分别测试，覆盖二级菜单中的所有截图。
@@ -240,6 +288,11 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       assert.equal(await documentPage.locator('.packages a:visible').count(), 5);
       assert.equal(await documentPage.locator('.port-line button:disabled').count(), 3);
       assert.equal(await documentPage.locator('.directory a:visible').count(), routes.length / 2 - 2);
+      // 生成器需要脚本，关闭后仍能读到真实的代理地址和完整的终端命令。
+      await documentPage.goto(home + lang + 'multiportproxy/#address');
+      assert.equal(await documentPage.locator('#portBuilder').isVisible(), false);
+      assert.match(await documentPage.locator('article').innerText(), /socks5:\/\/127\.0\.0\.1:20001/);
+      assert.match(await documentPage.locator('noscript pre code').innerText(), /curl --disable .*socks5h:\/\/127\.0\.0\.1:20001/);
       await documentPage.goto(home + lang + 'preview/');
       const visible = documentPage.locator('.shot:visible');
       assert.equal(await visible.count(),1);

@@ -6,6 +6,10 @@
     ></a>
   </div>
   <div>
+    <details id="port-forwarding">
+      <summary>多端口代理和端口转发有什么区别？</summary>
+      <p>多端口代理（<span lang="en">multiport proxy</span>）让应用通过不同的本地端口选择出口节点。浏览器把目标网站告诉代理，同一个端口就能访问多个网站。常见的固定端口转发会把连接送到预先指定的主机和端口。只想让两个浏览器走不同线路时，在本机配置代理即可，无需在路由器上开放入站端口。<a href="multiportproxy/#compare">查看端口分配示例</a></p>
+    </details>
     <details>
       <summary>PortShunt 是 VPN 吗？</summary>
       <p>PortShunt 是管理自有节点的代理客户端，不提供 VPN 账号或公网 IP。开启 TUN 可以把匹配的流量交给路由规则处理，传输是否加密由应用和上游协议决定。<a href="proxy-vs-vpn/">了解代理、TUN 与 VPN 的区别</a></p>

@@ -36,7 +36,7 @@ Before updating, export an [encrypted backup](https://portshunt.luxsylva.tech/en
 
 Each port accepts either protocol. Open a new connection from each app, filter Live connections by local port and check the actual outbound node. Use Port health to compare public addresses. Two different nodes may share one upstream IP.
 
-[Detailed setup](https://portshunt.luxsylva.tech/en/multiportproxy/) · [Edge and Firefox](https://portshunt.luxsylva.tech/en/browser-ip/) · [Browser profiles and LAN access](https://portshunt.luxsylva.tech/en/browser-proxy/)
+[Detailed setup](https://portshunt.luxsylva.tech/en/multiportproxy/) · [Build a proxy URL and test command](https://portshunt.luxsylva.tech/en/multiportproxy/#address) · [Edge and Firefox](https://portshunt.luxsylva.tech/en/browser-ip/) · [Browser profiles and LAN access](https://portshunt.luxsylva.tech/en/browser-proxy/)
 
 ## Test a local proxy port
 

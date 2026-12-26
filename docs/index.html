@@ -95,8 +95,8 @@
         }
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="site.css?v=93b9992627" />
-    <script src="site.js?v=f0f216e28f"></script>
+    <link id="site-style" rel="stylesheet" href="site.css?v=d800c621b1" />
+    <script src="site.js?v=056391c2f9"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
@@ -341,7 +341,7 @@
       </section>
       <section class="wrap setup section" id="guide">
         <h2>用 Clash 订阅配置两个代理端口</h2>
-        <p class="lead-in">PortShunt 是内置 mihomo 的开源桌面客户端。请准备自己的订阅或节点，软件不提供代理线路。</p>
+        <p class="lead-in">PortShunt 内置 mihomo，<a href="https://github.com/JumeiSama/PortShunt">客户端源码在 GitHub 公开</a>。请准备自己的订阅或节点，软件不提供代理线路。</p>
         <div class="steps">
           <article><em>01</em><h3>导入订阅</h3><p>在「订阅」粘贴订阅链接，或选择本地 Clash YAML 文件。只有一个分享链接时，可以直接在「端口代理」导入。</p></article>
           <article><em>02</em><h3>给节点分配端口</h3><p>在「端口代理 → 全部节点」选两条线路，点击「加入端口」。在「已选节点」记下实际端口，打开侧栏的「多端口代理」。</p></article>
@@ -351,7 +351,8 @@
           <div><b>浏览器 A</b><span>SOCKS5</span><code>127.0.0.1:20001</code></div>
           <div><b>浏览器 B</b><span>HTTP</span><code>127.0.0.1:20002</code></div>
         </div>
-        <p>每个端口都支持两种协议。请把示例数字换成应用显示的端口。<a href="browser-ip/">查看 Edge 和 Firefox 的设置步骤</a></p>
+        <p>每个端口都支持两种协议。请把示例数字换成应用显示的端口。</p>
+        <p><a href="multiportproxy/#address">生成代理地址与测试命令</a> · <a href="browser-ip/">设置 Edge 和 Firefox</a></p>
       </section>
       <section class="band" id="download">
         <div class="wrap">
@@ -431,6 +432,10 @@
           ></a>
         </div>
         <div>
+          <details id="port-forwarding">
+            <summary>多端口代理和端口转发有什么区别？</summary>
+            <p>多端口代理（<span lang="en">multiport proxy</span>）让应用通过不同的本地端口选择出口节点。浏览器把目标网站告诉代理，同一个端口就能访问多个网站。常见的固定端口转发会把连接送到预先指定的主机和端口。只想让两个浏览器走不同线路时，在本机配置代理即可，无需在路由器上开放入站端口。<a href="multiportproxy/#compare">查看端口分配示例</a></p>
+          </details>
           <details>
             <summary>PortShunt 是 VPN 吗？</summary>
             <p>PortShunt 是管理自有节点的代理客户端，不提供 VPN 账号或公网 IP。开启 TUN 可以把匹配的流量交给路由规则处理，传输是否加密由应用和上游协议决定。<a href="proxy-vs-vpn/">了解代理、TUN 与 VPN 的区别</a></p>

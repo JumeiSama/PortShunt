@@ -41,7 +41,7 @@
 {{demo}}
 <section class="wrap setup section" id="guide">
   <h2>用 Clash 订阅配置两个代理端口</h2>
-  <p class="lead-in">PortShunt 是内置 mihomo 的开源桌面客户端。请准备自己的订阅或节点，软件不提供代理线路。</p>
+  <p class="lead-in">PortShunt 内置 mihomo，<a href="{{repo}}">客户端源码在 GitHub 公开</a>。请准备自己的订阅或节点，软件不提供代理线路。</p>
   <div class="steps">
     <article><em>01</em><h3>导入订阅</h3><p>在「订阅」粘贴订阅链接，或选择本地 Clash YAML 文件。只有一个分享链接时，可以直接在「端口代理」导入。</p></article>
     <article><em>02</em><h3>给节点分配端口</h3><p>在「端口代理 → 全部节点」选两条线路，点击「加入端口」。在「已选节点」记下实际端口，打开侧栏的「多端口代理」。</p></article>
@@ -51,7 +51,8 @@
     <div><b>浏览器 A</b><span>SOCKS5</span><code>127.0.0.1:20001</code></div>
     <div><b>浏览器 B</b><span>HTTP</span><code>127.0.0.1:20002</code></div>
   </div>
-  <p>每个端口都支持两种协议。请把示例数字换成应用显示的端口。<a href="browser-ip/">查看 Edge 和 Firefox 的设置步骤</a></p>
+  <p>每个端口都支持两种协议。请把示例数字换成应用显示的端口。</p>
+  <p><a href="multiportproxy/#address">生成代理地址与测试命令</a> · <a href="browser-ip/">设置 Edge 和 Firefox</a></p>
 </section>
 {{download}}
 <section class="wrap section library" id="guides">

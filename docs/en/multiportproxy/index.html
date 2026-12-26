@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt</title>
-    <meta name="description" content="Set up independent proxy ports on one computer. Connect two apps to different Clash nodes, check both exit IPs and keep your local port assignments across updates." />
+    <meta name="description" content="Connect two apps to different Clash nodes on one computer. Build a local HTTP or SOCKS5 proxy URL and a curl test command, then verify each route." />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/en/multiportproxy/" />
@@ -17,7 +17,7 @@
     <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="zh_CN" />
     <meta property="og:title" content="Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt" />
-    <meta property="og:description" content="Set up independent proxy ports on one computer. Connect two apps to different Clash nodes, check both exit IPs and keep your local port assignments across updates." />
+    <meta property="og:description" content="Connect two apps to different Clash nodes on one computer. Build a local HTTP or SOCKS5 proxy URL and a curl test command, then verify each route." />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/en/multiportproxy/" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
     <meta property="og:image:width" content="1200" />
@@ -52,7 +52,7 @@
         "url": "https://portshunt.luxsylva.tech/en/multiportproxy/",
         "name": "Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt",
         "headline": "Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt",
-        "description": "Set up independent proxy ports on one computer. Connect two apps to different Clash nodes, check both exit IPs and keep your local port assignments across updates.",
+        "description": "Connect two apps to different Clash nodes on one computer. Build a local HTTP or SOCKS5 proxy URL and a curl test command, then verify each route.",
         "inLanguage": "en",
         "isPartOf": {
           "@id": "https://portshunt.luxsylva.tech/#website"
@@ -64,8 +64,8 @@
         "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
-    <script src="../../site.js?v=f0f216e28f"></script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=d800c621b1" />
+    <script src="../../site.js?v=056391c2f9"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -121,6 +121,7 @@
           <strong>On this page</strong>
           <a href="#compare">Choose an entry point</a>
           <a href="#classic">Assign a fixed port to each node</a>
+          <a href="#address">Build an HTTP or SOCKS5 proxy URL</a>
           <a href="#verify">Verify each route</a>
           <a href="#linux">Choose your desktop package</a>
           <a href="#rust">Keep port numbers and back up settings</a>
@@ -145,7 +146,39 @@
             <li>Under Selected nodes, note each node name and port number. Turn on Multi-port proxy in the sidebar. Leave sharing off for local use.</li>
             <li>In profile A, choose SOCKS5, enter host <code>127.0.0.1</code> and the first port. In profile B, choose HTTP, enter the same host and the second port.</li>
           </ol>
-          <p>Both protocols work on each port. Two apps can both use SOCKS5. If an app expects a single URL, enter a value such as <code>socks5://127.0.0.1:20001</code> or <code>http://127.0.0.1:20002</code>.</p>
+          <h2 id="address">Build an HTTP or SOCKS5 proxy URL</h2>
+          <p>For separate fields, enter <code>127.0.0.1</code> as the host and the number in Selected nodes as the port. If the app expects a single URL, use a value such as <code>socks5://127.0.0.1:20001</code> or <code>http://127.0.0.1:20002</code>. Each port accepts either protocol.</p>
+          <div id="portBuilder" role="group" aria-labelledby="address" hidden>
+            <div class="address-fields">
+              <label>Local port
+                <input id="localPort" type="text" inputmode="numeric" value="20001" required
+                       autocomplete="off" spellcheck="false" aria-describedby="portMessage" />
+              </label>
+              <label>Protocol
+                <select id="proxyScheme">
+                  <option value="socks5">SOCKS5</option>
+                  <option value="http">HTTP</option>
+                </select>
+              </label>
+              <label>Command platform
+                <select id="curlPlatform">
+                  <option value="unix">macOS / Linux</option>
+                  <option value="windows">Windows</option>
+                </select>
+              </label>
+            </div>
+            <div class="address-line">
+              <code id="proxyURL"></code>
+              <button type="button" data-copy="proxyURL">Copy URL</button>
+            </div>
+            <div class="address-line">
+              <code id="curlCommand"></code>
+              <button type="button" data-copy="curlCommand">Copy command</button>
+            </div>
+            <small id="portMessage" role="status">Generated in your browser. No port numbers are uploaded or connections tested.</small>
+          </div>
+          <noscript><pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy socks5h://127.0.0.1:20001 https://example.com/</code></pre></noscript>
+          <p>When testing SOCKS5, curl uses <code>socks5h</code> to ask the proxy to resolve the hostname. The command makes one HTTPS request to <code>example.com</code> only when you run it in a terminal. <a href="../port-proxy/#test">Read the test results</a></p>
           <h2 id="verify">Verify each route</h2>
           <p>Filter Live connections by the first port. Start a new request from profile A and check the local port, matched rule and outbound node. Repeat from profile B with the second port. Look under completed requests for short connections.</p>
           <p>Use the duplicate IP check under Selected nodes and verify from each app. Two nodes can share a public IP. A direct rule can also send traffic through your own connection. Compare addresses from the same IP family.</p>

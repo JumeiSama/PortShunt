@@ -94,8 +94,8 @@
         }
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
-    <script src="../site.js?v=f0f216e28f"></script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=d800c621b1" />
+    <script src="../site.js?v=056391c2f9"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -343,7 +343,7 @@
       </section>
       <section class="wrap setup section" id="guide">
         <h2 id="setup">Set up two proxy ports with Clash</h2>
-        <p class="lead-in">PortShunt is an open-source desktop client with mihomo included. Bring your own subscription or node links.</p>
+        <p class="lead-in">PortShunt includes mihomo. Bring your own subscription or node links. <a href="https://github.com/JumeiSama/PortShunt">View the PortShunt source on GitHub</a></p>
         <div class="steps">
           <article><em>01</em><h3>Import a subscription</h3><p>Paste a subscription URL or load a Clash YAML file in Subscriptions. You can also add individual links in Port proxy.</p></article>
           <article><em>02</em><h3>Assign local ports</h3><p>In Port proxy → All nodes, select two nodes and click Add ports. Check the numbers under Selected nodes, then turn on Multi-port proxy in the sidebar.</p></article>
@@ -353,7 +353,8 @@
           <div><b>Profile A</b><span>SOCKS5</span><code>127.0.0.1:20001</code></div>
           <div><b>Profile B</b><span>HTTP</span><code>127.0.0.1:20002</code></div>
         </div>
-        <p id="verify">Every port accepts both protocols. Replace the examples with the numbers in your app. <a href="browser-ip/">Set up Edge and Firefox</a></p>
+        <p id="verify">Every port accepts both protocols. Replace the examples with the numbers in your app.</p>
+        <p><a href="multiportproxy/#address">Build a proxy URL and test command</a> · <a href="browser-ip/">Set up Edge and Firefox</a></p>
       </section>
       <section class="band" id="download">
         <div class="wrap">
@@ -434,6 +435,10 @@
           <a class="text-link" href="multiportproxy/">Multiport proxy setup <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#go" /></svg></a>
         </div>
         <div>
+          <details id="port-forwarding">
+            <summary>How is a multiport proxy different from port forwarding?</summary>
+            <p>With PortShunt, the local port selects a node and the app tells the proxy which site to reach. A single port can serve many sites. A typical fixed port forward sends connections to a predetermined host and port. Two browsers on this computer can use separate nodes without opening inbound ports on your router. <a href="multiportproxy/#compare">See an example</a></p>
+          </details>
           <details open>
             <summary>Will two ports give me different public IPs?</summary>
             <p>A port selects a node. Different nodes can share an upstream address. Compare IPv4 with IPv4 and IPv6 with IPv6 in Port health, then check the route from each app. <a href="browser-ip/#verify">Verify the two exits</a></p>

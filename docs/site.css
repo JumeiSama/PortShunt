@@ -278,6 +278,7 @@ figcaption { font-size: .875rem; color: var(--muted); padding-top: 16px; }
 .steps em { font: 500 1rem var(--mono); color: var(--link); }
 .steps h3 { margin-block: 16px 12px; }
 .lead-in { max-width:50rem; margin-top:14px; }
+.setup p + p { margin-top:8px; }
 .sample { display:flex; flex-wrap:wrap; margin-bottom:18px; padding:12px 24px; border:1px solid var(--rule); border-radius:14px; background:var(--inset); gap:0 36px; }
 .sample > div { flex:1 1 340px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:10px 0; gap:6px 16px; }
 .sample span { color:var(--body); }
@@ -300,6 +301,36 @@ figcaption { font-size: .875rem; color: var(--muted); padding-top: 16px; }
 .prose td { color:var(--body); }
 .prose th { color:var(--text); }
 .prose .notice { margin-top:24px; padding:16px 20px; background:var(--inset); border-left:3px solid var(--line-a); border-radius:0 12px 12px 0; }
+
+/* 支持把本地地址和命令直接复制到其他应用。输入栏按可用宽度换行，
+   终端命令只作视觉换行，不把换行符写进剪贴板。 */
+#portBuilder { margin-top:22px; padding:clamp(14px, 3vw, 24px); background:var(--inset); border-radius:16px; }
+.address-fields { display:flex; flex-wrap:wrap; gap:16px; margin-bottom:18px; }
+.address-fields label { display:grid; flex:1 1 8rem; min-width:0; gap:6px; color:var(--body); font-size:.94rem; }
+.address-fields label:last-child { flex-grow:1.4; flex-basis:11rem; }
+.address-fields :is(select,input) {
+  width:100%; min-width:0; min-height:46px; padding:8px 12px; border:1px solid var(--muted);
+  border-radius:9px; font:inherit; font-size:1rem; background:var(--page); color:var(--text);
+}
+.address-fields input { font-family:var(--mono); }
+/* macOS WebKit 的原生下拉框会覆盖 min-height。明确高度，同时允许随字号放大。 */
+.address-fields select { height:max(46px, 2.875rem); }
+.address-fields [aria-invalid=true] { border:2px solid var(--iris); }
+.address-line { display:flex; align-items:center; gap:10px 20px; border-top:1px solid var(--rule); padding:14px 0; }
+.address-line code { flex:1; user-select:all; font-size:.94rem; line-height:1.65; word-break:keep-all; }
+#proxyURL { color:var(--link); font-weight:600; }
+.address-line button {
+  min-height:44px; flex:none; padding:8px 14px; background:var(--page); color:var(--link);
+  font-size:.92rem; font-weight:600; border-radius:10px; border:1px solid var(--rule);
+}
+.address-line button:enabled:hover { border-color:var(--link); }
+.address-line button:disabled { cursor:default; color:var(--muted); }
+#portMessage { display:block; color:var(--body); font-size:.9rem; }
+#portBuilder:has([aria-invalid=true]) #portMessage { color:var(--iris); }
+@media (max-width: 42rem) {
+  .address-line { flex-direction:column; align-items:stretch; }
+  .address-line button { text-align:center; }
+}
 .faq { display: grid; grid-template-columns: 1fr 2fr; gap: 8%; border-top: 1px solid var(--rule); }
 .faq > div:first-child { position: sticky; top: calc(var(--bar) + 36px); align-self: start; }
 .text-link { width: fit-content; min-height: 44px; gap: 4px; margin-top: 16px; }

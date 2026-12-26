@@ -6,8 +6,8 @@
   },
   "multiportproxy": {
     "modified": "2026-12-26",
-    "zh": ["多端口代理入门", "多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt", "为两个浏览器分配固定的代理端口，在一台电脑同时使用多个节点。分清本地端口、上游节点和系统代理，检查出口、保留端口设置并备份配置。"],
-    "en": ["Multiport proxy setup", "Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt", "Set up independent proxy ports on one computer. Connect two apps to different Clash nodes, check both exit IPs and keep your local port assignments across updates."]
+    "zh": ["多端口代理入门", "多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt", "为两个浏览器分配固定的代理端口，在一台电脑同时使用多个 Clash 节点。用本机端口号生成 HTTP 或 SOCKS5 代理地址和 curl 测试命令，检查实际出口。"],
+    "en": ["Multiport proxy setup", "Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt", "Connect two apps to different Clash nodes on one computer. Build a local HTTP or SOCKS5 proxy URL and a curl test command, then verify each route."]
   },
   "clash-multiple-nodes": {
     "modified": "2026-12-26",

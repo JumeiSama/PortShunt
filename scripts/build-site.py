@@ -159,6 +159,16 @@ def render(key, lang):
         system=word('系统代理', 'System'), hk=word('香港', 'Hong Kong'), tokyo=word('东京', 'Tokyo'),
         sg=word('新加坡', 'Singapore'), demo_link=word('试试切换线路', 'Try switching routes')
     )
+    if key == 'multiportproxy':
+        # 两种语言共用相同的控件和可复制示例，避免协议选项或默认值随翻译改变。
+        builder = (SOURCE / 'port-address.html').read_text(encoding='utf-8').strip()
+        values['port_builder'] = indent_html(expand(builder, dict(
+            local_port=word('本地端口', 'Local port'), protocol=word('代理协议', 'Protocol'),
+            platform=word('运行命令的系统', 'Command platform'),
+            copy_url=word('复制地址', 'Copy URL'), copy_command=word('复制命令', 'Copy command'),
+            local_only=word('仅在浏览器内生成文本，不上传端口号，也不访问本机服务。',
+                            'Generated in your browser. No port numbers are uploaded or connections tested.'),
+        )), '    ').lstrip()
     if key == 'home':
         # 先填入独立章节的资源路径，再将章节注入首页。未知占位符直接报错，避免漏掉下载版本。
         for name in ('demo', 'download', 'faq'):

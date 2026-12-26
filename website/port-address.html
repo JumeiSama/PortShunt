@@ -1,0 +1,30 @@
+<div id="portBuilder" role="group" aria-labelledby="address" hidden>
+  <div class="address-fields">
+    <label>{{local_port}}
+      <input id="localPort" type="text" inputmode="numeric" value="20001" required
+             autocomplete="off" spellcheck="false" aria-describedby="portMessage" />
+    </label>
+    <label>{{protocol}}
+      <select id="proxyScheme">
+        <option value="socks5">SOCKS5</option>
+        <option value="http">HTTP</option>
+      </select>
+    </label>
+    <label>{{platform}}
+      <select id="curlPlatform">
+        <option value="unix">macOS / Linux</option>
+        <option value="windows">Windows</option>
+      </select>
+    </label>
+  </div>
+  <div class="address-line">
+    <code id="proxyURL"></code>
+    <button type="button" data-copy="proxyURL">{{copy_url}}</button>
+  </div>
+  <div class="address-line">
+    <code id="curlCommand"></code>
+    <button type="button" data-copy="curlCommand">{{copy_command}}</button>
+  </div>
+  <small id="portMessage" role="status">{{local_only}}</small>
+</div>
+<noscript><pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy socks5h://127.0.0.1:20001 https://example.com/</code></pre></noscript>

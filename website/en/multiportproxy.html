@@ -19,7 +19,10 @@
   <li>Under Selected nodes, note each node name and port number. Turn on Multi-port proxy in the sidebar. Leave sharing off for local use.</li>
   <li>In profile A, choose SOCKS5, enter host <code>127.0.0.1</code> and the first port. In profile B, choose HTTP, enter the same host and the second port.</li>
 </ol>
-<p>Both protocols work on each port. Two apps can both use SOCKS5. If an app expects a single URL, enter a value such as <code>socks5://127.0.0.1:20001</code> or <code>http://127.0.0.1:20002</code>.</p>
+<h2 id="address">Build an HTTP or SOCKS5 proxy URL</h2>
+<p>For separate fields, enter <code>127.0.0.1</code> as the host and the number in Selected nodes as the port. If the app expects a single URL, use a value such as <code>socks5://127.0.0.1:20001</code> or <code>http://127.0.0.1:20002</code>. Each port accepts either protocol.</p>
+{{port_builder}}
+<p>When testing SOCKS5, curl uses <code>socks5h</code> to ask the proxy to resolve the hostname. The command makes one HTTPS request to <code>example.com</code> only when you run it in a terminal. <a href="../port-proxy/#test">Read the test results</a></p>
 <h2 id="verify">Verify each route</h2>
 <p>Filter Live connections by the first port. Start a new request from profile A and check the local port, matched rule and outbound node. Repeat from profile B with the second port. Look under completed requests for short connections.</p>
 <p>Use the duplicate IP check under Selected nodes and verify from each app. Two nodes can share a public IP. A direct rule can also send traffic through your own connection. Compare addresses from the same IP family.</p>

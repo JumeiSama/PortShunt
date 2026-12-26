@@ -41,7 +41,7 @@ PortShunt is an open-source **multiport proxy** manager for Clash (mihomo). Run 
 
 每个端口都接受两种协议。只为这两个应用指定代理时，系统代理和 TUN 可以保持关闭。分别发起新请求，在「实时连接」按入口端口筛选，核对实际出口。切换节点时可重新绑定现有端口，应用里的端口号无需修改。
 
-[多端口代理配置教程](https://portshunt.luxsylva.tech/multiportproxy/) · [Clash 跨订阅分流](https://portshunt.luxsylva.tech/clash-multiple-nodes/) · [Edge 和 Firefox 独立代理](https://portshunt.luxsylva.tech/browser-ip/) · [指纹浏览器端口设置](https://portshunt.luxsylva.tech/browser-proxy/)
+[多端口代理配置教程](https://portshunt.luxsylva.tech/multiportproxy/) · [生成代理地址和测试命令](https://portshunt.luxsylva.tech/multiportproxy/#address) · [Clash 跨订阅分流](https://portshunt.luxsylva.tech/clash-multiple-nodes/) · [Edge 和 Firefox 独立代理](https://portshunt.luxsylva.tech/browser-ip/) · [指纹浏览器端口设置](https://portshunt.luxsylva.tech/browser-proxy/)
 
 ## 三种网络入口
 

@@ -239,6 +239,59 @@
     id('demoTun').onclick = () => update(stage === 2 ? 1 : 2, exit);
   }
 
+  // 这个工具仅生成文本。固定主机、目标和命令选项，只允许十进制端口号进入可复制的命令。
+  // 用文本框配数字键盘，避免原生数字控件悄悄接受指数、负号或截断超长输入。
+  function portBuilder() {
+    const builder = id('portBuilder');
+    if (!builder) return;
+    const port = id('localPort'), scheme = id('proxyScheme'), platform = id('curlPlatform');
+    const message = id('portMessage'), initial = message.textContent;
+    const buttons = builder.querySelectorAll('[data-copy]');
+    let revision = 0;
+    function render() {
+      ++revision;
+      const number = port.value.trim();
+      const valid = /^[1-9][0-9]{0,4}$/.test(number) && Number(number) <= 65535;
+      port.setAttribute('aria-invalid', String(!valid));
+      buttons.forEach(button => { button.disabled = !valid; });
+      // 无效时移除上一次结果，防止用户把旧端口误认为当前配置。
+      if (!valid) {
+        id('proxyURL').textContent = id('curlCommand').textContent = '—';
+        message.textContent = en ? 'Enter a port from 1 to 65535 without leading zeros.' : '请输入 1 到 65535 之间的端口号，开头不能为 0。';
+        return;
+      }
+      const host = '127.0.0.1:' + number;
+      const socks = scheme.value === 'socks5';
+      const program = platform.value === 'windows' ? 'curl.exe' : 'curl';
+      // 带 h 的写法专用于 curl，让代理解析域名。应用设置保留常见的 socks5 地址格式。
+      id('proxyURL').textContent = (socks ? 'socks5://' : 'http://') + host;
+      id('curlCommand').textContent = program + ' --disable --noproxy localhost --max-time 15 --head --proxy ' +
+        (socks ? 'socks5h://' : 'http://') + host + ' https://example.com/';
+      message.textContent = initial;
+    }
+    builder.addEventListener('input', render);
+    for (const button of buttons) {
+      button.onclick = async () => {
+        const atClick = ++revision;
+        const value = id(button.dataset.copy);
+        try {
+          await navigator.clipboard.writeText(value.textContent);
+          if (atClick !== revision) return;
+          message.textContent = value.id === 'proxyURL'
+            ? (en ? 'Proxy URL copied.' : '已复制代理地址。')
+            : (en ? 'Test command copied.' : '已复制测试命令。');
+        } catch {
+          // 受限浏览器可能没有剪贴板写权限。选中原文，保留键盘和触屏的手动复制路径。
+          if (atClick !== revision) return;
+          window.getSelection()?.selectAllChildren(value);
+          message.textContent = en ? 'Select the text and copy it manually.' : '请选中上方文本，手动复制。';
+        }
+      };
+    }
+    render();
+    builder.hidden = false;
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     applyScheme();
     navigation();
@@ -255,6 +308,7 @@
     gallery();
     lightbox();
     demo();
+    portBuilder();
     // 端口地址只取自页面里的固定示例。不会读取访客剪贴板、探测本机服务或修改系统设置。
     const result = id('copyResult');
     if (!result) return;

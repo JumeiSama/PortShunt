@@ -36,6 +36,7 @@ PORTSHUNT_WEBKIT=1 node scripts/test-site.cjs
 
 - `docs/CNAME` 决定规范域名，`docs/assets/screenshots.json` 提供官网当前对应的客户端版本。每个中文页面都对应 `/en/` 下的同路径页面。使用相对链接，普通浏览器无需执行脚本即可访问正文、安装包和指南。
 - 首页 `website/switchboard.html` 使用内联 SVG 与原生按钮。三条线路均为示例。点击端口只复制本地示例地址，分流演示在页面内运行，不读取访客网络设置。
+- 中英文多端口教程共用 `website/port-address.html`。地址与 curl 命令在浏览器中拼接，只接受 1 到 65535 的十进制端口，不上传用户输入、不检测本机服务、不运行命令。改动时要同时测试两种协议、Windows 命令、无效端口、复制失败和关闭脚本后的示例。
 - `/preview/` 和 `/en/preview/` 的 `data-image` 指向同名的 `.png` 与 `-dark.png`。指南使用原生 `picture`、替代文字与无脚本原图链接。手动选择的官网外观只保存在当前浏览器的 `portshunt-site-appearance`，与客户端偏好独立。
 - 修改首屏插图或品牌时，先生成页面，再执行 `node scripts/site-share.cjs`。脚本在浏览器内截取独立排版的中英文 1200×630 分享卡，所有请求映射到本地文件。完成后再次运行 `python3 scripts/build-site.py --write`，更新 HTML 中的分享图摘要。正文和软件发版不需要重画分享卡。
 - `docs/site.css`、`docs/site.js` 为站点直接使用的静态文件。原有 `assets/atlas.svg` 保留以兼容旧资源链接。
