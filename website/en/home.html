@@ -1,0 +1,72 @@
+<section class="hero-surface" aria-labelledby="headline">
+  <div class="wrap hero">
+    <div class="intro">
+      <a class="version" href="{{repo}}/releases/tag/v{{version}}">v{{version}} <span>Release notes<svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#go"/></svg></span></a>
+      <h1 id="headline"><span>PortShunt</span> Multiport proxy</h1>
+      <p>Run multiple Clash nodes at once. Give each browser profile or app its own HTTP or SOCKS5 port, even when you switch your system proxy.</p>
+      <div class="actions">
+        <a class="cta" href="#download"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down"/></svg>Download</a>
+        <a class="secondary" href="#guide"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#book"/></svg>Get started</a>
+      </div>
+      <nav class="platforms" aria-label="Installation guides">
+        <a href="windows/"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#windows"/></svg>Windows</a>
+        <a href="macos/"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#mac"/></svg>macOS</a>
+        <a href="linux/"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#linux"/></svg>Linux</a>
+      </nav>
+    </div>
+    {{switchboard}}
+  </div>
+</section>
+<section id="features" class="wrap features" aria-labelledby="features-label">
+  <h2 id="features-label" class="sr">PortShunt proxy features</h2>
+  <article class="first">
+    <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#nodes"/></svg>
+    <h3>One port per node</h3>
+    <p>Give a browser and a terminal separate routes. Switch the node behind a port without changing the settings in either app.</p>
+    <a href="multiportproxy/">Set up a multiport proxy</a>
+  </article>
+  <article class="second">
+    <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#layers"/></svg>
+    <h3>Mix Clash subscriptions</h3>
+    <p>Import Clash YAML, subscriptions or individual links. Pick nodes across sources and preview the effects of a refresh.</p>
+    <a href="clash-multiple-nodes/">Use multiple Clash nodes</a>
+  </article>
+  <article class="third">
+    <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#route"/></svg>
+    <h3>System proxy and TUN</h3>
+    <p>Route other apps by rule. For software that ignores your system proxy, use a TUN interface to handle its traffic.</p>
+    <a href="proxy-vs-vpn/">Compare proxies, TUN and VPNs</a>
+  </article>
+</section>
+{{demo}}
+<section class="wrap setup section" id="guide">
+  <h2 id="setup">Set up two proxy ports with Clash</h2>
+  <p class="lead-in">PortShunt is an open-source desktop client with mihomo included. Bring your own subscription or node links.</p>
+  <div class="steps">
+    <article><em>01</em><h3>Import a subscription</h3><p>Paste a subscription URL or load a Clash YAML file in Subscriptions. You can also add individual links in Port proxy.</p></article>
+    <article><em>02</em><h3>Assign local ports</h3><p>In Port proxy → All nodes, select two nodes and click Add ports. Check the numbers under Selected nodes, then turn on Multi-port proxy in the sidebar.</p></article>
+    <article><em>03</em><h3>Connect your apps</h3><p>Enter the same host and a different port in each app. Open a new connection and filter by port under Live connections to check each route.</p></article>
+  </div>
+  <div class="sample">
+    <div><b>Profile A</b><span>SOCKS5</span><code>127.0.0.1:20001</code></div>
+    <div><b>Profile B</b><span>HTTP</span><code>127.0.0.1:20002</code></div>
+  </div>
+  <p id="verify">Every port accepts both protocols. Replace the examples with the numbers in your app. <a href="browser-ip/">Set up Edge and Firefox</a></p>
+</section>
+{{download}}
+<section class="wrap section library" id="guides">
+  <div>
+    <h2>User guides</h2>
+    <p>Find installation steps, setup examples and troubleshooting advice. <a id="previews" href="preview/">Explore the interface</a> with sample data.</p>
+  </div>
+  <nav class="directory" aria-label="Setup and troubleshooting">{{directory}}</nav>
+</section>
+<section id="troubleshooting" class="wrap troubleshoot">
+  <h2>Can’t connect through a proxy?</h2>
+  <ol>
+    <li><strong>Connection refused</strong><p>Check that Multi-port proxy is running and compare your app’s settings with Selected nodes. <a href="port-proxy/#listener">Check the local port</a></p></li>
+    <li><strong>Request timed out</strong><p>Look for your request in Live connections. Test the node in Port health. <a href="port-proxy/#test">Test the proxy with curl</a></p></li>
+    <li id="recovery"><strong>Offline after quitting</strong><p>Reopen PortShunt, check both system proxy and TUN, then turn each off and inspect the OS settings. <a href="tun/#restore">Restore networking</a></p></li>
+  </ol>
+</section>
+{{faq}}

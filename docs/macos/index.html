@@ -3,96 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口</title>
+    <title>Mac 多端口代理下载与设置 | PortShunt for Apple Silicon</title>
     <meta name="description" content="在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
-    <link rel="canonical" href="https://portshunt.luxsylva.tech/macos/" />
-    <meta name="robots" content="max-image-preview:large" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="og:site_name" content="PortShunt" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
-    <meta property="og:image:alt" content="PortShunt 在 Mac 上显示两个固定端口和系统线路" />
-    <meta property="og:title" content="Mac 多端口代理设置 | 安装 PortShunt 并为应用分配独立端口" />
-    <meta property="og:url" content="https://portshunt.luxsylva.tech/macos/" />
-    <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-116" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/macos/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/macos/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/macos/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/macos/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="Mac 多端口代理下载与设置 | PortShunt for Apple Silicon" />
+    <meta property="og:description" content="在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/macos/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "Mac 多端口代理", "item": "https://portshunt.luxsylva.tech/macos/" }
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "macOS 安装",
+            "item": "https://portshunt.luxsylva.tech/macos/"
+          }
         ]
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/macos/#page",
+        "url": "https://portshunt.luxsylva.tech/macos/",
+        "name": "Mac 多端口代理下载与设置 | PortShunt for Apple Silicon",
+        "headline": "Mac 多端口代理下载与设置 | PortShunt for Apple Silicon",
+        "description": "在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <header>
       <nav class="wrap top" aria-label="主导航">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
         <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
-          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
-          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
         </button>
         <div class="links" id="links">
-          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
-          ><a href="../#faq">常见问题</a>
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
           <details class="popup manuals">
-            <summary>
-              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
-            </summary>
-            <div class="popover">
-              <a href="../browser-proxy/">浏览器代理设置</a>
-              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
-              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
-              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
-              <a href="../windows/">Windows 安装与端口设置</a>
-              <a href="../macos/" aria-current="page">Mac 安装与端口设置</a>
-              <a href="../tun/">TUN 设置与网络恢复</a>
-              <a href="../providers/">外部集合与地理规则</a>
-            </div>
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">多端口代理入门</a>
+<a href="../clash-multiple-nodes/">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/">代理、TUN 与 VPN</a>
+<a href="../tun/">TUN 与网络恢复</a>
+<a href="../providers/">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/" aria-current="page">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
           </details>
-          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
-            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-          ></a>
-          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/macos/" hreflang="en" lang="en" aria-label="English">English</a></div>
         </div>
-        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <a class="language" href="../en/macos/" hreflang="en" lang="en" aria-label="English">EN</a>
         <details class="popup appearance">
           <summary class="square" aria-label="网站外观" title="网站外观">
-            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
-            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
           </summary>
-          <div class="popover" role="group" aria-label="选择外观">
-            <button data-mode="system">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="light">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="dark">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg>
-            </button>
-          </div>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
         </details>
         <a class="navget" href="../#download">下载</a>
       </nav>
@@ -101,7 +113,7 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / Mac 多端口代理</div>
-          <h1>Mac 多端口代理<span>为应用分配端口</span></h1>
+          <h1>Mac 多端口代理 <span>为应用分配端口</span></h1>
           <p>
             在 Apple Silicon Mac 上，你可以为两个应用分配不同的本地端口，同时连接两条线路。只需这两个应用走代理时，保持系统代理和 TUN 关闭即可。
           </p>
@@ -135,13 +147,13 @@
             <a href="https://support.apple.com/zh-cn/102445">Apple 的安全说明</a>。文件来源不明或校验失败时请停止安装。
           </p>
           <p>
-            升级前请先<a href="../multiportproxy/">确认配置迁移方式</a>，保留已有端口对应表并退出旧应用。
+            升级前请先<a href="../multiportproxy/#rust">备份端口和订阅</a>，保留已有端口对应表并退出旧应用。
           </p>
           <h2 id="ports">为两个应用分配端口</h2>
           <ol>
             <li>
               在「订阅」导入自己的 Clash 订阅或本地配置。Mac 版已内置 arm64 版 mihomo。
-              使用 VLESS XHTTP 时可先<a href="../multiportproxy/#xhttp">核对旧节点迁移情况</a>。
+              使用 VLESS XHTTP 时可先<a href="../multiportproxy/#xhttp">检查节点配置</a>。
             </li>
             <li>
               在「端口代理 →
@@ -182,17 +194,11 @@
       </div>
     </main>
     <footer class="wrap">
-      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
-      <a href="../en/" hreflang="en">English</a>
-      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">配置迁移与升级</a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
-      <a href="https://github.com/JumeiSama/PortShunt/issues"
-        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
-        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
     </footer>
   </body>
 </html>

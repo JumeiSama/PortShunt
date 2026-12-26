@@ -1,0 +1,51 @@
+<section class="band" id="demo">
+  <div class="wrap split">
+    <div class="story">
+      <div class="eyebrow">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#route" /></svg>分流演示
+      </div>
+      <h2 id="sceneTitle">两个浏览器，两条线路</h2>
+      <p id="sceneCopy">
+        浏览器 A 通过端口 20001 连接香港，浏览器 B 通过 20002 连接东京。试着切换系统出口，看看哪条线路会变。
+      </p>
+      <div class="stepper" role="group" aria-label="演示步骤">
+        <button aria-pressed="true">分配端口</button>
+        <button aria-pressed="false">切换出口</button>
+        <button aria-pressed="false">启用 TUN</button>
+      </div>
+    </div>
+    <div class="board">
+      <div class="lane a">
+        <strong
+          ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#browser" /></svg><span>浏览器 A</span></strong
+        >
+        <div class="track"><code>20001</code></div>
+        <span>香港 01</span>
+      </div>
+      <div class="lane b">
+        <strong
+          ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#browser" /></svg><span>浏览器 B</span></strong
+        >
+        <div class="track"><code>20002</code></div>
+        <span>东京 02</span>
+      </div>
+      <div class="lane sys">
+        <strong
+          ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#world" /></svg
+          ><span id="source">系统应用</span></strong
+        >
+        <div class="track"><code id="via">代理组</code></div>
+        <span id="exit">新加坡 03</span>
+      </div>
+      <div class="switch">
+        <div id="routes" role="group" aria-label="切换系统出口">
+          <button aria-pressed="true">新加坡</button>
+          <button aria-pressed="false">伦敦</button>
+          <button aria-pressed="false">直连</button>
+        </div>
+        <button id="demoTun" role="switch" aria-checked="false">TUN<i></i></button>
+      </div>
+      <p id="hint" aria-live="polite">仅在本页模拟，不会更改你的网络设置。</p>
+    </div>
+  </div>
+</section>

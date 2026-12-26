@@ -1,0 +1,41 @@
+<h1>Use multiple Clash nodes <span>at the same time</span></h1>
+<p>Give one browser a Hong Kong node from your Work subscription and another a Tokyo node from Test. Both stay connected while you change the system proxy for other apps. If you already have both nodes in a single subscription, import it only once.</p>
+<h2 id="subscriptions">Import your subscriptions</h2>
+<p>Open Subscriptions, add each URL and give it a recognizable name. You can also import a local Clash YAML file, V2Ray links or a Base64 subscription. If the profile only lists <code>proxy-providers</code>, check that the external node list has loaded under Resources before selecting nodes. <a href="../providers/#import">Check provider files and attachments</a></p>
+<h2 id="choose">Choose nodes across subscriptions</h2>
+<ol>
+  <li>Open Port proxy → All nodes. Expand Work and select the Hong Kong node. Expand Test and select the Tokyo node.</li>
+  <li>Click Add ports. Under Selected nodes, record the two local port numbers. Label them with the names of your browser profiles.</li>
+  <li>Turn on Multi-port proxy in the sidebar. You can leave the system proxy and TUN off if both browsers accept manual proxy settings.</li>
+</ol>
+<figure>
+  <a class="shot" href="{{root}}assets/en-ports.png?v={{asset_version}}">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="{{root}}assets/en-ports-dark.png?v={{asset_version}}" />
+      <img loading="lazy" src="{{root}}assets/en-ports.png?v={{asset_version}}" alt="Nodes grouped by subscription on the Port proxy page" width="1300" height="1000" />
+    </picture>
+  </a>
+  <noscript><a class="night-link shot" href="{{root}}assets/en-ports-dark.png?v={{asset_version}}"><img loading="lazy" src="{{root}}assets/en-ports-dark.png?v={{asset_version}}" alt="Nodes grouped by subscription on the Port proxy page" width="1300" height="1000" /></a></noscript>
+  <figcaption>The selection can span different subscriptions. Names and addresses in this preview are examples.</figcaption>
+</figure>
+<h2 id="verify">Verify the two exits</h2>
+<p>Suppose the first port is <code>20001</code> and the second is <code>20002</code>. Enter <code>127.0.0.1:20001</code> in browser A and <code>127.0.0.1:20002</code> in browser B. Each port accepts HTTP and SOCKS5. Use the actual numbers in Selected nodes.</p>
+<p>Make a new request in browser A and filter Live connections by its port. Check the outbound node. Repeat in B. Two correctly bound routes can still share an upstream public IP. <a href="../browser-ip/#verify">Check both public addresses</a> or <a href="../port-proxy/#test">test the ports from a terminal</a>.</p>
+<h2 id="groups">Build a group for the system proxy and TUN</h2>
+<p>For office traffic, you may want a single group containing Hong Kong nodes from both sources. Save a custom profile so you can change that group without editing either subscription.</p>
+<ol>
+  <li>In System proxy, create a custom profile and add an Office group. Under dynamic sources, select Work and Test. Include <code>(?i)HK|香港</code> and exclude <code>(?i)trial</code>. Check the resulting member list. Dynamic membership updates on refresh. Manually added members stay independent of these filters.</li>
+  <li>For a particular account, use manual selection. Smart selection evaluates individual nodes using recent success rate, latency and jitter. A smart group accepts individual nodes and can itself be referenced by other groups.</li>
+  <li>Add a domain suffix rule for <code>example.org</code> that targets Office. Substitute the domain you need, save and select the profile, choose Rule mode and check the effective rule order. Make a new request to test it.</li>
+</ol>
+<p>Custom system rules run first. A custom profile then uses its own rules. It uses the selected nodes without inheriting the source subscriptions’ rules, DNS or TUN overrides. To keep one provider’s routing policies, select that subscription and <a href="../providers/#edit">adjust its rules and groups</a>.</p>
+<h2 id="chain">Route through an earlier hop</h2>
+<p>For a route through Hong Kong that exits in Tokyo, open Proxy chains under System proxy. Select a shared chain, set Tokyo as the exit and Hong Kong as the preceding hop. Test the whole chain and save it. The test for an intermediate hop includes the time through the preceding hops to the test destination.</p>
+<p>Shared chains apply to the system proxy, TUN and ports that inherit them. To change only one fixed port, set the earlier hop for that specific port. Chains support up to eight nodes. Loops are disallowed and a missing required hop stops forwarding.</p>
+<h2 id="candidates">Allow only one port to switch nodes</h2>
+<p>By default, each port stays on its assigned node. To allow B to switch, select its primary node under the fixed-port chain settings, enable automatic exit switching for this port and save one to 32 candidates. Each candidate uses its own shared chain.</p>
+<p>PortShunt tests these nodes in batches. A switch keeps the local port but can change the account and exit IP. Keep switching off for ports that require a specific account. Check the active exit under Port health.</p>
+<h2 id="refresh">Keep assignments after a refresh</h2>
+<p>Review a manual refresh for removed or changed nodes and affected ports, chains and groups. Distinguish a change to a backup candidate from a failure of the active route. Refresh the preview if a route changes while you review it.</p>
+<p>When a node can no longer be uniquely identified, the port stays reserved and refuses requests. Confirm the account and source, then <a href="../browser-proxy/#manage">rebind the existing port</a>. A group with an invalid manual selection also needs a valid member. Even after a <a href="../providers/#history">rollback</a>, check node identities, chains and candidates again.</p>
+<p class="next"><a href="../multiportproxy/">Set up fixed ports</a><a href="../providers/">Edit a Clash profile</a><a href="../#download">Download PortShunt</a></p>

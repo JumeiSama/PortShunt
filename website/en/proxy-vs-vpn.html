@@ -1,0 +1,28 @@
+<h1>Proxy vs VPN <span>Which traffic needs a different route?</span></h1>
+<p>If a browser needs a specific exit, check whether it accepts an HTTP or SOCKS5 proxy. To reach a private company network, follow the VPN setup provided by its administrator. PortShunt manages proxy nodes you supply. It does not provide VPN accounts or servers.</p>
+<h2 id="choose">Choose by traffic scope</h2>
+<table>
+  <thead><tr><th scope="col">Method</th><th scope="col">Traffic affected</th><th scope="col">Typical use</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Local port</th><td>Requests sent to that port</td><td>Give two browsers distinct nodes</td></tr>
+    <tr><th scope="row">System proxy</th><td>Apps that honor OS settings</td><td>Share a group of Clash rules</td></tr>
+    <tr><th scope="row">TUN</th><td>Packets routed to the virtual interface</td><td>Route an app without a proxy setting</td></tr>
+    <tr><th scope="row">VPN</th><td>Networks covered by the tunnel policy</td><td>Reach an authorized private network</td></tr>
+  </tbody>
+</table>
+<p>A VPN may handle only selected subnets or provide the default route. The app, destination and routing table determine the actual path. A status icon alone cannot tell you which route a request took.</p>
+<h2 id="ports">HTTP or SOCKS5?</h2>
+<p>Start with a protocol the app supports. Web browsers often use HTTP proxies and can use CONNECT to tunnel an HTTPS connection. SOCKS5 works with clients that support it. The client’s settings determine where name resolution happens.</p>
+<p>You might send a browser to <code>127.0.0.1:20001</code> and a download tool to <code>127.0.0.1:20002</code>. Both fixed ports support either protocol. You can keep the same number when changing protocols. <a href="../multiportproxy/">Configure two ports</a>.</p>
+<h2 id="tun">Does enabling TUN create a VPN?</h2>
+<p>TUN is a virtual interface that delivers network packets to software. PortShunt passes matching traffic to mihomo. Its modes, rules and groups determine whether a request goes directly or through a proxy node. A VPN can use a similar interface, but establishing a tunnel also requires a VPN protocol, a remote gateway and appropriate credentials.</p>
+<p>Enabling TUN alongside a corporate VPN can affect default routes or DNS. Follow your network policy. If you only need a proxy for one configurable app, start with a fixed port.</p>
+<h2 id="privacy">Where does encryption apply?</h2>
+<ul>
+  <li><strong>App to local proxy.</strong> The loopback address stays on the computer. If you share a port over a LAN, proxy credentials can travel in clear text. Use trusted networks only.</li>
+  <li><strong>Client to upstream.</strong> Protection depends on the upstream protocol or VPN tunnel. A local HTTP, SOCKS5 or TUN entry point alone does not guarantee encryption.</li>
+  <li><strong>Exit to destination.</strong> Keep using HTTPS and check certificates. A proxy or VPN does not guarantee anonymity. Sites can still identify signed-in accounts.</li>
+</ul>
+<h2 id="check">Verify a routing rule</h2>
+<p>Enable just the entry point you need. Start a fresh request and compare the inbound port, matched rule and outbound node in Live connections. Repeat with the second app. If no request appears, check cached responses, bypass lists and whether the app honors the system proxy.</p>
+<p class="next"><a href="../tun/">TUN and recovery</a><a href="../providers/">Check Clash rules</a><a href="../port-proxy/">Test a proxy port</a></p>

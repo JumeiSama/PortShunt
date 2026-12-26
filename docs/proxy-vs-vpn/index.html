@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>代理和 VPN 有什么区别？端口代理、系统代理与 TUN | PortShunt</title>
+    <meta name="description" content="按应用范围、路由和加密边界比较 HTTP、SOCKS5 端口代理、系统代理、TUN 和 VPN。判断浏览器、桌面软件和企业内网应该使用哪种方式。" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/proxy-vs-vpn/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/proxy-vs-vpn/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/proxy-vs-vpn/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/proxy-vs-vpn/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="代理和 VPN 有什么区别？端口代理、系统代理与 TUN | PortShunt" />
+    <meta property="og:description" content="按应用范围、路由和加密边界比较 HTTP、SOCKS5 端口代理、系统代理、TUN 和 VPN。判断浏览器、桌面软件和企业内网应该使用哪种方式。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/proxy-vs-vpn/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "代理、TUN 与 VPN",
+            "item": "https://portshunt.luxsylva.tech/proxy-vs-vpn/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/proxy-vs-vpn/#page",
+        "url": "https://portshunt.luxsylva.tech/proxy-vs-vpn/",
+        "name": "代理和 VPN 有什么区别？端口代理、系统代理与 TUN | PortShunt",
+        "headline": "代理和 VPN 有什么区别？端口代理、系统代理与 TUN | PortShunt",
+        "description": "按应用范围、路由和加密边界比较 HTTP、SOCKS5 端口代理、系统代理、TUN 和 VPN。判断浏览器、桌面软件和企业内网应该使用哪种方式。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
+    <header>
+      <nav class="wrap top" aria-label="主导航">
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
+          <details class="popup manuals">
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">多端口代理入门</a>
+<a href="../clash-multiple-nodes/">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/" aria-current="page">代理、TUN 与 VPN</a>
+<a href="../tun/">TUN 与网络恢复</a>
+<a href="../providers/">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
+          </details>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/proxy-vs-vpn/" hreflang="en" lang="en" aria-label="English">English</a></div>
+        </div>
+        <a class="language" href="../en/proxy-vs-vpn/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="网站外观" title="网站外观">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">下载</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / 代理、TUN 与 VPN</div>
+          <h1>代理和 VPN 有什么区别？</h1>
+          <p>浏览器需要指定一个出口，优先看它能否填写 HTTP 或 SOCKS5 代理。要接入公司的私有网络，按管理员提供的 VPN 方案连接。PortShunt 可以管理你自己的代理节点，也能通过 TUN 虚拟网卡按规则分流，软件本身不提供 VPN 账号或服务器。</p>
+        </div>
+        <nav class="contents" aria-label="本页目录">
+          <strong>本页目录</strong>
+          <a href="#choose">先看哪些应用需要走代理</a>
+          <a href="#ports">HTTP 和 SOCKS5 代理怎么选？</a>
+          <a href="#tun">开启 TUN 就相当于使用 VPN 吗？</a>
+          <a href="#privacy">哪一段连接受到保护？</a>
+          <a href="#check">怎样确认规则生效？</a>
+        </nav>
+        <article class="prose">
+          <h2 id="choose">先看哪些应用需要走代理</h2>
+          <table>
+            <thead><tr><th scope="col">方式</th><th scope="col">流量范围</th><th scope="col">适用场景</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">端口代理</th><td>明确连接指定端口的请求</td><td>两个浏览器各自使用固定节点</td></tr>
+              <tr><th scope="row">系统代理</th><td>读取系统代理设置的应用</td><td>让一组应用共享 Clash 规则和代理组</td></tr>
+              <tr><th scope="row">TUN</th><td>操作系统路由到虚拟网卡的流量</td><td>处理没有手动代理入口的应用</td></tr>
+              <tr><th scope="row">VPN</th><td>由 VPN 配置和路由策略确定的网络</td><td>连接远程网关，访问获授权的内网资源</td></tr>
+            </tbody>
+          </table>
+          <p>有的 VPN 只接管指定网段，有的会接管默认路由。应用是否经过某个入口，取决于它的设置、目标和路由。不能只看状态栏里哪个图标亮了。</p>
+          <h2 id="ports">HTTP 和 SOCKS5 代理怎么选？</h2>
+          <p>先选应用明确支持的协议。HTTP 代理常用于浏览器的网页请求，也可以用 CONNECT 建立通向 HTTPS 目标的隧道。SOCKS5 可用于支持该协议的客户端，域名由谁解析还取决于客户端的设置。</p>
+          <p>例如浏览器走 <code>127.0.0.1:20001</code>，下载工具走 <code>127.0.0.1:20002</code>。PortShunt 的每个固定端口都支持两种协议。换协议仍然可以使用同一个端口。<a href="../multiportproxy/">逐步配置两个端口</a>。</p>
+          <h2 id="tun">开启 TUN 就相当于使用 VPN 吗？</h2>
+          <p>TUN 提供虚拟网络接口，代理客户端从这里接收网络层数据包。PortShunt 将命中的流量交给 mihomo，再由模式、规则和代理组决定直连还是经节点转发。VPN 客户端也可能用到虚拟网卡，但建立 VPN 隧道还需要相应协议、远程网关和认证配置。</p>
+          <p>公司 VPN 正在工作时，额外开启 TUN 可能改变默认路由或 DNS 选择。先遵守所在网络的使用要求。只给某个可配置的应用指定端口时，通常不需要再开启 TUN。</p>
+          <h2 id="privacy">哪一段连接受到保护？</h2>
+          <ul>
+            <li><strong>应用到本机。</strong><code>127.0.0.1</code> 只指向本机。把代理共享到局域网后，设备间的代理认证信息可能以明文传输，只在可信网络使用。</li>
+            <li><strong>客户端到上游。</strong>加密能力取决于选择的代理协议或 VPN 隧道。仅打开 HTTP、SOCKS5 或 TUN 入口，不能保证这一段加密。</li>
+            <li><strong>出口到网站。</strong>继续使用 HTTPS 并检查证书。节点和 VPN 网关都不是匿名保证，网站仍可通过登录账号等信息识别访问者。</li>
+          </ul>
+          <h2 id="check">怎样确认规则生效？</h2>
+          <p>先只开启需要的入口。发起一次新请求，在「实时连接」对照入口、匹配规则和出口。再用同一目标测试第二个应用。没有看到请求时，先检查应用是否遵循系统设置、是否使用缓存或命中绕过列表。</p>
+          <p class="next"><a href="../tun/">启用和恢复 TUN</a><a href="../providers/">检查 Clash 分流规则</a><a href="../port-proxy/">排查代理连接</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
+    </footer>
+  </body>
+</html>

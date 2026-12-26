@@ -1,0 +1,99 @@
+<section class="wrap showcase" id="gallery" aria-labelledby="previews">
+  <h1 id="previews">PortShunt 界面预览</h1>
+  <p>点选功能查看对应界面，点击图片可放大。示例数据仅用于说明操作。</p>
+  <div class="toolbar">
+    <div id="tabs" role="group" aria-label="功能预览">
+      <button data-image="dashboard" aria-pressed="true">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#dashboard" /></svg><b>仪表盘</b
+        ><span hidden>查看内核内存，切换 TUN 或局域网代理，点击固定端口卡管理节点。</span>
+      </button>
+      <button data-image="ports" aria-pressed="false">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#ports" /></svg><b>多端口代理</b
+        ><span hidden>按订阅展开、搜索和跨组勾选节点。加入时分配端口，移出时释放。</span>
+      </button>
+      <button data-image="system" aria-pressed="false">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#world" /></svg><b>系统代理</b
+        ><span hidden>每组可用准星定位当前选择，点击闪电测速，每个节点测完即显示颜色。</span>
+      </button>
+      <details class="popup more">
+        <summary>
+          <span>更多</span><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#caret" /></svg>
+        </summary>
+        <div class="popover">
+          <button data-image="port-health" aria-pressed="false">
+            <b>端口健康</b><span hidden>批量检查出口 IP、地区和延迟，查看近期成功率、异常端口和正在使用它们的应用。</span>
+          </button>
+          <button data-image="proxy-chain" aria-pressed="false">
+            <b>链式代理</b><span hidden>为节点或端口选择前置代理，跨订阅串联线路，逐跳检查中转和最终出口。</span>
+          </button>
+          <button data-image="rules" aria-pressed="false">
+            <b>系统规则</b><span hidden>自定义规则优先匹配，可丢弃连接，也可指定当前订阅的代理组。</span>
+          </button>
+          <button data-image="subscriptions" aria-pressed="false">
+            <b>订阅管理</b><span hidden>在「基本信息」更换链接或选择下载路线。在「配置文件」查看并导出本地副本。</span>
+          </button>
+          <button data-image="subscription-rules" aria-pressed="false">
+            <b>订阅规则</b><span hidden>选择匹配条件和代理策略，拖动调整顺序。后置规则排在 MATCH 之前。</span>
+          </button>
+          <button data-image="subscription-groups" aria-pressed="false">
+            <b>代理组</b><span hidden>搜索并选择节点、其他组和代理集合，设置健康检查和测速间隔。</span>
+          </button>
+          <button data-image="resources" aria-pressed="false">
+            <b>资源与检查</b><span hidden>在订阅管理中刷新集合、检查配置，按需下载 GEOIP、GEOSITE 和 ASN 数据库。</span>
+          </button>
+          <button data-image="connections" aria-pressed="false">
+            <b>实时连接</b><span hidden>组合筛选应用、端口、域名、规则和请求状态，也可排除指定条件或批量断开。</span>
+          </button>
+          <button data-image="connection-detail" aria-pressed="false">
+            <b>连接详情</b><span hidden>沿时间线核对 DNS、进程、入口、规则和实际线路。无法采集的阶段标为未知。</span>
+          </button>
+          <button data-image="history" aria-pressed="false">
+            <b>历史流量</b><span hidden>查看今日、本周或本月的流量趋势，按应用、节点、订阅和固定端口查看排行。</span>
+          </button>
+          <button data-image="logs" aria-pressed="false">
+            <b>运行日志</b><span hidden>按时分秒查看应用、端口和代理组，支持暂停、筛选和清除。</span>
+          </button>
+          <button data-image="shortcuts" aria-pressed="false">
+            <b>全局快捷键</b
+            ><span hidden>为常用操作设置组合键。即使主窗口已隐藏，也能切换模式、显示窗口或测试端口延迟。</span>
+          </button>
+          <button data-image="settings" aria-pressed="false">
+            <b>应用设置</b><span hidden>用顶栏按钮切换浅色和深色。在「界面主题」中还可选择跟随系统、绿色或纯黑色。</span>
+          </button>
+        </div>
+      </details>
+    </div>
+    <a id="zoom" href="{{root}}assets/dashboard.png?v={{asset_version}}" aria-label="查看大图"
+      ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#zoom" /></svg><span>查看大图</span></a
+    >
+  </div>
+  <figure>
+    <a id="full" class="shot" href="{{root}}assets/dashboard.png?v={{asset_version}}">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="{{root}}assets/dashboard-dark.png?v={{asset_version}}" />
+        <img
+          id="screen"
+          fetchpriority="high"
+          src="{{root}}assets/dashboard.png?v={{asset_version}}"
+          alt="PortShunt 仪表盘，显示香港出口、局域网代理开关和两个浏览器环境的固定端口"
+          width="1300"
+          height="1000"
+        />
+      </picture> </a
+    ><noscript
+      ><a class="night-link shot" href="{{root}}assets/dashboard-dark.png?v={{asset_version}}"
+        ><img
+          fetchpriority="high"
+          src="{{root}}assets/dashboard-dark.png?v={{asset_version}}"
+          alt="PortShunt 仪表盘，显示香港出口、局域网代理开关和两个浏览器环境的固定端口"
+          width="1300"
+          height="1000" /></a
+    ></noscript>
+    <figcaption>
+      <span id="featureCopy" aria-live="polite"
+        >查看内核内存，切换 TUN 或局域网代理，点击固定端口卡管理节点。</span
+      >
+      <span id="caption">界面使用示例数据</span>
+    </figcaption>
+  </figure>
+</section>

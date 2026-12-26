@@ -1,0 +1,54 @@
+<section class="band" id="demo">
+  <div class="wrap split">
+    <div class="story">
+      <div class="eyebrow">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#route" /></svg>Routing demo
+      </div>
+      <h2 id="sceneTitle">Two profiles, two routes</h2>
+      <p id="sceneCopy">
+        Profile A uses port 20001 for Hong Kong. Profile B uses 20002 for Tokyo. Change the system route to see what stays
+        fixed.
+      </p>
+      <div class="stepper" role="group" aria-label="Demo steps">
+        <button aria-pressed="true">Assign ports</button>
+        <button aria-pressed="false">Switch exit</button>
+        <button aria-pressed="false">Enable TUN</button>
+      </div>
+    </div>
+    <div class="board">
+      <div class="lane a">
+        <strong
+          ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#browser" /></svg
+          ><span>Profile A</span></strong
+        >
+        <div class="track"><code>20001</code></div>
+        <span>Hong Kong 01</span>
+      </div>
+      <div class="lane b">
+        <strong
+          ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#browser" /></svg
+          ><span>Profile B</span></strong
+        >
+        <div class="track"><code>20002</code></div>
+        <span>Tokyo 02</span>
+      </div>
+      <div class="lane sys">
+        <strong
+          ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#world" /></svg
+          ><span id="source">System</span></strong
+        >
+        <div class="track"><code id="via">Group</code></div>
+        <span id="exit">Singapore 03</span>
+      </div>
+      <div class="switch">
+        <div id="routes" role="group" aria-label="System exit">
+          <button aria-pressed="true">Singapore</button>
+          <button aria-pressed="false">London</button>
+          <button aria-pressed="false">Direct</button>
+        </div>
+        <button id="demoTun" role="switch" aria-checked="false">TUN<i></i></button>
+      </div>
+      <p id="hint" aria-live="polite">This demo leaves your network settings untouched.</p>
+    </div>
+  </div>
+</section>

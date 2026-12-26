@@ -1,0 +1,72 @@
+<section class="hero-surface" aria-labelledby="headline">
+  <div class="wrap hero">
+    <div class="intro">
+      <a class="version" href="{{repo}}/releases/tag/v{{version}}">v{{version}} <span>查看更新<svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#go"/></svg></span></a>
+      <h1 id="headline"><span>PortShunt</span> 多端口代理</h1>
+      <p>让多个 Clash 节点同时在线。为每个浏览器和应用分配独立的 HTTP 或 SOCKS5 端口，切换系统代理时，固定线路照常使用。</p>
+      <div class="actions">
+        <a class="cta" href="#download"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down"/></svg>免费下载</a>
+        <a class="secondary" href="#guide"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#book"/></svg>快速上手</a>
+      </div>
+      <nav class="platforms" aria-label="各平台安装指南">
+        <a href="windows/"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#windows"/></svg>Windows</a>
+        <a href="macos/"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#mac"/></svg>macOS</a>
+        <a href="linux/"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#linux"/></svg>Linux</a>
+      </nav>
+    </div>
+    {{switchboard}}
+  </div>
+</section>
+<section id="features" class="wrap features" aria-labelledby="features-label">
+  <h2 id="features-label" class="sr">PortShunt 的代理功能</h2>
+  <article class="first">
+    <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#nodes"/></svg>
+    <h3>一个节点，一个端口</h3>
+    <p>给浏览器和终端各留一个本地地址。需要换节点时，保留端口号，应用里的代理设置也能沿用。</p>
+    <a href="multiportproxy/">配置多端口代理</a>
+  </article>
+  <article class="second">
+    <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#layers"/></svg>
+    <h3>跨订阅使用 Clash 节点</h3>
+    <p>导入 Clash YAML、订阅链接或单个节点。可以从不同订阅挑选线路，刷新前先看哪些端口会受影响。</p>
+    <a href="clash-multiple-nodes/">同时使用多个节点</a>
+  </article>
+  <article class="third">
+    <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#route"/></svg>
+    <h3>系统代理与 TUN 分流</h3>
+    <p>让其他应用按规则选择出口。遇到没有代理选项的软件，可以用 TUN 虚拟网卡接收它的流量。</p>
+    <a href="proxy-vs-vpn/">比较代理、TUN 和 VPN</a>
+  </article>
+</section>
+{{demo}}
+<section class="wrap setup section" id="guide">
+  <h2>用 Clash 订阅配置两个代理端口</h2>
+  <p class="lead-in">PortShunt 是内置 mihomo 的开源桌面客户端。请准备自己的订阅或节点，软件不提供代理线路。</p>
+  <div class="steps">
+    <article><em>01</em><h3>导入订阅</h3><p>在「订阅」粘贴订阅链接，或选择本地 Clash YAML 文件。只有一个分享链接时，可以直接在「端口代理」导入。</p></article>
+    <article><em>02</em><h3>给节点分配端口</h3><p>在「端口代理 → 全部节点」选两条线路，点击「加入端口」。在「已选节点」记下实际端口，打开侧栏的「多端口代理」。</p></article>
+    <article><em>03</em><h3>分别设置应用</h3><p>在两个应用里填入相同的本机地址和不同的端口号。发出新请求，在「实时连接」里按端口核对节点。</p></article>
+  </div>
+  <div class="sample">
+    <div><b>浏览器 A</b><span>SOCKS5</span><code>127.0.0.1:20001</code></div>
+    <div><b>浏览器 B</b><span>HTTP</span><code>127.0.0.1:20002</code></div>
+  </div>
+  <p>每个端口都支持两种协议。请把示例数字换成应用显示的端口。<a href="browser-ip/">查看 Edge 和 Firefox 的设置步骤</a></p>
+</section>
+{{download}}
+<section class="wrap section library" id="guides">
+  <div>
+    <h2>使用指南</h2>
+    <p>从安装到排查连接，按需要查找操作步骤。想先看看软件，可以打开<a id="previews" href="preview/">界面预览</a>。</p>
+  </div>
+  <nav class="directory" aria-label="配置与故障排查">{{directory}}</nav>
+</section>
+<section id="troubleshooting" class="wrap troubleshoot">
+  <h2>代理连不上，先检查哪一步？</h2>
+  <ol>
+    <li><strong>连接被拒绝</strong><p>确认多端口代理已启动，主机填的是本机地址，端口取自「已选节点」。<a href="port-proxy/#listener">检查本机端口</a></p></li>
+    <li><strong>能连接但访问超时</strong><p>在「实时连接」查看请求是否到达，在「端口健康」单独测试节点。<a href="port-proxy/#test">用 curl 验证代理</a></p></li>
+    <li><strong>退出后无法上网</strong><p>重新打开 PortShunt，检查系统代理和 TUN 的状态，逐项关闭并核对原有设置。<a href="tun/#restore">恢复网络</a></p></li>
+  </ol>
+</section>
+{{faq}}

@@ -1,0 +1,21 @@
+<h1>Install a multiport proxy on Windows</h1>
+<p>Give each app its own local HTTP or SOCKS5 proxy with PortShunt. If both apps let you enter a proxy address, you can leave your Windows proxy settings unchanged.</p>
+<h2 id="install">Choose and verify the installer</h2>
+<p class="notice">The Windows installers do not have a publisher signature. The ARM64 build needs verification on your hardware. Test startup, local forwarding and recovery after quitting.</p>
+<ol>
+  <li>Open Windows Settings → System → About. Check System type and choose the <a href="../#download">x64 or ARM64 installer</a>. Both filenames end in <code>_setup.exe</code>.</li>
+  <li>On <a href="{{repo}}/releases/latest">GitHub Releases</a>, find the same version and architecture. Download the matching <code>.exe.sha256</code> file.</li>
+  <li>Copy the path to the installer in File Explorer. In PowerShell, type <code>Get-FileHash -Algorithm SHA256 -LiteralPath</code>, add a space and paste the quoted path.</li>
+  <li>Compare all 64 hexadecimal characters of the hash with the checksum file. Stop if they differ. A matching checksum confirms file integrity, but it does not identify the publisher. Run the installer only if you trust its source.</li>
+</ol>
+<h2 id="ports">Assign local ports to two apps</h2>
+<p>Import a Clash subscription or local YAML under Subscriptions. In Port proxy → All nodes, select two nodes and click Add ports. Check the numbers under Selected nodes, then enable Multi-port proxy.</p>
+<p>For example, give app A the HTTP proxy <code>127.0.0.1:20001</code> and app B the SOCKS5 proxy <code>127.0.0.1:20002</code>. Use the numbers assigned on your computer. Both ports accept either protocol. Leave LAN sharing off for local use.</p>
+<h2 id="check">Check a connection in PowerShell</h2>
+<pre><code>Test-NetConnection 127.0.0.1 -Port 20001</code></pre>
+<p>If <code>TcpTestSucceeded</code> is true, a process accepted the connection. To check the complete route, open a new page in the app and find its port and outbound node under Live connections. For a failed request, check the node, chain and quota. <a href="../port-proxy/#test">Run an end-to-end curl test</a>.</p>
+<h2 id="system">When to use system proxy or TUN</h2>
+<p>For apps that follow Windows proxy settings, choose the subscription, mode and group under System proxy. Turn on the system proxy in the sidebar. If an app ignores system settings, review <a href="../tun/">TUN routing</a>. Changing the system group does not reassign fixed ports.</p>
+<h2 id="tray">What happens when the window closes?</h2>
+<p>If background operation is enabled in Settings, the listeners stay active. Click the tray icon to reopen the window. To stop the services, first restore the apps’ original proxy settings, then right-click the tray icon and choose Quit PortShunt.</p>
+<p class="next"><a href="../browser-ip/">Edge and Firefox</a><a href="../multiportproxy/">Port setup</a><a href="../#download">Windows downloads</a></p>

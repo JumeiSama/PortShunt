@@ -1,0 +1,82 @@
+<div class="wrap reading">
+  <div class="prose lead">
+    <div class="kicker"><a href="../">PortShunt</a> / Mac 多端口代理</div>
+    <h1>Mac 多端口代理 <span>为应用分配端口</span></h1>
+    <p>
+      在 Apple Silicon Mac 上，你可以为两个应用分配不同的本地端口，同时连接两条线路。只需这两个应用走代理时，保持系统代理和 TUN 关闭即可。
+    </p>
+  </div>
+  <nav class="contents" aria-label="本页目录">
+    <strong>本页目录</strong>
+    <a href="#install">下载和安装 Mac 版</a>
+    <a href="#ports">为两个应用分配端口</a>
+    <a href="#service">什么时候需要系统授权？</a>
+    <a href="#trouble">唤醒后连接失败怎么办？</a>
+  </nav>
+  <article class="prose">
+    <h2 id="install">下载和安装 Mac 版</h2>
+    <p><strong>从 1.0.10 起，Mac 版仅支持 Apple Silicon。</strong>后续安装包和应用内更新都使用 arm64 架构。</p>
+    <ol>
+      <li>
+        打开苹果菜单中的「关于本机」，确认「芯片」一栏显示 Apple 芯片。
+      </li>
+      <li>
+        从<a href="../#download">官网下载区</a>选择 macOS 的 DMG。在
+        <a href="{{repo}}/releases/latest">GitHub Releases</a>
+        可找到相同版本的安装包和对应的 <code>.dmg.sha256</code> 校验文件。
+      </li>
+      <li>
+        在终端输入 <code>shasum -a 256</code>，加一个空格，将下载的 DMG 拖进终端窗口后回车。核对输出值与校验文件中的摘要。
+      </li>
+      <li>确认来源可信且摘要一致后，打开 DMG，把 PortShunt 拖入「应用程序」，再从「应用程序」启动。</li>
+    </ol>
+    <p>
+      当前 Mac 版使用本地临时签名，尚未通过 Apple 公证。若系统显示安全提示，请先核实下载来源并阅读
+      <a href="https://support.apple.com/zh-cn/102445">Apple 的安全说明</a>。文件来源不明或校验失败时请停止安装。
+    </p>
+    <p>
+      升级前请先<a href="../multiportproxy/#rust">备份端口和订阅</a>，保留已有端口对应表并退出旧应用。
+    </p>
+    <h2 id="ports">为两个应用分配端口</h2>
+    <ol>
+      <li>
+        在「订阅」导入自己的 Clash 订阅或本地配置。Mac 版已内置 arm64 版 mihomo。
+        使用 VLESS XHTTP 时可先<a href="../multiportproxy/#xhttp">检查节点配置</a>。
+      </li>
+      <li>
+        在「端口代理 →
+        全部节点」勾选两条线路，点击「加入端口」。记下「已选节点」里的本地端口，打开侧栏下方的「多端口代理」开关。
+      </li>
+      <li>
+        例如，应用 A 填 SOCKS5、<code>127.0.0.1</code>、<code>20001</code>，应用 B 填
+        HTTP、<code>127.0.0.1</code>、<code>20002</code>。请用实际分配的端口替换示例数字。
+      </li>
+    </ol>
+    <p>
+      在两个应用中分别发起请求，再打开「实时连接」，查看进程、入口端口和实际出口。两个应用都使用 HTTP 或都使用 SOCKS5
+      也可以。
+    </p>
+    <h2 id="service">什么时候需要 macOS 网络服务？</h2>
+    <p>
+      只使用固定端口时无需安装网络服务。应用没有手动代理选项时，可以开启系统代理。若它还会忽略系统代理设置，可按需选择
+      TUN。
+    </p>
+    <p>
+      经常切换系统代理或 TUN 时，可以在关闭这两项后，前往「应用设置 → macOS
+      网络服务」授权安装。升级后如提示签名不匹配，可在同一位置修复。<a href="../tun/#macos-service">查看授权和恢复步骤</a>
+    </p>
+    <h2 id="trouble">唤醒后连接失败怎么办？</h2>
+    <p>
+      先看「已选节点」的监听状态。只有一个应用失败时，核对应用内的主机和端口。全部失败时，检查 Mac
+      的网络连接，在仪表盘分别测试本机和固定端口。若本机入口无响应，可以单独重启多端口代理。
+    </p>
+    <p>
+      如果从有线网络切换到了 Wi-Fi，将指针移到仪表盘的 TUN 开关上查看出口网卡。手动指定的 USB 网卡拔出后，应用不会自行换用其他网卡。
+      请先关闭 TUN，在<a href="../tun/#advanced">高级 TUN 设置</a>中改回自动检测，再重新开启。
+    </p>
+    <p>
+      <a href="../browser-proxy/#troubleshooting">排查代理连接</a>　<a href="../clash-multiple-nodes/">从两份订阅选节点</a
+      >　<a href="../#download">下载 macOS 版</a>
+    </p>
+  </article>
+</div>

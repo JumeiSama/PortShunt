@@ -3,99 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>怎样开启 TUN 虚拟网卡并保留固定代理端口 | PortShunt</title>
-    <meta
-      name="description"
-      content="在 Windows、macOS 或 Linux 上开启 PortShunt TUN，保留浏览器固定端口。了解协议栈、MTU、DNS 接管、排除网段、出口网卡和路由恢复。"
-    />
-    <link rel="canonical" href="https://portshunt.luxsylva.tech/tun/" />
-    <meta name="robots" content="max-image-preview:large" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="og:site_name" content="PortShunt" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 Windows、macOS 或 Linux 上开启 PortShunt TUN，保留浏览器固定端口。了解协议栈、MTU、DNS 接管、排除网段、出口网卡和路由恢复。" />
-    <meta property="og:image:alt" content="仪表盘上的局域网代理和 TUN 虚拟网卡开关" />
-    <meta property="og:title" content="PortShunt · TUN 设置与网络恢复指南" />
-    <meta property="og:url" content="https://portshunt.luxsylva.tech/tun/" />
-    <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/dashboard.png?v=glass-116" />
+    <title>TUN 模式怎么开？系统代理、规则分流与网络恢复 | PortShunt</title>
+    <meta name="description" content="在 Windows、macOS 和 Linux 上配置 PortShunt TUN 虚拟网卡，按应用需求设置系统代理、DNS 与 PAC，检查出口并处理切换网络后的连接故障。" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/tun/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/tun/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/tun/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/tun/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="TUN 模式怎么开？系统代理、规则分流与网络恢复 | PortShunt" />
+    <meta property="og:description" content="在 Windows、macOS 和 Linux 上配置 PortShunt TUN 虚拟网卡，按应用需求设置系统代理、DNS 与 PAC，检查出口并处理切换网络后的连接故障。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/tun/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "TUN 设置与网络恢复", "item": "https://portshunt.luxsylva.tech/tun/" }
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "TUN 与网络恢复",
+            "item": "https://portshunt.luxsylva.tech/tun/"
+          }
         ]
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/tun/#page",
+        "url": "https://portshunt.luxsylva.tech/tun/",
+        "name": "TUN 模式怎么开？系统代理、规则分流与网络恢复 | PortShunt",
+        "headline": "TUN 模式怎么开？系统代理、规则分流与网络恢复 | PortShunt",
+        "description": "在 Windows、macOS 和 Linux 上配置 PortShunt TUN 虚拟网卡，按应用需求设置系统代理、DNS 与 PAC，检查出口并处理切换网络后的连接故障。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <header>
       <nav class="wrap top" aria-label="主导航">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
         <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
-          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
-          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
         </button>
         <div class="links" id="links">
-          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
-          ><a href="../#faq">常见问题</a>
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
           <details class="popup manuals">
-            <summary>
-              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
-            </summary>
-            <div class="popover">
-              <a href="../browser-proxy/">浏览器代理设置</a>
-              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
-              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
-              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
-              <a href="../windows/">Windows 安装与端口设置</a>
-              <a href="../macos/">Mac 安装与端口设置</a>
-              <a href="../tun/" aria-current="page">TUN 设置与网络恢复</a>
-              <a href="../providers/">外部集合与地理规则</a>
-            </div>
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">多端口代理入门</a>
+<a href="../clash-multiple-nodes/">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/">代理、TUN 与 VPN</a>
+<a href="../tun/" aria-current="page">TUN 与网络恢复</a>
+<a href="../providers/">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
           </details>
-          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
-            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-          ></a>
-          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/tun/" hreflang="en" lang="en" aria-label="English">English</a></div>
         </div>
-        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <a class="language" href="../en/tun/" hreflang="en" lang="en" aria-label="English">EN</a>
         <details class="popup appearance">
           <summary class="square" aria-label="网站外观" title="网站外观">
-            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
-            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
           </summary>
-          <div class="popover" role="group" aria-label="选择外观">
-            <button data-mode="system">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="light">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="dark">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg>
-            </button>
-          </div>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
         </details>
         <a class="navget" href="../#download">下载</a>
       </nav>
@@ -104,7 +113,7 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / TUN 设置与网络恢复</div>
-          <h1>开启 TUN 虚拟网卡<span>保留每个浏览器的固定线路</span></h1>
+          <h1>开启 TUN 虚拟网卡 <span>保留每个浏览器的固定线路</span></h1>
           <p>
             浏览器 A 用香港，浏览器 B
             用东京，桌面应用按访问目标选择线路。如果桌面应用没有代理选项，也不读取系统代理设置，可以打开
@@ -124,6 +133,7 @@
         </nav>
         <article class="prose">
           <h2 id="modes">系统代理和 TUN 要同时开吗？</h2>
+          <p>拿不准应用需要什么入口时，可以先<a href="../proxy-vs-vpn/">对比端口代理、系统代理、TUN 和 VPN</a>，再决定是否授权创建虚拟网卡。</p>
           <p>
             浏览器等应用遵循系统代理设置时，打开侧栏的「系统代理」即可。若应用忽略系统代理，或需要接管 UDP，可以单独开启
             TUN。两者也能同时开启，流量交给同一套代理组和规则处理。关闭其中一个不会关闭另一个。
@@ -138,7 +148,7 @@
               回到「仪表盘」，在实时状态下方打开「虚拟网卡 TUN」，按系统提示授权。无需先打开系统代理或分配固定端口。Mac 用户可先<a
                 href="#macos-service"
                 >安装网络服务</a
-              >，Windows 使用 UAC 确认。<a href="../multiportproxy/#linux">Linux 桌面</a>通过 PolicyKit 授权，需要可用的
+              >，Windows 使用 UAC 确认。<a href="../linux/">Linux 桌面</a>通过 PolicyKit 授权，需要可用的
               <code>pkexec</code> 和 <code>/dev/net/tun</code>。
             </li>
             <li>
@@ -147,22 +157,22 @@
             </li>
           </ol>
           <figure>
-            <a class="shot" href="../assets/dashboard.png?v=pair-116">
+            <a class="shot" href="../assets/dashboard.png?v=1.0.16">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=pair-116" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/dashboard-dark.png?v=1.0.16" />
                 <img
                   loading="lazy"
-                  src="../assets/dashboard.png?v=pair-116"
+                  src="../assets/dashboard.png?v=1.0.16"
                   alt="仪表盘的实时状态与开关，TUN 和多端口代理均在运行"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/dashboard-dark.png?v=pair-116"
+              ><a class="night-link shot" href="../assets/dashboard-dark.png?v=1.0.16"
                 ><img
                   loading="lazy"
-                  src="../assets/dashboard-dark.png?v=pair-116"
+                  src="../assets/dashboard-dark.png?v=1.0.16"
                   alt="仪表盘的实时状态与开关，TUN 和多端口代理均在运行"
                   width="1300"
                   height="1000" /></a
@@ -216,22 +226,22 @@
             <li>看到「服务已就绪」后，按需重新打开系统代理或 TUN。通过仪表盘、侧栏或菜单栏切换也无需重复授权。</li>
           </ol>
           <figure>
-            <a class="shot" href="../assets/settings.png?v=pair-116">
+            <a class="shot" href="../assets/settings.png?v=1.0.16">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/settings-dark.png?v=pair-116" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/settings-dark.png?v=1.0.16" />
                 <img
                   loading="lazy"
-                  src="../assets/settings.png?v=pair-116"
+                  src="../assets/settings.png?v=1.0.16"
                   alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/settings-dark.png?v=pair-116"
+              ><a class="night-link shot" href="../assets/settings-dark.png?v=1.0.16"
                 ><img
                   loading="lazy"
-                  src="../assets/settings-dark.png?v=pair-116"
+                  src="../assets/settings-dark.png?v=1.0.16"
                   alt="macOS 版应用设置，右上角为保存设置按钮，网络服务显示服务已就绪"
                   width="1300"
                   height="1000" /></a
@@ -255,8 +265,8 @@
               href="../clash-multiple-nodes/#candidates">候选出口</a>，请另行检查该端口当前使用的节点。
           </p>
           <p>
-            点击一条连接打开<a href="../assets/connection-detail.png?v=pair-116">连接详情</a
-            ><noscript><a class="night-link" href="../assets/connection-detail-dark.png?v=pair-116">连接详情</a></noscript
+            点击一条连接打开<a href="../assets/connection-detail.png?v=1.0.16">连接详情</a
+            ><noscript><a class="night-link" href="../assets/connection-detail-dark.png?v=1.0.16">连接详情</a></noscript
             >。TUN 入口与系统代理共用规则内核，应用名标有「推断」时，仅表示目标与网卡记录匹配。无法确认来源时会显示「未识别」。
           </p>
           <h2 id="restore">切换网络或连接失败时怎么办？</h2>
@@ -300,17 +310,11 @@
       </div>
     </main>
     <footer class="wrap">
-      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
-      <a href="../en/" hreflang="en">English</a>
-      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">配置迁移与升级</a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
-      <a href="https://github.com/JumeiSama/PortShunt/issues"
-        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
-        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
     </footer>
   </body>
 </html>

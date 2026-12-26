@@ -1,0 +1,25 @@
+<h1>Set a proxy port for each browser profile</h1>
+<p>Two profiles on the same computer can both use <code>127.0.0.1</code>. Give each a separate port to choose its own upstream node. System proxy and TUN are optional for apps with manual proxy settings.</p>
+<h2 id="assign">Assign two ports</h2>
+<p>Import a Clash subscription. In Port proxy → All nodes, expand the subscription and pick two nodes. Click Add ports and check the results under Selected nodes. Enable Multi-port proxy. You can <a href="../clash-multiple-nodes/">select across subscriptions</a>.</p>
+<h2 id="address">Enter the host, port and protocol</h2>
+<ul>
+  <li>Profile A — SOCKS5, host <code>127.0.0.1</code>, port <code>20001</code>.</li>
+  <li>Profile B — HTTP, host <code>127.0.0.1</code>, port <code>20002</code>.</li>
+</ul>
+<p>Replace the numbers with your own. Put only the IP in a separate host field. If the app expects one URL, use a value like <code>http://127.0.0.1:20002</code>. Both ports support either protocol. For standard browsers, see <a href="../browser-ip/">Edge and Firefox</a>.</p>
+<h2 id="manage">Keep the address when changing nodes</h2>
+<p>Add labels and tags under Selected nodes. Rebind a port to an available node to preserve the profile setting. If a node disappears or cannot be uniquely identified during refresh, PortShunt reserves the port and rejects requests until you resolve the binding. Check whether the browser itself falls back to a direct connection.</p>
+<p>Export TXT for addresses, CSV for names and labels, or PortShunt JSON for a mapping that can be matched to local nodes. Keep your subscription or an encrypted backup separately.</p>
+<h2 id="templates">Save a reusable selection</h2>
+<p>Save the current selection as a port template. It records all selected ports, including hidden rows, with their routes, labels and switching settings. Review removals, changed nodes and fallback routes before applying a template. It replaces the selection. It does not copy node credentials.</p>
+<h2 id="lan">Connect another device on your LAN</h2>
+<p>On a trusted network, choose the correct private interface on the dashboard and enable LAN proxy. Copy the displayed address, for example <code>192.168.1.24:7890</code>. On the other device, use that host and port. Its own <code>127.0.0.1</code> refers to itself.</p>
+<p class="notice">LAN proxy shares the system route without a password. Turn it off when finished. Sharing fixed ports is separate and disabled by default. Restrict each port to allowed devices first. HTTP Basic and SOCKS5 credentials can be transmitted without encryption on a LAN.</p>
+<h2 id="quota">Set a traffic limit</h2>
+<p>Set a quota in MiB under the port policy. Zero means unlimited. Uploads and downloads count toward the same limit, and all apps using the port share it. At the limit, forwarding stops until the reset. Changing a policy disconnects that port’s existing connections.</p>
+<h2 id="exit">Compare exit addresses</h2>
+<p>Run the duplicate IP check and compare the same address family in both profiles. If the app reports different IPs but the browsers match, recheck their saved ports. If both tests agree, the nodes may share an exit IP.</p>
+<h2 id="troubleshooting">Diagnose a failed connection</h2>
+<p>A listening status means the local endpoint is ready. A dial failure points to the upstream connection. If one profile fails, check its address and test the selected node. If all fail, check whether the service is on. A browser inside a remote machine cannot use the local computer’s loopback address.</p>
+<p class="next"><a href="../port-proxy/">Test with curl</a><a href="../providers/">Import a provider</a><a href="../tun/">Route other apps</a></p>

@@ -3,96 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Edge 和 Firefox 如何使用不同的代理 IP？ | PortShunt 双浏览器设置</title>
-    <meta name="description" content="在 Windows 上为 Edge 设置 HTTP 代理，为 Firefox 单独设置 SOCKS5。用 PortShunt 的端口健康和连接详情核对两个浏览器的本地端口、实际出口和 IP 变化。" />
-    <link rel="canonical" href="https://portshunt.luxsylva.tech/browser-ip/" />
-    <meta name="robots" content="max-image-preview:large" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="og:site_name" content="PortShunt" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 Windows 上为 Edge 设置 HTTP 代理，为 Firefox 单独设置 SOCKS5。用 PortShunt 的端口健康和连接详情核对两个浏览器的本地端口、实际出口和 IP 变化。" />
-    <meta property="og:image:alt" content="PortShunt 已选节点中的两个本地端口和检测重复 IP 按钮" />
-    <meta property="og:title" content="Edge 和 Firefox 如何使用不同的代理 IP？ | PortShunt 双浏览器设置" />
-    <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-ip/" />
-    <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-116" />
+    <title>让 Edge 和 Firefox 使用不同的代理 IP | PortShunt</title>
+    <meta name="description" content="在 Windows 上为 Edge 设置 HTTP 代理，为 Firefox 单独设置 SOCKS5。用 PortShunt 的端口健康和连接详情核对本地端口、实际出口和 IP 变化。" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/browser-ip/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/browser-ip/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/browser-ip/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/browser-ip/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="让 Edge 和 Firefox 使用不同的代理 IP | PortShunt" />
+    <meta property="og:description" content="在 Windows 上为 Edge 设置 HTTP 代理，为 Firefox 单独设置 SOCKS5。用 PortShunt 的端口健康和连接详情核对本地端口、实际出口和 IP 变化。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/browser-ip/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "双浏览器独立代理", "item": "https://portshunt.luxsylva.tech/browser-ip/" }
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Edge 与 Firefox",
+            "item": "https://portshunt.luxsylva.tech/browser-ip/"
+          }
         ]
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/browser-ip/#page",
+        "url": "https://portshunt.luxsylva.tech/browser-ip/",
+        "name": "让 Edge 和 Firefox 使用不同的代理 IP | PortShunt",
+        "headline": "让 Edge 和 Firefox 使用不同的代理 IP | PortShunt",
+        "description": "在 Windows 上为 Edge 设置 HTTP 代理，为 Firefox 单独设置 SOCKS5。用 PortShunt 的端口健康和连接详情核对本地端口、实际出口和 IP 变化。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <header>
       <nav class="wrap top" aria-label="主导航">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
         <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
-          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
-          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
         </button>
         <div class="links" id="links">
-          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
-          ><a href="../#faq">常见问题</a>
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
           <details class="popup manuals">
-            <summary>
-              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
-            </summary>
-            <div class="popover">
-              <a href="../browser-proxy/">浏览器代理设置</a>
-              <a href="../browser-ip/" aria-current="page">Edge 与 Firefox 独立代理</a>
-              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
-              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
-              <a href="../windows/">Windows 安装与端口设置</a>
-              <a href="../macos/">Mac 安装与端口设置</a>
-              <a href="../tun/">TUN 设置与网络恢复</a>
-              <a href="../providers/">外部集合与地理规则</a>
-            </div>
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">多端口代理入门</a>
+<a href="../clash-multiple-nodes/">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/" aria-current="page">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/">代理、TUN 与 VPN</a>
+<a href="../tun/">TUN 与网络恢复</a>
+<a href="../providers/">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
           </details>
-          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
-            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-          ></a>
-          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/browser-ip/" hreflang="en" lang="en" aria-label="English">English</a></div>
         </div>
-        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <a class="language" href="../en/browser-ip/" hreflang="en" lang="en" aria-label="English">EN</a>
         <details class="popup appearance">
           <summary class="square" aria-label="网站外观" title="网站外观">
-            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
-            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
           </summary>
-          <div class="popover" role="group" aria-label="选择外观">
-            <button data-mode="system">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="light">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="dark">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg>
-            </button>
-          </div>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
         </details>
         <a class="navget" href="../#download">下载</a>
       </nav>
@@ -101,7 +113,7 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / 双浏览器独立代理</div>
-          <h1>Edge 和 Firefox<span>如何使用不同的代理 IP？</span></h1>
+          <h1>Edge 和 Firefox <span>如何使用不同的代理 IP？</span></h1>
           <p>
             在同一台 Windows 电脑上，让 Edge 连接第一个本地端口，Firefox 连接第二个。两个端口可以绑定不同节点，公网 IP 是否不同还要看节点的实际出口。
           </p>
@@ -130,22 +142,22 @@
             开启<a href="../clash-multiple-nodes/#candidates">自动切换出口</a>后，即使本地端口不变，实际节点也可能改变。
           </p>
           <figure>
-            <a class="shot" href="../assets/fixed-ports.png?v=pair-116">
+            <a class="shot" href="../assets/fixed-ports.png?v=1.0.16">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-116" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=1.0.16" />
                 <img
                   loading="lazy"
-                  src="../assets/fixed-ports.png?v=pair-116"
+                  src="../assets/fixed-ports.png?v=1.0.16"
                   alt="PortShunt 已选节点中的两个本地端口和检测重复 IP 按钮"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-116"
+              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=1.0.16"
                 ><img
                   loading="lazy"
-                  src="../assets/fixed-ports-dark.png?v=pair-116"
+                  src="../assets/fixed-ports-dark.png?v=1.0.16"
                   alt="PortShunt 已选节点中的两个本地端口和检测重复 IP 按钮"
                   width="1300"
                   height="1000" /></a
@@ -209,17 +221,11 @@
       </div>
     </main>
     <footer class="wrap">
-      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
-      <a href="../en/" hreflang="en">English</a>
-      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">配置迁移与升级</a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
-      <a href="https://github.com/JumeiSama/PortShunt/issues"
-        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
-        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
     </footer>
   </body>
 </html>

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>How to test an HTTP or SOCKS5 proxy port with curl | PortShunt</title>
+    <meta name="description" content="Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/en/port-proxy/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/port-proxy/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/port-proxy/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/port-proxy/" />
+    <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="How to test an HTTP or SOCKS5 proxy port with curl | PortShunt" />
+    <meta property="og:description" content="Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP." />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/en/port-proxy/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt multiport proxy routing example" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Port troubleshooting",
+            "item": "https://portshunt.luxsylva.tech/en/port-proxy/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/en/port-proxy/#page",
+        "url": "https://portshunt.luxsylva.tech/en/port-proxy/",
+        "name": "How to test an HTTP or SOCKS5 proxy port with curl | PortShunt",
+        "headline": "How to test an HTTP or SOCKS5 proxy port with curl | PortShunt",
+        "description": "Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
+    <script src="../../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <nav class="wrap top" aria-label="Main navigation">
+        <a class="logo" href="../"><img src="../../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="Menu">
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">Features</a>
+          <a href="../#guide">Get started</a>
+          <details class="popup manuals">
+            <summary>Guides<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">Multiport proxy setup</a>
+<a href="../clash-multiple-nodes/">Multiple Clash nodes</a>
+<a href="../browser-proxy/">Browser profile proxies</a>
+<a href="../browser-ip/">Edge and Firefox</a>
+<a href="../proxy-vs-vpn/">Proxy vs VPN</a>
+<a href="../tun/">TUN and recovery</a>
+<a href="../providers/">Clash YAML and rules</a>
+<a href="../port-proxy/" aria-current="page">Port troubleshooting</a>
+<a href="../windows/">Windows installation</a>
+<a href="../macos/">macOS installation</a>
+<a href="../linux/">Linux installation</a></div>
+          </details>
+          <a href="../preview/">Screenshots</a>
+          <a href="../#faq">FAQ</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../../port-proxy/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">简体中文</a></div>
+        </div>
+        <a class="language" href="../../port-proxy/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="Appearance" title="Appearance">
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="Appearance"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#system"/></svg>System<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light"/></svg>Light<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark"/></svg>Dark<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Port troubleshooting</div>
+          <h1>How to test a proxy port with curl</h1>
+          <p>A request travels from an app to a local listener, through the selected node and on to the destination. Test each part separately to find out why a connection fails.</p>
+        </div>
+        <nav class="contents" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#listener">Check the local listener</a>
+          <a href="#test">Test HTTP and SOCKS5 separately</a>
+          <a href="#trace">Trace a timeout</a>
+          <a href="#ip">Why do both ports show the same IP?</a>
+          <a href="#restore">Undo the test</a>
+        </nav>
+        <article class="prose">
+          <h2 id="listener">Check the local listener</h2>
+          <p>Open Port proxy → Selected nodes. Verify that Multi-port proxy is on and replace <code>20001</code> and <code>20002</code> below with your local port numbers. Keep the upstream server’s port in the subscription.</p>
+          <ul>
+            <li>In Windows PowerShell, run <code>Test-NetConnection 127.0.0.1 -Port 20001</code> and check <code>TcpTestSucceeded</code>.</li>
+            <li>On macOS, run <code>lsof -nP -iTCP:20001 -sTCP:LISTEN</code> to identify the listener.</li>
+            <li>On Linux, run <code>ss -ltn 'sport = :20001'</code> to check the listening address.</li>
+          </ul>
+          <p>A successful TCP check establishes that something is listening. If another program owns the port, choose an unused number in Selected nodes and update the app to match.</p>
+          <h2 id="test">Test HTTP and SOCKS5 separately</h2>
+          <p>Each command sends one HTTPS request to <code>example.com</code> with a 15-second limit. Substitute a permitted destination if needed. In Windows PowerShell, run <code>curl.exe</code> in place of <code>curl</code>.</p>
+          <pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy http://127.0.0.1:20001 https://example.com/</code></pre>
+          <pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy socks5h://127.0.0.1:20002 https://example.com/</code></pre>
+          <p><code>--disable</code> skips your curl configuration file. <code>--noproxy localhost</code> overrides the environment’s exclusion list for this test so the example destination goes through the chosen port. The <code>socks5h</code> scheme asks the proxy to resolve the hostname. See the <a href="https://curl.se/docs/manpage.html#-x">curl manual</a>.</p>
+          <p>Read the final response headers and check curl’s exit status. An initial <code>200 Connection established</code> confirms that the HTTP tunnel opened. Look for a second response from the destination. A 403 or 405 may indicate access restrictions or lack of HEAD support.</p>
+          <h2 id="trace">Trace a timeout</h2>
+          <ol>
+            <li><strong>No local connection.</strong> Check the app’s proxy scheme, host and port. Start a fresh browser process before testing again. Very short connections can be missed by sampling.</li>
+            <li><strong>Port accepted, node timed out.</strong> Look for an expired subscription, a missing node or an exhausted port quota. Check each hop separately for a proxy chain.</li>
+            <li><strong>curl works but the browser fails.</strong> Review extensions, bypass lists and the browser’s own proxy mode. Change one setting at a time and use the same destination.</li>
+          </ol>
+          <h2 id="ip">Why do both ports show the same IP?</h2>
+          <p>Compare IPv4 results separately from IPv6 in Port health. Check the active node and matched rule. Nodes may share a public exit, and a direct rule can send both requests through the local connection. Try another node to confirm.</p>
+          <h2 id="restore">Undo the test</h2>
+          <p>Restore the original browser proxy settings before turning the local ports off. Turn off system proxy and TUN separately if you enabled them for testing. When reporting an error, include the OS, protocol and failing stage. Redact subscription URLs, account details, IPs and destinations.</p>
+          <p class="next"><a href="../multiportproxy/">Set up two ports</a><a href="../browser-ip/#verify">Verify browser exits</a><a href="../tun/#restore">Restore networking</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">Releases</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">License</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">Report an issue</a>
+    </footer>
+  </body>
+</html>

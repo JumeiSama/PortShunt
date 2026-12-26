@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>One proxy port per browser profile | PortShunt setup guide</title>
+    <meta name="description" content="Fill in the HTTP or SOCKS5 settings for a browser profile. Keep a local port when changing nodes, apply templates, set quotas and connect another LAN device." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/en/browser-proxy/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/browser-proxy/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/browser-proxy/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/browser-proxy/" />
+    <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="One proxy port per browser profile | PortShunt setup guide" />
+    <meta property="og:description" content="Fill in the HTTP or SOCKS5 settings for a browser profile. Keep a local port when changing nodes, apply templates, set quotas and connect another LAN device." />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/en/browser-proxy/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt multiport proxy routing example" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Browser profile proxies",
+            "item": "https://portshunt.luxsylva.tech/en/browser-proxy/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/en/browser-proxy/#page",
+        "url": "https://portshunt.luxsylva.tech/en/browser-proxy/",
+        "name": "One proxy port per browser profile | PortShunt setup guide",
+        "headline": "One proxy port per browser profile | PortShunt setup guide",
+        "description": "Fill in the HTTP or SOCKS5 settings for a browser profile. Keep a local port when changing nodes, apply templates, set quotas and connect another LAN device.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
+    <script src="../../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <nav class="wrap top" aria-label="Main navigation">
+        <a class="logo" href="../"><img src="../../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="Menu">
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">Features</a>
+          <a href="../#guide">Get started</a>
+          <details class="popup manuals">
+            <summary>Guides<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">Multiport proxy setup</a>
+<a href="../clash-multiple-nodes/">Multiple Clash nodes</a>
+<a href="../browser-proxy/" aria-current="page">Browser profile proxies</a>
+<a href="../browser-ip/">Edge and Firefox</a>
+<a href="../proxy-vs-vpn/">Proxy vs VPN</a>
+<a href="../tun/">TUN and recovery</a>
+<a href="../providers/">Clash YAML and rules</a>
+<a href="../port-proxy/">Port troubleshooting</a>
+<a href="../windows/">Windows installation</a>
+<a href="../macos/">macOS installation</a>
+<a href="../linux/">Linux installation</a></div>
+          </details>
+          <a href="../preview/">Screenshots</a>
+          <a href="../#faq">FAQ</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../../browser-proxy/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">简体中文</a></div>
+        </div>
+        <a class="language" href="../../browser-proxy/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="Appearance" title="Appearance">
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="Appearance"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#system"/></svg>System<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light"/></svg>Light<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark"/></svg>Dark<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Browser profile proxies</div>
+          <h1>Set a proxy port for each browser profile</h1>
+          <p>Two profiles on the same computer can both use <code>127.0.0.1</code>. Give each a separate port to choose its own upstream node. System proxy and TUN are optional for apps with manual proxy settings.</p>
+        </div>
+        <nav class="contents" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#assign">Assign two ports</a>
+          <a href="#address">Enter the host, port and protocol</a>
+          <a href="#manage">Keep the address when changing nodes</a>
+          <a href="#templates">Save a reusable selection</a>
+          <a href="#lan">Connect another device on your LAN</a>
+          <a href="#quota">Set a traffic limit</a>
+          <a href="#exit">Compare exit addresses</a>
+          <a href="#troubleshooting">Diagnose a failed connection</a>
+        </nav>
+        <article class="prose">
+          <h2 id="assign">Assign two ports</h2>
+          <p>Import a Clash subscription. In Port proxy → All nodes, expand the subscription and pick two nodes. Click Add ports and check the results under Selected nodes. Enable Multi-port proxy. You can <a href="../clash-multiple-nodes/">select across subscriptions</a>.</p>
+          <h2 id="address">Enter the host, port and protocol</h2>
+          <ul>
+            <li>Profile A — SOCKS5, host <code>127.0.0.1</code>, port <code>20001</code>.</li>
+            <li>Profile B — HTTP, host <code>127.0.0.1</code>, port <code>20002</code>.</li>
+          </ul>
+          <p>Replace the numbers with your own. Put only the IP in a separate host field. If the app expects one URL, use a value like <code>http://127.0.0.1:20002</code>. Both ports support either protocol. For standard browsers, see <a href="../browser-ip/">Edge and Firefox</a>.</p>
+          <h2 id="manage">Keep the address when changing nodes</h2>
+          <p>Add labels and tags under Selected nodes. Rebind a port to an available node to preserve the profile setting. If a node disappears or cannot be uniquely identified during refresh, PortShunt reserves the port and rejects requests until you resolve the binding. Check whether the browser itself falls back to a direct connection.</p>
+          <p>Export TXT for addresses, CSV for names and labels, or PortShunt JSON for a mapping that can be matched to local nodes. Keep your subscription or an encrypted backup separately.</p>
+          <h2 id="templates">Save a reusable selection</h2>
+          <p>Save the current selection as a port template. It records all selected ports, including hidden rows, with their routes, labels and switching settings. Review removals, changed nodes and fallback routes before applying a template. It replaces the selection. It does not copy node credentials.</p>
+          <h2 id="lan">Connect another device on your LAN</h2>
+          <p>On a trusted network, choose the correct private interface on the dashboard and enable LAN proxy. Copy the displayed address, for example <code>192.168.1.24:7890</code>. On the other device, use that host and port. Its own <code>127.0.0.1</code> refers to itself.</p>
+          <p class="notice">LAN proxy shares the system route without a password. Turn it off when finished. Sharing fixed ports is separate and disabled by default. Restrict each port to allowed devices first. HTTP Basic and SOCKS5 credentials can be transmitted without encryption on a LAN.</p>
+          <h2 id="quota">Set a traffic limit</h2>
+          <p>Set a quota in MiB under the port policy. Zero means unlimited. Uploads and downloads count toward the same limit, and all apps using the port share it. At the limit, forwarding stops until the reset. Changing a policy disconnects that port’s existing connections.</p>
+          <h2 id="exit">Compare exit addresses</h2>
+          <p>Run the duplicate IP check and compare the same address family in both profiles. If the app reports different IPs but the browsers match, recheck their saved ports. If both tests agree, the nodes may share an exit IP.</p>
+          <h2 id="troubleshooting">Diagnose a failed connection</h2>
+          <p>A listening status means the local endpoint is ready. A dial failure points to the upstream connection. If one profile fails, check its address and test the selected node. If all fail, check whether the service is on. A browser inside a remote machine cannot use the local computer’s loopback address.</p>
+          <p class="next"><a href="../port-proxy/">Test with curl</a><a href="../providers/">Import a provider</a><a href="../tun/">Route other apps</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">Releases</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">License</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">Report an issue</a>
+    </footer>
+  </body>
+</html>

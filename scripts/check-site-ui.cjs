@@ -3,12 +3,15 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+const yaml = require('js-yaml');
 
 module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) {
   const checks = [];
   const home = origin + '/PortShunt/';
-  const routes = ['', ...fs.readdirSync(path.join(__dirname, '../docs')).filter(name =>
-    fs.existsSync(path.join(__dirname, '../docs', name, 'index.html'))).map(name => name + '/')];
+  // 从实际生成文件递归取路由，确保英文二级路径也接受同一套操作和移动端检查。
+  const routes = fs.readdirSync(path.join(__dirname, '../docs'), {recursive:true})
+    .map(file => file.split(path.sep).join('/')).filter(file => /(^|\/)index\.html$/.test(file))
+    .map(file => file.slice(0, -'index.html'.length)).sort();
   const ready = () => page.evaluate(async () => {
     await Promise.all([...document.images].map(img => { img.loading = 'eager'; return img.decode(); }));
     await new Promise(resolve => requestAnimationFrame(resolve));
@@ -17,7 +20,7 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
     const expected = file + (scheme === 'dark' ? '-dark.png' : '.png');
     await page.waitForFunction(name => {
       const img = document.querySelector('#screen');
-      return img.classList.contains('ready') && img.complete && img.naturalWidth === 1300 && img.naturalHeight === 1000
+      return img?.classList.contains('ready') && img.complete && img.naturalWidth === 1300 && img.naturalHeight === 1000
         && new URL(img.currentSrc).pathname.endsWith('/' + name)
         && img.closest('a').href === img.currentSrc && document.querySelector('#zoom').href === img.currentSrc;
     }, expected, {timeout:4000});
@@ -25,6 +28,8 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
   };
   async function verifyScheme(scheme) {
     await ready();
+    await page.waitForFunction(() => [...document.querySelectorAll('.shot img')].every(img =>
+      img.complete && img.naturalWidth && img.classList.contains('ready') && img.currentSrc === img.closest('a').href));
     const result = await page.evaluate(() => ({
       scheme: getComputedStyle(document.documentElement).colorScheme,
       images: [...document.querySelectorAll('.shot img')].map(img =>
@@ -45,6 +50,20 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
     if (!await item.isVisible()) await page.locator('.more summary').click();
     await item.click({timeout:4000});
   }
+  async function copyExample(en) {
+    // 使用测试页面自己的剪贴板替身，验证成功与权限失败，不改动运行测试者的真实剪贴板。
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable:true, value:{writeText:async text => {window.example = text;}}
+    }));
+    await page.locator('[data-port="20001"]').click();
+    assert.equal(await page.evaluate(() => window.example), '127.0.0.1:20001');
+    assert.equal(await page.locator('#copyResult').innerText(), (en ? 'Copied ' : '已复制 ') + '127.0.0.1:20001');
+    await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
+    await page.locator('[data-port="20002"]').click();
+    assert.equal(await page.locator('#copyResult').innerText(), (en ? 'Copy manually · ' : '请手动复制 ') + '127.0.0.1:20002');
+    await page.evaluate(() => { delete navigator.clipboard; });
+  }
+
   async function demo(en) {
     await page.locator('.stepper button').nth(1).click();
     await page.locator('#routes button').last().click();
@@ -79,6 +98,22 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       await page.emulateMedia({colorScheme, reducedMotion:'reduce'});
       await page.goto(home + route);
       await verifyScheme(colorScheme);
+      assert.equal(await page.locator('header section').count(), 0, '正文被插入导航 ' + route);
+      const top = route === '' || route === 'en/';
+      const gallery = route === 'preview/' || route === 'en/preview/';
+      if (top) {
+        assert.equal(await page.locator('main img, #screen, #tabs').count(), 0);
+        assert.equal(await page.locator('main .switchboard button:enabled').count(), 3);
+        assert.equal(await page.locator('main #faq').count(), 1);
+        assert.equal(await page.locator('main .directory a').count(), routes.length / 2 - 2);
+      }
+      if (route.endsWith('providers/')) {
+        // 对浏览器中能复制的文本做 YAML 解析，能识别生成器误缩进引起的错层。
+        const config = yaml.load(await page.locator('pre code').innerText());
+        assert.deepEqual(Object.keys(config), ['proxy-providers','proxy-groups','rule-providers','rules']);
+        assert.deepEqual(config['proxy-groups'][0].use, ['office']);
+        assert.equal(config.rules.at(-1), 'MATCH,' + config['proxy-groups'][0].name);
+      }
       await page.evaluate(() => document.querySelectorAll('.faq details, .notes').forEach(el => el.open = true));
       for (const width of [1440, 1024, 768, 390, 375, 320]) {
         const key = route + width + '-' + colorScheme;
@@ -89,15 +124,23 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
           await inspect('site-large-' + key);
           await zoom.evaluate(el => el.remove());
         }
-        if (route && route!=='en/') continue;
-        if (width <= 390) {
+        if (!top && !gallery) continue;
+        if (top) {
+          const lines = await page.locator('.port-line button').evaluateAll(nodes => nodes.map(button => {
+            const label = button.querySelector('span');
+            return label.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(label).lineHeight)) &&
+              button.scrollWidth <= button.clientWidth;
+          }));
+          assert.ok(lines.every(Boolean), '示意图地名溢出或折行 ' + key);
+        }
+        if (gallery && width <= 390) {
           const rows = await page.locator('#tabs').evaluate(el =>
             new Set([...el.children].map(button => button.offsetTop)).size);
           assert.equal(rows, 1, '手机预览导航发生折行 ' + key);
         }
         // 在视口变化后的下一次绘制完成后取图，避免保留上一个尺寸的粘性页头。
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        await page.screenshot({path:path.join(artifacts, 'home-' + key.replace('/','-') + '.png')});
+        await page.screenshot({path:path.join(artifacts, 'home-' + key.replaceAll('/','-') + '.png')});
         if (width < 500) {
           await page.locator('#menu').click();
           await page.locator('#links').waitFor();
@@ -110,15 +153,20 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
   // 两种语言、相反系统外观与手动选择分别测试，覆盖二级菜单中的所有截图。
   for (const lang of ['', 'en/']) {
     const file=name=>(lang?'en-':'')+name;
+    const gallery = home + lang + 'preview/';
     for (const [width,height,colorScheme] of [[1440,980,'light'],[375,812,'dark']]) {
       await page.setViewportSize({width,height});
       await page.emulateMedia({colorScheme, reducedMotion:width > height ? 'no-preference' : 'reduce'});
       await page.goto(home + lang);
+      if (!lang && width===1440) await page.screenshot({path:path.join(artifacts,'homepage.png'),fullPage:true});
+      await copyExample(!!lang);
+      await demo(!!lang);
+      await page.locator('.library a[href="preview/"]').click();
+      // 链接提交后 URL 先变、DOM 稍后更换。等待新页面完成，避免断言读到上一页。
+      await page.waitForURL(gallery, {waitUntil:'load'});
+      assert.equal(page.url(),gallery);
       await preview(file('dashboard'),colorScheme);
-      if (!lang && width===1440) {
-        await page.screenshot({path:path.join(artifacts,'homepage.png'),fullPage:true});
-        await page.locator('.showcase').screenshot({path:path.join(artifacts,'website-gallery.png')});
-      }
+      if (!lang && width===1440) await page.locator('.showcase').screenshot({path:path.join(artifacts,'website-gallery.png')});
       const files = await page.locator('#tabs button').evaluateAll(items => items.map(el=>el.dataset.image));
       for(const key of ['ports','system','port-health','proxy-chain']) assert.ok(files.includes(file(key)));
       assert.ok(files.every(key=>key.startsWith('en-')===Boolean(lang)) && !files.includes(file('dashboard-black')));
@@ -136,27 +184,34 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       await page.locator('dialog button').first().click();
       assert.equal(await page.locator('dialog .actual img').count(),1);
       await page.keyboard.press('Escape');
-      await page.goto(home + 'tun/');
+      await page.goto(home + lang + 'tun/');
+      await verifyScheme(other);
+      if (width < 500) await page.locator('#menu').click();
+      await page.locator('a.language:visible').click();
+      const translated = home + (lang ? '' : 'en/') + 'tun/';
+      await page.waitForURL(translated, {waitUntil:'load'});
+      assert.equal(page.url(),translated);
       await verifyScheme(other);
       await mode('system');
       await verifyScheme(colorScheme);
-      await page.goto(home + lang);
+      await page.goto(gallery);
       await pick(file('system'));
       await page.emulateMedia({colorScheme:other});
       await preview(file('system'),other);
       await page.emulateMedia({colorScheme});
       await preview(file('system'),colorScheme);
-      await demo(!!lang);
     }
     await page.setViewportSize({width:844,height:390});
     await page.goto(home + lang);
     await inspect('landscape-' + lang);
+    await demo(!!lang);
+    await page.goto(gallery);
+    await inspect('landscape-gallery-' + lang);
     await pick(file('connections'));
     await preview(file('connections'),'dark');
-    await demo(!!lang);
   }
   // 慢请求或连续切换不能使旧的亮色位图覆盖最后选中的深色页面。
-  await page.goto(home);
+  await page.goto(home + 'preview/');
   await page.evaluate(() => {
     for (const mode of ['light', 'dark', 'light', 'dark']) {
       document.querySelector('[data-mode=' + mode + ']').click();
@@ -167,6 +222,12 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
   await preview('settings','dark');
   await mode('system');
 
+  // 已在外部使用的帮助链接要直接打开对应答案，不能只停留在折叠标题。
+  await page.goto(home + 'en/#tun');
+  await page.locator('details#tun[open] p').waitFor();
+  await page.goto(home + 'en/#rebind');
+  await page.locator('details#rebind[open] p').waitFor();
+
   // 没有脚本时，浏览器仍然可以通过原生 picture 和链接读到同色原图。
   const fallback = await page.context().browser().newContext({javaScriptEnabled:false, colorScheme:'dark'});
   try {
@@ -175,6 +236,11 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
     for (const lang of ['', 'en/']) for (const colorScheme of ['dark','light']) {
       await documentPage.emulateMedia({colorScheme});
       await documentPage.goto(home+lang);
+      assert.equal(await documentPage.locator('main h1:visible').count(), 1);
+      assert.equal(await documentPage.locator('.packages a:visible').count(), 5);
+      assert.equal(await documentPage.locator('.port-line button:disabled').count(), 3);
+      assert.equal(await documentPage.locator('.directory a:visible').count(), routes.length / 2 - 2);
+      await documentPage.goto(home + lang + 'preview/');
       const visible = documentPage.locator('.shot:visible');
       assert.equal(await visible.count(),1);
       const src = await visible.locator('img').evaluate(img => img.currentSrc);

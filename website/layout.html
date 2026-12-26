@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}" />
+{{verification}}    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="{{canonical}}" />
+    <link rel="alternate" hreflang="zh-CN" href="{{zh_url}}" />
+    <link rel="alternate" hreflang="en" href="{{en_url}}" />
+    <link rel="alternate" hreflang="x-default" href="{{zh_url}}" />
+    <link rel="icon" href="{{root}}assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="{{og_type}}" />
+    <meta property="og:locale" content="{{locale}}" />
+    <meta property="og:locale:alternate" content="{{alt_locale}}" />
+    <meta property="og:title" content="{{title}}" />
+    <meta property="og:description" content="{{description}}" />
+    <meta property="og:url" content="{{canonical}}" />
+    <meta property="og:image" content="{{image}}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="{{image_alt}}" />
+    <meta name="twitter:card" content="summary_large_image" />
+{{structured}}
+    <link id="site-style" rel="stylesheet" href="{{root}}site.css?v={{css}}" />
+    <script src="{{root}}site.js?v={{js}}"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">{{skip}}</a>
+    <header>
+      <nav class="wrap top" aria-label="{{navigation}}">
+        <a class="logo" href="{{brand_home}}"><img src="{{root}}assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="{{menu}}">
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="{{home}}#features">{{features}}</a>
+          <a href="{{home}}#guide">{{start}}</a>
+          <details class="popup manuals">
+            <summary>{{manuals}}<svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#caret" /></svg></summary>
+            <div class="popover">{{guides}}</div>
+          </details>
+          {{preview}}
+          <a href="{{home}}#faq">{{faq_label}}</a>
+          <a class="repo" href="{{repo}}"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="{{switch_url}}" hreflang="{{switch_lang}}" lang="{{switch_lang}}" aria-label="{{language_name}}">{{language_name}}</a></div>
+        </div>
+        <a class="language" href="{{switch_url}}" hreflang="{{switch_lang}}" lang="{{switch_lang}}" aria-label="{{language_name}}">{{language}}</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="{{appearance}}" title="{{appearance}}">
+            <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="{{appearance}}">{{modes}}</div>
+        </details>
+        <a class="navget" href="{{home}}#download">{{get}}</a>
+      </nav>
+    </header>
+    <main id="main">
+{{main}}
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="{{brand_home}}"><img src="{{root}}assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="{{repo}}">GitHub</a>
+      <a href="{{repo}}/releases">{{history}}</a>
+      <a href="{{repo}}/blob/main/LICENSE">{{license}}</a>
+      <a href="{{repo}}/issues">{{feedback}}</a>
+    </footer>
+  </body>
+</html>

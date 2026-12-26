@@ -1,0 +1,103 @@
+<section class="wrap showcase" id="gallery" aria-labelledby="previews">
+  <h1 id="previews">Explore the PortShunt interface</h1>
+  <p>Choose a feature, then open the image to see it at full size. All examples use sample data.</p>
+  <div class="toolbar">
+    <div id="tabs" role="group" aria-label="App preview">
+      <button data-image="en-dashboard" aria-pressed="true">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#dashboard" /></svg><b>Overview</b
+        ><span hidden>Check engine memory, switch LAN proxy or TUN, and open the fixed ports list.</span>
+      </button>
+      <button data-image="en-ports" aria-pressed="false">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#ports" /></svg><b>Ports</b
+        ><span hidden>Search across subscriptions and assign a local port to each selected node.</span>
+      </button>
+      <button data-image="en-system" aria-pressed="false">
+        <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#world" /></svg><b>Routing</b
+        ><span hidden>Locate the selection in each group and watch individual latency results arrive.</span>
+      </button>
+      <details class="popup more">
+        <summary>
+          <span>More</span><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#caret" /></svg>
+        </summary>
+        <div class="popover">
+          <button data-image="en-port-health" aria-pressed="false">
+            <b>Port health</b><span hidden>Compare exit addresses, success rates and latency. Check which apps are using each port.</span>
+          </button>
+          <button data-image="en-proxy-chain" aria-pressed="false">
+            <b>Proxy chains</b><span hidden>Choose a relay from another subscription and test the route one hop at a time.</span>
+          </button>
+          <button data-image="en-rules" aria-pressed="false">
+            <b>Rules</b><span hidden>Edit system and port proxy rules independently.</span>
+          </button>
+          <button data-image="en-subscriptions" aria-pressed="false">
+            <b>Subscriptions</b
+            ><span hidden>Update subscription links, select a download route or export a local copy.</span>
+          </button>
+          <button data-image="en-subscription-rules" aria-pressed="false">
+            <b>Subscription rules</b><span hidden>Choose a match and a destination, then drag rules into order.</span>
+          </button>
+          <button data-image="en-subscription-groups" aria-pressed="false">
+            <b>Proxy groups</b><span hidden>Choose group members and set health checks and test intervals.</span>
+          </button>
+          <button data-image="en-resources" aria-pressed="false">
+            <b>Resources</b
+            ><span hidden>Refresh providers, check the configuration and download geographic databases.</span>
+          </button>
+          <button data-image="en-connections" aria-pressed="false">
+            <b>Connections</b><span hidden>Filter connections by app, local port, destination or protocol.</span>
+          </button>
+          <button data-image="en-connection-detail" aria-pressed="false">
+            <b>Connection details</b
+            ><span hidden>Trace a request from the process to the matched rule and exit node.</span>
+          </button>
+          <button data-image="en-history" aria-pressed="false">
+            <b>Traffic history</b
+            ><span hidden>Compare traffic by app, node, subscription or port for today, this week or this month.</span>
+          </button>
+          <button data-image="en-logs" aria-pressed="false">
+            <b>Logs</b><span hidden>Filter, pause or clear activity for apps, ports and proxy groups.</span>
+          </button>
+          <button data-image="en-shortcuts" aria-pressed="false">
+            <b>Shortcuts</b
+            ><span hidden>Assign keyboard shortcuts to switch modes, show the window or test latency.</span>
+          </button>
+          <button data-image="en-settings" aria-pressed="false">
+            <b>Settings</b><span hidden>Manage the theme, automatic updates and local network service.</span>
+          </button>
+        </div>
+      </details>
+    </div>
+    <a id="zoom" href="{{root}}assets/en-dashboard.png?v={{asset_version}}" aria-label="Enlarge preview"
+      ><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#zoom" /></svg><span>Enlarge</span></a
+    >
+  </div>
+  <figure>
+    <a id="full" class="shot" href="{{root}}assets/en-dashboard.png?v={{asset_version}}">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="{{root}}assets/en-dashboard-dark.png?v={{asset_version}}" />
+        <img
+          id="screen"
+          fetchpriority="high"
+          src="{{root}}assets/en-dashboard.png?v={{asset_version}}"
+          alt="PortShunt dashboard showing two fixed local ports and a separate system route"
+          width="1300"
+          height="1000"
+        />
+      </picture> </a
+    ><noscript
+      ><a class="night-link shot" href="{{root}}assets/en-dashboard-dark.png?v={{asset_version}}"
+        ><img
+          fetchpriority="high"
+          src="{{root}}assets/en-dashboard-dark.png?v={{asset_version}}"
+          alt="PortShunt dashboard showing two fixed local ports and a separate system route"
+          width="1300"
+          height="1000" /></a
+    ></noscript>
+    <figcaption>
+      <span id="featureCopy" aria-live="polite"
+        >Check engine memory, switch LAN proxy or TUN, and open the fixed ports list.</span
+      >
+      <span id="caption">English interface · Sample data</span>
+    </figcaption>
+  </figure>
+</section>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Use different proxies in Edge and Firefox on Windows | PortShunt</title>
+    <meta name="description" content="Launch Edge with a local HTTP proxy and give Firefox its own SOCKS5 port. Verify both connections and learn how to restore your original settings." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/en/browser-ip/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/browser-ip/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/browser-ip/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/browser-ip/" />
+    <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="Use different proxies in Edge and Firefox on Windows | PortShunt" />
+    <meta property="og:description" content="Launch Edge with a local HTTP proxy and give Firefox its own SOCKS5 port. Verify both connections and learn how to restore your original settings." />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/en/browser-ip/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt multiport proxy routing example" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Edge and Firefox",
+            "item": "https://portshunt.luxsylva.tech/en/browser-ip/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/en/browser-ip/#page",
+        "url": "https://portshunt.luxsylva.tech/en/browser-ip/",
+        "name": "Use different proxies in Edge and Firefox on Windows | PortShunt",
+        "headline": "Use different proxies in Edge and Firefox on Windows | PortShunt",
+        "description": "Launch Edge with a local HTTP proxy and give Firefox its own SOCKS5 port. Verify both connections and learn how to restore your original settings.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
+    <script src="../../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <nav class="wrap top" aria-label="Main navigation">
+        <a class="logo" href="../"><img src="../../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="Menu">
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">Features</a>
+          <a href="../#guide">Get started</a>
+          <details class="popup manuals">
+            <summary>Guides<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">Multiport proxy setup</a>
+<a href="../clash-multiple-nodes/">Multiple Clash nodes</a>
+<a href="../browser-proxy/">Browser profile proxies</a>
+<a href="../browser-ip/" aria-current="page">Edge and Firefox</a>
+<a href="../proxy-vs-vpn/">Proxy vs VPN</a>
+<a href="../tun/">TUN and recovery</a>
+<a href="../providers/">Clash YAML and rules</a>
+<a href="../port-proxy/">Port troubleshooting</a>
+<a href="../windows/">Windows installation</a>
+<a href="../macos/">macOS installation</a>
+<a href="../linux/">Linux installation</a></div>
+          </details>
+          <a href="../preview/">Screenshots</a>
+          <a href="../#faq">FAQ</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../../browser-ip/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">简体中文</a></div>
+        </div>
+        <a class="language" href="../../browser-ip/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="Appearance" title="Appearance">
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="Appearance"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#system"/></svg>System<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light"/></svg>Light<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark"/></svg>Dark<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Edge and Firefox</div>
+          <h1>Use different proxy settings in Edge and Firefox</h1>
+          <p>On Windows you can run Edge through one HTTP proxy and Firefox through another SOCKS5 proxy. Use two local PortShunt ports and check both routes without changing the system proxy.</p>
+        </div>
+        <nav class="contents" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#ports">Check the nodes first</a>
+          <a href="#edge">Start Edge with an HTTP proxy</a>
+          <a href="#firefox">Configure Firefox for SOCKS5</a>
+          <a href="#verify">Verify both exits</a>
+          <a href="#restore">Restore the browser settings</a>
+        </nav>
+        <article class="prose">
+          <h2 id="ports">Check the nodes first</h2>
+          <ol>
+            <li><a href="../windows/#ports">Assign two ports</a> and enable Multi-port proxy. Leave LAN access off for this local example.</li>
+            <li>Check for duplicate exit IPs under Selected nodes. Compare IPv4 with IPv4, then IPv6 with IPv6. For fixed exits, leave automatic node switching off.</li>
+            <li>Write down the actual port numbers. The example uses HTTP on <code>20001</code> and SOCKS5 on <code>20002</code>.</li>
+          </ol>
+          <h2 id="edge">Start Edge with an HTTP proxy</h2>
+          <p>Follow your organization’s policy on managed devices. On a personal device, duplicate the Edge shortcut so you can revert to the original one. See <a href="https://learn.microsoft.com/en-us/deployedge/edge-learnmore-cmdline-options-proxy-settings">Microsoft’s proxy options</a>.</p>
+          <ol>
+            <li>Right-click the copy and open Properties → Shortcut → Target.</li>
+            <li>Keep the existing executable path and quotes. After the closing quote, add a space and <code>--proxy-server="http://127.0.0.1:20001"</code>. Save the change.</li>
+            <li>Save your work, quit Edge completely and start it from the new shortcut. A background process may keep the previous settings. An extra window alone does not create an independent proxy configuration.</li>
+          </ol>
+          <h2 id="firefox">Configure Firefox for SOCKS5</h2>
+          <ol>
+            <li>In Firefox Settings, search for “proxy” and open Network Settings. Record the current selection. See <a href="https://support.mozilla.org/en-US/kb/connection-settings-firefox">Mozilla’s connection settings</a>.</li>
+            <li>Choose Manual proxy configuration. Enter <code>127.0.0.1</code> under SOCKS Host and <code>20002</code> as the port. Choose SOCKS v5.</li>
+            <li>Leave the HTTP and HTTPS proxy fields blank for this SOCKS-only example. Save and open a new page.</li>
+          </ol>
+          <h2 id="verify">Verify both exits</h2>
+          <p>Open the same trusted IP lookup page in both browsers. In PortShunt, filter Live connections by each port. The destination IP is the server’s address. The lookup page reports the address it saw from your request.</p>
+          <ul>
+            <li>If both requests entered the same port, check Edge’s shortcut, Firefox’s proxy settings and any proxy extensions.</li>
+            <li>If different ports share an exit IP, check Port health and the actual node in the connection details. Two nodes may share an upstream IP, or both may be using the same fallback.</li>
+            <li>If a request is missing, open a new connection. Short requests can escape sampling. Check the change in traffic for the port as well.</li>
+          </ul>
+          <h2 id="restore">Restore the browser settings</h2>
+          <p>Restore Firefox’s original connection settings. Quit Edge and reopen it from the original shortcut. Confirm both browsers work before stopping the unused ports.</p>
+          <p class="next"><a href="../browser-proxy/">Browser profiles</a><a href="../clash-multiple-nodes/#candidates">Fallback nodes</a><a href="../port-proxy/">Test a proxy port</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">Releases</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">License</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">Report an issue</a>
+    </footer>
+  </body>
+</html>

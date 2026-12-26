@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Proxy vs VPN | When to use a local port, system proxy or TUN</title>
+    <meta name="description" content="Compare HTTP and SOCKS5 proxy ports, OS proxy settings, TUN routing and VPN tunnels. Understand which apps are affected and where traffic is protected." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/en/proxy-vs-vpn/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/proxy-vs-vpn/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/proxy-vs-vpn/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/proxy-vs-vpn/" />
+    <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="Proxy vs VPN | When to use a local port, system proxy or TUN" />
+    <meta property="og:description" content="Compare HTTP and SOCKS5 proxy ports, OS proxy settings, TUN routing and VPN tunnels. Understand which apps are affected and where traffic is protected." />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/en/proxy-vs-vpn/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt multiport proxy routing example" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Proxy vs VPN",
+            "item": "https://portshunt.luxsylva.tech/en/proxy-vs-vpn/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/en/proxy-vs-vpn/#page",
+        "url": "https://portshunt.luxsylva.tech/en/proxy-vs-vpn/",
+        "name": "Proxy vs VPN | When to use a local port, system proxy or TUN",
+        "headline": "Proxy vs VPN | When to use a local port, system proxy or TUN",
+        "description": "Compare HTTP and SOCKS5 proxy ports, OS proxy settings, TUN routing and VPN tunnels. Understand which apps are affected and where traffic is protected.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
+    <script src="../../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <nav class="wrap top" aria-label="Main navigation">
+        <a class="logo" href="../"><img src="../../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="Menu">
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">Features</a>
+          <a href="../#guide">Get started</a>
+          <details class="popup manuals">
+            <summary>Guides<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">Multiport proxy setup</a>
+<a href="../clash-multiple-nodes/">Multiple Clash nodes</a>
+<a href="../browser-proxy/">Browser profile proxies</a>
+<a href="../browser-ip/">Edge and Firefox</a>
+<a href="../proxy-vs-vpn/" aria-current="page">Proxy vs VPN</a>
+<a href="../tun/">TUN and recovery</a>
+<a href="../providers/">Clash YAML and rules</a>
+<a href="../port-proxy/">Port troubleshooting</a>
+<a href="../windows/">Windows installation</a>
+<a href="../macos/">macOS installation</a>
+<a href="../linux/">Linux installation</a></div>
+          </details>
+          <a href="../preview/">Screenshots</a>
+          <a href="../#faq">FAQ</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../../proxy-vs-vpn/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">简体中文</a></div>
+        </div>
+        <a class="language" href="../../proxy-vs-vpn/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="Appearance" title="Appearance">
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="Appearance"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#system"/></svg>System<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light"/></svg>Light<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark"/></svg>Dark<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Proxy vs VPN</div>
+          <h1>Proxy vs VPN <span>Which traffic needs a different route?</span></h1>
+          <p>If a browser needs a specific exit, check whether it accepts an HTTP or SOCKS5 proxy. To reach a private company network, follow the VPN setup provided by its administrator. PortShunt manages proxy nodes you supply. It does not provide VPN accounts or servers.</p>
+        </div>
+        <nav class="contents" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#choose">Choose by traffic scope</a>
+          <a href="#ports">HTTP or SOCKS5?</a>
+          <a href="#tun">Does enabling TUN create a VPN?</a>
+          <a href="#privacy">Where does encryption apply?</a>
+          <a href="#check">Verify a routing rule</a>
+        </nav>
+        <article class="prose">
+          <h2 id="choose">Choose by traffic scope</h2>
+          <table>
+            <thead><tr><th scope="col">Method</th><th scope="col">Traffic affected</th><th scope="col">Typical use</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Local port</th><td>Requests sent to that port</td><td>Give two browsers distinct nodes</td></tr>
+              <tr><th scope="row">System proxy</th><td>Apps that honor OS settings</td><td>Share a group of Clash rules</td></tr>
+              <tr><th scope="row">TUN</th><td>Packets routed to the virtual interface</td><td>Route an app without a proxy setting</td></tr>
+              <tr><th scope="row">VPN</th><td>Networks covered by the tunnel policy</td><td>Reach an authorized private network</td></tr>
+            </tbody>
+          </table>
+          <p>A VPN may handle only selected subnets or provide the default route. The app, destination and routing table determine the actual path. A status icon alone cannot tell you which route a request took.</p>
+          <h2 id="ports">HTTP or SOCKS5?</h2>
+          <p>Start with a protocol the app supports. Web browsers often use HTTP proxies and can use CONNECT to tunnel an HTTPS connection. SOCKS5 works with clients that support it. The client’s settings determine where name resolution happens.</p>
+          <p>You might send a browser to <code>127.0.0.1:20001</code> and a download tool to <code>127.0.0.1:20002</code>. Both fixed ports support either protocol. You can keep the same number when changing protocols. <a href="../multiportproxy/">Configure two ports</a>.</p>
+          <h2 id="tun">Does enabling TUN create a VPN?</h2>
+          <p>TUN is a virtual interface that delivers network packets to software. PortShunt passes matching traffic to mihomo. Its modes, rules and groups determine whether a request goes directly or through a proxy node. A VPN can use a similar interface, but establishing a tunnel also requires a VPN protocol, a remote gateway and appropriate credentials.</p>
+          <p>Enabling TUN alongside a corporate VPN can affect default routes or DNS. Follow your network policy. If you only need a proxy for one configurable app, start with a fixed port.</p>
+          <h2 id="privacy">Where does encryption apply?</h2>
+          <ul>
+            <li><strong>App to local proxy.</strong> The loopback address stays on the computer. If you share a port over a LAN, proxy credentials can travel in clear text. Use trusted networks only.</li>
+            <li><strong>Client to upstream.</strong> Protection depends on the upstream protocol or VPN tunnel. A local HTTP, SOCKS5 or TUN entry point alone does not guarantee encryption.</li>
+            <li><strong>Exit to destination.</strong> Keep using HTTPS and check certificates. A proxy or VPN does not guarantee anonymity. Sites can still identify signed-in accounts.</li>
+          </ul>
+          <h2 id="check">Verify a routing rule</h2>
+          <p>Enable just the entry point you need. Start a fresh request and compare the inbound port, matched rule and outbound node in Live connections. Repeat with the second app. If no request appears, check cached responses, bypass lists and whether the app honors the system proxy.</p>
+          <p class="next"><a href="../tun/">TUN and recovery</a><a href="../providers/">Check Clash rules</a><a href="../port-proxy/">Test a proxy port</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">Releases</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">License</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">Report an issue</a>
+    </footer>
+  </body>
+</html>

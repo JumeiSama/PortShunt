@@ -1,0 +1,19 @@
+<h1>Set up a multiport proxy on macOS</h1>
+<p>Use two separate HTTP or SOCKS5 ports on an Apple Silicon Mac. Configuring the two apps directly leaves the network settings of other apps alone.</p>
+<h2 id="install">Verify and install the disk image</h2>
+<p class="notice">PortShunt for macOS requires Apple Silicon starting with version 1.0.10. The app uses an ad hoc signature and has not been notarized by Apple.</p>
+<ol>
+  <li>Open About This Mac from the Apple menu and confirm that the Chip field shows an Apple processor.</li>
+  <li>Get the <a href="../#download">macOS DMG</a> and its matching <code>.dmg.sha256</code> file from the same <a href="{{repo}}/releases/latest">GitHub release</a>.</li>
+  <li>In Terminal type <code>shasum -a 256</code>, add a space and drag the DMG into the window. Press Return and compare the result with the downloaded checksum.</li>
+  <li>If you trust the source and the checksum matches, open the DMG and drag PortShunt to Applications. Launch it from there. For security alerts, read <a href="https://support.apple.com/en-us/102445">Apple’s guidance</a> before continuing.</li>
+</ol>
+<h2 id="ports">Connect two apps</h2>
+<p>Import your subscription or local Clash YAML. Go to Port proxy → All nodes and add two nodes to the port list. Note the local numbers under Selected nodes, then turn on Multi-port proxy.</p>
+<p>Set one app to SOCKS5 at <code>127.0.0.1:20001</code> and the other to HTTP at <code>127.0.0.1:20002</code>. Substitute the assigned ports. Check the process, inbound port and exit in Live connections for each new request.</p>
+<h2 id="service">When is a network service needed?</h2>
+<p>Fixed ports work without the optional macOS network service. If you frequently change system proxy or TUN, the service can handle these changes after one administrator authorization. Turn both features off before installing or repairing the service in Settings. <a href="../tun/#macos-service">Check the service after updates</a>.</p>
+<h2 id="trouble">Recover after sleep or a network change</h2>
+<p>For a single failing app, compare its host and port with Selected nodes. For all apps, check the Mac’s network connection and test a fixed port separately. If the listener is unresponsive, restart Multi-port proxy.</p>
+<p>If you switched from wired Ethernet to Wi-Fi, check the physical adapter shown under TUN. When a selected USB adapter is unplugged, turn off TUN and switch back to automatic adapter selection before enabling it again.</p>
+<p class="next"><a href="../port-proxy/">Check connections</a><a href="../clash-multiple-nodes/">Use multiple subscriptions</a><a href="../#download">Mac download</a></p>

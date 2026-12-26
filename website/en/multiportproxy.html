@@ -1,0 +1,34 @@
+<h1>Multiport proxy setup <span>Two apps, two local ports</span></h1>
+<p>A multiport proxy lets you choose a different outbound node for each app on the same computer. You could test a site from two regions at the same time while leaving your other apps on their usual connection.</p>
+<p><a href="../#download">Download PortShunt</a> · <a href="../#demo">Try the routing demo</a></p>
+<h2 id="compare">Choose an entry point</h2>
+<p>Use a fixed port if an app lets you enter its own HTTP or SOCKS5 proxy. Use the system proxy for apps that follow the operating system’s network settings. These modes can run together.</p>
+<table>
+  <thead><tr><th scope="col">Client</th><th scope="col">Example address</th><th scope="col">Route</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Profile A</th><td><code>127.0.0.1:20001</code></td><td>Hong Kong 01</td></tr>
+    <tr><th scope="row">Profile B</th><td><code>127.0.0.1:20002</code></td><td>Tokyo 02</td></tr>
+    <tr><th scope="row">System apps</th><td><code>127.0.0.1:7890</code></td><td>Chosen by mode, group and rules</td></tr>
+  </tbody>
+</table>
+<p>By default, PortShunt assigns fixed ports starting at <code>20001</code> and uses <code>7890</code> for the system proxy. The node’s remote server port belongs in the subscription. Enter the local port shown in PortShunt in your browser.</p>
+<h2 id="classic">Assign a fixed port to each node</h2>
+<ol>
+  <li>Open Subscriptions. Paste your own Clash subscription URL or import a local YAML file. Keep subscription URLs private because they can contain credentials.</li>
+  <li>In Port proxy → All nodes, expand a subscription. Select two nodes and click Add ports. You can also <a href="../clash-multiple-nodes/">combine nodes from different subscriptions</a>.</li>
+  <li>Under Selected nodes, note each node name and port number. Turn on Multi-port proxy in the sidebar. Leave sharing off for local use.</li>
+  <li>In profile A, choose SOCKS5, enter host <code>127.0.0.1</code> and the first port. In profile B, choose HTTP, enter the same host and the second port.</li>
+</ol>
+<p>Both protocols work on each port. Two apps can both use SOCKS5. If an app expects a single URL, enter a value such as <code>socks5://127.0.0.1:20001</code> or <code>http://127.0.0.1:20002</code>.</p>
+<h2 id="verify">Verify each route</h2>
+<p>Filter Live connections by the first port. Start a new request from profile A and check the local port, matched rule and outbound node. Repeat from profile B with the second port. Look under completed requests for short connections.</p>
+<p>Use the duplicate IP check under Selected nodes and verify from each app. Two nodes can share a public IP. A direct rule can also send traffic through your own connection. Compare addresses from the same IP family.</p>
+<p class="notice">Switching the system proxy group leaves fixed bindings in place. If you enable fallback for a particular port, its active node may change. Starting or stopping TUN can briefly interrupt connections.</p>
+<h2 id="linux">Choose your desktop package</h2>
+<p>Use the installer for <a href="../windows/">Windows x64 or ARM64</a>, the disk image for <a href="../macos/">Apple Silicon Macs</a> or the DEB for <a href="../linux/">Linux amd64 or arm64</a>. Verify both Linux builds and Windows ARM64 on your own device.</p>
+<h2 id="rust">Keep port numbers and back up settings</h2>
+<p>Rebind an existing port to another available node under Selected nodes to keep the address in your app. Export the mapping as TXT, CSV or PortShunt JSON. These files exclude upstream passwords.</p>
+<p>For a full configuration backup, save an encrypted <code>.psbackup</code> in Settings. Store the passphrase separately. Turn off all proxy modes, LAN sharing and TUN before restoring. Restoring replaces your current configuration, so review the bindings before enabling them again.</p>
+<h2 id="xhttp">Check XHTTP after an update</h2>
+<p>PortShunt 1.0 uses mihomo for VLESS XHTTP. If a saved node lacks transport details, its port stays reserved and refuses traffic. Refresh the subscription or import the original link. Verify the account and transport settings before rebinding the port.</p>
+<p class="next"><a href="../browser-ip/">Configure Edge and Firefox</a><a href="../port-proxy/">Test both proxy ports</a><a href="../preview/">View screenshots</a></p>

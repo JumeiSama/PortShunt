@@ -3,96 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>MultiPortProxy 和 PortShunt 功能对比 | 代理端口迁移指南</title>
-    <meta name="description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。迁移或升级时核对 XHTTP 节点、端口绑定和实际出口。" />
-    <link rel="canonical" href="https://portshunt.luxsylva.tech/multiportproxy/" />
-    <meta name="robots" content="max-image-preview:large" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="og:site_name" content="PortShunt" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="对比 MultiPortProxy 与 PortShunt，了解 Windows、macOS 和 Linux 安装包。迁移或升级时核对 XHTTP 节点、端口绑定和实际出口。" />
-    <meta property="og:image:alt" content="固定端口列表中的线路和浏览器环境备注" />
-    <meta property="og:title" content="MultiPortProxy 和 PortShunt 功能对比 | 代理端口迁移指南" />
-    <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
-    <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/fixed-ports.png?v=glass-116" />
+    <title>多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt</title>
+    <meta name="description" content="为两个浏览器分配固定的代理端口，在一台电脑同时使用多个节点。分清本地端口、上游节点和系统代理，检查出口、保留端口设置并备份配置。" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/multiportproxy/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/multiportproxy/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/multiportproxy/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/multiportproxy/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt" />
+    <meta property="og:description" content="为两个浏览器分配固定的代理端口，在一台电脑同时使用多个节点。分清本地端口、上游节点和系统代理，检查出口、保留端口设置并备份配置。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/multiportproxy/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "功能对比与配置迁移", "item": "https://portshunt.luxsylva.tech/multiportproxy/" }
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "多端口代理入门",
+            "item": "https://portshunt.luxsylva.tech/multiportproxy/"
+          }
         ]
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/multiportproxy/#page",
+        "url": "https://portshunt.luxsylva.tech/multiportproxy/",
+        "name": "多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt",
+        "headline": "多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt",
+        "description": "为两个浏览器分配固定的代理端口，在一台电脑同时使用多个节点。分清本地端口、上游节点和系统代理，检查出口、保留端口设置并备份配置。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <header>
       <nav class="wrap top" aria-label="主导航">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
         <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
-          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
-          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
         </button>
         <div class="links" id="links">
-          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
-          ><a href="../#faq">常见问题</a>
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
           <details class="popup manuals">
-            <summary>
-              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
-            </summary>
-            <div class="popover">
-              <a href="../browser-proxy/">浏览器代理设置</a>
-              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
-              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
-              <a href="../multiportproxy/" aria-current="page">从 MultiPortProxy 迁移</a>
-              <a href="../windows/">Windows 安装与端口设置</a>
-              <a href="../macos/">Mac 安装与端口设置</a>
-              <a href="../tun/">TUN 设置与网络恢复</a>
-              <a href="../providers/">外部集合与地理规则</a>
-            </div>
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/" aria-current="page">多端口代理入门</a>
+<a href="../clash-multiple-nodes/">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/">代理、TUN 与 VPN</a>
+<a href="../tun/">TUN 与网络恢复</a>
+<a href="../providers/">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
           </details>
-          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
-            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-          ></a>
-          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/multiportproxy/" hreflang="en" lang="en" aria-label="English">English</a></div>
         </div>
-        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <a class="language" href="../en/multiportproxy/" hreflang="en" lang="en" aria-label="English">EN</a>
         <details class="popup appearance">
           <summary class="square" aria-label="网站外观" title="网站外观">
-            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
-            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
           </summary>
-          <div class="popover" role="group" aria-label="选择外观">
-            <button data-mode="system">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="light">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="dark">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg>
-            </button>
-          </div>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
         </details>
         <a class="navget" href="../#download">下载</a>
       </nav>
@@ -100,175 +112,61 @@
     <main id="main">
       <div class="wrap reading">
         <div class="prose lead">
-          <div class="kicker"><a href="../">PortShunt</a> / 功能对比与配置迁移</div>
-          <h1>从 MultiPortProxy<span>迁移到 PortShunt</span></h1>
-          <p>
-            在 Windows、Mac 和 Linux 上都可以用 PortShunt 给每个节点分配独立端口。
-            迁移前先记下每个环境的节点和端口号。已有 PortShunt 配置的用户可直接查看<a href="#xhttp">1.0 升级说明</a>。
-          </p>
+          <div class="kicker"><a href="../">PortShunt</a> / 多端口代理入门</div>
+          <h1>多端口代理怎么用？ <span>在一台电脑上同时使用两个节点</span></h1>
+          <p>用浏览器 A 查看一个站点的香港版本，浏览器 B 查看东京版本，其他应用继续沿用原来的网络。PortShunt 可以同时监听多个本地代理端口，让每个应用按自己的设置选择线路。</p>
+          <p><a href="../#download">下载 PortShunt</a>　<a href="../#demo">在网页上试试换线</a></p>
         </div>
         <nav class="contents" aria-label="本页目录">
           <strong>本页目录</strong>
-          <a href="#compare">功能对比与选择建议</a>
-          <a href="#linux">Linux 安装与桌面支持</a>
-          <a href="#classic">从旧版重新导入订阅</a>
-          <a href="#rust">在本机保留已有配置</a>
-          <a href="#xhttp">升级到 1.0，检查 XHTTP</a>
-          <a href="#verify">保留端口并核对出口</a>
+          <a href="#compare">端口代理和系统代理怎么选？</a>
+          <a href="#classic">分配两个固定端口</a>
+          <a href="#verify">如何确认两个应用分别走哪条线路？</a>
+          <a href="#linux">不同系统的安装与设置</a>
+          <a href="#rust">怎样保留端口和订阅？</a>
+          <a href="#xhttp">更新后检查 XHTTP 节点</a>
         </nav>
         <article class="prose">
-          <h2 id="compare">MultiPortProxy 和 PortShunt 怎么选？</h2>
-          <p>
-            两款工具都能让多个节点同时在线，每个本地端口都接受 HTTP 和 SOCKS5 连接。如果你在 Windows 上已有可用的内核，
-            只需要给几个浏览器分配端口，可以继续使用 MultiPortProxy。以下差异有助于判断是否值得迁移。
-          </p>
-          <ul>
-            <li>
-              MultiPortProxy 提供 <strong>Windows</strong> 可执行文件。PortShunt 提供
-              <a href="../windows/">Windows x64 和 ARM64 安装程序</a>、<a href="../macos/">Apple Silicon Mac 磁盘映像</a>，
-              以及 Linux amd64 和 arm64 的 DEB 包。
-            </li>
-            <li>
-              MultiPortProxy 可复用 v2rayN 目录中的内核，也可以手动指定路径。
-              PortShunt 1.0 <strong>只内置 mihomo</strong>，VLESS XHTTP 也由它直接处理。
-            </li>
-            <li>
-              两个工具都能导入节点分享链接。PortShunt 还可以导入 <strong>Clash YAML 和订阅链接</strong>，
-              <a href="../clash-multiple-nodes/">从不同订阅中各选一个节点</a>，让它们同时工作。
-            </li>
-            <li>
-              在 PortShunt 里，可以给浏览器保留固定端口，让其他应用走<strong>系统代理</strong>或
-              <a href="../tun/">TUN 分流</a>。切换系统出口不影响固定端口。需要备用线路时，可逐个端口指定<a
-                href="../clash-multiple-nodes/#candidates">候选出口</a>。
-            </li>
-          </ul>
-          <p>
-            你可以查阅 <a href="https://github.com/shao-ye/MultiPortProxy/blob/b16e9411e7c2eeefae3556c3015396537c297817/README.md">MultiPortProxy 项目说明</a>和
-            <a href="https://github.com/JumeiSama/PortShunt#readme">PortShunt 使用说明</a>核对支持的协议和导入格式。
-          </p>
-          <p>
-            <a href="../#download">下载 PortShunt</a>　<a href="../#demo">试用网页分流演示</a>　<a
-              href="../en/#migration"
-              lang="en"
-              >English migration notes</a
-            >
-          </p>
-          <h2 id="linux">在 Linux 桌面安装 PortShunt</h2>
-          <p><strong>Linux amd64 和 arm64 版均需自行验证。</strong>维护者没有对应实机。请先确认桌面启动、端口转发以及退出后的网络恢复。</p>
+          <h2 id="compare">端口代理和系统代理怎么选？</h2>
+          <p>应用里能填代理主机和端口，就可以使用固定端口。这样不用每次都去切换系统代理。如果一组应用都应该遵循相同的分流规则，再为它们开启系统代理。两种入口可以同时工作。</p>
+          <table>
+            <thead><tr><th scope="col">用途</th><th scope="col">示例入口</th><th scope="col">怎样选出口</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">浏览器 A</th><td><code>127.0.0.1:20001</code></td><td>固定到香港 01</td></tr>
+              <tr><th scope="row">浏览器 B</th><td><code>127.0.0.1:20002</code></td><td>固定到东京 02</td></tr>
+              <tr><th scope="row">跟随系统的应用</th><td><code>127.0.0.1:7890</code></td><td>按系统代理的模式、规则和组选择</td></tr>
+            </tbody>
+          </table>
+          <p>这些是示例端口。系统代理默认使用 <code>7890</code>，固定端口默认从 <code>20001</code> 起分配。端口号只在本机标识入口，节点的服务器地址和远端端口由客户端管理。</p>
+          <h2 id="classic">分配两个固定端口</h2>
           <ol>
-            <li>
-              在使用 DEB 包的系统上运行 <code>dpkg --print-architecture</code>，按结果从<a href="../#download">下载区</a>选择
-              <code>linux_amd64.deb</code> 或 <code>linux_arm64.deb</code>。
-            </li>
-            <li>
-              在同一目录放好安装包和同名的 <code>.sha256</code> 文件。运行 <code>sha256sum -c</code>，在命令末尾加空格和校验文件名。
-              确认来源和摘要后，用系统软件安装器打开 DEB，由包管理器处理 WebKitGTK 等依赖。
-            </li>
-            <li>
-              从桌面启动应用，先用一个固定端口验证出口。系统代理和 PAC 写入当前用户的 GNOME 设置。
-              使用其他桌面时，请确认应用是否读取这些设置，也可以直接填写 HTTP 或 SOCKS5 端口。
-            </li>
+            <li>打开「订阅」，粘贴自己的 Clash 订阅链接或选择本地 YAML。订阅可能含有访问凭据，请勿公开分享。</li>
+            <li>进入「端口代理 → 全部节点」，展开节点列表。选中两条线路，点击「加入端口」。可以<a href="../clash-multiple-nodes/">从不同订阅挑选节点</a>。</li>
+            <li>切到「已选节点」，记下每行的节点和本地端口。打开侧栏的「多端口代理」。只需在本机访问时，保持局域网共享关闭。</li>
+            <li>浏览器 A 选择 SOCKS5，主机填 <code>127.0.0.1</code>，端口填第一行的号码。浏览器 B 选 HTTP，主机相同，端口换成第二行的号码。</li>
           </ol>
-          <p>
-            <a href="../tun/#enable">开启 TUN</a> 需要系统提供 <code>/dev/net/tun</code> 和可用的 PolicyKit 授权。
-            普通固定端口无需以管理员身份运行。
-          </p>
-          <h2 id="classic">从 MultiPortProxy 导入订阅</h2>
-          <p>
-            先保留旧配置。旧版的 <code>state.json</code> 和 PortShunt
-            的配置格式不同，请勿用旧文件覆盖新文件。订阅链接和备份可能含凭据，请只保存在自己控制的位置。
-          </p>
-          <ol>
-            <li>记录每个浏览器环境的协议、主机、端口、订阅和节点名。若同一订阅里有重名节点，再记下用于区分它们的备注。</li>
-            <li>
-              先备份原程序的订阅和配置。退出旧程序，确认它已经释放端口。
-            </li>
-            <li>
-              安装 PortShunt，在「订阅」中重新导入原来的订阅链接或 Clash
-              YAML。只有节点分享链接时，可在「端口代理」页面直接导入。
-            </li>
-            <li>进入「全部节点」，按记录选择线路，点击「加入端口」。先核对「已选节点」里的本地端口，再开启多端口代理。</li>
-          </ol>
-          <h2 id="rust">在本机保留已有配置</h2>
-          <p>在相同系统用户下升级 PortShunt 时，保留应用数据目录。先导出加密备份，退出正在运行的应用，再安装新版。</p>
-          <p>
-            打开后先核对订阅、端口和主题。若列表为空，先确认当前系统用户和备份位置，再决定是否重新导入。可以查阅<a
-              href="https://github.com/JumeiSama/PortShunt/blob/main/src/state.rs"
-              >配置目录的选择逻辑</a
-            >。
-          </p>
-          <h2 id="xhttp">从旧版 PortShunt 升级到 1.0</h2>
-          <ol>
-            <li>
-              升级前在「应用设置 → 加密备份与恢复」保存一份本地备份，另行妥善保存口令。跨设备恢复前先停止多端口代理、系统代理和 TUN。
-              恢复会替换当前配置，并以本次口令保存恢复前的加密快照。
-            </li>
-            <li>
-              新版移除了 Xray。应用启动或恢复备份时，会把可识别的旧 VLESS XHTTP 记录转换为 mihomo 原生配置，保留节点标识和原端口。
-              如果凭据或传输参数缺失，原端口会保留并拒绝转发。请刷新订阅或重新导入原链接，核对账号后手动重绑。
-            </li>
-            <li>
-              在「订阅 → 资源与检查」运行「检查配置」，然后单独验证每条线路。已有的规则和代理组整段覆写继续保留。
-              想接收服务商新增的内容时，可在编辑器里改用<a href="../providers/#edit">增量覆写</a>。
-            </li>
-          </ol>
-          <p>
-            备份可带走订阅、集合、端口和线路设置。<a href="../providers/#history">订阅版本历史</a>只保存在本机，恢复备份会清除原有版本历史。
-            更换电脑后，还要确认指定的出口网卡在新设备上可用。自定义 PAC 脚本需检查后重新启用。
-          </p>
-          <h2 id="verify">如何保留端口并核对实际出口？</h2>
-          <p>
-            假设浏览器 A 原来使用 <code>127.0.0.1:20001</code>，新版为同一节点分配了 <code>20003</code>。若 20001
-            空闲，可在「已选节点」点击端口号改回 20001。若已被占用，则保留 20003，并同步修改浏览器 A 的代理端口。
-          </p>
-          <figure>
-            <a class="shot" href="../assets/fixed-ports.png?v=pair-116">
-              <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v=pair-116" />
-                <img
-                  loading="lazy"
-                  src="../assets/fixed-ports.png?v=pair-116"
-                  alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
-                  width="1300"
-                  height="1000"
-                />
-              </picture> </a
-            ><noscript
-              ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v=pair-116"
-                ><img
-                  loading="lazy"
-                  src="../assets/fixed-ports-dark.png?v=pair-116"
-                  alt="在 PortShunt 已选节点列表中对照环境备注、节点和本地端口"
-                  width="1300"
-                  height="1000" /></a
-            ></noscript>
-            <figcaption>逐行核对环境与端口的对应关系。截图使用示例数据。</figcaption>
-          </figure>
-          <p>
-            开启多端口代理后，先在仪表盘逐个检查固定端口的出口，再从对应浏览器环境发起一次请求，在「实时连接」里核对入口和节点。不同节点可能共用一个公网
-            IP。
-          </p>
-          <p>
-            <a href="../browser-proxy/#address">浏览器填写示例</a>　<a href="../macos/">在 Mac 上安装</a>　<a
-              href="../clash-multiple-nodes/"
-              >组合多个订阅</a
-            >
-          </p>
+          <p>每个固定端口都能接收 HTTP 和 SOCKS5 请求。两个应用可以用相同协议。支持完整代理地址的应用可填写 <code>socks5://127.0.0.1:20001</code> 或 <code>http://127.0.0.1:20002</code>。主机与端口分栏时，主机只填 IP。</p>
+          <h2 id="verify">如何确认两个应用分别走哪条线路？</h2>
+          <p>在「实时连接」按入口端口筛选。先用浏览器 A 新开一个网页，确认入口为第一个端口，出口为它绑定的节点。再用浏览器 B 请求同一页面，换成第二个端口检查。如果记录很快消失，也可以查看已结束的请求。</p>
+          <p>要确认两个公网地址是否不同，在「已选节点」检查重复 IP，并在两个浏览器中分别核对。同一个运营商的不同节点可能共用出口。若请求命中「直连」规则，还可能看到本机的公网地址。</p>
+          <p class="notice">切换系统代理组后，固定端口的绑定仍然保留。如果为某个固定端口单独启用了候选出口，它可以按策略换线。启停 TUN 时，运行中的端口可能短暂重连。</p>
+          <h2 id="linux">不同系统的安装与设置</h2>
+          <p><a href="../windows/">Windows</a> 提供 x64、ARM64 安装程序。<a href="../macos/">macOS</a> 支持 Apple Silicon。<a href="../linux/">Linux</a> 提供 amd64、arm64 的 DEB 包。Windows ARM64 和两种 Linux 架构需要在自己的设备上验证。</p>
+          <h2 id="rust">怎样保留端口和订阅？</h2>
+          <p>更换线路时，在「已选节点」给现有端口重新绑定一个可用节点，应用可以沿用原来的端口号。只保存端口表可导出 TXT、CSV 或 PortShunt JSON，这类文件不包含上游凭据。</p>
+          <p>要完整保存配置，在「应用设置 → 加密备份与恢复」导出 <code>.psbackup</code>，把口令分开保管。恢复前先关闭多端口代理、系统代理、局域网代理和 TUN。恢复会替换当前配置，完成后逐项核对入口。</p>
+          <h2 id="xhttp">更新后检查 XHTTP 节点</h2>
+          <p>PortShunt 1.0 使用 mihomo 处理 VLESS XHTTP。如果旧记录没有足够的传输参数，端口会保留并拒绝转发。重新导入原始节点或刷新订阅，确认账号、地址与传输设置后再绑定原端口。先验证一个请求，再恢复其他应用。</p>
+          <p class="next"><a href="../browser-ip/">设置 Edge 和 Firefox</a><a href="../port-proxy/">检查 HTTP 和 SOCKS5 端口</a><a href="../preview/">查看软件界面</a></p>
         </article>
       </div>
     </main>
     <footer class="wrap">
-      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
-      <a href="../en/" hreflang="en">English</a>
-      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">配置迁移与升级</a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
-      <a href="https://github.com/JumeiSama/PortShunt/issues"
-        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
-        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
     </footer>
   </body>
 </html>

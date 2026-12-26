@@ -1,0 +1,244 @@
+<div class="wrap reading">
+  <div class="prose lead">
+    <div class="kicker"><a href="../">PortShunt</a> / Clash 外部集合</div>
+    <h1>导入 Clash 外部集合 <span>按地理规则分流</span></h1>
+    <p>
+      有些订阅打开后只有几个链接，没有节点列表。节点可能保存在
+      <code>proxy-providers</code> 指向的文件里，域名和 IP 网段则由 <code>rule-providers</code> 提供。PortShunt
+      可以读取这些集合，也可以把其中的单个节点加入固定端口。
+    </p>
+  </div>
+  <nav class="contents" aria-label="本页目录">
+    <strong>本页目录</strong>
+    <a href="#route">如何选择订阅下载路线？</a>
+    <a href="#rebind">刷新后为什么提示待重绑？</a>
+    <a href="#edit">编辑订阅规则和代理组</a>
+    <a href="#effective">网络覆写和生效配置</a>
+    <a href="#history">检查变更和回滚版本</a>
+    <a href="#export">订阅更新失败时编辑与导出</a>
+    <a href="#import">先导入，再检查配置</a>
+    <a href="#yaml">看懂一份带集合的 YAML</a>
+    <a href="#geo">什么时候需要下载地理库？</a>
+    <a href="#rules">规则没生效时，先检查这三处</a>
+  </nav>
+  <article class="prose">
+    <h2 id="route">如何选择订阅下载路线？</h2>
+    <p>
+      添加订阅时可在链接旁选择「下载路线」。每条订阅单独保存，手动和定时刷新沿用同一选择。已有订阅可进入「编辑 →
+      基本信息」修改，保留原链接时不用重新下载。
+    </p>
+    <ul>
+      <li>
+        <strong>直连</strong
+        >适合首次安装、尚未配置代理，或订阅服务商只允许直连的情况。新添加的链接默认直连。应用会忽略系统及环境代理，TUN 和
+        VPN 仍可能接管流量。
+      </li>
+      <li>
+        <strong>仅用代理</strong>使用当前系统或环境变量中匹配的 HTTP(S)
+        代理。没有匹配的代理、命中代理例外或连接失败时，下载会停止，不会改为直连。
+      </li>
+      <li>
+        <strong>跟随系统</strong>按系统和环境配置下载。未配置代理或命中代理例外时会直连。旧版订阅升级后默认保留这种行为。
+      </li>
+    </ul>
+    <p>
+      此选项只影响订阅主链接。外部集合仍需可直连或有可用缓存，地理库独立下载。更改下载路线不会切换系统代理、改变节点出口或重新分配固定端口。
+    </p>
+    <h2 id="rebind">刷新后为什么提示待重绑？</h2>
+    <p>
+      订阅顺序和重名节点的自动编号可能变化。PortShunt
+      会核对账号、协议和传输配置。原节点被删除或新旧记录无法唯一对应时，固定端口会拒绝请求，备注和标签仍保留。请在「多端口代理」确认目标，避免把浏览器环境交给另一个账号。
+    </p>
+    <p>
+      PortShunt 1.0 使用 mihomo 原生处理 VLESS XHTTP。遇到「需重新导入」时，请先核对<a
+        href="../multiportproxy/#xhttp">XHTTP 升级说明</a>。缺失的账号参数需要通过原始订阅或分享链接重新取得。
+    </p>
+    <h2 id="edit">编辑订阅规则和代理组</h2>
+    <p>
+      在「订阅」找到目标订阅，点击「编辑」。<a href="../assets/subscription-info.png?v={{asset_version}}">基本信息</a
+      ><noscript><a class="night-link" href="../assets/subscription-info-dark.png?v={{asset_version}}">基本信息</a></noscript
+      >只显示链接的主机名。需要替换时选择「更换链接」，检查变更后再应用。
+    </p>
+    <ol>
+      <li>
+        打开<a href="../assets/subscription-rules.png?v={{asset_version}}">订阅规则</a
+        ><noscript><a class="night-link" href="../assets/subscription-rules-dark.png?v={{asset_version}}">订阅规则</a></noscript
+        >，选中现有条目或点「新建」。例如，选择「域名后缀」，填写
+        <code>example.org</code>，再选择代理策略。前置规则优先匹配，后置规则在订阅规则之后、兜底规则
+        <code>MATCH</code> 之前匹配。可拖动排序，也可用行尾菜单上下移动。
+      </li>
+      <li>
+        打开<a href="../assets/subscription-groups.png?v={{asset_version}}">代理组</a
+        ><noscript><a class="night-link" href="../assets/subscription-groups-dark.png?v={{asset_version}}">代理组</a></noscript
+        >，填写组名，选择手动选择、自动测速、故障转移或负载均衡。点「选择成员」加入节点、其他代理组或代理集合。删除或改名之前，先调整仍指向该组的规则和成员。
+      </li>
+      <li>
+        保存前在当前页选择「增量覆写」或「整段覆写」。规则与代理组可分别选用不同模式。需要直接编辑规则原文或代理组 YAML 时，点「高级」。
+      </li>
+    </ol>
+    <p>
+      <strong>增量覆写</strong>只记录本地增删、修改和排序。例如，你把 <code>example.org</code> 的策略改为「工作线路」，
+      并给该组加入一个备用节点。刷新时仍能接收服务商新增的规则、组成员和未修改的组参数。
+      若服务商删除或改名了你使用的节点、组或规则，请在变更预览中核对结果。
+    </p>
+    <p>
+      <strong>整段覆写</strong>让当前页的完整列表持续生效，上游新增的同类条目不会自动合并。旧版已保存的整段覆写保持原样。
+      要取消本页的本地修改，点「恢复订阅原值」，核对后保存。
+    </p>
+    <h2 id="effective">怎样按订阅调整 DNS 和 TUN？</h2>
+    <p>
+      在「订阅 → 编辑 → 管理 → 网络覆写」取消某一项的「跟随应用」，再单独调整。
+      例如，只为这份订阅关闭 Fake-IP，其余 DNS 服务器、分流和<a href="../tun/#advanced">高级 TUN 参数</a>仍跟随应用。
+      将某项留空与勾选「跟随应用」含义不同。若要重新继承全局设置，请勾选该项或点击「全部跟随应用」并保存。
+    </p>
+    <p>
+      在「管理 → 生效配置」查看已保存的结果。也可从「系统代理 → 生效配置」核对当前来源，包括手动节点和跨订阅自定义配置。
+      预览里的模式切换只影响查看内容。YAML 隐藏凭据与节点地址，临时端口显示为 <code>0</code>。
+      用「名称对照」查找内部标识，在「TUN」页查看网卡助手单独使用的参数。
+    </p>
+    <h2 id="history">手动刷新前检查变更，必要时回滚</h2>
+    <ol>
+      <li>
+        手动刷新订阅、更新集合、更换链接或修改主文件时，先核对节点增删、规则与代理组变动和受影响的端口。
+        如果<a href="../clash-multiple-nodes/#chain">代理链</a>、候选或手选出口会失效，可取消并先调整线路。
+        确认时使用刚刚预览的内容。预览 5 分钟后过期，期间若端口或线路已变化，请重新预览。
+      </li>
+      <li>
+        定时刷新不会弹出确认框。内容有变化时，应用会先把旧版本加密保存在本机。每条订阅最多保留 8 份，合计最多 64 MiB。
+        仅检查时间或配额变化时，不会占用一个新版本。
+      </li>
+      <li>
+        打开「订阅 → 编辑 → 管理 → 版本历史」，按时间和修改原因找到所需版本，点「回滚」。核对差异后点「确认回滚」。
+        回滚会保留当前订阅地址和端口备注，并按现有账号重新核对绑定，不会自动恢复已经失效的端口或手选出口。
+      </li>
+    </ol>
+    <p>
+      回滚后，远程内容的自动更新会暂停，手动刷新后恢复。版本历史不包含在加密备份中。
+      本机历史文件或密钥损坏时，先检查其他版本是否仍可用。「清空历史」会删除这条订阅的所有历史版本，当前配置保持不变。
+    </p>
+    <h2 id="export">订阅更新失败，还能编辑和导出吗？</h2>
+    <p>
+      从「订阅 → 编辑」查看最近保存的文件、规则和代理组。进入<a href="../assets/subscription-file.png?v={{asset_version}}"
+        >配置文件</a
+      ><noscript><a class="night-link" href="../assets/subscription-file-dark.png?v={{asset_version}}">配置文件</a></noscript
+      >，点击「导出文件」保存主文件。修改并保存远程订阅的主文件后，定时刷新主文件会暂停，手动刷新时可确认覆盖并恢复。
+      引用本地集合时，可勾选「包含本地集合附件」导出明文 <code>.pssub</code>，导入时只选这一个文件。要同时保留单独保存的覆写和远程集合缓存，请使用「应用设置 → 加密备份与恢复」。
+      旧版缺少原文时会从已有数据重建，注释和部分选项可能缺失。导出文件可能含凭据，请勿公开分享。
+    </p>
+    <p>
+      若提示身份验证失败，先核对链接、服务期限和供应商要求的下载路线。收到网页时检查登录和跳转。更新失败不会用错误页覆盖本地副本。
+    </p>
+    <h2 id="import">先导入，再检查配置</h2>
+    <p>
+      拿到二维码图片时，可将图片粘贴到「订阅 → 添加订阅」的订阅链接框。
+      核对识别出的来源，点击「填入表单」后再选择下载路线并手动导入。向其他设备展示订阅二维码时请注意，图片含完整链接和访问凭据。
+    </p>
+    <ol>
+      <li>
+        打开「订阅」。使用远程订阅时粘贴链接。使用本地 YAML 时，点击「导入本地配置及附件」图标，把
+        <code>type: file</code> 引用的文件一起选入，附件名要与配置一致。
+      </li>
+      <li>
+        在「订阅 → 资源与检查」选择来源，检查各集合的更新时间和状态。打开「检查配置」可让内置 mihomo
+        检查生成的规则模式配置，无需占用固定端口。
+      </li>
+      <li>
+        进入「系统代理」，选中同一订阅和「规则」模式。展开代理组选择出口，开启系统代理或单独开启
+        TUN，再到「实时连接」查看请求命中的规则和线路。
+      </li>
+    </ol>
+    <p>
+      导入、刷新和更换订阅链接时，界面会显示已等待的时间。外部集合较多时可能需要更久，遇到超时可检查网络后重试。删除订阅前请核对确认框中的节点与端口数量。系统代理或
+      TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。
+    </p>
+    <figure>
+      <a class="shot" href="../assets/resources.png?v={{asset_version}}">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="../assets/resources-dark.png?v={{asset_version}}" />
+          <img
+            loading="lazy"
+            src="../assets/resources.png?v={{asset_version}}"
+            alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
+            width="1300"
+            height="1000"
+          />
+        </picture> </a
+      ><noscript
+        ><a class="night-link shot" href="../assets/resources-dark.png?v={{asset_version}}"
+          ><img
+            loading="lazy"
+            src="../assets/resources-dark.png?v={{asset_version}}"
+            alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
+            width="1300"
+            height="1000" /></a
+      ></noscript>
+      <figcaption>资源与检查 · 示例数据</figcaption>
+    </figure>
+    <h2 id="yaml">看懂一份带集合的 YAML</h2>
+    <p>
+      这份示例把远程节点加入「工作线路」组。办公域名通过该组连接，匹配中国域名或 IP
+      的请求直接连接，其他请求由工作线路处理。使用前请把两处示例网址换成自己的资源地址。
+    </p>
+    <pre><code>proxy-providers:
+  office:
+    type: http
+    url: https://example.org/nodes.yaml
+    interval: 3600
+proxy-groups:
+  - name: 工作线路
+    type: select
+    use: [office]
+rule-providers:
+  office-domains:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://example.org/domains.yaml
+    interval: 86400
+rules:
+  - RULE-SET,office-domains,工作线路
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,工作线路</code></pre>
+    <p>
+      上面的 <code>domains.yaml</code> 需要包含 <code>payload</code> 列表，例如
+      <code>payload: ['+.example.org']</code>。纯文本列表请选择 <code>text</code>。二进制 MRS 支持 <code>domain</code> 和
+      <code>ipcidr</code>，组合规则请使用 <code>classical</code> 的 YAML 或文本格式。
+    </p>
+    <h2 id="geo">什么时候需要下载地理库？</h2>
+    <p>
+      <strong>GEOSITE</strong> 匹配域名分类，<strong>GEOIP</strong> 匹配 IP 所属国家或地区，<strong>IP-ASN</strong>
+      匹配网络的自治系统编号。应用在首次用到对应规则时下载并校验数据库。已有缓存时可以离线加载。需要定期更新可在「应用设置」开启「每日更新地理库」。
+    </p>
+    <p>
+      如果订阅卡片提示缺少地理库，可以先用固定端口，或将系统代理切到全局模式。节点和规则均已保留。请在网络恢复后进入「订阅
+      → 资源与检查」，下载卡片列出的数据库，再点击「检查配置」。无需重新添加订阅。
+    </p>
+    <p>
+      地理库下载会使用已配置的系统代理，并在主下载源失败时尝试同一项目的 GitHub Release。每个文件都需通过 SHA-256
+      校验。订阅中的外部规则集和代理集仍需能直接访问或有可用缓存。
+    </p>
+    <h2 id="rules">规则没生效时，先检查这三处</h2>
+    <ol>
+      <li>
+        <strong>入口。</strong> 系统代理与 TUN 选用「规则」模式时按规则分流。固定端口使用各自的主节点、前置和候选策略。
+      </li>
+      <li>
+        <strong>顺序。</strong>
+        系统自定义规则优先，其次是「规则 → 系统代理 / TUN」中单独保存的订阅规则覆写，最后是编辑器处理后的订阅规则。
+        选用<a href="../clash-multiple-nodes/#groups">跨订阅自定义配置</a>时，系统自定义规则之后只匹配该配置的独立规则。
+        第一条匹配的规则决定出口，<code>MATCH</code> 通常放在最后。
+      </li>
+      <li>
+        <strong>资源。</strong> 显示「更新失败 ·
+        使用缓存」表示当前仍在使用上次可用版本。单独更新该集合，核对地址、格式和附件后，再运行配置检查。检查通过后还需测试节点连通性。
+      </li>
+    </ol>
+    <p>
+      <a href="../browser-proxy/">了解固定端口设置</a>　<a href="../clash-multiple-nodes/">跨订阅选择节点</a>　<a
+        href="../tun/"
+        >TUN 与网络恢复</a
+      >　<a href="{{repo}}/blob/main/COMPATIBILITY.md">查看完整功能与限制</a>
+    </p>
+  </article>
+</div>

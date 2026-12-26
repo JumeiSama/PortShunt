@@ -1,0 +1,31 @@
+<h1>Use different proxy settings in Edge and Firefox</h1>
+<p>On Windows you can run Edge through one HTTP proxy and Firefox through another SOCKS5 proxy. Use two local PortShunt ports and check both routes without changing the system proxy.</p>
+<h2 id="ports">Check the nodes first</h2>
+<ol>
+  <li><a href="../windows/#ports">Assign two ports</a> and enable Multi-port proxy. Leave LAN access off for this local example.</li>
+  <li>Check for duplicate exit IPs under Selected nodes. Compare IPv4 with IPv4, then IPv6 with IPv6. For fixed exits, leave automatic node switching off.</li>
+  <li>Write down the actual port numbers. The example uses HTTP on <code>20001</code> and SOCKS5 on <code>20002</code>.</li>
+</ol>
+<h2 id="edge">Start Edge with an HTTP proxy</h2>
+<p>Follow your organization’s policy on managed devices. On a personal device, duplicate the Edge shortcut so you can revert to the original one. See <a href="https://learn.microsoft.com/en-us/deployedge/edge-learnmore-cmdline-options-proxy-settings">Microsoft’s proxy options</a>.</p>
+<ol>
+  <li>Right-click the copy and open Properties → Shortcut → Target.</li>
+  <li>Keep the existing executable path and quotes. After the closing quote, add a space and <code>--proxy-server="http://127.0.0.1:20001"</code>. Save the change.</li>
+  <li>Save your work, quit Edge completely and start it from the new shortcut. A background process may keep the previous settings. An extra window alone does not create an independent proxy configuration.</li>
+</ol>
+<h2 id="firefox">Configure Firefox for SOCKS5</h2>
+<ol>
+  <li>In Firefox Settings, search for “proxy” and open Network Settings. Record the current selection. See <a href="https://support.mozilla.org/en-US/kb/connection-settings-firefox">Mozilla’s connection settings</a>.</li>
+  <li>Choose Manual proxy configuration. Enter <code>127.0.0.1</code> under SOCKS Host and <code>20002</code> as the port. Choose SOCKS v5.</li>
+  <li>Leave the HTTP and HTTPS proxy fields blank for this SOCKS-only example. Save and open a new page.</li>
+</ol>
+<h2 id="verify">Verify both exits</h2>
+<p>Open the same trusted IP lookup page in both browsers. In PortShunt, filter Live connections by each port. The destination IP is the server’s address. The lookup page reports the address it saw from your request.</p>
+<ul>
+  <li>If both requests entered the same port, check Edge’s shortcut, Firefox’s proxy settings and any proxy extensions.</li>
+  <li>If different ports share an exit IP, check Port health and the actual node in the connection details. Two nodes may share an upstream IP, or both may be using the same fallback.</li>
+  <li>If a request is missing, open a new connection. Short requests can escape sampling. Check the change in traffic for the port as well.</li>
+</ul>
+<h2 id="restore">Restore the browser settings</h2>
+<p>Restore Firefox’s original connection settings. Quit Edge and reopen it from the original shortcut. Confirm both browsers work before stopping the unused ports.</p>
+<p class="next"><a href="../browser-proxy/">Browser profiles</a><a href="../clash-multiple-nodes/#candidates">Fallback nodes</a><a href="../port-proxy/">Test a proxy port</a></p>

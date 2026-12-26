@@ -18,4 +18,12 @@
   <symbol id="zoom" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5v-.5A1.5 1.5 0 0 0 13.5 3h-9A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H5"/></symbol>
   <symbol id="route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H17a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h9.5"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path d="M9 21.5V19a3 3 0 0 1 .8-2.3C6.2 16.3 3 15 3 10a6.2 6.2 0 0 1 1.6-4.3A6 6 0 0 1 4.7 2S6 1.8 9 3.68A12 12 0 0 1 15 3.68C18 1.8 19.3 2 19.3 2a6 6 0 0 1 .1 3.7A6.2 6.2 0 0 1 21 10c0 5-3.2 6.3-6.8 6.7A3 3 0 0 1 15 19v2.5M9 20c-4 1.3-4.5-1.7-5.5-2.7l-1.2-.7"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 3.5 2 4v15c3-.5 7 0 10 2 3-2 7-2.5 10-2V4c-3-.5-7 0-10 2Zm0 0v15"/></symbol>
+  <symbol id="windows" viewBox="0 0 24 24"><path d="M2 3h9v9H2zm11 0h9v9h-9zM2 14h9v8H2zm11 0h9v8h-9z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16.9 1c.1 1.6-.6 3-1.5 4-1 1-2.2 1.6-3.7 1.5 0-1.5.6-2.8 1.6-3.8C14.3 1.7 15.6 1.1 16.9 1ZM20.8 8.4c-2.7 1.7-3.2 6 .4 7.9-.5 1.4-1.1 2.6-2.2 4.1-1.2 1.6-2 2.5-3.5 2.5-1.4 0-2.2-1-4-1-1.7 0-2.5 1-4 1-1 0-2.1-1-3.3-2.6C.6 15.5.9 9.5 4.8 7.1c2.9-1.7 5.2.1 6.7.1 1.7 0 3.4-1.6 5.9-1a5.8 5.8 0 0 1 3.4 2.2Z"/></symbol>
+  <symbol id="linux" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 1C7 1 7.2 5.9 7.1 8c0 2-3.1 4.6-3.1 8.2l-2 3.2q-1.2 1.8 1.2 2.2l4.9 1.1q1.5.1 2-1.1h3.8q.5 1.2 2 1.1l4.9-1.1q2.4-.4 1.2-2.2l-2-3.2C20 12.6 17 10 17 8c0-2.1 0-7-5-7Zm-1.9 4q-1.6 0-1.1 2.5l1.6-.8Q11.4 5 10.1 5Zm3.8 0q-1.3 0-.5 1.7l1.6.8Q15.5 5 13.9 5ZM9 8.5l3 1.6 3-1.6-3-1.3Zm-1 4L6 16l4 4h4l4-4-2-3.5-1.4-2-2.6 1.3-2.6-1.3Z"/></symbol>
+  <symbol id="nodes" viewBox="0 0 32 32"><path d="M8 16h6q3 0 3-3v-3q0-3 3-3h4M14 16q3 0 3 3v3q0 3 3 3h4"/><rect x="1.5" y="12.5" width="7" height="7" rx="2"/><rect x="23" y="3.5" width="7" height="7" rx="2"/><rect x="23" y="21.5" width="7" height="7" rx="2"/></symbol>
+  <symbol id="layers" viewBox="0 0 32 32"><path d="m3 10 13-7 13 7-13 7zM3 16l13 7 13-7M3 22l13 7 13-7"/></symbol>
+  <symbol id="directions" viewBox="0 0 32 32"><path d="m11 7-5 5 5 5M6 12h14q6 0 6 6v8M21 25l5-5 5 5" transform="translate(-2)"/><path d="M6 26v-2a4 4 0 0 1 4-4h3m11-13V4m0 3 3-3m-3 3-3-3"/></symbol>
 </svg>

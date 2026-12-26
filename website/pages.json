@@ -1,0 +1,67 @@
+{
+  "home": {
+    "modified": "2026-12-26",
+    "zh": ["首页", "PortShunt 多端口代理 | Clash 多节点分流与客户端下载", "PortShunt 是 Windows、macOS 和 Linux 上的开源多端口代理工具。导入 Clash 订阅，为每个浏览器或应用分配独立的 HTTP 或 SOCKS5 端口。查看分流演示、下载和配置教程。"],
+    "en": ["Home", "PortShunt | Multiport Proxy for Clash on Windows, macOS and Linux", "Run multiple Clash nodes at once with PortShunt, an open-source multiport proxy manager. Assign a local HTTP or SOCKS5 port to each browser or app. Download and set up your first two routes."]
+  },
+  "multiportproxy": {
+    "modified": "2026-12-26",
+    "zh": ["多端口代理入门", "多端口代理怎么用？HTTP 和 SOCKS5 端口代理配置 | PortShunt", "为两个浏览器分配固定的代理端口，在一台电脑同时使用多个节点。分清本地端口、上游节点和系统代理，检查出口、保留端口设置并备份配置。"],
+    "en": ["Multiport proxy setup", "Multiport proxy setup with HTTP and SOCKS5 ports | PortShunt", "Set up independent proxy ports on one computer. Connect two apps to different Clash nodes, check both exit IPs and keep your local port assignments across updates."]
+  },
+  "clash-multiple-nodes": {
+    "modified": "2026-12-26",
+    "zh": ["Clash 多节点分流", "Clash 多节点同时使用 | 用 PortShunt 跨订阅分配代理端口", "从多份 Clash 或 V2Ray 订阅选择节点，分配独立 HTTP 和 SOCKS5 端口。用自定义代理组、代理链和候选出口分流，预览订阅更新对端口的影响。"],
+    "en": ["Multiple Clash nodes", "How to use multiple Clash nodes at the same time | PortShunt", "Use a different Clash node for each app, even across subscriptions. Compare fixed ports, proxy groups, chains and fallback nodes, then verify the active route."]
+  },
+  "browser-proxy": {
+    "modified": "2026-12-26",
+    "zh": ["浏览器独立端口", "指纹浏览器多端口代理设置 | HTTP、SOCKS5 主机和端口怎么填", "在 PortShunt 给每个浏览器环境绑定独立端口，配置 HTTP 或 SOCKS5 代理。学习换节点时保留端口、设置配额、局域网共享和连接排错。"],
+    "en": ["Browser profile proxies", "One proxy port per browser profile | PortShunt setup guide", "Fill in the HTTP or SOCKS5 settings for a browser profile. Keep a local port when changing nodes, apply templates, set quotas and connect another LAN device."]
+  },
+  "browser-ip": {
+    "modified": "2026-12-26",
+    "zh": ["Edge 与 Firefox", "让 Edge 和 Firefox 使用不同的代理 IP | PortShunt", "在 Windows 上为 Edge 设置 HTTP 代理，为 Firefox 单独设置 SOCKS5。用 PortShunt 的端口健康和连接详情核对本地端口、实际出口和 IP 变化。"],
+    "en": ["Edge and Firefox", "Use different proxies in Edge and Firefox on Windows | PortShunt", "Launch Edge with a local HTTP proxy and give Firefox its own SOCKS5 port. Verify both connections and learn how to restore your original settings."]
+  },
+  "proxy-vs-vpn": {
+    "modified": "2026-12-26",
+    "zh": ["代理、TUN 与 VPN", "代理和 VPN 有什么区别？端口代理、系统代理与 TUN | PortShunt", "按应用范围、路由和加密边界比较 HTTP、SOCKS5 端口代理、系统代理、TUN 和 VPN。判断浏览器、桌面软件和企业内网应该使用哪种方式。"],
+    "en": ["Proxy vs VPN", "Proxy vs VPN | When to use a local port, system proxy or TUN", "Compare HTTP and SOCKS5 proxy ports, OS proxy settings, TUN routing and VPN tunnels. Understand which apps are affected and where traffic is protected."]
+  },
+  "tun": {
+    "modified": "2026-12-26",
+    "zh": ["TUN 与网络恢复", "TUN 模式怎么开？系统代理、规则分流与网络恢复 | PortShunt", "在 Windows、macOS 和 Linux 上配置 PortShunt TUN 虚拟网卡，按应用需求设置系统代理、DNS 与 PAC，检查出口并处理切换网络后的连接故障。"],
+    "en": ["TUN and recovery", "TUN mode, system proxy and network recovery | PortShunt", "Enable TUN on Windows, macOS or Linux, verify the routes and restore networking after sleep. Learn when to use PAC and how to repair the macOS network service."]
+  },
+  "providers": {
+    "modified": "2026-12-26",
+    "zh": ["Clash 订阅与规则", "Clash 订阅与分流规则 | 外部集合、GEOIP 和 GEOSITE 配置", "用 PortShunt 导入 Clash YAML、proxy-providers 和 rule-providers。查看真实生效的规则、处理地理库缺失，刷新前预览差异和回滚订阅。"],
+    "en": ["Clash YAML and rules", "Clash YAML, proxy providers and rule sets | PortShunt", "Import Clash profiles with proxy-providers and rule-providers in PortShunt. Inspect overrides, validate GEOIP and GEOSITE rules and recover after a refresh."]
+  },
+  "port-proxy": {
+    "modified": "2026-12-26",
+    "zh": ["端口代理排障", "端口代理连不上怎么办？HTTP 与 SOCKS5 测试 | PortShunt", "从本机监听到上游节点，用 curl 检查 HTTP 和 SOCKS5 代理请求。处理端口占用、连接被拒绝、超时、两个出口 IP 相同，以及应用绕过代理的问题。"],
+    "en": ["Port troubleshooting", "How to test an HTTP or SOCKS5 proxy port with curl | PortShunt", "Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP."]
+  },
+  "windows": {
+    "modified": "2026-12-26",
+    "zh": ["Windows 安装", "Windows 多端口代理下载与配置 | PortShunt x64 和 ARM64", "选择 Windows 安装包并核对 SHA-256，导入 Clash 订阅，配置两个本地代理端口。检查端口占用、出站连接、系统代理和托盘状态。"],
+    "en": ["Windows installation", "Windows multiport proxy download and setup | PortShunt", "Choose the x64 or ARM64 installer, verify the file in PowerShell, set up two local proxy ports and check whether the app is still running in the tray."]
+  },
+  "macos": {
+    "modified": "2026-12-26",
+    "zh": ["macOS 安装", "Mac 多端口代理下载与设置 | PortShunt for Apple Silicon", "在 Apple Silicon Mac 上安装 PortShunt，导入 Clash 订阅并给两个应用分配 HTTP 或 SOCKS5 端口。了解 macOS 网络服务授权、网卡选择与连接恢复。"],
+    "en": ["macOS installation", "Multiport proxy for macOS on Apple Silicon | PortShunt download", "Verify the macOS disk image, install PortShunt on an Apple Silicon Mac, connect two apps and learn when the optional network service needs authorization."]
+  },
+  "linux": {
+    "modified": "2026-12-26",
+    "zh": ["Linux 安装", "Linux 桌面多端口代理 | PortShunt DEB 安装与端口验证", "在 Debian 系桌面选择 amd64 或 arm64 安装包，核对 SHA-256 和 WebKitGTK 依赖，检查本地端口、GNOME 系统代理和 TUN 权限。"],
+    "en": ["Linux installation", "Multiport proxy on Linux | Install and test PortShunt DEB packages", "Choose a Debian package for amd64 or arm64, verify the checksum and test a fixed proxy port. Check WebKitGTK, GNOME proxy settings and TUN requirements."]
+  },
+  "preview": {
+    "modified": "2026-12-26",
+    "zh": ["界面预览", "PortShunt 界面预览 | 多端口代理、订阅与连接诊断", "查看 PortShunt 的明暗界面示例，了解如何按订阅选择节点、检查固定端口健康、查看代理链和实时连接详情。"],
+    "en": ["Screenshots", "PortShunt screenshots | Proxy ports, subscriptions and diagnostics", "Explore the English interface in light and dark mode. See port assignments, node selection, traffic, proxy chains and connection diagnostics with sample data."]
+  }
+}

@@ -3,99 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Clash 外部集合与 GEOIP、GEOSITE 分流配置指南 | PortShunt</title>
-    <meta
-      name="description"
-      content="在 PortShunt 导入 Clash YAML 的 proxy-providers 和 rule-providers，按 RULE-SET、GEOIP、GEOSITE 和 IP-ASN 分流。学习增量覆写、查看生效配置与回滚版本。"
-    />
-    <link rel="canonical" href="https://portshunt.luxsylva.tech/providers/" />
-    <meta name="robots" content="max-image-preview:large" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="og:site_name" content="PortShunt" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="在 PortShunt 导入 Clash YAML 的 proxy-providers 和 rule-providers，按 RULE-SET、GEOIP、GEOSITE 和 IP-ASN 分流。学习增量覆写、查看生效配置与回滚版本。" />
-    <meta property="og:image:alt" content="PortShunt 资源与检查页面中的外部集合" />
-    <meta property="og:title" content="PortShunt · 外部集合与地理规则指南" />
-    <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
-    <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/resources.png?v=glass-116" />
+    <title>Clash 订阅与分流规则 | 外部集合、GEOIP 和 GEOSITE 配置</title>
+    <meta name="description" content="用 PortShunt 导入 Clash YAML、proxy-providers 和 rule-providers。查看真实生效的规则、处理地理库缺失，刷新前预览差异和回滚订阅。" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/providers/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/providers/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/providers/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/providers/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="Clash 订阅与分流规则 | 外部集合、GEOIP 和 GEOSITE 配置" />
+    <meta property="og:description" content="用 PortShunt 导入 Clash YAML、proxy-providers 和 rule-providers。查看真实生效的规则、处理地理库缺失，刷新前预览差异和回滚订阅。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/providers/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "Clash 外部集合", "item": "https://portshunt.luxsylva.tech/providers/" }
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Clash 订阅与规则",
+            "item": "https://portshunt.luxsylva.tech/providers/"
+          }
         ]
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/providers/#page",
+        "url": "https://portshunt.luxsylva.tech/providers/",
+        "name": "Clash 订阅与分流规则 | 外部集合、GEOIP 和 GEOSITE 配置",
+        "headline": "Clash 订阅与分流规则 | 外部集合、GEOIP 和 GEOSITE 配置",
+        "description": "用 PortShunt 导入 Clash YAML、proxy-providers 和 rule-providers。查看真实生效的规则、处理地理库缺失，刷新前预览差异和回滚订阅。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <header>
       <nav class="wrap top" aria-label="主导航">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
         <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
-          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
-          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
         </button>
         <div class="links" id="links">
-          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
-          ><a href="../#faq">常见问题</a>
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
           <details class="popup manuals">
-            <summary>
-              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
-            </summary>
-            <div class="popover">
-              <a href="../browser-proxy/">浏览器代理设置</a>
-              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
-              <a href="../clash-multiple-nodes/">同时使用多个 Clash 节点</a>
-              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
-              <a href="../windows/">Windows 安装与端口设置</a>
-              <a href="../macos/">Mac 安装与端口设置</a>
-              <a href="../tun/">TUN 设置与网络恢复</a>
-              <a href="../providers/" aria-current="page">外部集合与地理规则</a>
-            </div>
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">多端口代理入门</a>
+<a href="../clash-multiple-nodes/">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/">代理、TUN 与 VPN</a>
+<a href="../tun/">TUN 与网络恢复</a>
+<a href="../providers/" aria-current="page">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
           </details>
-          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
-            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-          ></a>
-          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/providers/" hreflang="en" lang="en" aria-label="English">English</a></div>
         </div>
-        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <a class="language" href="../en/providers/" hreflang="en" lang="en" aria-label="English">EN</a>
         <details class="popup appearance">
           <summary class="square" aria-label="网站外观" title="网站外观">
-            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
-            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
           </summary>
-          <div class="popover" role="group" aria-label="选择外观">
-            <button data-mode="system">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="light">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="dark">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg>
-            </button>
-          </div>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
         </details>
         <a class="navget" href="../#download">下载</a>
       </nav>
@@ -104,7 +113,7 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / Clash 外部集合</div>
-          <h1>导入 Clash 外部集合<span>按地理规则分流</span></h1>
+          <h1>导入 Clash 外部集合 <span>按地理规则分流</span></h1>
           <p>
             有些订阅打开后只有几个链接，没有节点列表。节点可能保存在
             <code>proxy-providers</code> 指向的文件里，域名和 IP 网段则由 <code>rule-providers</code> 提供。PortShunt
@@ -154,25 +163,25 @@
           </p>
           <p>
             PortShunt 1.0 使用 mihomo 原生处理 VLESS XHTTP。遇到「需重新导入」时，请先核对<a
-              href="../multiportproxy/#xhttp">旧版节点迁移说明</a>。缺失的账号参数需要通过原始订阅或分享链接重新取得。
+              href="../multiportproxy/#xhttp">XHTTP 升级说明</a>。缺失的账号参数需要通过原始订阅或分享链接重新取得。
           </p>
           <h2 id="edit">编辑订阅规则和代理组</h2>
           <p>
-            在「订阅」找到目标订阅，点击「编辑」。<a href="../assets/subscription-info.png?v=pair-116">基本信息</a
-            ><noscript><a class="night-link" href="../assets/subscription-info-dark.png?v=pair-116">基本信息</a></noscript
+            在「订阅」找到目标订阅，点击「编辑」。<a href="../assets/subscription-info.png?v=1.0.16">基本信息</a
+            ><noscript><a class="night-link" href="../assets/subscription-info-dark.png?v=1.0.16">基本信息</a></noscript
             >只显示链接的主机名。需要替换时选择「更换链接」，检查变更后再应用。
           </p>
           <ol>
             <li>
-              打开<a href="../assets/subscription-rules.png?v=pair-116">订阅规则</a
-              ><noscript><a class="night-link" href="../assets/subscription-rules-dark.png?v=pair-116">订阅规则</a></noscript
+              打开<a href="../assets/subscription-rules.png?v=1.0.16">订阅规则</a
+              ><noscript><a class="night-link" href="../assets/subscription-rules-dark.png?v=1.0.16">订阅规则</a></noscript
               >，选中现有条目或点「新建」。例如，选择「域名后缀」，填写
               <code>example.org</code>，再选择代理策略。前置规则优先匹配，后置规则在订阅规则之后、兜底规则
               <code>MATCH</code> 之前匹配。可拖动排序，也可用行尾菜单上下移动。
             </li>
             <li>
-              打开<a href="../assets/subscription-groups.png?v=pair-116">代理组</a
-              ><noscript><a class="night-link" href="../assets/subscription-groups-dark.png?v=pair-116">代理组</a></noscript
+              打开<a href="../assets/subscription-groups.png?v=1.0.16">代理组</a
+              ><noscript><a class="night-link" href="../assets/subscription-groups-dark.png?v=1.0.16">代理组</a></noscript
               >，填写组名，选择手动选择、自动测速、故障转移或负载均衡。点「选择成员」加入节点、其他代理组或代理集合。删除或改名之前，先调整仍指向该组的规则和成员。
             </li>
             <li>
@@ -216,14 +225,14 @@
             </li>
           </ol>
           <p>
-            回滚后，远程内容的自动更新会暂停，手动刷新后恢复。版本历史不随加密备份迁移。
+            回滚后，远程内容的自动更新会暂停，手动刷新后恢复。版本历史不包含在加密备份中。
             本机历史文件或密钥损坏时，先检查其他版本是否仍可用。「清空历史」会删除这条订阅的所有历史版本，当前配置保持不变。
           </p>
           <h2 id="export">订阅更新失败，还能编辑和导出吗？</h2>
           <p>
-            从「订阅 → 编辑」查看最近保存的文件、规则和代理组。进入<a href="../assets/subscription-file.png?v=pair-116"
+            从「订阅 → 编辑」查看最近保存的文件、规则和代理组。进入<a href="../assets/subscription-file.png?v=1.0.16"
               >配置文件</a
-            ><noscript><a class="night-link" href="../assets/subscription-file-dark.png?v=pair-116">配置文件</a></noscript
+            ><noscript><a class="night-link" href="../assets/subscription-file-dark.png?v=1.0.16">配置文件</a></noscript
             >，点击「导出文件」保存主文件。修改并保存远程订阅的主文件后，定时刷新主文件会暂停，手动刷新时可确认覆盖并恢复。
             引用本地集合时，可勾选「包含本地集合附件」导出明文 <code>.pssub</code>，导入时只选这一个文件。要同时保留单独保存的覆写和远程集合缓存，请使用「应用设置 → 加密备份与恢复」。
             旧版缺少原文时会从已有数据重建，注释和部分选项可能缺失。导出文件可能含凭据，请勿公开分享。
@@ -255,22 +264,22 @@
             TUN 正在使用这个订阅时，请先切换来源或关闭对应服务。
           </p>
           <figure>
-            <a class="shot" href="../assets/resources.png?v=pair-116">
+            <a class="shot" href="../assets/resources.png?v=1.0.16">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/resources-dark.png?v=pair-116" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/resources-dark.png?v=1.0.16" />
                 <img
                   loading="lazy"
-                  src="../assets/resources.png?v=pair-116"
+                  src="../assets/resources.png?v=1.0.16"
                   alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/resources-dark.png?v=pair-116"
+              ><a class="night-link shot" href="../assets/resources-dark.png?v=1.0.16"
                 ><img
                   loading="lazy"
-                  src="../assets/resources-dark.png?v=pair-116"
+                  src="../assets/resources-dark.png?v=1.0.16"
                   alt="订阅管理中的资源与检查页面，展示代理集合、规则集、更新和配置检查按钮"
                   width="1300"
                   height="1000" /></a
@@ -347,17 +356,11 @@ rules:
       </div>
     </main>
     <footer class="wrap">
-      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
-      <a href="../en/" hreflang="en">English</a>
-      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">配置迁移与升级</a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
-      <a href="https://github.com/JumeiSama/PortShunt/issues"
-        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
-        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
     </footer>
   </body>
 </html>

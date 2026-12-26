@@ -3,96 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Clash 多节点同时使用 | 在 PortShunt 跨订阅分配独立代理端口</title>
-    <meta name="description" content="从多份 Clash 或 V2Ray 订阅选择节点，分配独立 HTTP 和 SOCKS5 端口。用自定义代理组、代理链和候选出口分流，并预览订阅更新对线路的影响。" />
-    <link rel="canonical" href="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
-    <meta name="robots" content="max-image-preview:large" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="og:site_name" content="PortShunt" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:description" content="从多份 Clash 或 V2Ray 订阅选择节点，分配独立 HTTP 和 SOCKS5 端口。用自定义代理组、代理链和候选出口分流，并预览订阅更新对线路的影响。" />
-    <meta property="og:image:alt" content="按订阅分组选择多个节点" />
-    <meta property="og:title" content="Clash 多节点同时使用 | 在 PortShunt 跨订阅分配独立代理端口" />
-    <meta property="og:url" content="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
-    <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/ports.png?v=glass-116" />
+    <title>Clash 多节点同时使用 | 用 PortShunt 跨订阅分配代理端口</title>
+    <meta name="description" content="从多份 Clash 或 V2Ray 订阅选择节点，分配独立 HTTP 和 SOCKS5 端口。用自定义代理组、代理链和候选出口分流，预览订阅更新对端口的影响。" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="../assets/mark.svg?v=glass-072" type="image/svg+xml" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/clash-multiple-nodes/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="Clash 多节点同时使用 | 用 PortShunt 跨订阅分配代理端口" />
+    <meta property="og:description" content="从多份 Clash 或 V2Ray 订阅选择节点，分配独立 HTTP 和 SOCKS5 端口。用自定义代理组、代理链和候选出口分流，预览订阅更新对端口的影响。" />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/clash-multiple-nodes/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt 多端口代理分流示意" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "PortShunt", "item": "https://portshunt.luxsylva.tech/" },
-          { "@type": "ListItem", "position": 2, "name": "跨订阅使用多个节点", "item": "https://portshunt.luxsylva.tech/clash-multiple-nodes/" }
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Clash 多节点分流",
+            "item": "https://portshunt.luxsylva.tech/clash-multiple-nodes/"
+          }
         ]
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=atlas-1" />
-    <script src="../site.js?v=atlas-1"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/clash-multiple-nodes/#page",
+        "url": "https://portshunt.luxsylva.tech/clash-multiple-nodes/",
+        "name": "Clash 多节点同时使用 | 用 PortShunt 跨订阅分配代理端口",
+        "headline": "Clash 多节点同时使用 | 用 PortShunt 跨订阅分配代理端口",
+        "description": "从多份 Clash 或 V2Ray 订阅选择节点，分配独立 HTTP 和 SOCKS5 端口。用自定义代理组、代理链和候选出口分流，预览订阅更新对端口的影响。",
+        "inLanguage": "zh-CN",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../site.css?v=93b9992627" />
+    <script src="../site.js?v=f0f216e28f"></script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <header>
       <nav class="wrap top" aria-label="主导航">
-        <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
+        <a class="logo" href="../"><img src="../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
         <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="菜单">
-          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg
-          ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#close" /></svg>
         </button>
         <div class="links" id="links">
-          <a href="../#features">功能预览</a><a href="../#demo">分流演示</a><a href="../#guide">快速上手</a
-          ><a href="../#faq">常见问题</a>
+          <a href="../#features">功能</a>
+          <a href="../#guide">快速上手</a>
           <details class="popup manuals">
-            <summary>
-              使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg>
-            </summary>
-            <div class="popover">
-              <a href="../browser-proxy/">浏览器代理设置</a>
-              <a href="../browser-ip/">Edge 与 Firefox 独立代理</a>
-              <a href="../clash-multiple-nodes/" aria-current="page">同时使用多个 Clash 节点</a>
-              <a href="../multiportproxy/">从 MultiPortProxy 迁移</a>
-              <a href="../windows/">Windows 安装与端口设置</a>
-              <a href="../macos/">Mac 安装与端口设置</a>
-              <a href="../tun/">TUN 设置与网络恢复</a>
-              <a href="../providers/">外部集合与地理规则</a>
-            </div>
+            <summary>使用指南<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">多端口代理入门</a>
+<a href="../clash-multiple-nodes/" aria-current="page">Clash 多节点分流</a>
+<a href="../browser-proxy/">浏览器独立端口</a>
+<a href="../browser-ip/">Edge 与 Firefox</a>
+<a href="../proxy-vs-vpn/">代理、TUN 与 VPN</a>
+<a href="../tun/">TUN 与网络恢复</a>
+<a href="../providers/">Clash 订阅与规则</a>
+<a href="../port-proxy/">端口代理排障</a>
+<a href="../windows/">Windows 安装</a>
+<a href="../macos/">macOS 安装</a>
+<a href="../linux/">Linux 安装</a></div>
           </details>
-          <a class="repo" href="https://github.com/JumeiSama/PortShunt"
-            >GitHub<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-          ></a>
-          <div class="mobile-lang"><a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a></div>
+          <a href="../preview/">界面预览</a>
+          <a href="../#faq">常见问题</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../en/clash-multiple-nodes/" hreflang="en" lang="en" aria-label="English">English</a></div>
         </div>
-        <a class="language" href="../en/" hreflang="en" lang="en" aria-label="English">EN</a>
+        <a class="language" href="../en/clash-multiple-nodes/" hreflang="en" lang="en" aria-label="English">EN</a>
         <details class="popup appearance">
           <summary class="square" aria-label="网站外观" title="网站外观">
-            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg
-            ><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>
           </summary>
-          <div class="popover" role="group" aria-label="选择外观">
-            <button data-mode="system">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system" /></svg>跟随系统<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="light">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light" /></svg>浅色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg></button
-            ><button data-mode="dark">
-              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark" /></svg>深色<svg
-                class="icon"
-                aria-hidden="true"
-              >
-                <use href="../assets/icons.svg#check" />
-              </svg>
-            </button>
-          </div>
+          <div class="popover" role="group" aria-label="网站外观"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#system"/></svg>跟随系统<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#light"/></svg>浅色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#dark"/></svg>深色<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"/></svg></button></div>
         </details>
         <a class="navget" href="../#download">下载</a>
       </nav>
@@ -101,7 +113,7 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / 跨订阅使用多个节点</div>
-          <h1>多个 Clash 节点<span>如何同时使用？</span></h1>
+          <h1>多个 Clash 节点 <span>如何同时使用？</span></h1>
           <p>
             假设浏览器 A 要用订阅一的香港节点，浏览器 B 要用订阅二的东京节点。把这两个节点分别加入 PortShunt
             的固定端口，就能让两个环境同时在线。切换系统代理组时，浏览器各自的绑定保持不变。
@@ -135,22 +147,22 @@
             <li>打开侧栏的「多端口代理」开关。只需给手动指定代理的应用分配端口时，可以保持系统代理和 TUN 关闭。</li>
           </ol>
           <figure>
-            <a class="shot" href="../assets/ports.png?v=pair-116">
+            <a class="shot" href="../assets/ports.png?v=1.0.16">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/ports-dark.png?v=pair-116" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/ports-dark.png?v=1.0.16" />
                 <img
                   loading="lazy"
-                  src="../assets/ports.png?v=pair-116"
+                  src="../assets/ports.png?v=1.0.16"
                   alt="PortShunt 按订阅分组显示节点，可跨组勾选并分配本地端口"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/ports-dark.png?v=pair-116"
+              ><a class="night-link shot" href="../assets/ports-dark.png?v=1.0.16"
                 ><img
                   loading="lazy"
-                  src="../assets/ports-dark.png?v=pair-116"
+                  src="../assets/ports-dark.png?v=1.0.16"
                   alt="PortShunt 按订阅分组显示节点，可跨组勾选并分配本地端口"
                   width="1300"
                   height="1000" /></a
@@ -223,7 +235,7 @@
             也请重新核对原端口、代理链和候选的身份。
           </p>
           <p>
-            <a href="../browser-proxy/#manage">保留端口换节点</a>　<a href="../multiportproxy/">迁移旧版本配置</a>　<a
+            <a href="../browser-proxy/#manage">保留端口换节点</a>　<a href="../multiportproxy/#rust">备份当前配置</a>　<a
               href="../#download"
               >下载 PortShunt</a
             >
@@ -232,17 +244,11 @@
       </div>
     </main>
     <footer class="wrap">
-      <a class="logo" href="../"><img src="../assets/mark.svg?v=glass-072" width="36" height="36" alt="" />PortShunt</a>
-      <a href="../en/" hreflang="en">English</a>
-      <a href="../tun/">TUN 设置与恢复</a><a href="../providers/">外部集合与地理规则</a>
-      <a href="../multiportproxy/">配置迁移与升级</a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md">配置兼容性</a>
-      <a href="https://github.com/JumeiSama/PortShunt/issues"
-        >反馈问题 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
-      <a href="https://github.com/JumeiSama/PortShunt/blob/main/THIRD_PARTY_NOTICES.md"
-        >开源许可 <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#out" /></svg
-      ></a>
+      <a class="logo" href="../"><img src="../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">版本记录</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">开源许可</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">反馈问题</a>
     </footer>
   </body>
 </html>

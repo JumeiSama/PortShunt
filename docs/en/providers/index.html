@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Clash YAML, proxy providers and rule sets | PortShunt</title>
+    <meta name="description" content="Import Clash profiles with proxy-providers and rule-providers in PortShunt. Inspect overrides, validate GEOIP and GEOSITE rules and recover after a refresh." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/en/providers/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/providers/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/providers/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/providers/" />
+    <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="Clash YAML, proxy providers and rule sets | PortShunt" />
+    <meta property="og:description" content="Import Clash profiles with proxy-providers and rule-providers in PortShunt. Inspect overrides, validate GEOIP and GEOSITE rules and recover after a refresh." />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/en/providers/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt multiport proxy routing example" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Clash YAML and rules",
+            "item": "https://portshunt.luxsylva.tech/en/providers/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/en/providers/#page",
+        "url": "https://portshunt.luxsylva.tech/en/providers/",
+        "name": "Clash YAML, proxy providers and rule sets | PortShunt",
+        "headline": "Clash YAML, proxy providers and rule sets | PortShunt",
+        "description": "Import Clash profiles with proxy-providers and rule-providers in PortShunt. Inspect overrides, validate GEOIP and GEOSITE rules and recover after a refresh.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
+    <script src="../../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <nav class="wrap top" aria-label="Main navigation">
+        <a class="logo" href="../"><img src="../../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="Menu">
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">Features</a>
+          <a href="../#guide">Get started</a>
+          <details class="popup manuals">
+            <summary>Guides<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">Multiport proxy setup</a>
+<a href="../clash-multiple-nodes/">Multiple Clash nodes</a>
+<a href="../browser-proxy/">Browser profile proxies</a>
+<a href="../browser-ip/">Edge and Firefox</a>
+<a href="../proxy-vs-vpn/">Proxy vs VPN</a>
+<a href="../tun/">TUN and recovery</a>
+<a href="../providers/" aria-current="page">Clash YAML and rules</a>
+<a href="../port-proxy/">Port troubleshooting</a>
+<a href="../windows/">Windows installation</a>
+<a href="../macos/">macOS installation</a>
+<a href="../linux/">Linux installation</a></div>
+          </details>
+          <a href="../preview/">Screenshots</a>
+          <a href="../#faq">FAQ</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../../providers/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">简体中文</a></div>
+        </div>
+        <a class="language" href="../../providers/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="Appearance" title="Appearance">
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="Appearance"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#system"/></svg>System<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light"/></svg>Light<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark"/></svg>Dark<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / Clash YAML and rules</div>
+          <h1>Clash subscriptions <span>Providers and routing rules</span></h1>
+          <p>A Clash profile can contain just a few links. The nodes may be in a separate file under <code>proxy-providers</code>, while domains and IP ranges come from <code>rule-providers</code>. PortShunt can load these resources and assign individual nodes to local ports.</p>
+        </div>
+        <nav class="contents" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#import">Import and check a profile</a>
+          <a href="#route">Choose how to download a subscription</a>
+          <a href="#rebind">Resolve a pending port binding</a>
+          <a href="#edit">Edit rules and proxy groups</a>
+          <a href="#effective">Check effective DNS and TUN settings</a>
+          <a href="#history">Preview a refresh or roll back</a>
+          <a href="#export">Recover from a failed download</a>
+          <a href="#yaml">Read an example Clash YAML file</a>
+          <a href="#geo">Load geographic databases</a>
+          <a href="#rules">Find why a rule did not match</a>
+        </nav>
+        <article class="prose">
+          <h2 id="import">Import and check a profile</h2>
+          <ol>
+            <li>In Subscriptions, paste your subscription URL. For a local YAML file, import it together with any files referenced by <code>type: file</code>. Match the filenames in the YAML. If you paste a QR image, check the source before filling the form. A subscription QR code can expose credentials.</li>
+            <li>Open Resources for this source and check each provider’s status and last update. Run the configuration check. The bundled mihomo core can validate the Rule mode configuration without opening your fixed ports.</li>
+            <li>Select the same subscription in System proxy, choose Rule mode and select a group member. Enable system proxy or TUN. Open a fresh connection and check the matched rule and exit in Live connections.</li>
+          </ol>
+          <figure>
+            <a class="shot" href="../../assets/en-resources.png?v=1.0.16">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../../assets/en-resources-dark.png?v=1.0.16" />
+                <img loading="lazy" src="../../assets/en-resources.png?v=1.0.16" alt="Status of external providers and geographic databases in PortShunt" width="1300" height="1000" />
+              </picture>
+            </a>
+            <noscript><a class="night-link shot" href="../../assets/en-resources-dark.png?v=1.0.16"><img loading="lazy" src="../../assets/en-resources-dark.png?v=1.0.16" alt="Status of external providers and geographic databases in PortShunt" width="1300" height="1000" /></a></noscript>
+            <figcaption>Check each referenced resource before diagnosing a rule or replacing the subscription.</figcaption>
+          </figure>
+          <h2 id="route">Choose how to download a subscription</h2>
+          <p>Each URL has a download route. Manual and scheduled refreshes reuse that choice. You can change it in the subscription editor without replacing the URL.</p>
+          <ul>
+            <li><strong>Direct</strong> is the default for new links. It ignores system and environment proxy settings. A VPN or TUN route can still affect this connection.</li>
+            <li><strong>Proxy only</strong> requires a matching HTTP or HTTPS proxy in the OS or environment. A proxy exception, missing proxy or failed connection stops the download.</li>
+            <li><strong>Follow system</strong> uses the configured proxy where applicable and can connect directly when no proxy applies.</li>
+          </ul>
+          <p>The choice applies to the main URL. External providers need direct access or a cached copy. Geographic databases download separately. Changing the download route leaves existing proxy ports and exits alone.</p>
+          <h2 id="rebind">Resolve a pending port binding</h2>
+          <p>A refresh may reorder nodes or renumber duplicate names. PortShunt checks the account, protocol and transport. If a node disappears or matches several records, the saved port keeps its notes and tags and refuses requests. Confirm the new node before rebinding. For incomplete VLESS XHTTP records, <a href="../multiportproxy/#xhttp">restore the missing transport details</a> from the original subscription or link.</p>
+          <h2 id="edit">Edit rules and proxy groups</h2>
+          <p>Open the subscription editor. Add a domain suffix rule for <code>example.org</code> and select a policy. Place it before the subscription rules or after them, ahead of the final <code>MATCH</code>. In the groups editor, give a group a name, choose its selection strategy and add nodes, other groups or providers. Update any references before renaming or deleting a group.</p>
+          <p><strong>Incremental overrides</strong> keep local edits, deletions and ordering while allowing other upstream changes through. Check the preview if a referenced node or group changes name. <strong>Full overrides</strong> retain your entire list for this section. Choose the mode separately for rules and groups. Restore the original values to remove those edits.</p>
+          <h2 id="effective">Check effective DNS and TUN settings</h2>
+          <p>In the editor’s network overrides, clear the option to follow app settings for just the field you need. For example, turn off Fake-IP for one subscription and keep its other DNS settings inherited. To inherit again, reselect that option and save. An empty value can have a different meaning.</p>
+          <p>View the saved configuration in the editor or check the active source in System proxy. The YAML preview masks credentials and node addresses, and shows temporary ports as <code>0</code>. Switching the preview mode only changes the view. Check the TUN tab for settings used by the interface helper.</p>
+          <h2 id="history">Preview a refresh or roll back</h2>
+          <p>Review node, group and rule changes, affected ports and <a href="../clash-multiple-nodes/#chain">proxy chains</a> before confirming a manual change. Previews expire after five minutes. Regenerate the preview if routes change in the meantime.</p>
+          <p>Scheduled refreshes run without confirmation. When the content changes, an encrypted copy of the previous version is stored locally. History keeps up to eight versions per subscription within the 64 MiB limit. Quota or check-time updates alone do not create versions.</p>
+          <p>In version history, choose a revision, inspect the differences and confirm the rollback. The current URL and port notes are retained. Check any invalid ports and manual selections again. Rolling back pauses automatic remote updates until the next manual refresh. History is separate from encrypted backups.</p>
+          <h2 id="export">Recover from a failed download</h2>
+          <p>Check the URL, service expiration, required download route and any unexpected sign-in page. A failed download leaves the saved copy available. In the profile editor, export the main file or include local attachments in a plaintext <code>.pssub</code> file. These exports may contain credentials. Keep them private.</p>
+          <p>Editing a remote profile’s main file pauses scheduled refreshes of that file. A later manual refresh lets you confirm replacement. Use an <a href="../multiportproxy/#rust">encrypted backup</a> to retain overrides and cached remote providers as well.</p>
+          <h2 id="yaml">Read an example Clash YAML file</h2>
+          <p>The Office group takes nodes from a remote provider. Office domains go through this group first. The following two rules send matching Chinese domains and IPs directly, and the final rule sends other requests through Office. Replace both example URLs with your own resources.</p>
+          <pre><code>proxy-providers:
+  office:
+    type: http
+    url: https://example.org/nodes.yaml
+    interval: 3600
+proxy-groups:
+  - name: Office
+    type: select
+    use: [office]
+rule-providers:
+  office-domains:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://example.org/domains.yaml
+    interval: 86400
+rules:
+  - RULE-SET,office-domains,Office
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,Office</code></pre>
+          <p>The domains file needs a list such as <code>payload: ['+.example.org']</code>. Choose <code>text</code> for a plain list. MRS supports <code>domain</code> and <code>ipcidr</code>. For mixed rules, use <code>classical</code> with YAML or text.</p>
+          <h2 id="geo">Load geographic databases</h2>
+          <p>GEOSITE matches domain categories, GEOIP matches an IP’s country or region, and IP-ASN matches its autonomous system number. PortShunt fetches and verifies the required database on first use. A cached copy works offline. You can enable daily updates in Settings.</p>
+          <p>If a database is missing, use a fixed port or Global mode temporarily. Once the network is available, download the missing databases in Resources and run the configuration check again. Database downloads can use the configured system proxy. Each file must pass a SHA-256 check.</p>
+          <h2 id="rules">Find why a rule did not match</h2>
+          <ol>
+            <li><strong>Entry point.</strong> Use Rule mode with the system proxy or TUN. Fixed ports follow their own node, chain and candidate settings.</li>
+            <li><strong>Order.</strong> Custom system rules take precedence, followed by separately saved subscription overrides, then the edited subscription rules. A <a href="../clash-multiple-nodes/#groups">custom profile</a> supplies its own rules after the system rules. The first match wins, so put <code>MATCH</code> last.</li>
+            <li><strong>Resources.</strong> A failed refresh may leave an older cache active. Check the provider URL, format and attachments, refresh that provider and rerun validation. Test a real connection separately.</li>
+          </ol>
+          <p class="next"><a href="../clash-multiple-nodes/">Combine subscriptions</a><a href="../tun/">Verify TUN routing</a><a href="https://github.com/JumeiSama/PortShunt/blob/main/COMPATIBILITY.md#english-quick-checks">Compatibility notes</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">Releases</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">License</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">Report an issue</a>
+    </footer>
+  </body>
+</html>

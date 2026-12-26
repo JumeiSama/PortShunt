@@ -1,0 +1,108 @@
+<figure class="switchboard" aria-label="{{routing}}">
+  <!-- 固定同一个坐标系，细线、节点和外层 HTML 按钮共用百分比定位。文字保持原生排版，读屏也能逐条读出线路。 -->
+  <svg class="wiring" viewBox="0 0 720 480" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="edge" x1="0" y1="0" x2="1" y2=".1">
+        <stop stop-color="#9fbce7"/><stop offset=".06" stop-color="#f4faff"/><stop offset=".45" stop-color="#d7e8ff"/>
+        <stop offset=".53" stop-color="#a7c5f6"/><stop offset=".89" stop-color="#7caaee"/><stop offset="1" stop-color="#b6d7ff"/>
+      </linearGradient>
+      <linearGradient id="porcelain" x1="0" y1="1" x2=".8" y2="0">
+        <stop stop-color="#d0e3ff"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#dbeaff"/>
+      </linearGradient>
+      <linearGradient id="bevel" x2="1" y2="0">
+        <stop stop-color="#226ddc"/><stop offset=".055" stop-color="#4596ff"/><stop offset=".45" stop-color="#1763f0"/>
+        <stop offset=".55" stop-color="#1247d4"/><stop offset=".86" stop-color="#112fc5"/><stop offset="1" stop-color="#2354ed"/>
+      </linearGradient>
+      <linearGradient id="tile" x1=".25" y1="0" x2=".72" y2="1">
+        <stop stop-color="#68c6ff"/><stop offset=".4" stop-color="#2684ff"/><stop offset=".78" stop-color="#1754ed"/><stop offset="1" stop-color="#3a42dc"/>
+      </linearGradient>
+      <linearGradient id="mint" x1="0" y1="1" x2="1" y2="0">
+        <stop stop-color="#3ef9ec"/><stop offset="1" stop-color="#bcffe6"/>
+      </linearGradient>
+      <filter id="shadow" x="-60%" y="-90%" width="220%" height="300%" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="14"/>
+      </filter>
+      <filter id="inner" x="-50%" y="-70%" width="200%" height="270%" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="5"/>
+      </filter>
+      <path id="lid" d="M-123 -13 -22 -68Q0 -80 22 -68L123 -13Q146 0 123 13L22 68Q0 80 -22 68L-123 13Q-146 0 -123 -13Z"/>
+      <path id="side" d="M-134.5 0 Q-134.5 7 -123 13L-22 68Q0 80 22 68L123 13Q134.5 7 134.5 0V20Q134.5 27 123 33L22 88Q0 100 -22 88L-123 33Q-134.5 27 -134.5 20Z"/>
+      <g id="shelf">
+        <use href="#side" fill="url(#edge)" stroke="#83b1f2" stroke-width=".8"/>
+        <use href="#lid" fill="url(#porcelain)" stroke="white" stroke-width="2"/>
+        <use href="#lid" transform="scale(.94)" stroke="#8dbdff" stroke-opacity=".45"/>
+        <path d="M-117 26 -54 60" stroke="white" stroke-width="2" stroke-linecap="round" opacity=".68"/>
+        <g transform="translate(52 64) skewY(-28)">
+          <rect width="43" height="6" y="-3" rx="3" fill="#2964cb" fill-opacity=".6"/>
+          <rect width="22" height="4" x="1" y="-2" rx="2" fill="#7cffea"/>
+          <circle cx="53" r="3.2" fill="#2274ed"/><circle cx="63" r="3.2" fill="#eefaff"/>
+        </g>
+      </g>
+      <path id="blue-wire" d="M95 94H151 Q168 94 184 103L292 165 M408 188 539 112Q551 105 567 105H651"/>
+      <path id="green-wire" d="M95 229H271 M427 240H651"/>
+      <path id="purple-wire" d="M95 364H151 Q168 364 184 355L294 292 M408 291 539 367Q551 375 567 375H651"/>
+    </defs>
+    <g class="blueprint" stroke="currentColor" stroke-width="1">
+      <path d="m0 207 312-180q28-16 56 0l322 186m0 63L368 462q-28 16-56 0L0 282"/>
+      <path stroke-dasharray="4 6" d="m66 174 246-142q28-16 56 0l256 148M86 322 312 452q28 16 56 0l256-148M119 96l446 257M119 377l446-257"/>
+      <path d="M142 42v14m-7-7h14m314 5v14m-7-7h14M175 414v14m-7-7h14m298-1v14m-7-7h14" stroke-width="2"/>
+    </g>
+    <g stroke-linecap="round">
+      <g class="wire first">
+        <use href="#blue-wire" stroke-width="14" opacity=".1"/><use href="#blue-wire" stroke-width="3"/>
+        <use href="#blue-wire" class="travel"/>
+        <circle cx="183" cy="103" r="5"/><circle cx="532" cy="116" r="5"/>
+      </g>
+      <g class="wire second">
+        <use href="#green-wire" stroke-width="14" opacity=".11"/><use href="#green-wire" stroke-width="3"/>
+        <use href="#green-wire" class="travel"/>
+        <circle cx="158" cy="229" r="5"/><circle cx="509" cy="240" r="5"/>
+      </g>
+      <g class="wire third">
+        <use href="#purple-wire" stroke-width="14" opacity=".1"/><use href="#purple-wire" stroke-width="3"/>
+        <use href="#purple-wire" class="travel"/>
+        <circle cx="183" cy="355" r="5"/><circle cx="532" cy="363" r="5"/>
+      </g>
+    </g>
+    <!-- 主体由三层等角面组成。交叉图案沿用应用图标的路径，缩放时边缘仍然清晰。 -->
+    <g transform="translate(342 284)">
+      <use href="#lid" y="46" fill="#104cbb" opacity=".24" filter="url(#shadow)"/>
+      <use href="#shelf"/>
+      <use href="#lid" y="-5" fill="#115cf4" opacity=".55" filter="url(#inner)"/>
+      <use href="#shelf" y="-36"/>
+      <use href="#lid" y="-46" fill="#0b4eec" opacity=".5" filter="url(#inner)"/>
+      <use href="#shelf" y="-72"/>
+      <use href="#lid" y="-91" fill="#1052cd" opacity=".46" filter="url(#shadow)"/>
+      <g transform="translate(0 -123)">
+        <use href="#side" fill="url(#bevel)" stroke="#1546d6" stroke-width=".8"/>
+        <use href="#lid" fill="url(#tile)" stroke="#7accff" stroke-width="2"/>
+        <use href="#lid" transform="scale(.974)" stroke="white" stroke-opacity=".4"/>
+        <g transform="matrix(.84 -.12 .2 .60 -133.12 -61.44)" stroke-width="29" stroke-linecap="round">
+          <path stroke="white" d="M50 80H72C95 80 103 91 109 99M146 157C154 167 164 176 184 176H204"/>
+          <circle cx="204" cy="176" r="20" fill="white"/>
+          <path stroke="url(#mint)" d="M50 176H72C125 176 131 80 184 80H204"/>
+          <circle cx="204" cy="80" r="20" fill="#bcffe6"/>
+        </g>
+      </g>
+    </g>
+  </svg>
+  <div class="port-line first">
+    <span class="client"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#browser"/></svg>{{profile_a}}</span>
+    <button id="copy" type="button" disabled data-port="20001">
+      <span>{{hk}}</span><code>20001</code><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#copy"/></svg>
+    </button>
+  </div>
+  <div class="port-line second">
+    <span class="client"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#world"/></svg>{{profile_b}}</span>
+    <button type="button" disabled data-port="20002">
+      <span>{{tokyo}}</span><code>20002</code><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#copy"/></svg>
+    </button>
+  </div>
+  <div class="port-line third">
+    <span class="client"><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#system"/></svg>{{system}}</span>
+    <button type="button" disabled data-port="7890">
+      <span>{{sg}}</span><code>7890</code><svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#copy"/></svg>
+    </button>
+  </div>
+  <figcaption><a href="#demo">{{demo_link}}<svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#go"/></svg></a><span id="copyResult" role="status"></span></figcaption>
+</figure>

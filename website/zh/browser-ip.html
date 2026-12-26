@@ -1,0 +1,109 @@
+<div class="wrap reading">
+  <div class="prose lead">
+    <div class="kicker"><a href="../">PortShunt</a> / 双浏览器独立代理</div>
+    <h1>Edge 和 Firefox <span>如何使用不同的代理 IP？</span></h1>
+    <p>
+      在同一台 Windows 电脑上，让 Edge 连接第一个本地端口，Firefox 连接第二个。两个端口可以绑定不同节点，公网 IP 是否不同还要看节点的实际出口。
+    </p>
+  </div>
+  <nav class="contents" aria-label="本页目录">
+    <strong>本页目录</strong>
+    <a href="#ports">先确认两条线路的出口</a>
+    <a href="#edge">让 Edge 使用第一个端口</a>
+    <a href="#firefox">让 Firefox 使用第二个端口</a>
+    <a href="#verify">端口不同，为什么 IP 还一样？</a>
+    <a href="#restore">如何恢复原有设置？</a>
+  </nav>
+  <article class="prose">
+    <h2 id="ports">先确认两条线路的出口</h2>
+    <ol>
+      <li>
+        在 PortShunt 里<a href="../windows/#ports">给两个节点分配端口</a>，开启「多端口代理」。本例只在两款浏览器中设置代理，无需开启系统代理、TUN 或局域网访问。
+      </li>
+      <li>
+        在「已选节点」点击「检测重复 IP」。先比较两个节点的 IPv4 地址。如果都支持 IPv6，再单独比较 IPv6。若两个节点共用出口，换一个节点后复测。
+      </li>
+      <li>记下每个节点的本地端口。以下用 <code>20001</code> 和 <code>20002</code> 举例，请换成自己的实际端口。</li>
+    </ol>
+    <p>
+      两个浏览器需要长期使用各自的节点时，请让两个端口都保持默认的固定出口。
+      开启<a href="../clash-multiple-nodes/#candidates">自动切换出口</a>后，即使本地端口不变，实际节点也可能改变。
+    </p>
+    <figure>
+      <a class="shot" href="../assets/fixed-ports.png?v={{asset_version}}">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="../assets/fixed-ports-dark.png?v={{asset_version}}" />
+          <img
+            loading="lazy"
+            src="../assets/fixed-ports.png?v={{asset_version}}"
+            alt="PortShunt 已选节点中的两个本地端口和检测重复 IP 按钮"
+            width="1300"
+            height="1000"
+          />
+        </picture> </a
+      ><noscript
+        ><a class="night-link shot" href="../assets/fixed-ports-dark.png?v={{asset_version}}"
+          ><img
+            loading="lazy"
+            src="../assets/fixed-ports-dark.png?v={{asset_version}}"
+            alt="PortShunt 已选节点中的两个本地端口和检测重复 IP 按钮"
+            width="1300"
+            height="1000" /></a
+      ></noscript>
+      <figcaption>示例中，香港 01 监听 20001，东京 02 监听 20002。Windows 版也在「已选节点」里查看这两列。</figcaption>
+    </figure>
+    <h2 id="edge">让 Edge 使用第一个端口</h2>
+    <p>
+      Edge 默认跟随系统代理。可以为它复制一份桌面快捷方式，按
+      <a href="https://learn.microsoft.com/zh-cn/deployedge/edge-learnmore-cmdline-options-proxy-settings">微软的代理参数说明</a>
+      仅为这次启动指定 HTTP 代理。原快捷方式留着，方便恢复。
+    </p>
+    <ol>
+      <li>右键单击复制的 Edge 快捷方式，打开「属性 → 快捷方式」，找到「目标」。</li>
+      <li>
+        保留原有程序路径和引号，在路径的结束引号之后加一个空格，追加
+        <code>--proxy-server="http://127.0.0.1:20001"</code>，然后保存。如果路径没有引号，就在程序路径后加空格。
+      </li>
+      <li>
+        保存进行中的工作，完全退出 Edge，再从新快捷方式启动。若已有 Edge 进程在后台运行，新窗口可能沿用原进程的代理设置。
+      </li>
+    </ol>
+    <p>启动参数作用于这次 Edge 进程。只多开一个窗口不能为该窗口单独指定另一个端口。受组织管理的浏览器请遵循管理员的代理策略。</p>
+    <h2 id="firefox">让 Firefox 使用第二个端口</h2>
+    <ol>
+      <li>
+        进入 Firefox 设置，搜索「代理」，打开「配置代理」或网络设置中的「设置」。先记下原有选项。
+        不同版本的入口可参考 <a href="https://support.mozilla.org/en-US/kb/connection-settings-firefox" hreflang="en">Mozilla 连接设置说明</a>。
+      </li>
+      <li>选择「手动配置代理」。在「SOCKS 主机」填 <code>127.0.0.1</code>，端口填 <code>20002</code>，选择「SOCKS v5」。</li>
+      <li>本例只使用 SOCKS，HTTP 和 HTTPS 代理栏留空。确认保存后，打开一个新网页测试。</li>
+    </ol>
+    <h2 id="verify">端口不同，为什么 IP 还一样？</h2>
+    <p>
+      在两个浏览器中分别打开同一个可信的公网 IP 查询页，比较相同协议版本的地址。再到 PortShunt 的「实时连接」按端口搜索，
+      核对 Edge 是否经过 20001、Firefox 是否经过 20002。连接详情中的「目标 IP」是所访问服务器的地址，页面回显的才是它看到的出口。
+    </p>
+    <ul>
+      <li>两个请求都出现在同一端口时，检查 Edge 启动参数、Firefox 手动设置和管理代理的扩展。</li>
+      <li>
+        入口正确但公网 IP 相同时，在「端口健康」中同时检测两个端口，按同一轮、同一地址族比较。
+        查看「实时连接 → 多端口代理」中的完整线路。如果两个端口都选中了同一个候选出口，先恢复各自的主节点再测。
+        若节点确实不同，它们也可能共用公网出口。
+      </li>
+      <li>找不到某次请求时，刷新页面发起新连接。很短的请求可能未被采样，可以结合「已选节点」里的流量变化核对。</li>
+    </ul>
+    <p>
+      若问题只在一段时间后出现，可按需开启「端口健康」里的 IP 变化监控。它会通过所有监听端口请求公网回显，
+      首次成功记录基准，之后分别提示 IPv4 和 IPv6 的变化。监控默认关闭，地址记录仅在本次运行的内存中保留，最长 24 小时。
+    </p>
+    <h2 id="restore">如何恢复原有设置？</h2>
+    <p>
+      将 Firefox 的连接设置改回之前的选项。完全退出 Edge，用未添加代理参数的原快捷方式重开。确认两个浏览器都能正常访问后，再停止不需要的固定端口。
+    </p>
+    <p>
+      <a href="../browser-proxy/">指纹浏览器独立代理设置</a>
+      <a href="../browser-proxy/#manage">保留端口更换节点</a>
+      <a href="../windows/#check">排查 Windows 连接问题</a>
+    </p>
+  </article>
+</div>

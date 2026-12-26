@@ -1,0 +1,45 @@
+<section class="band" id="download">
+  <div class="wrap">
+    <div class="split">
+      <div>
+        <div class="eyebrow">Windows、macOS 和 Linux</div>
+        <h2>下载 PortShunt {{version}}</h2>
+        <p><strong>Linux 两个架构和 Windows ARM64 需自行验证。</strong>维护者没有对应实机，请在目标设备上先确认启动、端口转发和退出后的网络恢复。</p>
+        <p>Windows 版无发布者签名。Mac 版仅支持 Apple Silicon，使用临时签名，尚未通过 Apple 公证。Linux 版适用于支持 WebKitGTK 4.1 的 Debian 系桌面，系统代理和 PAC 使用 GNOME 设置。</p>
+        <a class="text-link" href="{{repo}}/releases/tag/v{{version}}"
+          >发行说明与 SHA-256 校验值 <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#out" /></svg
+        ></a>
+      </div>
+      <div class="packages">
+        <a href="{{repo}}/releases/download/v{{version}}/PortShunt_{{version}}_windows_x64_setup.exe">
+          <b>Windows</b><small>x64 · EXE</small>
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down" /></svg>
+        </a>
+        <a href="{{repo}}/releases/download/v{{version}}/PortShunt_{{version}}_windows_arm64_setup.exe">
+          <b>Windows</b><small>ARM64 · EXE</small><span class="check-device">需自行验证</span>
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down" /></svg>
+        </a>
+        <a class="mac-download" href="{{repo}}/releases/download/v{{version}}/PortShunt_{{version}}_arm64_adhoc.dmg">
+          <b>macOS</b><small>Apple Silicon · DMG</small>
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down" /></svg>
+        </a>
+        <a href="{{repo}}/releases/download/v{{version}}/PortShunt_{{version}}_linux_amd64.deb">
+          <b>Linux</b><small>amd64 · DEB</small><span class="check-device">需自行验证</span>
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down" /></svg>
+        </a>
+        <a href="{{repo}}/releases/download/v{{version}}/PortShunt_{{version}}_linux_arm64.deb">
+          <b>Linux</b><small>arm64 · DEB</small><span class="check-device">需自行验证</span>
+          <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#down" /></svg>
+        </a>
+      </div>
+    </div>
+    <p class="upgrade">
+      升级前建议先做加密备份。0.6.5 及以上版本可在「应用设置 → 软件更新」检查更新。若提示 <code>Load failed</code> 或 <code>403 Forbidden</code>，或使用更早版本，请下载对应安装包，完全退出 PortShunt 后手动升级一次。
+    </p>
+    <details class="notes">
+      <summary>{{version}} 更新了什么？</summary>
+      <p>端口用量、活跃连接和延迟在窄窗口中更容易对照。使用 Tab 键可以定位订阅和端口工具。托盘中的代理组集中在同一菜单，固定端口测速移至「端口代理」页。</p>
+      <p>安装帮助见 <a href="windows/">Windows</a>、<a href="macos/">macOS</a> 和 <a href="linux/">Linux</a>。从旧版升级时请先看 <a href="multiportproxy/#xhttp">XHTTP 升级说明</a>。</p>
+    </details>
+  </div>
+</section>

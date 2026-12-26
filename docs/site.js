@@ -242,23 +242,46 @@
   document.addEventListener('DOMContentLoaded', () => {
     applyScheme();
     navigation();
+    // 旧版教程的深链接现在指向折叠问答。首次加载和同页切换都展开目标，保证正文可见。
+    function revealAnswer() {
+      const target = id(location.hash.slice(1));
+      if (target?.matches('details') && !target.open) {
+        target.open = true;
+        target.scrollIntoView({block:'start'});
+      }
+    }
+    revealAnswer();
+    window.addEventListener('hashchange', revealAnswer);
     gallery();
     lightbox();
     demo();
-    const copy = id('copy');
-    if (!copy) return;
-    const label = copy.querySelector('span');
-    let reset;
-    copy.onclick = async () => {
-      const address = '127.0.0.1:20001';
-      try {
-        await navigator.clipboard.writeText(address);
-        label.textContent = '已复制';
-      } catch {
-        label.textContent = address;
-      }
-      clearTimeout(reset);
-      reset = setTimeout(() => { label.textContent = '复制示例地址'; }, 2500);
-    };
+    // 端口地址只取自页面里的固定示例。不会读取访客剪贴板、探测本机服务或修改系统设置。
+    const result = id('copyResult');
+    if (!result) return;
+    let reset, request = 0;
+    for (const button of document.querySelectorAll('[data-port]')) {
+      const address = '127.0.0.1:' + button.dataset.port;
+      const route = button.closest('.port-line').querySelector('.client').textContent;
+      const label = (en ? 'Copy example address ' : '复制示例地址 ') + address;
+      button.title = label;
+      button.setAttribute('aria-label', route + ' · ' + button.querySelector('span').textContent + ' · ' + label);
+      button.disabled = false;
+      button.onclick = async () => {
+        // 连点多个端口时只播报最后一次操作，避免延迟的权限提示把新结果覆盖。
+        const current = ++request;
+        clearTimeout(reset);
+        let message;
+        try {
+          await navigator.clipboard.writeText(address);
+          message = (en ? 'Copied ' : '已复制 ') + address;
+        } catch {
+          // 剪贴板可能因权限或非 HTTPS 环境不可用，仍显示可手动选择的完整地址。
+          message = (en ? 'Copy manually · ' : '请手动复制 ') + address;
+        }
+        if (request !== current) return;
+        result.textContent = message;
+        reset = setTimeout(() => { result.textContent = ''; }, 4500);
+      };
+    }
   });
 })();

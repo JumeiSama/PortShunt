@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TUN mode, system proxy and network recovery | PortShunt</title>
+    <meta name="description" content="Enable TUN on Windows, macOS or Linux, verify the routes and restore networking after sleep. Learn when to use PAC and how to repair the macOS network service." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="max-image-preview:large" />
+    <link rel="canonical" href="https://portshunt.luxsylva.tech/en/tun/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://portshunt.luxsylva.tech/tun/" />
+    <link rel="alternate" hreflang="en" href="https://portshunt.luxsylva.tech/en/tun/" />
+    <link rel="alternate" hreflang="x-default" href="https://portshunt.luxsylva.tech/tun/" />
+    <link rel="icon" href="../../assets/mark.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content="PortShunt" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="TUN mode, system proxy and network recovery | PortShunt" />
+    <meta property="og:description" content="Enable TUN on Windows, macOS or Linux, verify the routes and restore networking after sleep. Learn when to use PAC and how to repair the macOS network service." />
+    <meta property="og:url" content="https://portshunt.luxsylva.tech/en/tun/" />
+    <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PortShunt multiport proxy routing example" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "PortShunt",
+            "item": "https://portshunt.luxsylva.tech/en/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "TUN and recovery",
+            "item": "https://portshunt.luxsylva.tech/en/tun/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://portshunt.luxsylva.tech/en/tun/#page",
+        "url": "https://portshunt.luxsylva.tech/en/tun/",
+        "name": "TUN mode, system proxy and network recovery | PortShunt",
+        "headline": "TUN mode, system proxy and network recovery | PortShunt",
+        "description": "Enable TUN on Windows, macOS or Linux, verify the routes and restore networking after sleep. Learn when to use PAC and how to repair the macOS network service.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://portshunt.luxsylva.tech/#website"
+        },
+        "about": {
+          "@id": "https://portshunt.luxsylva.tech/#app"
+        },
+        "dateModified": "2026-12-26",
+        "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
+      }
+    </script>
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=93b9992627" />
+    <script src="../../site.js?v=f0f216e28f"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <nav class="wrap top" aria-label="Main navigation">
+        <a class="logo" href="../"><img src="../../assets/mark.svg" width="36" height="36" alt="" />PortShunt</a>
+        <button id="menu" class="square" aria-expanded="false" aria-controls="links" aria-label="Menu">
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#menu" /></svg>
+          <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#close" /></svg>
+        </button>
+        <div class="links" id="links">
+          <a href="../#features">Features</a>
+          <a href="../#guide">Get started</a>
+          <details class="popup manuals">
+            <summary>Guides<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#caret" /></svg></summary>
+            <div class="popover"><a href="../multiportproxy/">Multiport proxy setup</a>
+<a href="../clash-multiple-nodes/">Multiple Clash nodes</a>
+<a href="../browser-proxy/">Browser profile proxies</a>
+<a href="../browser-ip/">Edge and Firefox</a>
+<a href="../proxy-vs-vpn/">Proxy vs VPN</a>
+<a href="../tun/" aria-current="page">TUN and recovery</a>
+<a href="../providers/">Clash YAML and rules</a>
+<a href="../port-proxy/">Port troubleshooting</a>
+<a href="../windows/">Windows installation</a>
+<a href="../macos/">macOS installation</a>
+<a href="../linux/">Linux installation</a></div>
+          </details>
+          <a href="../preview/">Screenshots</a>
+          <a href="../#faq">FAQ</a>
+          <a class="repo" href="https://github.com/JumeiSama/PortShunt"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#github" /></svg>GitHub</a>
+          <div class="mobile-lang"><a class="language" href="../../tun/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">简体中文</a></div>
+        </div>
+        <a class="language" href="../../tun/" hreflang="zh-CN" lang="zh-CN" aria-label="简体中文">中文</a>
+        <details class="popup appearance">
+          <summary class="square" aria-label="Appearance" title="Appearance">
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light" /></svg>
+            <svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark" /></svg>
+          </summary>
+          <div class="popover" role="group" aria-label="Appearance"><button data-mode="system"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#system"/></svg>System<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="light"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#light"/></svg>Light<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button><button data-mode="dark"><svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#dark"/></svg>Dark<svg class="icon" aria-hidden="true"><use href="../../assets/icons.svg#check"/></svg></button></div>
+        </details>
+        <a class="navget" href="../#download">Download</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="wrap reading">
+        <div class="prose lead">
+          <div class="kicker"><a href="../">PortShunt</a> / TUN and recovery</div>
+          <h1>Enable TUN <span>Keep fixed browser routes</span></h1>
+          <p>Two browsers can use fixed proxy ports while other apps follow routing rules. If an app has no proxy option and ignores the system proxy, PortShunt can process traffic routed to a TUN virtual interface. <a href="../#demo">Try the simulated routes</a> without changing your network.</p>
+        </div>
+        <nav class="contents" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#modes">Do you need both modes?</a>
+          <a href="#enable">Start the virtual interface</a>
+          <a href="#advanced">Adjust the adapter, MTU and DNS</a>
+          <a href="#pac">Combine PAC with TUN</a>
+          <a href="#macos-service">Install or repair the macOS network service</a>
+          <a href="#check">Verify the matched route</a>
+          <a href="#restore">Restore networking after a change</a>
+        </nav>
+        <article class="prose">
+          <h2 id="modes">Do you need both modes?</h2>
+          <p>For apps that honor OS proxy settings, try the system proxy alone. TUN can run on its own for other apps and supported UDP traffic. When both are enabled, they share proxy groups and rules. Each switch works independently.</p>
+          <p>If your browsers already have manual proxy settings, you can leave both off and use only Multi-port proxy. <a href="../proxy-vs-vpn/">Compare a local proxy, TUN and a VPN</a> before allowing changes to your network.</p>
+          <h2 id="enable">Start the virtual interface</h2>
+          <ol>
+            <li>Import your own nodes or subscription. In System proxy, select a source and mode. Rule mode routes by destination, Global uses a selected exit and Direct skips proxy groups.</li>
+            <li>Turn on TUN on the dashboard and approve the system prompt. On macOS, you can <a href="#macos-service">install the optional service</a>. Windows uses UAC. On <a href="../linux/">Linux</a>, check PolicyKit, <code>pkexec</code> and <code>/dev/net/tun</code>.</li>
+            <li>Once enabled, hover over the switch. You may see <code>utun4 → en0</code> on a Mac or <code>PortShunt → Ethernet</code> on Windows. The virtual interface appears first, followed by the physical network adapter.</li>
+          </ol>
+          <figure>
+            <a class="shot" href="../../assets/en-dashboard.png?v=1.0.16">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../../assets/en-dashboard-dark.png?v=1.0.16" />
+                <img loading="lazy" src="../../assets/en-dashboard.png?v=1.0.16" alt="PortShunt dashboard with TUN and multi-port proxy switches" width="1300" height="1000" />
+              </picture>
+            </a>
+            <noscript><a class="night-link shot" href="../../assets/en-dashboard-dark.png?v=1.0.16"><img loading="lazy" src="../../assets/en-dashboard-dark.png?v=1.0.16" alt="PortShunt dashboard with TUN and multi-port proxy switches" width="1300" height="1000" /></a></noscript>
+            <figcaption>Use the dashboard to toggle TUN and the sidebar for the system proxy.</figcaption>
+          </figure>
+          <h2 id="advanced">Adjust the adapter, MTU and DNS</h2>
+          <p>Turn off TUN before changing its advanced settings. Start with the defaults. For troubleshooting, change one option at a time, save, enable TUN and test a new request.</p>
+          <ul>
+            <li><strong>Stack and MTU.</strong> Mixed uses the system TCP stack and gVisor for UDP. System and gVisor are also available. MTU defaults to 1500 bytes and accepts integers from 1280 to 9000.</li>
+            <li><strong>Outbound adapter.</strong> Leave it blank for automatic detection when moving between Wi-Fi and Ethernet. A manually selected adapter stays selected even when disconnected.</li>
+            <li><strong>Strict routing and exclusions.</strong> Strict routing is off by default and may affect local access. To exclude a subnet, enter one IPv4 or IPv6 CIDR per line, such as <code>192.168.1.0/24</code>. You can enter up to 128 exclusions. Keep the default route and self-test addresses outside the list.</li>
+            <li><strong>DNS.</strong> The default intercepts UDP and TCP port 53 queries routed to the virtual interface. An app using its own encrypted DNS may send no such queries. Use the DNS routing settings for per-domain resolvers.</li>
+          </ul>
+          <p>Check the active parameters in the effective configuration. A <a href="../providers/#effective">subscription override</a> can change an individual setting. Turn off TUN before switching to a profile or restoring a revision with different interface parameters.</p>
+          <h2 id="pac">Combine PAC with TUN</h2>
+          <p>A proxy auto-configuration script affects apps that honor automatic proxy settings. Turn the system proxy off, enable PAC in Settings, save and turn the system proxy on again. A blank script uses the proxy bypass list. A custom script replaces it, so use a trusted script.</p>
+          <p>A PAC decision of <code>DIRECT</code> still follows OS routing. TUN may receive that traffic. For a local network that must bypass both, review the PAC result and the TUN subnet exclusions. Explicit fixed ports have their own routing.</p>
+          <h2 id="macos-service">Install or repair the macOS network service</h2>
+          <p>Wait for active transfers to finish. Turn off both TUN and system proxy, then install the macOS network service from Settings. Approve the administrator prompt. PortShunt does not store your password. The service takes effect immediately and can handle subsequent switches from the dashboard or menu bar.</p>
+          <p>The service checks the installing user and app signature digest. If an update changes the signature, turn off both switches and choose Repair in the same settings panel. To return to individual authorization prompts, turn off both switches and remove the service.</p>
+          <h2 id="check">Verify the matched route</h2>
+          <p>Make a new request from an app with no explicit proxy and inspect its destination, matched rule and exit in Live connections. A <code>DIRECT</code> rule should use a direct connection. To isolate a group issue, choose Global, change the exit, test a new request, then restore your previous mode.</p>
+          <p>Verify both <a href="../multiportproxy/#verify">fixed browser ports</a> separately. Changing the system group preserves their bindings. If you enabled automatic switching, check the active candidate. For TUN connections, an inferred app name means the destination matched an adapter record. Some connections have no identifiable source.</p>
+          <h2 id="restore">Restore networking after a change</h2>
+          <ol>
+            <li><strong>After sleep or switching networks</strong>, check the logs and adapter status. Give the automatic reconnection time to settle. If the adapter still needs attention, turn off TUN, confirm the new connection works and re-enable TUN. Verify any manually selected adapter and check for a conflicting VPN route.</li>
+            <li><strong>If the interface is up but requests time out</strong>, test a different upstream server and check subscription expiry, resource status, DNS and node support for UDP. If the local listener is unresponsive, restart the relevant core from the dashboard. Existing connections may reconnect.</li>
+            <li><strong>To restore the original connection</strong>, disable TUN and the system proxy separately. Quit PortShunt fully. Check that the OS proxy settings no longer point to an inactive listener. If needed, reconnect to the network and restore your original proxy settings.</li>
+          </ol>
+          <p>Starting or stopping TUN may briefly reconnect fixed ports. The node assignments and local numbers remain in place. A single upstream timeout does not require restarting every port.</p>
+          <p class="next"><a href="../port-proxy/">Test a proxy port</a><a href="../providers/">Check Clash rules</a><a href="../macos/">Install on macOS</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="logo" href="../"><img src="../../assets/mark.svg" width="28" height="28" alt="" />PortShunt</a>
+      <a href="https://github.com/JumeiSama/PortShunt">GitHub</a>
+      <a href="https://github.com/JumeiSama/PortShunt/releases">Releases</a>
+      <a href="https://github.com/JumeiSama/PortShunt/blob/main/LICENSE">License</a>
+      <a href="https://github.com/JumeiSama/PortShunt/issues">Report an issue</a>
+    </footer>
+  </body>
+</html>

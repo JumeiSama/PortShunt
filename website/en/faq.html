@@ -1,0 +1,40 @@
+<section class="wrap section faq" id="faq">
+  <div>
+    <h2>Common questions</h2>
+    <a class="text-link" href="multiportproxy/">Multiport proxy setup <svg class="icon" aria-hidden="true"><use href="{{root}}assets/icons.svg#go" /></svg></a>
+  </div>
+  <div>
+    <details open>
+      <summary>Will two ports give me different public IPs?</summary>
+      <p>A port selects a node. Different nodes can share an upstream address. Compare IPv4 with IPv4 and IPv6 with IPv6 in Port health, then check the route from each app. <a href="browser-ip/#verify">Verify the two exits</a></p>
+    </details>
+    <details id="tun">
+      <summary>Is PortShunt a VPN service?</summary>
+      <p>PortShunt manages your own proxy nodes. It does not supply a VPN account or a public IP. A TUN interface sends matching traffic to the routing engine. Encryption depends on the protocols and routes you select. <a href="proxy-vs-vpn/">Proxy vs VPN</a></p>
+    </details>
+    <details id="rebind">
+      <summary>What happens if a node disappears?</summary>
+      <p>The saved port remains reserved and rejects connections until you rebind it. Pick another available node to keep the number. Check whether your app falls back to a direct connection if a proxy fails. <a href="browser-proxy/#manage">Manage existing ports</a></p>
+    </details>
+    <details id="edit">
+      <summary>Can I keep my rules when a subscription updates?</summary>
+      <p>Use incremental overrides for proxy groups or rules. Editing a whole remote profile pauses scheduled refreshes. Review the differences before refreshing it manually. <a href="providers/#edit">Editing and history</a></p>
+    </details>
+    <details id="migration">
+      <summary>How do I back up and update PortShunt?</summary>
+      <p>Export an encrypted backup, keep the passphrase separately and quit the app before a manual install. Check your ports after restarting. <a href="multiportproxy/#rust">Backup and restore</a></p>
+    </details>
+    <details id="lan">
+      <summary>Can another device connect over my LAN?</summary>
+      <p>On a trusted network, choose a private interface and enable LAN proxy. Enter the displayed LAN address and port on the other device. This uses your system route and has no password. Turn it off when done. <a href="browser-proxy/#lan">LAN settings</a></p>
+    </details>
+    <details id="inspect">
+      <summary>Does traffic history store visited websites?</summary>
+      <p>History keeps up to 31 days of local daily totals for apps, nodes, subscriptions and ports. It excludes destination addresses and full process paths. Live connection details can still contain sensitive destinations. Review them before sharing.</p>
+    </details>
+    <details id="tray">
+      <summary>How can I change nodes with the window closed?</summary>
+      <p>Use the macOS menu bar or Windows tray menu to select a subscription or node in a manual group. Fixed ports keep their assignments. <a href="windows/#tray">Background operation</a></p>
+    </details>
+  </div>
+</section>

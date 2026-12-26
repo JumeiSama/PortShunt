@@ -1,8 +1,8 @@
 # 官网图标与界面截图
 
-官网图片直接用当前 `frontend/` 渲染，API 数据来自 `site-fixture.cjs`。不复制 UI、不在旧图上覆盖 Logo，不读取用户订阅或访问代理内核。域名、地址、日志、延迟、评分、流量和服务状态均为示例，不能用来判断实际性能或服务可用性。
+客户端截图直接用当前 `frontend/` 渲染，API 数据来自 `site-fixture.cjs`。不复制 UI、不在旧图上覆盖 Logo，不读取用户订阅或访问代理内核。域名、地址、日志、延迟、评分、流量和服务状态均为示例，不能用来判断实际性能或服务可用性。
 
-安装工具后执行：
+安装工具后运行以下命令。
 
 ```sh
 npm ci
@@ -16,18 +16,29 @@ npm run media:capture
 截图脚本只监听随机回环端口，拦截 API，拒绝外部网络。每种语言在独立的浏览器上下文中读取客户端显示偏好，打开同一个视图后再切换系统配色。中文示例和英文示例共用节点 ID 和端口。客户端负责界面本地化，订阅名、节点名和日志正文由示例接口按语言提供。单独调用 `fixture.response()` 的交互测试保留原有数据，截图专用的时间线、DNS 记录、增量覆写、端口健康和代理链由 `fixture.media(language)` 提供。
 
 1. 产品预览使用 1300×1000 的桌面窗口，共 20 组中文和 17 组英文明暗截图。系统代理显示 Windows x64 标题栏，其他截图显示 Apple Silicon 版 macOS 布局。
-2. 纯黑仪表盘 `dashboard-black.png` 仅供仓库 README 介绍客户端主题。分享封面 `cover.png` 和 `en-cover.png` 是单独排版的 1200×630 图片，嵌入同批次仪表盘。
+2. 纯黑仪表盘 `dashboard-black.png` 仅供仓库 README 介绍客户端主题。`cover.png` 和 `en-cover.png` 作为旧版分享图保留在截图清单里。当前分享卡片改用下面的 `share.png` 和 `en-share.png`。
 3. 生成时先在内存中暂存图片并验证网页预览，新图通过检查后再写入官网目录。PNG 仅做无损压缩，保留较小文件前会解码逐像素比较。
 
 `docs/assets/screenshots.json` 记录版本、平台、界面语言、前端文件、离线词典和图片摘要。升级前端或修改图标后重新生成，再同步页面的图片缓存版本、版本说明和尺寸。截图文件供官网与 README 共用。
 
-## 官网外观和地图
+## 官网正文、路由和分享图
 
-官网使用静态 HTML 和原生控件，配色集中在 `docs/site.css`。默认跟随系统，访客在顶栏选择的偏好只保存在当前浏览器的 `portshunt-site-appearance`。客户端外观设置独立于官网。
+GitHub Pages 直接从 `main` 分支的 `docs/` 发布。编辑 `website/zh/` 和 `website/en/` 内的正文，页头和页尾在 `website/layout.html`。新增页面时在 `website/pages.json` 中填写中文和英文的菜单名、页面标题、描述以及实际修改日期。新教程以一个 `h1` 和简介开头，每个 `h2` 必须有稳定的 `id`，目录由构建器生成。已有教程中手写的短目录照常保留。
 
-- 中英文首页的预览按钮用 `data-image` 记录图片名。中文使用 `ports`、`port-health`、`proxy-chain` 等，英文对应 `en-ports`、`en-port-health`、`en-proxy-chain`。每个名称都要生成同名的 `.png` 与 `-dark.png` 两张图。
-- 指南保留原生 `picture`、替代文字和无脚本原图链接。切换系统配色、手动选择或打开大图时，图片和链接指向同一套资源。
-- 地图和端口连线使用相同的 680×440 坐标系。底图来自 Natural Earth 1:110m 公有领域海岸线。需要重画时，将 `ne_110m_land.geojson` 放入 `target/`，运行 `node scripts/draw-site-map.cjs`。脚本校验文件摘要并输出香港、东京的投影位置。页面只展示示例线路，不读取访客位置。
+```sh
+# Python 3.9 及以上，只使用标准库。普通正文修改只需重新生成网页，提交源文件和发布结果。
+python3 scripts/build-site.py --write
+python3 scripts/check-site.py
+# 复用客户端媒体测试的 Playwright 依赖，不会更新桌面截图。
+node scripts/test-site.cjs
+PORTSHUNT_WEBKIT=1 node scripts/test-site.cjs
+```
+
+- `docs/CNAME` 决定规范域名，`docs/assets/screenshots.json` 提供官网当前对应的客户端版本。每个中文页面都对应 `/en/` 下的同路径页面。使用相对链接，普通浏览器无需执行脚本即可访问正文、安装包和指南。
+- 首页 `website/switchboard.html` 使用内联 SVG 与原生按钮。三条线路均为示例。点击端口只复制本地示例地址，分流演示在页面内运行，不读取访客网络设置。
+- `/preview/` 和 `/en/preview/` 的 `data-image` 指向同名的 `.png` 与 `-dark.png`。指南使用原生 `picture`、替代文字与无脚本原图链接。手动选择的官网外观只保存在当前浏览器的 `portshunt-site-appearance`，与客户端偏好独立。
+- 修改首屏插图或品牌时，先生成页面，再执行 `node scripts/site-share.cjs`。脚本在浏览器内截取独立排版的中英文 1200×630 分享卡，所有请求映射到本地文件。完成后再次运行 `python3 scripts/build-site.py --write`，更新 HTML 中的分享图摘要。正文和软件发版不需要重画分享卡。
+- `docs/site.css`、`docs/site.js` 为站点直接使用的静态文件。原有 `assets/atlas.svg` 保留以兼容旧资源链接。
 
 ## 客户端控件
 
@@ -58,16 +69,17 @@ PORTSHUNT_WEBKIT=1 node scripts/check-forms.cjs
 
 ## 测试范围
 
-`scripts/check-site-ui.cjs` 随截图脚本运行。它自动遍历首页和各个指南，覆盖明暗配色、320 / 375 / 390 / 768 / 1024 / 1440px 宽度、844×390 横屏、200% 根字号、菜单和下载入口。中英文各页的所有预览按钮都要逐一检查图片、尺寸和原图链接，还测试手动覆盖、切换系统外观、偏好跨页恢复、快速连续操作与关闭脚本的回退页面。
+`scripts/check-site-ui.cjs` 随截图脚本运行。它自动遍历首页和各个指南，覆盖明暗配色、320 / 375 / 390 / 768 / 1024 / 1440px 宽度、844×390 横屏、200% 根字号、菜单和下载入口。中英文独立预览页的所有预览按钮都要逐一检查图片、尺寸和原图链接，还测试手动覆盖、切换系统外观、偏好跨页恢复、快速连续操作与关闭脚本的回退页面。
 
-完整首页、图库预览、外观采样和检查结果保存在忽略提交的 `target/site-preview/`。对比度采样检查网页文字与背景，不覆盖位图内文字、辅助技术实机行为或系统原生控件。
+完整首页、图库预览、外观采样和检查结果保存在忽略提交的 `target/site-preview/` 或 `target/site-webkit/`。独立站点回归还会验证复制授权失败、双向语言切换、FAQ 深链接和页面 YAML 示例。对比度采样检查网页文字与背景，不覆盖位图内文字、辅助技术实机行为或系统原生控件。
 
 ## 发布前核对
 
-新增指南时，在首页和中文指南菜单补上普通链接，并把规范网址写入 `docs/sitemap.xml`。各页的 `lastmod` 使用正文、关键链接或结构化数据实际更新的日期（YYYY-MM-DD）。仅重新部署或改样式时保留原日期。发新版时同步更新中英文首页的 `SoftwareApplication` 版本号、发布链接和截图地址。
+日期由正文、关键链接和结构化数据的实际更新决定。仅部署或调整样式时保留原日期。软件发版还要更新两种语言的 `download.html` 版本说明和中英文 README 中的附件链接。仅修改官网时直接从第 2 步开始。
 
-1. 运行 `npm run build:ui` 和 `npm run media:capture`，等待截图脚本完成后再核对清单。脚本还会模拟 WebGL2 不可用，确认开关在没有图形加速时仍能操作。
-2. 运行 `python3 scripts/check-site.py`，检查两种语言的下载版本、指南目录、站内链接、截图以及生成这些截图的客户端文件摘要。
-3. 等待 Pages 部署后运行 `python3 scripts/check-site.py --live`，逐项核对线上页面和静态资源，也覆盖切换预览后才请求的图片。
+1. 软件发版先运行 `npm run build:ui` 和 `npm run media:capture`。新清单写入后，检查版本、截图、平台、架构和发布附件。保留签名状态和未经实机验证的平台提示。
+2. 运行 `python3 scripts/build-site.py --write` 和 `python3 scripts/check-site.py`。检查会重新渲染并比较发布内容，验证下载版本、双向语言链接、规范网址、目录、站内锚点、结构化数据、站点地图、分享封面、客户端源码与截图摘要。
+3. 运行 `node scripts/test-site.cjs`。浏览器检查只监听随机回环端口。上传前检查 `git diff --check`，确认 `website/` 和 `docs/` 一致。
+4. 等待 GitHub Pages 部署后运行 `python3 scripts/check-site.py --live`，逐项核对线上页面和资源。对新增或大幅更新的页面，在 Google Search Console 的对应站点检查站点地图、索引状态、规范网址和抓取时间。
 
 若主分支正在构建下一版，发布纯官网改动时可在上述静态检查命令后追加 `--release-tag v0.8.3`，将示例标签替换成当前公开安装包对应的本地标签。这样会按该版本的客户端文件、版本号和截图摘要核对。此时不应使用未发布的客户端覆盖官网截图。

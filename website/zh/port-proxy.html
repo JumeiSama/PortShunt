@@ -1,0 +1,27 @@
+<h1>端口代理连不上，怎么排查？</h1>
+<p>先区分三段连接。应用请求本机端口，PortShunt 根据规则选择线路，出口节点再连接目标网站。按这个顺序测试，可以判断该改浏览器设置、换本地端口，还是检查订阅。</p>
+<h2 id="listener">确认本机端口已在监听</h2>
+<p>打开「端口代理 → 已选节点」，查看本地端口号，确认「多端口代理」已开启。以下用 <code>20001</code> 和 <code>20002</code> 举例，请按实际情况替换。节点配置里的远端端口不能直接当作本机代理端口。</p>
+<ul>
+  <li>Windows 在 PowerShell 运行 <code>Test-NetConnection 127.0.0.1 -Port 20001</code>，查看 <code>TcpTestSucceeded</code>。</li>
+  <li>macOS 在终端运行 <code>lsof -nP -iTCP:20001 -sTCP:LISTEN</code>，核对监听程序。</li>
+  <li>Linux 运行 <code>ss -ltn 'sport = :20001'</code>，检查本地监听地址和端口。</li>
+</ul>
+<p>监听成功只能说明本机有程序在接受连接。如果端口被占用，先确认占用者。可以在「已选节点」点端口号改用空闲端口，并同步修改应用的设置。</p>
+<h2 id="test">用 curl 测试 HTTP 和 SOCKS5</h2>
+<p>以下命令各向 <code>example.com</code> 发出一次 HTTPS 请求，最多等待 15 秒。请使用网络允许访问的测试地址。Windows PowerShell 中用 <code>curl.exe</code> 替换命令开头的 <code>curl</code>。</p>
+<pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy http://127.0.0.1:20001 https://example.com/</code></pre>
+<pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy socks5h://127.0.0.1:20002 https://example.com/</code></pre>
+<p><code>--disable</code> 跳过个人 curl 配置，<code>--noproxy localhost</code> 让本次示例的目标不受环境变量中绕过列表的影响。<code>socks5h</code> 将目标主机名交给代理解析。参数说明见 <a href="https://curl.se/docs/manpage.html#-x">curl 官方手册</a>。</p>
+<p>检查最后一组响应头和程序退出状态。只有 <code>200 Connection established</code> 表示 HTTP 隧道已建立，仍需查看后续的目标响应。<code>403</code> 或 <code>405</code> 可能来自目标网站的访问限制或不支持 HEAD，需要结合连接详情判断。</p>
+<h2 id="trace">用连接记录定位超时</h2>
+<ol>
+  <li><strong>没有本地连接。</strong>核对代理类型、地址和端口。浏览器可能沿用后台进程的设置，重开后再发一个新请求。极短请求也可能未被采样。</li>
+  <li><strong>有连接，节点超时。</strong>检查订阅是否有效、线路是否待重绑、端口是否已用完配额。若用了代理链，分别检查前置和出口节点。</li>
+  <li><strong>curl 可用，浏览器失败。</strong>查看浏览器的代理扩展、例外列表和系统代理设置。一次只改一个选项，再用同一个目标复测。</li>
+</ol>
+<h2 id="ip">两个端口为什么显示同一个 IP？</h2>
+<p>在「端口健康」比较两条线路的 IPv4，再单独比较 IPv6。确认实际命中的节点和端口规则。两个节点可能共享同一个公网出口，直连规则也可能让两次请求都使用本机网络。需要不同出口时，先用另一条可用节点复测。</p>
+<h2 id="restore">测试后恢复应用设置</h2>
+<p>先把浏览器切回测试前的代理模式，再停止固定端口。若开启过系统代理或 TUN，分别关闭并检查系统网络设置。向项目反馈时可以附上系统版本、代理类型和错误阶段，请先隐去订阅链接、账号、目标域名及公网 IP。</p>
+<p class="next"><a href="../multiportproxy/">重新配置两个端口</a><a href="../browser-ip/#verify">检查浏览器出口</a><a href="../tun/#restore">系统网络恢复</a></p>

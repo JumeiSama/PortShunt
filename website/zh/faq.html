@@ -1,0 +1,129 @@
+<section class="wrap section faq" id="faq">
+  <div>
+    <h2>多端口代理常见问题</h2>
+    <a class="text-link" href="multiportproxy/"
+      >多端口代理配置指南 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+    ></a>
+  </div>
+  <div>
+    <details>
+      <summary>PortShunt 是 VPN 吗？</summary>
+      <p>PortShunt 是管理自有节点的代理客户端，不提供 VPN 账号或公网 IP。开启 TUN 可以把匹配的流量交给路由规则处理，传输是否加密由应用和上游协议决定。<a href="proxy-vs-vpn/">了解代理、TUN 与 VPN 的区别</a></p>
+    </details>
+    <details>
+      <summary>为什么多端口代理的延迟会达到几秒？</summary>
+      <p>测试通过实际端口向 gstatic 发起 HTTPS 请求。首连包含建立代理链路、TLS 握手和等待目标响应的时间。主读数只显示同一连接上第二次请求的耗时。将鼠标悬停在结果上可查看首连值。若首连很慢而复用很快，耗时主要出现在第一次请求。若两次都慢，可检查上游网络和前置链路。</p>
+      <p>两次请求合计限时 8 秒，以 HTTP 204 为成功。未确认复用时显示「仅首连」。系统代理页可选择其他测速网址，比较时请使用相同的节点、目标和计时方式。</p>
+    </details>
+    <details>
+      <summary>两个浏览器怎样同时使用不同的代理节点？</summary>
+      <p>
+        多端口代理让同一台电脑同时提供多个本地代理入口。比如把浏览器 A 设为 127.0.0.1 的 20001 端口，浏览器 B 设为
+        20002，两个环境就能分别使用不同节点。已指定本地端口的浏览器无需开启系统代理。
+        <a class="text-link" href="browser-ip/">查看 Edge 和 Firefox 的设置与出口验证步骤
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg></a>
+      </p>
+    </details>
+    <details>
+      <summary>怎么查看局域网 IP，给另一台设备使用？</summary>
+      <p>
+        选择与另一台设备同网段的网卡，开启「局域网代理」，点击开关旁的地址即可复制。例如显示 <code>192.168.1.24:7890</code> 时，主机填 <code>192.168.1.24</code>，端口填 <code>7890</code>。它与系统代理共用端口和线路，无需启动多端口代理。共享无需密码，请仅在可信网络开启。<a
+          class="text-link"
+          href="browser-proxy/#lan"
+          >查看设置步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+        ></a>
+      </p>
+    </details>
+    <details open>
+      <summary>两个端口一定对应两个不同的公网 IP 吗？</summary>
+      <p>
+        端口绑定的是你选择的节点。不同节点可能共用一个上游出口，公网 IP 取决于服务商。需要不同 IP
+        时，可在「端口健康」批量核对 IP、地区、ASN 和延迟，再分别确认每个应用的实际出口。
+      </p>
+    </details>
+    <details>
+      <summary>刷新后找不到节点，端口还在吗？</summary>
+      <p>
+        消失的节点会保留端口并阻断转发。点击「重新绑定」选择其他节点，浏览器里的端口号无需更改。固定端口默认不会自动切换。<a
+          class="text-link"
+          href="browser-proxy/#manage"
+          >查看端口管理与导入导出 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+        ></a>
+      </p>
+    </details>
+    <details>
+      <summary>电脑唤醒后连不上，怎么判断原因？</summary>
+      <p>
+        先看仪表盘的入口状态。本机入口无响应时可重启内核。若同一上游多个端口超时，建议换另一台服务器测试。<a
+          class="text-link"
+          href="tun/#restore"
+          >查看恢复步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+        ></a>
+      </p>
+    </details>
+    <details>
+      <summary>在哪看各个应用用了多少流量？</summary>
+      <p>
+        打开「历史流量」，选择今日、本周或本月。点击「固定端口」只看多端口代理的用量。仪表盘的「总用量」则显示本次运行的统计。采样前就已结束的短连接仍计入总量，无法确认来源时显示为「未识别」。
+      </p>
+    </details>
+    <details>
+      <summary>历史流量会记录我访问过哪些网站吗？</summary>
+      <p>
+        历史流量只在本机保留最近 31
+        天的每日汇总，包括应用名、节点名、订阅名、端口和流量。访问目标、完整进程路径和连接摘要不会写入历史。你可以随时暂停记录或清空历史。域名统计默认关闭，手动开启后只保留在本次运行的内存中，关闭即清空。分享连接详情或日志前请检查访问目标。
+      </p>
+    </details>
+    <details>
+      <summary>刷新订阅会覆盖我的修改吗？</summary>
+      <p>
+        在「订阅 →
+        编辑」里分别选择增量修改或整段替换。手动刷新可先查看节点、代理组、规则和受影响端口的差异。「管理」中可以预览脱敏后的生效配置，或回滚到本机加密保存的历史版本。编辑远程订阅的完整文件后，定时刷新会暂停，手动刷新会先询问是否覆盖。文件可能含密钥，请勿公开分享。
+      </p>
+    </details>
+    <details>
+      <summary>已有 Clash 配置能导入吗？</summary>
+      <p>
+        支持内联节点、proxy-providers、rule-providers、代理组和常用规则。引用本地文件时，请将对应附件与主配置一起导入。应用自行管理本地监听和控制接口。<a
+          class="text-link"
+          href="providers/"
+          >查看导入示例与排错方法 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+        ></a>
+      </p>
+    </details>
+    <details>
+      <summary>系统代理会接管所有网络连接吗？</summary>
+      <p>
+        系统代理仅影响遵循系统代理设置的应用。TUN 可以单独开启，也能与系统代理同时开启。两者共用代理组与规则。TUN
+        启停会短暂重连运行中的固定端口，原有端口号和节点保持不变。<a class="text-link" href="tun/"
+          >了解网卡与恢复流程 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+        ></a>
+      </p>
+    </details>
+    <details>
+      <summary>macOS 上怎样避免每次切换代理都输入密码？</summary>
+      <p>
+        先关闭系统代理和 TUN，再前往「应用设置 → macOS 网络服务」，点击「安装服务」并完成系统授权。
+        看到「服务已就绪」后，日常切换无需重复输入密码。PortShunt 不保存密码。
+        <a class="text-link" href="tun/#macos-service"
+          >查看安装与修复步骤 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#go" /></svg
+        ></a>
+      </p>
+    </details>
+    <details>
+      <summary>订阅里的所有节点都会占用端口吗？</summary>
+      <p>只有加入「已选节点」的线路会分配固定端口。导入 230 个节点，选中 2 个，就会生成 2 个对外提供服务的固定入口。</p>
+    </details>
+    <details>
+      <summary>换电脑时如何保留订阅和固定端口？</summary>
+      <p>
+        在「应用设置」用口令加密备份到本地或 HTTPS WebDAV。目标电脑先关闭代理和
+        TUN，再用同一口令恢复。首次加载地理规则需要联网，登录启动项由每台电脑单独管理。
+      </p>
+    </details>
+    <details>
+      <summary>软件提供节点吗？</summary>
+      <p>需要自备订阅或节点。应用只内置 mihomo，首次使用地理规则时会从 MetaCubeX 下载并校验相应数据库。</p>
+    </details>
+  </div>
+</section>

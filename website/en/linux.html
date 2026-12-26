@@ -1,0 +1,19 @@
+<h1>Install PortShunt on a Linux desktop</h1>
+<p>PortShunt ships amd64 and arm64 DEB packages for Debian-based desktops with WebKitGTK 4.1. Both builds need verification on your own hardware. Test one port and confirm that networking recovers after quitting before adding more nodes.</p>
+<h2 id="package">Select and verify the DEB</h2>
+<ol>
+  <li>Run <code>dpkg --print-architecture</code>. Select the matching <code>amd64</code> or <code>arm64</code> build in <a href="../#download">Downloads</a>. If the value differs, stop and check compatibility.</li>
+  <li>Get the corresponding <code>.deb.sha256</code> file from the same version on <a href="{{repo}}/releases/latest">GitHub Releases</a>. Place both files in one folder.</li>
+  <li>In that folder, run <code>sha256sum -c filename.deb.sha256</code>, substituting the actual checksum filename. Stop if verification fails.</li>
+  <li>Open the DEB in your desktop installer so the package manager can resolve dependencies. Launch the app from the desktop menu as your regular user.</li>
+</ol>
+<h2 id="ports">Verify a local port</h2>
+<p>Import your Clash configuration under Subscriptions. Open Port proxy → All nodes, select one node and click Add ports. Note the port under Selected nodes. Turn on Multi-port proxy.</p>
+<p>If the assigned port is <code>20001</code>, run <code>ss -ltn 'sport = :20001'</code> to check the listener. Send a request from an app configured for this port and confirm the node in Live connections. Now <a href="../multiportproxy/">add a second port</a>.</p>
+<h2 id="gnome">GNOME and other desktop environments</h2>
+<p>System proxy and PAC use the current user’s GNOME settings. Other desktops and apps may ignore those settings. Enter a fixed HTTP or SOCKS5 proxy directly in the app. Test from the host desktop first, since <code>127.0.0.1</code> inside a container usually points to the container itself.</p>
+<h2 id="tun">Check TUN prerequisites</h2>
+<p>Check for <code>/dev/net/tun</code>, iproute2, PolicyKit, <code>pkexec</code> and a desktop authorization agent. Grant access only when enabling the feature. Standard fixed ports work without starting the entire app as root.</p>
+<h2 id="restore">Check recovery after quitting</h2>
+<p>Restore the app’s previous manual proxy setting. Turn off system proxy and TUN if enabled. Quit PortShunt completely, test the same destination and compare GNOME’s proxy setting with its previous value. Check for another running proxy or VPN if the original route does not return.</p>
+<p class="next"><a href="../port-proxy/">Test with curl</a><a href="../tun/#restore">Recover your network</a><a href="{{repo}}/blob/main/COMPATIBILITY.md#english-quick-checks">Compatibility</a></p>
