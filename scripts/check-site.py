@@ -112,8 +112,13 @@ def check(live, release_tag=None):
         homepage = BASE + ('en/' if en else '')
         assert page.tags_for('html') == [{'lang': language}], url
         alternates = page.tags_for('link', rel='alternate')
-        assert len(alternates) == 3 and {a['hreflang']: a['href'] for a in alternates} == {
-            'zh-CN': BASE + slug, 'en': BASE + 'en/' + slug, 'x-default': BASE + slug}, url
+        # 中文指南没有地域限定。让通用中文和 zh-CN 同时指向本篇简体中文内容，
+        # 便于其他地区的中文读者找到同一教程，并保留原有语言映射和规范网址。
+        targets = {'zh': BASE + slug, 'zh-CN': BASE + slug, 'en': BASE + 'en/' + slug,
+                   'x-default': BASE + slug}
+        # 比对数量才能发现同一种语言被重复输出，直接转换成字典会掩盖重复的键。
+        assert len(alternates) == len(targets), url
+        assert {a['hreflang']: a['href'] for a in alternates} == targets, url
         switches = page.tags_for('a', **{'class': 'language'})
         assert len(switches) == 2 and all(a['hreflang'] == a['lang'] == ('zh-CN' if en else 'en') and
             urljoin(url, a['href']) == BASE + ('' if en else 'en/') + slug for a in switches), url
