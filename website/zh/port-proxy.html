@@ -1,5 +1,18 @@
-<h1>端口代理连不上，怎么排查？</h1>
-<p>先区分三段连接。应用请求本机端口，PortShunt 根据规则选择线路，出口节点再连接目标网站。按这个顺序测试，可以判断该改浏览器设置、换本地端口，还是检查订阅。</p>
+<h1>端口代理是什么？<span>代理地址和端口怎么填</span></h1>
+<p>端口代理让应用通过指定的本地端口把请求交给代理程序。打开 PortShunt 的「端口代理 → 已选节点」，找到想用的节点。如果它的本地端口是 <code>20001</code>，同一台电脑上的浏览器就填主机 <code>127.0.0.1</code>、端口 <code>20001</code>，协议选 HTTP 或 SOCKS5。</p>
+<p>填好后连不上？先<a href="#listener">检查端口监听</a>，再<a href="#test">用 curl 测试代理</a>。</p>
+<h2 id="which-port">7890、20001 和节点端口，应该填哪个？</h2>
+<p>假设你要用固定节点打开一个 HTTPS 网站。浏览器连到本机的 <code>20001</code>，PortShunt 再通过订阅里的节点访问网站。如果还看到系统代理端口或服务器端口，可以按下表区分。</p>
+<table class="port-reference">
+  <thead><tr><th scope="col">端口示例</th><th scope="col">用途</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">已选节点<br><code>20001</code></th><td>想让应用使用指定节点，就填这一行的本地端口。固定端口默认从 20001 开始分配，实际数字可能不同。</td></tr>
+    <tr><th scope="row">系统代理<br><code>7890</code></th><td>这是系统代理的默认端口。要跟随系统规则时，开启系统代理，让应用使用系统设置。</td></tr>
+    <tr><th scope="row">订阅节点<br><code>8443</code></th><td>假设这是节点的远端端口，它由 PortShunt 连接上游时使用，留在节点配置里。</td></tr>
+    <tr><th scope="row">目标网站<br><code>443</code></th><td>这是 HTTPS 网站的默认端口。浏览器根据网址确定它，代理设置里仍填本地端口。</td></tr>
+  </tbody>
+</table>
+<p>若应用只接受一个完整地址，可以<a href="../multiportproxy/#address">按本地端口生成代理地址</a>。如果浏览器在另一台设备上，<code>127.0.0.1</code> 会指向那台设备自身。请按<a href="../browser-proxy/#lan">局域网共享指南</a>选用电脑的内网地址，并限制可连接的设备。</p>
 <h2 id="listener">确认本机端口已在监听</h2>
 <p>打开「端口代理 → 已选节点」，查看本地端口号，确认「多端口代理」已开启。以下用 <code>20001</code> 和 <code>20002</code> 举例，请按实际情况替换。节点配置里的远端端口不能直接当作本机代理端口。</p>
 <ul>
@@ -13,7 +26,7 @@
 <pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy http://127.0.0.1:20001 https://example.com/</code></pre>
 <pre><code>curl --disable --noproxy localhost --max-time 15 --head --proxy socks5h://127.0.0.1:20002 https://example.com/</code></pre>
 <p><code>--disable</code> 跳过个人 curl 配置，<code>--noproxy localhost</code> 让本次示例的目标不受环境变量中绕过列表的影响。<code>socks5h</code> 将目标主机名交给代理解析。参数说明见 <a href="https://curl.se/docs/manpage.html#-x">curl 官方手册</a>。</p>
-<p>检查最后一组响应头和程序退出状态。只有 <code>200 Connection established</code> 表示 HTTP 隧道已建立，仍需查看后续的目标响应。<code>403</code> 或 <code>405</code> 可能来自目标网站的访问限制或不支持 HEAD，需要结合连接详情判断。</p>
+<p>检查最后一组响应头和程序退出状态。如果只看到 <code>200 Connection established</code>，可以确认 HTTP 隧道已建立，还需要查看目标网站的响应。<code>403</code> 或 <code>405</code> 可能来自目标网站的访问限制或不支持 HEAD，需要结合连接详情判断。</p>
 <h2 id="trace">用连接记录定位超时</h2>
 <ol>
   <li><strong>没有本地连接。</strong>核对代理类型、地址和端口。浏览器可能沿用后台进程的设置，重开后再发一个新请求。极短请求也可能未被采样。</li>

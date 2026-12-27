@@ -61,11 +61,11 @@
         "about": {
           "@id": "https://portshunt.luxsylva.tech/#app"
         },
-        "dateModified": "2026-12-26",
+        "dateModified": "2026-12-27",
         "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../site.css?v=e527ce4bd6" />
+    <link id="site-style" rel="stylesheet" href="../site.css?v=151872232f" />
     <script src="../site.js?v=5dd5977255"></script>
   </head>
   <body>
@@ -115,7 +115,8 @@
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / 代理、TUN 与 VPN</div>
           <h1>代理和 VPN 有什么区别？</h1>
-          <p>浏览器需要指定一个出口，优先看它能否填写 HTTP 或 SOCKS5 代理。要接入公司的私有网络，按管理员提供的 VPN 方案连接。PortShunt 可以管理你自己的代理节点，也能通过 TUN 虚拟网卡按规则分流，软件本身不提供 VPN 账号或服务器。</p>
+          <p>网络代理替应用向目标服务器发起请求。VPN（虚拟专用网络）在设备和远程网络之间建立隧道，哪些流量经过隧道取决于路由设置。例如，给浏览器指定一个代理端口，可以只改变这个浏览器的出口。公司 VPN 则可能只接管发往办公内网的连接。</p>
+          <p>浏览器需要指定一个出口，优先看它能否填写 <a href="../port-proxy/#which-port">HTTP 或 SOCKS5 代理地址和端口</a>。要接入公司的私有网络，按管理员提供的 VPN 方案连接。PortShunt 可以管理你自己的代理节点，也能通过 TUN 虚拟网卡按规则分流，软件本身不提供 VPN 账号或服务器。</p>
         </div>
         <nav class="contents" aria-label="本页目录">
           <strong>本页目录</strong>

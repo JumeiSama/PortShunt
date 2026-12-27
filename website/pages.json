@@ -1,6 +1,6 @@
 {
   "home": {
-    "modified": "2026-12-26",
+    "modified": "2026-12-27",
     "zh": ["首页", "PortShunt 多端口代理 | Clash 多节点分流与客户端下载", "PortShunt 是 Windows、macOS 和 Linux 上的开源多端口代理工具。导入 Clash 订阅，为每个浏览器或应用分配独立的 HTTP 或 SOCKS5 端口。查看分流演示、下载和配置教程。"],
     "en": ["Home", "PortShunt | Multiport Proxy for Clash on Windows, macOS and Linux", "Run multiple Clash nodes at once with PortShunt, an open-source multiport proxy manager. Assign a local HTTP or SOCKS5 port to each browser or app. Download and set up your first two routes."]
   },
@@ -25,7 +25,7 @@
     "en": ["Edge and Firefox", "Use different proxies in Edge and Firefox on Windows | PortShunt", "Launch Edge with a local HTTP proxy and give Firefox its own SOCKS5 port. Verify both connections and learn how to restore your original settings."]
   },
   "proxy-vs-vpn": {
-    "modified": "2026-12-26",
+    "modified": "2026-12-27",
     "zh": ["代理、TUN 与 VPN", "代理和 VPN 有什么区别？端口代理、系统代理与 TUN | PortShunt", "按应用范围、路由和加密边界比较 HTTP、SOCKS5 端口代理、系统代理、TUN 和 VPN。判断浏览器、桌面软件和企业内网应该使用哪种方式。"],
     "en": ["Proxy vs VPN", "Proxy vs VPN | When to use a local port, system proxy or TUN", "Compare HTTP and SOCKS5 proxy ports, OS proxy settings, TUN routing and VPN tunnels. Understand which apps are affected and where traffic is protected."]
   },
@@ -40,9 +40,9 @@
     "en": ["Clash YAML and rules", "Clash YAML, proxy providers and rule sets | PortShunt", "Import Clash profiles with proxy-providers and rule-providers in PortShunt. Inspect overrides, validate GEOIP and GEOSITE rules and recover after a refresh."]
   },
   "port-proxy": {
-    "modified": "2026-12-26",
-    "zh": ["端口代理排障", "端口代理连不上怎么办？HTTP 与 SOCKS5 测试 | PortShunt", "从本机监听到上游节点，用 curl 检查 HTTP 和 SOCKS5 代理请求。处理端口占用、连接被拒绝、超时、两个出口 IP 相同，以及应用绕过代理的问题。"],
-    "en": ["Port troubleshooting", "How to test an HTTP or SOCKS5 proxy port with curl | PortShunt", "Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP."]
+    "modified": "2026-12-27",
+    "zh": ["端口代理排障", "端口代理是什么？代理地址、端口设置与连接排查 | PortShunt", "浏览器的代理端口填 7890 还是 20001？区分本机、系统代理、上游节点和 HTTPS 网站的端口，检查 HTTP 与 SOCKS5 代理的连接拒绝、超时和端口占用。"],
+    "en": ["Port troubleshooting", "What is a proxy port? Find and test HTTP and SOCKS5 ports | PortShunt", "Choose the right proxy address and port for your app. Compare ports 7890 and 20001, check the local listener and test HTTP and SOCKS5 connections with curl."]
   },
   "windows": {
     "modified": "2026-12-26",

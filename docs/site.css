@@ -300,6 +300,11 @@ figcaption { font-size: .875rem; color: var(--muted); padding-top: 16px; }
 .prose table { width:100%; border-collapse:collapse; margin-top:18px; line-height:1.65; }
 .prose td { color:var(--body); }
 .prose th { color:var(--text); }
+/* 默认的任意位置换行会在手机上拆开端口号。给行标题留出稳定宽度，
+   让地址优先在冒号后的 wbr 折行，复制时仍能得到原地址，不插入空格。 */
+.prose table th:first-child { width:24%; }
+.prose table code { overflow-wrap:normal; }
+.prose table th code { white-space:nowrap; }
 .prose .notice { margin-top:24px; padding:16px 20px; background:var(--inset); border-left:3px solid var(--line-a); border-radius:0 12px 12px 0; }
 
 /* 支持把本地地址和命令直接复制到其他应用。输入栏按可用宽度换行，
@@ -479,6 +484,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .sample { padding:6px 16px; }
   .sample div + div { border-top:1px solid var(--rule); }
   .prose table { font-size:.92rem; }
+  .prose table.port-reference th:first-child { width:36%; }
   .prose th, .prose td { padding:10px 4px; }
   :root { --section: 56px; }
   .hero, .faq, .split, #download .split, .steps, .reading { grid-template-columns: minmax(0,1fr); gap: 28px; }

@@ -54,6 +54,8 @@ PortShunt is an open-source **multiport proxy** manager for Clash (mihomo). Run 
 
 ## 端口代理常见问题
 
+**代理端口填 7890 还是 20001？** 想固定一个节点时，在应用中填「已选节点」显示的本地端口，例如 `20001`。`7890` 是系统代理的默认端口。订阅里显示的远程端口由 PortShunt 连接上游时使用。[对照不同端口的用途](https://portshunt.luxsylva.tech/port-proxy/#which-port)
+
 **连接被拒绝，先检查哪里？** 核对「已选节点」的本地端口，确认「多端口代理」开关已开启。下列两条命令分别检查 HTTP 与 SOCKS5，在 Windows PowerShell 中请使用 `curl.exe`。替换成自己的本地端口，按需选择可访问的测试站点。
 
 ```sh

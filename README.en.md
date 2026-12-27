@@ -40,6 +40,8 @@ Each port accepts either protocol. Open a new connection from each app, filter L
 
 ## Test a local proxy port
 
+**Which port goes in my app?** For a fixed node, use its local port in Selected nodes, such as `20001`. The system proxy defaults to `7890`. PortShunt reads the upstream server port from your subscription. [Compare the port numbers](https://portshunt.luxsylva.tech/en/port-proxy/#which-port)
+
 Use `curl.exe` in Windows PowerShell. Choose a test destination you can access. A successful HTTP CONNECT only confirms that the tunnel opened. Check the final response as well.
 
 ```sh

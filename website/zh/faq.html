@@ -6,6 +6,10 @@
     ></a>
   </div>
   <div>
+    <details id="proxy-port">
+      <summary>代理端口填 7890 还是 20001？</summary>
+      <p>要固定使用一个节点，请填「已选节点」显示的本地端口，例如 <code>20001</code>。<code>7890</code> 是系统代理的默认端口，适合跟随系统规则的应用。两个数字都可以修改。<a href="port-proxy/#which-port">对照本机、节点和网站的端口</a></p>
+    </details>
     <details id="port-forwarding">
       <summary>多端口代理和端口转发有什么区别？</summary>
       <p>多端口代理（<span lang="en">multiport proxy</span>）让应用通过不同的本地端口选择出口节点。浏览器把目标网站告诉代理，同一个端口就能访问多个网站。常见的固定端口转发会把连接送到预先指定的主机和端口。只想让两个浏览器走不同线路时，在本机配置代理即可，无需在路由器上开放入站端口。<a href="multiportproxy/#compare">查看端口分配示例</a></p>

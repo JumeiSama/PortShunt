@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>How to test an HTTP or SOCKS5 proxy port with curl | PortShunt</title>
-    <meta name="description" content="Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP." />
+    <title>What is a proxy port? Find and test HTTP and SOCKS5 ports | PortShunt</title>
+    <meta name="description" content="Choose the right proxy address and port for your app. Compare ports 7890 and 20001, check the local listener and test HTTP and SOCKS5 connections with curl." />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href="https://portshunt.luxsylva.tech/en/port-proxy/" />
@@ -17,8 +17,8 @@
     <meta property="og:type" content="article" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="zh_CN" />
-    <meta property="og:title" content="How to test an HTTP or SOCKS5 proxy port with curl | PortShunt" />
-    <meta property="og:description" content="Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP." />
+    <meta property="og:title" content="What is a proxy port? Find and test HTTP and SOCKS5 ports | PortShunt" />
+    <meta property="og:description" content="Choose the right proxy address and port for your app. Compare ports 7890 and 20001, check the local listener and test HTTP and SOCKS5 connections with curl." />
     <meta property="og:url" content="https://portshunt.luxsylva.tech/en/port-proxy/" />
     <meta property="og:image" content="https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119" />
     <meta property="og:image:width" content="1200" />
@@ -51,9 +51,9 @@
         "@type": "TechArticle",
         "@id": "https://portshunt.luxsylva.tech/en/port-proxy/#page",
         "url": "https://portshunt.luxsylva.tech/en/port-proxy/",
-        "name": "How to test an HTTP or SOCKS5 proxy port with curl | PortShunt",
-        "headline": "How to test an HTTP or SOCKS5 proxy port with curl | PortShunt",
-        "description": "Test a local proxy port with curl on Windows, macOS or Linux. Trace a request, fix connection refused or timeout errors and check why two apps share an exit IP.",
+        "name": "What is a proxy port? Find and test HTTP and SOCKS5 ports | PortShunt",
+        "headline": "What is a proxy port? Find and test HTTP and SOCKS5 ports | PortShunt",
+        "description": "Choose the right proxy address and port for your app. Compare ports 7890 and 20001, check the local listener and test HTTP and SOCKS5 connections with curl.",
         "inLanguage": "en",
         "isPartOf": {
           "@id": "https://portshunt.luxsylva.tech/#website"
@@ -61,11 +61,11 @@
         "about": {
           "@id": "https://portshunt.luxsylva.tech/#app"
         },
-        "dateModified": "2026-12-26",
+        "dateModified": "2026-12-27",
         "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
       }
     </script>
-    <link id="site-style" rel="stylesheet" href="../../site.css?v=e527ce4bd6" />
+    <link id="site-style" rel="stylesheet" href="../../site.css?v=151872232f" />
     <script src="../../site.js?v=5dd5977255"></script>
   </head>
   <body>
@@ -114,11 +114,13 @@
       <div class="wrap reading">
         <div class="prose lead">
           <div class="kicker"><a href="../">PortShunt</a> / Port troubleshooting</div>
-          <h1>How to test a proxy port with curl</h1>
-          <p>A request travels from an app to a local listener, through the selected node and on to the destination. Test each part separately to find out why a connection fails.</p>
+          <h1>What is a proxy port?<span>Find the right number and test it</span></h1>
+          <p>A proxy port is the number an app uses to reach a proxy server at a given address. In PortShunt, open Port proxy → Selected nodes. If the node you want shows local port <code>20001</code>, set the browser on the same computer to host <code>127.0.0.1</code> and port <code>20001</code>. Choose HTTP or SOCKS5.</p>
+          <p>Already entered the address? <a href="#listener">Check the listener</a> or <a href="#test">test the proxy with curl</a>.</p>
         </div>
         <nav class="contents" aria-label="On this page">
           <strong>On this page</strong>
+          <a href="#which-port">Which port should I use?</a>
           <a href="#listener">Check the local listener</a>
           <a href="#test">Test HTTP and SOCKS5 separately</a>
           <a href="#trace">Trace a timeout</a>
@@ -126,6 +128,18 @@
           <a href="#restore">Undo the test</a>
         </nav>
         <article class="prose">
+          <h2 id="which-port">Which port should I use?</h2>
+          <p>Suppose you want to open an HTTPS site through a specific node. Your browser connects to PortShunt on port <code>20001</code>. PortShunt uses the server details in your subscription to reach the site. Here is where each number belongs.</p>
+          <table class="port-reference">
+            <thead><tr><th scope="col">Example</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Selected nodes<br><code>20001</code></th><td>Enter this local port in the app to use the selected node. PortShunt starts assigning ports at 20001 by default. Check your actual number.</td></tr>
+              <tr><th scope="row">System proxy<br><code>7890</code></th><td>This is the default system proxy port. To follow its rules, enable System proxy and let the app use the operating system settings.</td></tr>
+              <tr><th scope="row">Subscription<br><code>8443</code></th><td>In this example, PortShunt uses port 8443 to reach the upstream server. Leave this value in the node configuration.</td></tr>
+              <tr><th scope="row">Destination<br><code>443</code></th><td>HTTPS uses this port by default. Your browser gets it from the site URL. Keep the local port in your proxy settings.</td></tr>
+            </tbody>
+          </table>
+          <p>If your app accepts a single URL, <a href="../multiportproxy/#address">build a proxy URL from the local port</a>. On another device, <code>127.0.0.1</code> points back to that device. Follow the <a href="../browser-proxy/#lan">LAN sharing guide</a> to use the computer’s private address and restrict access.</p>
           <h2 id="listener">Check the local listener</h2>
           <p>Open Port proxy → Selected nodes. Verify that Multi-port proxy is on and replace <code>20001</code> and <code>20002</code> below with your local port numbers. Keep the upstream server’s port in the subscription.</p>
           <ul>

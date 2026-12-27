@@ -133,6 +133,26 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
       ['Linux','amd64 · DEB','linux_amd64.deb'],['Linux','arm64 · DEB','linux_arm64.deb']
     ]);
   }
+  // 总页面宽度正常并不代表端口号易读。分别检查号码占据的行数和复制得到的内容，
+  // 允许主机与端口在冒号处分行，但不能拆开五位数字，也不能把断行写进代理地址。
+  async function verifyPortExamples(route, key) {
+    const fixed = route.endsWith('multiportproxy/');
+    if (!fixed && !route.endsWith('port-proxy/')) return;
+    const cells = await page.locator('article table code').evaluateAll(nodes => nodes.map(code => {
+      const last = code.lastChild;
+      const port = code.textContent.split(':').at(-1);
+      if (!last || last.nodeType !== Node.TEXT_NODE || !last.textContent.endsWith(port)) return null;
+      const range = document.createRange();
+      range.setStart(last, last.length - port.length);
+      range.setEnd(last, last.length);
+      const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0);
+      return [code.innerText, rects.length];
+    }));
+    const examples = fixed
+      ? ['127.0.0.1:20001', '127.0.0.1:20002', '127.0.0.1:7890']
+      : ['20001', '7890', '8443', '443'];
+    assert.deepEqual(cells, examples.map(value => [value, 1]), '端口号换行或复制内容不符 ' + key);
+  }
   page.setDefaultTimeout(5000);
   for (const route of routes) {
     for (const colorScheme of ['light','dark']) {
@@ -171,9 +191,11 @@ module.exports = async function checkSiteUI({page, origin, artifacts, inspect}) 
         const key = route + width + '-' + colorScheme;
         await page.setViewportSize({width, height:1000});
         await inspect('site-' + key);
+        await verifyPortExamples(route, key);
         if (width === 390) {
           const zoom = await page.addStyleTag({content:':root{font-size:200%!important}'});
           await inspect('site-large-' + key);
+          await verifyPortExamples(route, 'large-' + key);
           await zoom.evaluate(el => el.remove());
         }
         if (route.endsWith('multiportproxy/') && [1440, 320].includes(width)) {
