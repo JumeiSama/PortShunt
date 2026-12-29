@@ -21,6 +21,12 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
       const send=json=>r.fulfill({json});
       if(key==='/window')return send({});
       if(key==='/api/state')return send(state);
+      if(key==='/api/settings/restore-system-proxy'){
+        calls.push([key,b]);
+        if(failClose)return r.fulfill({status:500,json:{error:'模拟写入失败'}});
+        state.settings.restoreSystemProxy=b;
+        return send(b);
+      }
       if(key==='/api/settings/hide-on-close'){
         calls.push([key,b]);
         if(failClose)return r.fulfill({status:500,json:{error:'模拟写入失败'}});
@@ -168,6 +174,18 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     await click('[data-view=settings]');await click('.look-box summary');
     await page.fill('#fontSize','16');
     await page.fill('#cardShadow','72');
+    const restore=page.locator('.flip.preference').filter({hasText:'启动时恢复系统代理'}).getByRole('switch');
+    assert.equal(await restore.isChecked(),false);
+    for(const [requested,reject] of [[true,false],[false,true],[false,false]]){
+      failClose=reject;
+      await restore.click();
+      await page.waitForFunction(()=>!document.getElementById('restoreSystemProxy').disabled);
+      assert.deepEqual(calls.at(-1),['/api/settings/restore-system-proxy',requested]);
+      if(reject)await page.getByText(/未能保存系统代理恢复设置/).waitFor();
+      await page.evaluate(()=>refresh());
+      assert.equal(await page.isChecked('#restoreSystemProxy'),reject?!requested:requested);
+      assert.equal(await page.inputValue('#fontSize'),'16');
+    }
     // 操作真实玻璃开关。切换不能顺带保存草稿，写入失败要回滚，轮询不能丢失字体修改。
     const background=page.locator('.flip.preference').filter({hasText:'关闭窗口后继续在后台运行'}).getByRole('switch');
     assert.equal(await background.getAttribute('aria-checked'),'true');
@@ -190,6 +208,7 @@ const {chromium}=require('playwright'),fixture=require('./site-fixture.cjs');
     assert.equal(calls.at(-1)[1].appearance.fontSize,16);
     assert.equal(calls.at(-1)[1].appearance.shadow,72);
     assert.ok(!Object.hasOwn(calls.at(-1)[1],'hideOnClose'));
+    assert.ok(!Object.hasOwn(calls.at(-1)[1],'restoreSystemProxy'));
     assert.equal(calls.at(-1)[1].network.wakeRestart,true);
     assert.equal(calls.at(-1)[1].network.bypass,'192.0.2.3');
     await click('#openDns');await page.locator('#dnsRows').getByText('35 ms').waitFor();

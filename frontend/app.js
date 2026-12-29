@@ -83,7 +83,7 @@ async function loginItem(enable) {
   try {
     const result = await api("/autostart", {method: "POST", body: {enable}});
     field.checked = result.enabled;
-    $("loginHint").textContent = "仅启动应用，不自动开启代理。切换后立即生效。";
+    $("loginHint").textContent = "登录后自动打开应用。切换后立即生效。";
     field.disabled = false;
   } catch (error) {
     if (enable !== undefined) field.checked = !enable;
@@ -92,6 +92,30 @@ async function loginItem(enable) {
   }
 }
 $("autoStart").onchange = event => loginItem(event.target.checked);
+
+const restoreToggle = $("restoreSystemProxy");
+let savingRestore = false;
+function syncRestorePreference() {
+  if (savingRestore) return;
+  restoreToggle.checked = !!appState.settings.restoreSystemProxy;
+  restoreToggle.disabled = false;
+}
+restoreToggle.onchange = async () => {
+  savingRestore = true;
+  restoreToggle.disabled = true;
+  try {
+    const enabled = await api("/settings/restore-system-proxy", {method:"POST", body:restoreToggle.checked, signal:AbortSignal.timeout(10000)});
+    refreshSequence++;
+    appState.settings.restoreSystemProxy = enabled;
+  } catch (error) {
+    notify("未能保存系统代理恢复设置，" + error.message);
+    void refresh();
+  } finally {
+    savingRestore = false;
+    syncRestorePreference();
+    document.dispatchEvent(new Event("portshunt:settings"));
+  }
+};
 
 // 关窗行为和登录启动一样立即生效。只提交这个开关，避免顺带保存未完成的网络配置。
 const closeToggle = $("hideOnClose");
@@ -616,16 +640,22 @@ $("subscriptionCards").addEventListener("click", async event => {
       ? await api("/subscriptions/delete", {method:"POST", body:{id}})
       : await reviewSubscription({id, discardFile:!!sub.localFile});
     if (result.cancelled) return finish("已取消更新");
-    const message = deleting ? "订阅及其节点已删除" : result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : result.stale
-      ? `${result.stale} 个集合更新失败，已使用缓存` : `已更新 ${result.updated} 个节点`;
-    finish(message, !!result.stale || !!result.protected);
-    notify(geoHint(result) || message);
+    const warning = result.protected ? result.protected+" 个端口已保护，请到多端口代理重新绑定" : result.stale
+      ? `${result.stale} 个集合更新失败，已使用缓存` : "";
+    finish(warning, !!warning);
+    const message = deleting ? "订阅及其节点已删除" : geoHint(result) || warning;
+    if (message) notify(message);
     await refresh();
   } catch (error) {
     finish(error.message, true);
     notify(error.message);
   } finally {
     task.pending = false;
+    // 成功时间已在卡片中展示。移除任务引用，避免轮询重建卡片时把旧提示再挂回去。
+    if (status.dataset.state === "done") {
+      status.remove();
+      subscriptionTasks.delete(id);
+    }
     syncSubscriptionTasks();
   }
 });
@@ -722,6 +752,7 @@ function renderState() {
   if (!$("subscriptionTools").hidden && $("view-subscriptions").classList.contains("active")) renderResources();
   syncTun();
   systemCommands();
+  syncRestorePreference();
   syncClosePreference();
   syncPersonalization();
   if (appState.hasImport) void window.psOfferImport?.();
@@ -906,7 +937,7 @@ function showSaveState(pending) {
   $("settingsNotice").textContent = pending ? "" : settingsDirty ? "有未保存的修改" : "设置已保存";
 }
 function markPreferencesDirty(event) {
-  if (event.target.closest(".optics") || event.target === $("displayLanguage") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle) return;
+  if (event.target.closest(".optics") || event.target === $("displayLanguage") || event.target === $("autoStart") || event.target === $("autoExit") || event.target === closeToggle || event.target === restoreToggle) return;
   clearTimeout(noticeTimer);
   settingsRevision++;
   settingsDirty = true;

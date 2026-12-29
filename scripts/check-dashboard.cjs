@@ -93,7 +93,20 @@ const out=process.env.PORTSHUNT_DASHBOARD_PREVIEW;
     await wait('.exit-flag[data-code=HK]');
     await wait('.service-line');
     assert.equal(await page.locator('#dashRules,.rule-shortcut,#trafficNote,#serviceScope').count(),0);
-    assert.ok((await page.locator('#exitScope').boundingBox()).width<=145);
+    // 未选中的长线路不能撑宽系统入口；选中长名后仍受卡片宽度限制。
+    const widths=await page.locator('#exitScope').evaluate(select=>{
+      const measure=()=>select.getBoundingClientRect().width;
+      const short=measure(), option=new Option('20001 · '+ '节点'.repeat(70),'test-long');
+      select.add(option);
+      const unselected=measure(), value=select.value;
+      select.value=option.value;
+      const long=measure(), card=select.parentElement.clientWidth;
+      option.remove();
+      select.value=value;
+      return {short,unselected,long,card};
+    });
+    assert.ok(widths.short<=100 && widths.short===widths.unselected && widths.long>widths.short &&
+      widths.long<=widths.card*.46+1,JSON.stringify(widths));
     await page.waitForFunction(()=>$('usageScope').options.length===4);
     const usage=async(scope,total,ranking)=>{
       await page.selectOption('#usageScope',scope);

@@ -541,7 +541,8 @@
           </section>
           <section class="panel settings-panel" aria-labelledby="startupTitle">
             <h2 id="startupTitle">启动与后台运行</h2>
-            <label class="setting-toggle"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">仅启动应用，不自动开启代理。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
+            <label class="setting-toggle"><span><b>登录时启动 PortShunt</b><small id="loginHint" role="status">登录后自动打开应用。切换后立即生效。</small></span><input id="autoStart" type="checkbox" disabled><i></i></label>
+            <label class="setting-toggle"><span><b>启动时恢复系统代理</b><small>上次退出时若已开启，下次启动时自动开启。不恢复 TUN、局域网共享或多端口代理。</small></span><input id="restoreSystemProxy" type="checkbox" disabled><i></i></label>
             <label class="setting-toggle"><span><b>关闭窗口后继续在后台运行</b><small id="closeHint">代理和定时任务继续运行。切换后立即生效。</small></span><input id="hideOnClose" type="checkbox" checked disabled><i></i></label>
           </section>
           <details class="panel extra" id="shortcuts">

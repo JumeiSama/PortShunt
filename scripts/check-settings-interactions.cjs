@@ -37,6 +37,7 @@ async function check(page) {
       case '/api/state':return send(state);
       case '/api/settings/display':state.display=body;return send(body);
       case '/api/settings/hide-on-close':state.settings.hideOnClose=body;return send(body);
+      case '/api/settings/restore-system-proxy':state.settings.restoreSystemProxy=body;return send(body);
       case '/api/settings':Object.assign(state.settings,body);return send({});
       case '/api/autostart':login=body.enable??login;return send({enabled:login});
       case '/api/network-service':

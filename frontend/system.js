@@ -37,7 +37,7 @@ function updateOptions(select, choices) {
 }
 const kindNames={select:'手动选择',smart:'智能选择','url-test':'自动测速',fallback:'故障转移','load-balance':'负载均衡'};
 const modeNames={rule:'规则',global:'全局',direct:'直连'};
-let systemBusy=false, renderedGroups='', previousSource='';
+let systemBusy=false, choosingMember=false, renderedGroups='', previousSource='';
 const expanded=new Set();
 // 静态路径只取一次。所有平台都渲染相同的线条，不依赖闪电字符或系统表情字体。
 const locateSvg=$('dashLocate').querySelector('svg').outerHTML;
@@ -71,18 +71,21 @@ function renderSystemProxy() {
   $('previewEffective').disabled=systemBusy || !menu.source;
   const toggle=$('proxyButton');
   const restore=status.pending || active;
+  // 切换组成员只改变出口。继续显示实际的系统开关，避免插入一整行进度提示推移列表。
+  const changingSystem=systemBusy && !choosingMember;
+  toggle.toggleAttribute('data-choosing',choosingMember);
   toggle.disabled=systemBusy || (!restore && !!status.message);
   toggle.title=status.pending?'恢复原设置':active?'关闭系统代理':'开启系统代理';
   toggle.setAttribute('aria-checked',String(active));
   toggle.classList.toggle('warning',!!(status.pending || issue));
-  $('systemState').textContent=systemBusy?'切换中…':status.pending?'待恢复':issue?'需检查':active?'已开启':'已关闭';
+  $('systemState').textContent=changingSystem?'切换中…':status.pending?'待恢复':issue?'需检查':active?'已开启':'已关闭';
   for(const button of $('modes').children) {
     button.setAttribute('aria-pressed',String(button.dataset.mode===menu.mode));
     button.disabled=systemBusy;
   }
   const match = menu.mode==='rule' && menu.catchall;
   const warning=menu.skipped && menu.mode==='rule'?` 有 ${menu.skipped} 项规则或分组未导入，请核对订阅。`:'';
-  $('systemHint').textContent=restarting==='system'?'正在准备新内核并检查本机入口…':systemBusy?'正在应用系统代理设置…':issue || warning;
+  $('systemHint').textContent=restarting==='system'?'正在准备新内核并检查本机入口…':changingSystem?'正在应用系统代理设置…':issue || warning;
   $('systemHint').hidden=!$('systemHint').textContent;
   $('systemHint').classList.toggle('warning',Boolean(issue || warning));
   resetMeasurements();
@@ -139,7 +142,7 @@ function renderSystemProxy() {
   const query=$('groupSearch').value.trim().toLowerCase();
   $('groupTest').textContent = delayRun ? '取消测速' : query ? '测试匹配节点' : '全部测速';
   const variant=groupIcons.style(menu.source);
-  const key=JSON.stringify([variant,runtime.groups,sorted,hideTimeout,menu,[...labels],query,[...expanded],systemBusy,resultVersion]);
+  const key=JSON.stringify([variant,runtime.groups,sorted,hideTimeout,menu,[...labels],query,[...expanded],changingSystem,resultVersion]);
   if(key===renderedGroups)return;
   renderedGroups=key;
   // 只绘制展开组，几百个节点被多个分组引用时仍然可以轻量浏览。
@@ -183,8 +186,8 @@ function renderSystemProxy() {
       const type=appState.advanced?.broken?.[item] || nodes.get(item)?.protocol.toUpperCase() || (groups.has(item)?'代理组':'内置策略');
       const target=targets.get(item), sample = measured.get(target?.key), name = escapeHtml(describe(item));
       // 选择和测速是两个同级按钮，自动组只锁定选择，测速不会触发切换。
-      return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||systemBusy?'disabled':''}><b>${groupIcons.label(describe(item),variant,!groups.has(item))}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
-        ${target?`<button class="probe" data-tone="${delayTone(sample)}" data-measure="${escapeHtml(target.key)}" data-target-group="${escapeHtml(target.group || '')}" data-probe="${escapeHtml(target.id)}" title="${escapeHtml(delayHint(sample, '单独测试该节点'))}" aria-label="测试 ${name} 延迟" ${delayRun?'disabled':''}>${sample?delayText(target.key):boltSvg}</button>`:''}</div>`;
+      return `<div class="member-tile"><button class="member" aria-pressed="${selected}" data-group="${id}" data-member="${escapeHtml(item)}" ${!manual||changingSystem?'disabled':''}><b>${groupIcons.label(describe(item),variant,!groups.has(item))}</b><small>${escapeHtml(type)}</small>${selected?'<i>✓</i>':''}</button>
+        ${target?`<button class="probe" data-tone="${delayTone(sample)}" data-measure="${escapeHtml(target.key)}" data-target-group="${escapeHtml(target.group || '')}" data-probe="${escapeHtml(target.id)}" title="${escapeHtml(delayHint(sample, '单独测试该节点'))}" aria-label="测试 ${name} 延迟" ${singleProbes.has(target.key)?'disabled':''}>${sample?delayText(target.key):boltSvg}</button>`:''}</div>`;
     }).join(''):'';
     const label=escapeHtml(title), path=route(group);
     // 仅重绘确属代理组的路径段，普通节点、内置动作和链路仍沿用原文本。
@@ -246,10 +249,12 @@ function toggleGroup(id, button) {
 }
 async function changeSystem(body) {
   if(systemBusy)return;
-  systemBusy=true; liveGroups={}; pollSerial++; renderSystemProxy();syncTun();
+  choosingMember=body.action==='select';
+  if (!choosingMember) liveGroups={};
+  systemBusy=true; pollSerial++; renderSystemProxy();syncTun();
   try {await api('/system-proxy',{method:'POST',body});}
   catch(error){notify(error.message);}
-  finally {systemBusy=false;await refresh();renderSystemProxy();pollGroups();}
+  finally {systemBusy=choosingMember=false;await refresh();renderSystemProxy();pollGroups();}
 }
 $('proxyButton').onclick=()=>{
   const status=appState.systemProxy || {};
@@ -314,7 +319,7 @@ $('groupList').onclick=e=>{
   const {group,member,probe,testGroup,locateGroup}=button.dataset;
   const expand=button.dataset.expand || button.dataset.foldGroup;
   if (locateGroup) return locateCurrent(locateGroup);
-  if (probe) return measure([buttonTarget(button)]);
+  if (probe) return measure([buttonTarget(button)],true);
   if (testGroup) {
     const ids = collectMembers(testGroup);
     if (!ids.length) return notify('此组没有可测节点');

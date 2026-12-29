@@ -210,6 +210,8 @@ td,.log-panel,.mini-port { font-variant-numeric:tabular-nums; }
 }
 /* 开关独立占位，状态色始终读取原生按钮，玻璃组件初始化前后共用一套规则。 */
 .rail .flip { display:flex; flex:none; }
+/* 换线时仍阻止重复操作，保持开关的颜色和滑块位置。 */
+#proxyButton[data-choosing] + .flip [role=switch]:disabled { opacity:1; }
 .rail > [data-goto] { color:var(--secondary); transition:background-color .15s; }
 .rail > [data-goto]:hover { background:#ffffff12; }
 .rail > [data-goto]:hover span { text-decoration:underline; text-underline-offset:3px; }

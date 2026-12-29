@@ -568,7 +568,7 @@ impl CoreManager {
             .unwrap_or_default()
     }
     pub fn record_system(&self, ep: &crate::traffic::Endpoint, data: crate::traffic::Traffic) {
-        // 每次切换都建立新内核，只有发起采样的原实例可以接收本次计数。
+        // 订阅更新或模式变化可能重建内核，只有发起采样的原实例可以接收本次计数。
         if let Some(run) = self.system_run.lock().unwrap().as_mut()
             && run.engine.channel.0 == *ep
         {
@@ -915,52 +915,141 @@ impl CoreManager {
         }
         Ok(())
     }
+    // 手动组与智能组共用内核的选择接口。只改下一条连接的出口，保留监听端口、
+    // 已建立的连接、自动组状态和 DNS 缓存，也不需要重新设置系统代理或切换 TUN。
+    fn select_member(&self, source: String, group: String, member: String) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        let _writes = self.store.lock_writes();
+        let mut state = self.store.data.write().unwrap();
+        let catalog = Catalog::new(&state);
+        let selected = catalog
+            .groups
+            .iter()
+            .find(|g| {
+                catalog.source == source
+                    && g.id == group
+                    && g.kind == "select"
+                    && g.members.contains(&member)
+            })
+            .ok_or("该组或节点已变化，请重新选择")?;
+        let mut next = state.clone();
+        next.selection.source.clone_from(&source);
+        next.selection
+            .choices
+            .entry(source)
+            .or_default()
+            .insert(group.clone(), member.clone());
+        let staged = self.store.prepare_snapshot(&next)?;
+        let live = self
+            .system_run
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|_| catalog.mode != Mode::Direct && selected.selected != member)
+            .map(|run| (run.relay.runtime, run.engine.channel.0.clone()));
+        if let Some((runtime, ep)) = live {
+            let switch = |target: &str| runtime.block_on(smart::select(&ep, &group, target));
+            let result = switch(&member)
+                .map_err(String::from)
+                .and_then(|()| staged.commit());
+            if let Err(error) = result {
+                // PUT 超时也可能已经生效。先切回旧成员，控制连接损坏时用旧快照恢复。
+                if switch(&selected.selected).is_err() {
+                    self.replace_system(&state)
+                        .map_err(|undo| format!("{error}。恢复原线路失败：{undo}"))?;
+                }
+                return Err(error);
+            }
+        } else {
+            staged.commit()?;
+        }
+        *state = next;
+        Ok(())
+    }
+
+    pub(crate) fn set_proxy_restore(&self, enabled: bool) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        let active = self.has_system_proxy();
+        self.store.update_preferences(|state| {
+            state.settings.restore_system_proxy = enabled;
+            state.remember_system_proxy(active);
+        })
+    }
+
+    // 启动时先处理异常退出留下的系统设置。恢复原设置失败时，不能再次接管网络。
+    pub(crate) fn prepare_proxy_startup(&self) -> Result<bool, String> {
+        self.restore_proxy()?;
+        Ok(self.store.data.read().unwrap().should_resume_system_proxy())
+    }
+
+    pub(crate) fn resume_proxy_on_startup(&self) -> Result<(), String> {
+        let _guard = self.lifecycle.lock().unwrap();
+        let state = self.store.snapshot();
+        if !state.should_resume_system_proxy() || self.has_system_proxy() {
+            return Ok(());
+        }
+        let catalog = Catalog::new(&state);
+        // 订阅已失效时，不能把另一份订阅的首个节点当成用户上次选择的线路。
+        let result = if catalog.mode != Mode::Direct
+            && (catalog.source.is_empty() || catalog.source != state.selection.source)
+        {
+            Err("上次的代理来源已不可用，请重新选择".to_owned())
+        } else {
+            self.enable_system_locked(state)
+        };
+        if result.is_err() && !self.has_system_proxy() {
+            self.forget_active_proxy()?;
+        }
+        result
+    }
+
+    fn enable_system_locked(&self, mut state: AppState) -> Result<(), String> {
+        state.selection.source = Catalog::new(&state).source;
+        // 已独立开启局域网共享或 TUN 时，系统代理直接接入同一端口。
+        if self.system_entry_active() {
+            let active = self.system_run.lock().unwrap();
+            let port = active.as_ref().ok_or("系统入口不可用")?.relay.port;
+            drop(active);
+            self.activate_proxy(&state, port)?;
+        } else {
+            self.replace_system(&state)?;
+        }
+        // 在系统确认成功时就写入，以覆盖系统重启未派发退出事件的情况。退出时恢复
+        // 操作系统原设置不等于用户主动关闭，所以重复 shutdown 也不能覆盖这次记录。
+        {
+            let mut current = self.store.data.write().unwrap();
+            current.selection = state.selection;
+            current.remember_system_proxy(true);
+        }
+        self.store.save()?;
+        self.store.log("[系统代理] 已开启独立系统入口");
+        Ok(())
+    }
+
+    fn forget_active_proxy(&self) -> Result<(), String> {
+        if self.store.data.read().unwrap().resume_system_proxy {
+            self.store
+                .update_preferences(|s| s.remember_system_proxy(false))?;
+        }
+        Ok(())
+    }
+
     pub fn apply_system(self: &Arc<Self>, request: SystemRequest) -> Result<(), String> {
         match request {
+            SystemRequest::Select {
+                source,
+                group,
+                member,
+            } => return self.select_member(source, group, member),
             SystemRequest::Disable => return self.disable_system(),
             SystemRequest::Enable => {
                 let _guard = self.lifecycle.lock().unwrap();
-                let mut state = self.store.snapshot();
-                state.selection.source = Catalog::new(&state).source;
-                // 已独立开启局域网共享或 TUN 时，系统代理直接接入同一端口。
-                if self.system_entry_active() {
-                    let active = self.system_run.lock().unwrap();
-                    let port = active.as_ref().ok_or("系统入口不可用")?.relay.port;
-                    drop(active);
-                    self.activate_proxy(&state, port)?;
-                } else {
-                    self.replace_system(&state)?;
-                }
-                self.store.data.write().unwrap().selection = state.selection;
-                self.store.save()?;
-                self.store.log("[系统代理] 已开启独立系统入口");
-                return Ok(());
+                return self.enable_system_locked(self.store.snapshot());
             }
             _ => (),
         }
-        self.edit_nodes(|state| {
-            let catalog = Catalog::new(state);
+        self.edit_nodes_saved(|state| {
             match request {
-                SystemRequest::Select {
-                    source,
-                    group,
-                    member,
-                } => {
-                    if catalog.source != source
-                        || !catalog.groups.iter().any(|g| {
-                            g.id == group && g.kind == "select" && g.members.contains(&member)
-                        })
-                    {
-                        return Err("该组或节点已变化，请重新选择".into());
-                    }
-                    state.selection.source = source.clone();
-                    state
-                        .selection
-                        .choices
-                        .entry(source)
-                        .or_default()
-                        .insert(group, member);
-                }
                 SystemRequest::Source { source } => {
                     if !state
                         .nodes
@@ -976,8 +1065,7 @@ impl CoreManager {
                 _ => unreachable!(),
             }
             Ok(())
-        })?;
-        self.store.save()
+        })
     }
     pub fn disable_system(&self) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
@@ -985,7 +1073,7 @@ impl CoreManager {
         if !self.tun_active() && !self.lan_active() {
             self.system_run.lock().unwrap().take();
         }
-        Ok(())
+        self.forget_active_proxy()
     }
     pub fn shutdown(self: &Arc<Self>) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
@@ -1039,6 +1127,165 @@ impl CoreManager {
         }
         Ok(())
     }
+}
+
+// 只构造状态和不可用的来源，不触发操作系统授权或写入本机网络配置。
+#[cfg(test)]
+#[test]
+fn startup_restores_only_opted_in_system_proxy() {
+    let root = std::env::temp_dir().join(crate::state::new_id());
+    let file = root.join("state.json");
+    let store = StateStore::from_file(file.clone());
+    let manager = CoreManager::new(store.clone());
+    let mut old = serde_json::to_value(store.snapshot()).unwrap();
+    old.as_object_mut().unwrap().remove("resumeSystemProxy");
+    old["settings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("restoreSystemProxy");
+    let mut legacy: AppState = serde_json::from_value(old).unwrap();
+    legacy.remember_system_proxy(true);
+    assert!(!legacy.should_resume_system_proxy());
+    assert!(!manager.prepare_proxy_startup().unwrap());
+    manager.set_proxy_restore(true).unwrap();
+    assert!(!manager.prepare_proxy_startup().unwrap());
+    store
+        .update_preferences(|s| {
+            s.running = true;
+            s.settings.allow_lan = true;
+        })
+        .unwrap();
+    assert!(!manager.prepare_proxy_startup().unwrap());
+    store
+        .update_preferences(|s| {
+            s.running = false;
+            s.selection.source = "missing".into();
+            s.remember_system_proxy(true);
+        })
+        .unwrap();
+    manager.shutdown().unwrap();
+    manager.shutdown().unwrap();
+    let reloaded = StateStore::from_file(file.clone());
+    let restarted = CoreManager::new(reloaded.clone());
+    assert!(restarted.prepare_proxy_startup().unwrap());
+    assert!(restarted.resume_proxy_on_startup().is_err());
+    assert!(!restarted.system_entry_active() && !restarted.tun_active());
+    assert!(!reloaded.snapshot().running && !reloaded.snapshot().should_resume_system_proxy());
+    assert!(reloaded.snapshot().settings.restore_system_proxy);
+    for disable_preference in [false, true] {
+        reloaded
+            .update_preferences(|s| s.remember_system_proxy(true))
+            .unwrap();
+        assert!(restarted.prepare_proxy_startup().unwrap());
+        if disable_preference {
+            restarted.set_proxy_restore(false).unwrap();
+        } else {
+            restarted.disable_system().unwrap();
+        }
+        let saved = StateStore::from_file(file.clone()).snapshot();
+        assert_eq!(saved.settings.restore_system_proxy, !disable_preference);
+        assert!(!saved.resume_system_proxy);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+// 两条上游都只回显各自的标记。验证换线后的新连接、仍在传输的旧连接和落盘失败回滚。
+#[cfg(all(test, not(feature = "signed-helpers")))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn manual_choice_keeps_listener_and_open_tunnels() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::{TcpListener, TcpStream};
+    async fn upstream(label: u8) -> u16 {
+        let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = socket.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = socket.accept().await {
+                tokio::spawn(async move {
+                    let mut stream = BufReader::new(stream);
+                    let mut line = String::new();
+                    while stream.read_line(&mut line).await.unwrap_or_default() > 0 {
+                        if line == "\r\n" {
+                            break;
+                        }
+                        line.clear();
+                    }
+                    stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+                    while stream.read_u8().await.is_ok() {
+                        stream.write_u8(label).await.unwrap();
+                    }
+                });
+            }
+        });
+        port
+    }
+    async fn open(port: u16) -> BufReader<TcpStream> {
+        let mut client = BufReader::new(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
+        client
+            .write_all(b"CONNECT example.invalid:443 HTTP/1.1\r\nHost: example.invalid:443\r\n\r\n")
+            .await
+            .unwrap();
+        let mut header = String::new();
+        while !header.ends_with("\r\n\r\n") {
+            assert!(client.read_line(&mut header).await.unwrap() > 0);
+        }
+        assert!(header.starts_with("HTTP/1.1 200"));
+        client
+    }
+    async fn check(client: &mut BufReader<TcpStream>, label: u8) {
+        client.write_u8(b'!').await.unwrap();
+        assert_eq!(client.read_u8().await.unwrap(), label);
+    }
+    let root = std::env::temp_dir().join(crate::state::new_id());
+    let file = root.join("state.json");
+    let store = StateStore::from_file(file.clone());
+    let manager = CoreManager::new(store.clone());
+    let raw = format!(
+        "proxies: [{{name: A, type: http, server: 127.0.0.1, port: {}}},{{name: B, type: http, server: 127.0.0.1, port: {}}}]",
+        upstream(b'A').await,
+        upstream(b'B').await
+    );
+    let nodes = crate::parser::parse_import(&raw, None).unwrap();
+    let (a, b) = (nodes[0].id.clone(), nodes[1].id.clone());
+    store.data.write().unwrap().nodes = nodes;
+    let engine = manager.prepare_system(&store.snapshot()).unwrap();
+    let relay = Relay::open(engine.port).unwrap();
+    let port = relay.port;
+    *manager.system_run.lock().unwrap() = Some(SystemRun { relay, engine });
+    let binding = manager.system_binding();
+    let choose = |member: String| {
+        let manager = manager.clone();
+        tokio::task::spawn_blocking(move || {
+            manager.apply_system(SystemRequest::Select {
+                source: "manual".into(),
+                group: "default".into(),
+                member,
+            })
+        })
+    };
+    tokio::time::timeout(Duration::from_secs(15), async {
+        let mut old = open(port).await;
+        check(&mut old, b'A').await;
+        choose(b.clone()).await.unwrap().unwrap();
+        assert!(manager.system_binding() == binding);
+        check(&mut open(port).await, b'B').await;
+        check(&mut old, b'A').await;
+        assert_eq!(
+            Catalog::new(&StateStore::from_file(file.clone()).snapshot()).groups[0].selected,
+            b
+        );
+        assert!(choose("missing".into()).await.unwrap().is_err());
+        fs::rename(&file, root.join("saved.json")).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert!(choose(a).await.unwrap().is_err());
+        assert_eq!(Catalog::new(&store.snapshot()).groups[0].selected, b);
+        check(&mut open(port).await, b'B').await;
+        check(&mut old, b'A').await;
+    })
+    .await
+    .unwrap();
+    assert!(!manager.has_system_proxy());
+    drop(manager);
+    fs::remove_dir_all(root).unwrap();
 }
 
 // 仅启动独立的普通权限回环内核。读取它已成功加载的配置，与编辑器预览逐项比较。

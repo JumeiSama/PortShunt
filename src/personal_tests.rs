@@ -15,6 +15,7 @@ fn first_run_preferences() {
     let store = StateStore::from_file(path);
     let state = store.snapshot();
     assert!(!state.running && state.nodes.is_empty() && state.subscriptions.is_empty());
+    assert!(!state.resume_system_proxy);
     assert!(
         state.ports.is_empty() && state.port_policies.is_empty() && state.port_templates.is_empty()
     );
@@ -34,7 +35,8 @@ fn first_run_preferences() {
         serde_json::json!(state.settings),
         serde_json::json!({
             "theme":"system", "appearance":{"accent":"", "fontSize":14, "blur":18, "glass":65, "shadow":45},
-            "hideOnClose":true, "systemPort":7890, "basePort":20001, "allowLan":false,
+            "hideOnClose":true, "restoreSystemProxy":false,
+            "systemPort":7890, "basePort":20001, "allowLan":false,
             "refreshMinutes":0, "testMinutes":0, "rules":[],
             "network":{
                 "guard":false, "wakeRestart":null, "ipv6":false, "tcpConcurrent":false,

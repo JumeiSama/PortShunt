@@ -35,6 +35,14 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     await page.addInitScript(()=>{
       const fetchOriginal=window.fetch;
       window.fetch=async(url,opts)=>{
+        if(url==='/api/diagnostics/delay') {
+          const {id}=JSON.parse(opts.body);
+          return new Promise(resolve=>{
+            (window.singles??={})[id]=delay=>resolve(new Response(JSON.stringify({delay})));
+          });
+        }
+        if(url==='/api/system-proxy' && JSON.parse(opts.body).action==='select')
+          return new Promise(resolve=>{window.finishChoice=()=>resolve(new Response('{}'))});
         if(url!=='/api/diagnostics/delays')return fetchOriginal(url,opts);
         window.request=JSON.parse(opts.body);
         const stream=new ReadableStream({start(controller){
@@ -144,7 +152,7 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
       probe.remove();
       return [el.textContent.trim(),el.dataset.tone,ok,el.disabled];
     }));
-    const pending=[['299 ms','good'],['300 ms','slow'],['499 ms','slow'],['500 ms','bad'],['超时','bad'],['测速中…','idle']].map(r=>[...r,true,true]);
+    const pending=[['299 ms','good'],['300 ms','slow'],['499 ms','slow'],['500 ms','bad'],['超时','bad'],['测速中…','idle']].map(r=>[...r,true,false]);
     for(const theme of ['light','dark']){
       await page.emulateMedia({colorScheme:theme});
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme==='light'?'white':'black');
@@ -165,6 +173,46 @@ const engine=process.env.PORTSHUNT_WEBKIT?webkit:chromium,origin='http://127.0.0
     await page.evaluate(()=>window.complete());
     await page.locator('[data-test-group=asia]:enabled').waitFor();
     assert.equal((await colors())[5][0],'33 ms *');
+    // 切换中不应突然插入空白面板，也不应降低系统开关的不透明度。
+    const member=page.locator(grid+' .member').nth(1);
+    const rail=page.locator('#proxyButton + .flip [role=switch]');
+    const before=(await member.boundingBox()).y;
+    await member.click();
+    await page.waitForFunction(()=>window.finishChoice && systemBusy);
+    assert.equal(await page.isVisible('.system-panel'),false);
+    assert.equal(await page.innerText('#systemState'),'已开启');
+    assert.equal(await rail.getAttribute('aria-checked'),'true');
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.ok(Math.abs((await member.boundingBox()).y-before)<1);
+    state.catalog.groups[1].selected=ids[1];
+    await page.evaluate(()=>finishChoice());
+    await page.waitForFunction(id=>!systemBusy && currentRoute.leaf===id,ids[1]);
+    assert.ok(Math.abs((await member.boundingBox()).y-before)<1);
+    // 第六个节点仍在批次中。单点重测后让旧结果最后返回，仪表盘同时测试另一节点。
+    await click('[data-test-group=asia]');
+    await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1);
+    await page.locator(grid+' .probe').nth(5).click();
+    await click('[data-view=dashboard]');
+    await click('.out-buttons .press button');
+    await page.waitForFunction(ids=>ids.every(id=>window.singles?.[id]),[ids[5],ids[1]]);
+    assert.equal(await page.isDisabled('#dashDelay'),true);
+    await page.evaluate(ids=>{singles[ids[5]](85);singles[ids[1]](58)},ids);
+    await page.waitForFunction(()=>!singleProbes.size && !!delayRun);
+    assert.equal(await page.textContent('#dashDelay'),'58 ms');
+    await page.evaluate(()=>window.complete());
+    await page.waitForFunction(()=>!delayRun);
+    await click('[data-view=system]');
+    assert.equal((await colors())[5][0],'85 ms');
+    assert.equal(await page.textContent('#testState'),'');
+    // 取消一批保留尚未返回的单测，切换目标才废弃旧读数。
+    await click('[data-test-group=asia]');
+    await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1);
+    await page.locator(grid+' .probe').nth(5).click();
+    await click('#groupTest + .press button, #groupTest:visible');
+    await page.waitForFunction(()=>!delayRun && singleProbes.size===1);
+    await page.evaluate(id=>singles[id](39),ids[5]);
+    await page.waitForFunction(()=>!singleProbes.size);
+    assert.equal((await colors())[5][0],'39 ms');
     // 点击测试时已经展开，验证增量返回确实直接修改了按钮而非重绘后才变色。
     await click('[data-test-group=asia]');
     await page.waitForFunction(()=>[...measured.values()].filter(v=>v.pending).length===1 && measured.size===6);

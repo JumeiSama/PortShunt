@@ -61,13 +61,15 @@ pub struct CoreManager {
     /// 让旧的健康监控线程在服务重启后自动退出。
     pub(crate) generation: AtomicU64,
     pub traffic: Mutex<crate::traffic::Meter>,
-    // 运行期间更换节点会重建内核，累计用量不能随内核的瞬时速率一起重置。
+    // 运行期间可能重建内核，累计用量不能随内核的瞬时速率一起重置。
     pub usage: Mutex<crate::traffic::Usage>,
     pub history: Mutex<crate::history::History>,
     // 测速临时实例与实际系统入口分离。并行测试共享一次启动，退出时同步回收子进程。
     probes: Mutex<Option<system_runtime::ProbeRun>>,
     // 只缓存本次运行的手动测速，避免覆盖多端口的独立定时检测结果。
     pub tray_delays: Mutex<HashMap<String, u64>>,
+    // 托盘每个节点只有一项。较早批次中还在排队的探测不能覆盖之后的单点结果。
+    pub(crate) manual_started: Mutex<HashMap<String, Instant>>,
     pub testing: tokio::sync::Mutex<()>,
     pub refreshing: tokio::sync::Mutex<()>,
     applied: Mutex<Option<AppState>>,
@@ -101,6 +103,7 @@ impl CoreManager {
             history: Mutex::new(crate::history::History::open(store.history_path())),
             probes: Mutex::default(),
             tray_delays: Mutex::default(),
+            manual_started: Mutex::default(),
             testing: Default::default(),
             refreshing: Default::default(),
             applied: Mutex::default(),
@@ -151,7 +154,7 @@ impl CoreManager {
     // 下载备份期间用户可能重新启动服务。持有与启停相同的锁，再次检查运行状态。
     pub fn restore_offline(
         &self,
-        next: AppState,
+        mut next: AppState,
         backup: impl FnOnce(&AppState) -> Result<(), String>,
     ) -> Result<(), String> {
         let _guard = self.lifecycle.lock().unwrap();
@@ -162,6 +165,15 @@ impl CoreManager {
         {
             return Err("请先关闭系统代理、局域网代理、TUN 和多端口代理".into());
         }
+        // 备份不能在另一台机器上授权自动接管系统代理。沿用本机偏好，所有入口仍保持关闭。
+        next.settings.restore_system_proxy = self
+            .store
+            .data
+            .read()
+            .unwrap()
+            .settings
+            .restore_system_proxy;
+        next.resume_system_proxy = false;
         let policies = next.port_policies.clone();
         self.store.replace_snapshot(next, backup)?;
         // 恢复只允许在所有入口停止时发生，持有生命周期锁到本机策略同步完成。

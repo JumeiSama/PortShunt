@@ -31,6 +31,7 @@ struct Plan {
     indices: Vec<usize>,
     id: String,
     url: Url,
+    started: std::time::Instant,
     // 只在默认目标上记录质量。保留探测起点的路由，写回前重新核对代理链。
     expected: Option<Vec<(String, Value)>>,
 }
@@ -40,6 +41,7 @@ async fn prepare(
     request: Batch,
 ) -> Result<(crate::core::ProbeAccess, Vec<Plan>), ApiError> {
     let base = public_target(&request.url).map_err(ApiError::bad_request)?;
+    let started = std::time::Instant::now();
     let context = context.clone();
     tokio::task::spawn_blocking(move || {
         let state = context.store.snapshot();
@@ -86,8 +88,23 @@ async fn prepare(
                 indices: vec![index],
                 id,
                 url,
+                started,
                 expected,
             });
+        }
+        // 在入队时而非开始拨号时标记整批。单测可越过排队中的同一节点，按启动顺序
+        // 仲裁托盘与质量记录，仍向两个 HTTP 请求分别返回各自的完整结果。
+        {
+            let mut latest = context.cores.manual_started.lock().unwrap();
+            latest.retain(|id, _| nodes.contains_key(id.as_str()));
+            let mut tray = context.cores.tray_delays.lock().unwrap();
+            for plan in &plans {
+                let current = latest.entry(plan.id.clone()).or_insert(started);
+                if *current <= started {
+                    *current = started;
+                    tray.remove(&plan.id);
+                }
+            }
         }
         let access = context
             .cores
@@ -105,7 +122,11 @@ async fn run_one(
     plan: Plan,
 ) -> Result<Value, ApiError> {
     let Plan {
-        id, url, expected, ..
+        id,
+        url,
+        expected,
+        started,
+        ..
     } = plan;
     let record = |delay: Option<u64>| {
         let Some(expected) = &expected else { return };
@@ -128,11 +149,13 @@ async fn run_one(
         }
     };
     let proxy = ep.proxy(&id).map_err(ApiError::internal)?;
-    context.cores.tray_delays.lock().unwrap().remove(&id);
-    let sample = match crate::jobs::manual_probe(proxy, url.as_str()).await {
+    let result = crate::jobs::manual_probe(proxy, url.as_str()).await;
+    let latest = context.cores.manual_started.lock().unwrap();
+    let current = latest.get(&id) == Some(&started);
+    let sample = match result {
         Ok(sample) => sample,
         Err(error) => {
-            if ep.live() {
+            if current && ep.live() {
                 record(None);
             }
             return Err(ApiError::bad_request(error));
@@ -141,16 +164,18 @@ async fn run_one(
     // 手动界面与 FlClash 一样优先显示第二次 HEAD；首次成功后连接关闭时显示回退值。
     // 只有确认复用的默认目标样本可参与自动判优，避免非统一口径污染质量记录。
     if let Some(first) = sample.first_ms {
-        record(sample.verified_204.then_some(sample.ms));
-        context
-            .cores
-            .tray_delays
-            .lock()
-            .unwrap()
-            .insert(id, sample.ms);
-        Ok(json!({"delay":sample.ms,"firstDelayMs":first}))
+        if current {
+            record(sample.verified_204.then_some(sample.ms));
+            context
+                .cores
+                .tray_delays
+                .lock()
+                .unwrap()
+                .insert(id, sample.ms);
+        }
+        Ok(json!({"delay":sample.ms,"firstDelayMs":first,"retried":sample.retried}))
     } else {
-        Ok(json!({"delay":sample.ms,"fallback":true}))
+        Ok(json!({"delay":sample.ms,"fallback":true,"retried":sample.retried}))
     }
 }
 
@@ -202,9 +227,14 @@ pub(super) async fn delays(
                             .await
                             .unwrap_or_else(|error| json!({"error":error.message}));
                         // 回退读数也是实际首连。把它当失败会让大量主动关连接的目标无端降速。
-                        let first = data["firstDelayMs"]
-                            .as_u64()
-                            .or_else(|| data["delay"].as_u64());
+                        // 补测成功可以显示，但不能拿后一次较短的首连当作扩容依据。
+                        let first = if data["retried"] == true {
+                            None
+                        } else {
+                            data["firstDelayMs"]
+                                .as_u64()
+                                .or_else(|| data["delay"].as_u64())
+                        };
                         // 同一目标只拨号一次，返回所有原始索引。慢节点不阻塞先完成的结果。
                         let mut lines = String::new();
                         for index in indices {
@@ -471,6 +501,7 @@ mod tests {
             });
         }
         let nodes = parse_import(&config, None).unwrap();
+        let slow_id = nodes[0].id.clone();
         let targets = [0, 1]
             .into_iter()
             .chain(1..COUNT)
@@ -510,6 +541,25 @@ mod tests {
                     indices.push(result["index"].as_u64().unwrap());
                 }
                 if indices.len() == COUNT {
+                    // 慢节点的批量结果尚未返回。模拟同一节点的单点请求先入队并完成，
+                    // 检查旧结果仍然送达批次，但不再写入托盘。
+                    let newer = Batch {
+                        source: "manual".into(),
+                        url: "http://example.org/probe".into(),
+                        targets: vec![Target {
+                            id: slow_id.clone(),
+                            group: None,
+                        }],
+                    };
+                    prepare(&ctx, newer)
+                        .await
+                        .map_err(|err| err.message)
+                        .unwrap();
+                    ctx.cores
+                        .tray_delays
+                        .lock()
+                        .unwrap()
+                        .insert(slow_id.clone(), 12345);
                     gate.notify_one();
                 }
             }
@@ -521,6 +571,7 @@ mod tests {
         .unwrap();
         println!("streamed indices={indices:?}");
         assert_eq!(indices.last(), Some(&0));
+        assert_eq!(ctx.cores.tray_delays.lock().unwrap()[&slow_id], 12345);
         indices.sort_unstable();
         assert_eq!(indices, (0..=COUNT as u64).collect::<Vec<_>>());
         assert!(ctx.cores.system_endpoint().is_none());

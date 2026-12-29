@@ -311,7 +311,7 @@ struct Change {
     next: String,
 }
 
-async fn select(ep: &Endpoint, group: &str, node: &str) -> Result<(), &'static str> {
+pub(super) async fn select(ep: &Endpoint, group: &str, node: &str) -> Result<(), &'static str> {
     advanced::control(ep, reqwest::Method::PUT, &alias(group))?
         .timeout(Duration::from_secs(2))
         .json(&json!({"name":alias(node)}))
@@ -319,7 +319,7 @@ async fn select(ep: &Endpoint, group: &str, node: &str) -> Result<(), &'static s
         .await
         .and_then(|r| r.error_for_status())
         .map(|_| ())
-        .map_err(|_| "智能组未能更新")
+        .map_err(|_| "代理组切换失败，请检查内核运行状态")
 }
 
 impl Change {

@@ -167,7 +167,10 @@ async function check() {
     assert.ok(await page.isDisabled(office+'[data-sub-action=delete]'));
     await page.waitForSelector('.subscription-card .subscription-status[data-state=pending]');
     await respond({json:{updated:6}});
-    await page.waitForSelector('.subscription-card .subscription-status[data-state=done]');
+    await page.waitForSelector('.subscription-card .subscription-status',{state:'detached'});
+    await refresh();
+    assert.equal(await page.locator('.subscription-card .subscription-status').count(),0);
+    assert.doesNotMatch(await page.innerText('#subscriptionCards'),/已更新 \d+ 个节点/);
     await click('[data-sub-id=personal][data-sub-action=delete]');
     assert.match(await page.innerText('#confirmDetails'), /TUN/);
     await click('#confirmCancel');

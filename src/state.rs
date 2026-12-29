@@ -42,6 +42,8 @@ pub struct AppSettings {
     #[serde(default = "default_hide_on_close")]
     pub hide_on_close: bool,
     #[serde(default)]
+    pub restore_system_proxy: bool,
+    #[serde(default)]
     pub network: crate::resources::Network,
     #[serde(default)]
     pub rules: Vec<crate::routing::Rule>,
@@ -96,6 +98,7 @@ impl Default for AppSettings {
             refresh_minutes: 0,
             test_minutes: 0,
             hide_on_close: default_hide_on_close(),
+            restore_system_proxy: false,
             network: Default::default(),
             rules: vec![],
         }
@@ -202,6 +205,9 @@ pub struct AppState {
     // 独立记录新版开关的主动选择，防止 Windows 下次启动时再次覆盖用户选择的“退出”。
     #[serde(default)]
     pub close_preference_set: bool,
+    // 只记本机已成功接管的系统代理。不能根据端口监听、TUN 或多端口运行状态推断。
+    #[serde(default)]
+    pub resume_system_proxy: bool,
     pub nodes: Vec<ProxyNode>,
     pub subscriptions: Vec<Subscription>,
     pub running: bool,
@@ -266,6 +272,14 @@ pub struct PortInfo {
     pub missing: Option<String>,
 }
 impl AppState {
+    pub(crate) fn remember_system_proxy(&mut self, active: bool) {
+        self.resume_system_proxy = self.settings.restore_system_proxy && active;
+    }
+
+    pub(crate) fn should_resume_system_proxy(&self) -> bool {
+        self.settings.restore_system_proxy && self.resume_system_proxy
+    }
+
     pub fn upgrade_close_preference(&mut self, windows: bool) {
         if windows && !self.close_preference_set {
             self.settings.hide_on_close = default_hide_on_close();

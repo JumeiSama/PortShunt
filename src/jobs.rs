@@ -99,6 +99,7 @@ enum ResponsePolicy {
 pub(crate) struct Latency {
     pub ms: u64,
     pub first_ms: Option<u64>,
+    pub retried: bool,
     // 手动统一延迟允许任何状态码，但只有两次都返回 204 的默认目标
     // 才能证明健康。避免把登录页或网关错误写入智能选路记录。
     pub verified_204: bool,
@@ -131,6 +132,47 @@ pub(crate) async fn probe(proxy: reqwest::Proxy, url: &str) -> Result<Latency, S
 pub(crate) async fn manual_probe(proxy: reqwest::Proxy, url: &str) -> Result<Latency, String> {
     measure_proxy(proxy, url, PROBE_BUDGET, ResponsePolicy::AnyHeaders).await
 }
+
+// 多条线路共用入口时，某次握手可能先于总预算失败，也可能一直无响应。只给标准
+// 204 目标一次重新建连的机会，原请求迟到仍然有效。两次尝试使用同一节点和截止时间。
+async fn first_response<T, F: Future<Output = Result<T, String>>>(
+    send: impl Fn() -> F,
+    budget: Duration,
+) -> Result<(T, bool), String> {
+    let start = Instant::now();
+    let mut first = std::pin::pin!(send());
+    match tokio::time::timeout(budget / 2, &mut first).await {
+        Ok(Ok(response)) => Ok((response, false)),
+        Ok(Err(_)) => {
+            // 避免在目标立即断开时连续撞击同一入口。
+            tokio::time::sleep((budget / 32).min(Duration::from_millis(150))).await;
+            send().await.map(|response| (response, true))
+        }
+        Err(_) => {
+            // 拥塞时不再成倍加压。额外在途连接全应用最多四条，不排队，不延长 8 秒预算。
+            static EXTRA: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+            let Ok(_slot) = EXTRA.try_acquire() else {
+                return match first.await {
+                    Err(_) if start.elapsed() < budget * 7 / 8 => send().await.map(|v| (v, true)),
+                    result => result.map(|v| (v, false)),
+                };
+            };
+            let mut retry = std::pin::pin!(send());
+            tokio::select! {
+                biased;
+                result = &mut first => match result {
+                    Ok(v) => Ok((v, false)),
+                    Err(_) => retry.await.map(|v| (v, true)),
+                },
+                result = &mut retry => match result {
+                    Ok(v) => Ok((v, true)),
+                    Err(_) => first.await.map(|v| (v, false)),
+                },
+            }
+        }
+    }
+}
+
 async fn measure_proxy(
     proxy: reqwest::Proxy,
     url: &str,
@@ -207,7 +249,14 @@ async fn measure_proxy(
         ))
     };
 
-    let (first, connection, closing, first_ok) = request(budget).await?;
+    // 自定义网址、固定端口与后台健康检查保持原请求次数。没有拿到 HTTP 响应头才可补测。
+    let ((first, connection, closing, first_ok), retried) = if policy == ResponsePolicy::AnyHeaders
+        && matches!(url, DEFAULT_TARGET | "http://www.gstatic.com/generate_204")
+    {
+        first_response(|| request(budget), budget).await?
+    } else {
+        (request(budget).await?, false)
+    };
     // 已经收到有效响应后，复用探测不应占满余下的整个窗口。按首连耗时留出
     // 抖动余量；固定端口、智能组仍沿用原预算和严格的状态码校验。
     let reuse_limit = if policy == ResponsePolicy::AnyHeaders {
@@ -223,6 +272,7 @@ async fn measure_proxy(
         return Ok(Latency {
             ms: second,
             first_ms: Some(first),
+            retried,
             verified_204: first_ok && second_ok,
         });
     }
@@ -231,6 +281,7 @@ async fn measure_proxy(
     Ok(Latency {
         ms: first,
         first_ms: None,
+        retried,
         verified_204: false,
     })
 }
@@ -495,6 +546,124 @@ mod tests {
         .await
         .unwrap();
         sample
+    }
+
+    #[tokio::test]
+    async fn standard_target_recovers_one_stalled_or_failed_first_request() {
+        use std::sync::atomic::AtomicUsize;
+        for (fail_fast, second_works) in [(true, true), (false, true), (false, false)] {
+            let attempts = AtomicUsize::new(0);
+            let gate = tokio::sync::Notify::new();
+            let send = || async {
+                if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                    if fail_fast {
+                        return Err("early".to_string());
+                    }
+                    gate.notified().await;
+                    return Ok(1);
+                }
+                if second_works {
+                    return Ok(2);
+                }
+                gate.notify_one();
+                Err("second".to_string())
+            };
+            let sample = tokio::time::timeout(
+                Duration::from_secs(2),
+                first_response(send, Duration::from_millis(160)),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(sample, if second_works { (2, true) } else { (1, false) });
+            assert_eq!(attempts.into_inner(), 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn default_http_retries_once_on_same_proxy_and_reuses_the_winning_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy =
+            reqwest::Proxy::all(format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let serve = async {
+            for attempt in 0..2 {
+                let mut reader = BufReader::new(listener.accept().await.unwrap().0);
+                for _ in 0..2 {
+                    let mut head = String::new();
+                    while !head.ends_with("\r\n\r\n") {
+                        assert!(reader.read_line(&mut head).await.unwrap() > 0);
+                    }
+                    assert!(head.starts_with("HEAD http://www.gstatic.com/generate_204 "));
+                    if attempt == 0 {
+                        break;
+                    }
+                    reader
+                        .write_all(b"HTTP/1.1 204 No Content\r\n\r\n")
+                        .await
+                        .unwrap();
+                }
+            }
+        };
+        let probe = measure_proxy(
+            proxy,
+            "http://www.gstatic.com/generate_204",
+            Duration::from_secs(2),
+            ResponsePolicy::AnyHeaders,
+        );
+        let (sample, ()) =
+            tokio::time::timeout(Duration::from_secs(4), async { tokio::join!(probe, serve) })
+                .await
+                .unwrap();
+        let sample = sample.unwrap();
+        assert!(sample.retried && sample.verified_204 && sample.first_ms.is_some());
+    }
+
+    #[tokio::test]
+    async fn stalled_manual_attempts_share_one_budget_and_cancel_together() {
+        use tokio::io::AsyncReadExt;
+        for cancel in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let proxy =
+                reqwest::Proxy::all(format!("http://{}", listener.local_addr().unwrap())).unwrap();
+            let budget = Duration::from_millis(1200);
+            let started = Instant::now();
+            let probe = tokio::spawn(async move {
+                measure_proxy(
+                    proxy,
+                    "http://www.gstatic.com/generate_204",
+                    budget,
+                    ResponsePolicy::AnyHeaders,
+                )
+                .await
+            });
+            let deadline = tokio::time::Instant::now() + budget + Duration::from_millis(400);
+            tokio::time::timeout_at(deadline, async {
+                let mut original = BufReader::new(listener.accept().await.unwrap().0);
+                let mut retry = BufReader::new(listener.accept().await.unwrap().0);
+                for stream in [&mut original, &mut retry] {
+                    let mut head = String::new();
+                    while !head.ends_with("\r\n\r\n") {
+                        assert!(stream.read_line(&mut head).await.unwrap() > 0);
+                    }
+                }
+                if cancel {
+                    probe.abort();
+                    assert!(probe.await.unwrap_err().is_cancelled());
+                } else {
+                    assert!(probe.await.unwrap().unwrap_err().contains("超时"));
+                    assert!(started.elapsed() >= budget - Duration::from_millis(10));
+                }
+                // 两条连接都应随同一个任务退出，不留下跑满新预算的后台补测。
+                for stream in [&mut original, &mut retry] {
+                    let mut buf = Vec::new();
+                    if let Err(e) = stream.read_to_end(&mut buf).await {
+                        assert_eq!(e.kind(), std::io::ErrorKind::ConnectionReset);
+                    }
+                }
+            })
+            .await
+            .unwrap();
+        }
     }
 
     #[tokio::test]

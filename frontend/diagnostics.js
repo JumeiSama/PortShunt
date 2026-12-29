@@ -5,7 +5,8 @@ const hasSystem = () => Boolean(appState.systemProxy?.nodeId || appState.tun?.en
 async function pollGroups() {
   if (document.hidden || !$('view-system').classList.contains('active') && !$('view-dashboard').classList.contains('active')) return;
   const serial = ++pollSerial;
-  if (!hasSystem() || systemBusy || appState.catalog?.mode === 'direct') { liveGroups = {}; return; }
+  if (systemBusy) return;
+  if (!hasSystem() || appState.catalog?.mode === 'direct') { liveGroups = {}; return; }
   try {
     const data = await monitor('system','groups');
     if (serial !== pollSerial || !hasSystem()) return;
@@ -87,6 +88,7 @@ function rememberDelayUrl(url) {
   } catch { /* 保留输入框中的本次选择，不让存储异常打断测速或恢复默认。 */ }
 }
 let delayRun, measurementKey = '', measured = new Map(), resultVersion = 0;
+const singleProbes = new Map();
 function measurementScope() {
   const source = appState.catalog?.source;
   const revision = source==='manual' ? appState.nodes.filter(n=>!n.subscriptionId).map(n=>[n.id,n.server,n.remotePort]) : appState.subscriptions.find(s=>s.id===source)?.updatedAt;
@@ -100,6 +102,8 @@ function resetMeasurements() {
   // 旧轮次即便晚于新请求返回，也不能把不同 URL 或订阅的样本混在一起排序。
   delayRun?.abort();
   delayRun = null;
+  for (const run of singleProbes.values()) run.abort();
+  singleProbes.clear();
   measurementKey = key;
   measured.clear(); resultVersion++;
   $('testState').textContent = '';
@@ -127,6 +131,7 @@ function delayTone(result) {
 }
 function delayHint(result, fallback) {
   if (result?.error) return result.error;
+  if (result?.retried) return result.fallback ? '重试成功，显示首次请求耗时' : '重试成功，首连 '+result.firstDelayMs+' ms';
   if (result?.fallback) return '未确认连接复用，显示首次请求耗时';
   return result?.firstDelayMs != null ? '首连 '+result.firstDelayMs+' ms' : fallback;
 }
@@ -217,35 +222,42 @@ async function readTestResults(path, payload, receive, signal) {
     }
   } finally {reader.releaseLock();}
 }
-async function measure(input) {
-  if (delayRun || !input.length) return;
+async function measure(input, single=false) {
+  if (!input.length) return;
   const url=urlField.value.trim();
   try {
     const parsed=new URL(url);
     if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || url.includes('#') || /\s/.test(url)) throw Error();
   } catch { return notify('请填写有效的 HTTP 或 HTTPS 测速网址'); }
   resetMeasurements();
-  const source=appState.catalog.source, targets=orderDelayTargets(input);
-  const total=targets.length, run=delayRun=new AbortController();
-  let count=0,success=0,message='',timer;
-  $('testState').textContent='';
+  if (!single && delayRun) return;
+  const source=appState.catalog.source, targets=orderDelayTargets(input).filter(t=>!singleProbes.has(t.key));
+  if (!targets.length) return;
+  const total=targets.length, run=new AbortController(), key=targets[0].key;
+  if (single) singleProbes.set(key,run);
+  else delayRun=run;
+  const active=()=>single ? singleProbes.get(key)===run : delayRun===run;
+  const remaining=new Set(targets);
+  let success=0,message='',timer;
+  if (!single || !delayRun) $('testState').textContent='';
   // 每个实际结果都刷新等待上限，不会因为几百个节点排队就中断整轮。
   const watchdog=()=>{
     clearTimeout(timer);
     timer=setTimeout(()=>run.abort('timeout'),30000);
   };
   const receive=(target,data)=>{
-    if (!target || delayRun!==run || run.signal.aborted || !measured.get(target.key)?.pending) return;
+    if (!active() || run.signal.aborted || !remaining.delete(target)) return;
     watchdog();
     const key=target.key;
-    if (!(data.delay>0) && !(data.firstDelayMs>0)) {
-      message=data.error || '未获得有效延迟';
-      measured.set(key,{error:message});
-    } else {
+    // 批次仍要收齐每个索引，但单点重测接手后，旧结果不能再覆盖它或清掉它的等待状态。
+    if (measured.get(key)?.pending!==run) return;
+    if (data.delay>0 || data.firstDelayMs>0) {
       measured.set(key,data);
       success++;
+    } else {
+      message=data.error || '未获得有效延迟';
+      measured.set(key,{error:message});
     }
-    count++;
     // disabled 只控制能否重复点击。每个已完成的按钮同步更新文案、颜色与悬停说明，
     // 同一节点在其他展开组里的副本也一起变更，排序延后到整轮结束。
     for (const btn of $('groupList').querySelectorAll(`[data-measure="${CSS.escape(key)}"]`)) {
@@ -260,7 +272,7 @@ async function measure(input) {
     }
     if (key===routeTarget().key) syncDashboardDelay();
   };
-  for(const {key} of targets) measured.set(key,{pending:true});
+  for(const {key} of targets) measured.set(key,{pending:run});
   try {
     watchdog();
     resultVersion++; renderSystemProxy();
@@ -271,25 +283,29 @@ async function measure(input) {
       const payload={source,url,targets:targets.map(({id,group})=>({id,group}))};
       await readTestResults('/diagnostics/delays',payload,sample=>receive(targets[sample.index],sample),run.signal);
     }
-    if (!run.signal.aborted && count<total) throw Error('测速任务中断');
-    if (delayRun===run && !run.signal.aborted && success && !url.includes('?')) rememberDelayUrl(url);
+    if (!run.signal.aborted && remaining.size) throw Error('测速任务中断');
+    if (active() && !run.signal.aborted && success && !url.includes('?')) rememberDelayUrl(url);
   } catch (error) {
-    if (delayRun!==run) return;
+    if (!active()) return;
     message=run.signal.reason==='timeout'?'测速超时':error.message;
     if (!run.signal.aborted || run.signal.reason==='timeout') {
-      for(const {key} of targets) if(measured.get(key)?.pending) measured.set(key,{error:message});
+      for(const {key} of targets) if(measured.get(key)?.pending===run) measured.set(key,{error:message});
       if (success) $('testState').textContent=message;
     }
   } finally {
     clearTimeout(timer);
-    if (delayRun===run) {
+    if (active()) {
       // 手动取消时静默收尾，已返回的节点结果仍保留。超时和网络错误
       // 继续走原来的报错分支，不能把用户未主动取消的失败一并隐藏。
       if (run.signal.aborted && run.signal.reason!=='timeout') $('testState').textContent='';
-      else if(!success && message){$('testState').textContent=message;notify(message);}
-      delayRun=null;
+      else if(!success && message){
+        if (!single || !delayRun) $('testState').textContent=message;
+        notify(message);
+      }
+      if (single) singleProbes.delete(key);
+      else delayRun=null;
       run.abort();
-      for (const [key,sample] of measured) if(sample.pending) measured.delete(key);
+      for (const {key} of remaining) if(measured.get(key)?.pending===run) measured.delete(key);
       resultVersion++;
       syncDashboardDelay();
       renderSystemProxy();
@@ -306,4 +322,4 @@ $('groupTest').onclick = () => {
 function buttonTarget(button) {
   return targetFor(button.dataset.probe,button.dataset.targetGroup);
 }
-$('dashDelay').onclick = () => { if (currentRoute.node) measure([routeTarget()]); };
+$('dashDelay').onclick = () => { if (currentRoute.node) measure([routeTarget()],true); };

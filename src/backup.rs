@@ -81,6 +81,8 @@ fn decrypt(password: &str, data: &mut [u8]) -> Result<Archive, String> {
 }
 fn pack(mut state: AppState, root: &Path, password: &str) -> Result<Vec<u8>, String> {
     state.running = false;
+    state.settings.restore_system_proxy = false;
+    state.resume_system_proxy = false;
     // 地理文件很大，可在恢复时按摘要重新下载。用户的自定义附件必须随备份保存。
     state.databases.clear();
     for sub in &mut state.subscriptions {
@@ -339,6 +341,8 @@ mod tests {
         )
         .unwrap();
         state.display.language = "en".into();
+        state.settings.restore_system_proxy = true;
+        state.remember_system_proxy(true);
         state.settings.appearance.shadow = 0;
         state.pac.enabled = true;
         state.pac.script = "function FindProxyForURL(url,host){return '{{PROXY}}'}".into();
@@ -348,6 +352,10 @@ mod tests {
         // 删除源缓存后跨目录恢复，防止测试误命中旧机器上残留的附件。
         let password = "测试一二三四五六七八";
         let bytes = pack(state.clone(), &src, password).unwrap();
+        let exported_state = decrypt(password, &mut bytes.clone()).unwrap().state;
+        assert!(
+            !exported_state.settings.restore_system_proxy && !exported_state.resume_system_proxy
+        );
         let exported = export_in(&root, &bytes).unwrap();
         let path = root.join(exported["name"].as_str().unwrap());
         assert!(resources::write_private_file(&path, b"duplicate").is_err());
@@ -364,6 +372,7 @@ mod tests {
             ..Default::default()
         };
         ctx.store.data.write().unwrap().settings.theme = "green".into();
+        ctx.cores.set_proxy_restore(true).unwrap();
         ctx.store.save().unwrap();
         let target = ctx.store.directory().join("state.json");
         let original = fs::read(&target).unwrap();
@@ -393,6 +402,7 @@ mod tests {
         assert_eq!(result["missingGeo"], json!([]));
         let saved = StateStore::from_file(target).snapshot();
         assert!(!saved.running);
+        assert!(saved.settings.restore_system_proxy && !saved.resume_system_proxy);
         assert_eq!(saved.display, state.display);
         assert_eq!(saved.settings.appearance.shadow, 0);
         for key in [

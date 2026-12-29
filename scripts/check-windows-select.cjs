@@ -11,6 +11,9 @@ const origin='http://127.0.0.1:23456', out=process.env.PORTSHUNT_SELECT_PREVIEW;
     const page=await browser.newPage({viewport:{width:1280,height:860},locale:'zh-CN',colorScheme:'dark'});
     const state=structuredClone(fixture.response('/api/state',{},'windows')),changes=[],errors=[];
     state.cores.target='windows-amd64';
+    state.systemProxy.nodeId='system';
+    state.tun.enabled=false;
+    let finishChoice;
     page.setDefaultTimeout(5000);
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('**/*',route=>{
@@ -20,6 +23,12 @@ const origin='http://127.0.0.1:23456', out=process.env.PORTSHUNT_SELECT_PREVIEW;
       if(key==='/api/state')return route.fulfill({json:state});
       if(key==='/api/system-proxy'){
         const body=req.postDataJSON();
+        if(body.action==='select')return new Promise(resolve=>{
+          finishChoice=()=>{
+            state.catalog.groups.find(g=>g.id===body.group).selected=body.member;
+            resolve(route.fulfill({json:{}}));
+          };
+        });
         changes.push(body);
         state.catalog.source=body.source;
         return route.fulfill({json:{}});
@@ -29,7 +38,36 @@ const origin='http://127.0.0.1:23456', out=process.env.PORTSHUNT_SELECT_PREVIEW;
     });
     await page.goto(origin);
     const source=page.locator('#systemSource');
+    const exit=page.locator('.windows #exitScope');
+    await exit.waitFor();
+    await page.waitForFunction(()=>$('exitScope').value==='system');
+    const short=(await exit.boundingBox()).width;
+    await exit.selectOption('personal-0');
+    assert.ok(short<100 && (await exit.boundingBox()).width>short);
+    await exit.selectOption('system');
+    assert.equal((await exit.boundingBox()).width,short);
     await page.locator('.windows [data-view=system]').click();
+    await page.locator('[data-expand=asia]').click();
+    const member=page.locator('[data-group=asia][data-member=personal-1]');
+    await member.waitFor();
+    await page.waitForFunction(()=>!document.querySelector('.group-body').getAnimations().length);
+    const position=()=>page.evaluate(()=>{
+      const control=document.querySelector('#proxyButton + .flip [role=switch]');
+      const style=getComputedStyle(control);
+      return [control.getAttribute('aria-checked'),style.opacity,style.backgroundColor,
+        getComputedStyle(control.querySelector('.switch-thumb')).transform,
+        $('systemState').innerText,document.querySelector('[data-expand=asia]').getBoundingClientRect().top,
+        document.querySelector('.app-shell').scrollTop];
+    });
+    const initial=await position();
+    assert.equal(initial[0],'true');
+    await member.click();
+    await page.waitForFunction(()=>systemBusy);
+    await page.evaluate(()=>refresh());
+    assert.deepEqual(await position(),initial);
+    finishChoice();
+    await page.waitForFunction(()=>!systemBusy && currentRoute.leaf==='personal-1');
+    assert.deepEqual(await position(),initial);
     const shot=async name=>{if(out)await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'})};
     const open=async()=>{
       await source.click();

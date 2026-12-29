@@ -17,6 +17,7 @@ public static class PortShuntWindow {
 }
 '@
 $process = Get-Process -Id $ApplicationId
+$installedPath = $process.Path
 $shortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'PortShunt.lnk'
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 if ($link.TargetPath -ne $process.Path) {throw 'Desktop shortcut does not target the installed application'}
@@ -107,6 +108,7 @@ Write-Host 'Windows startup registration and restore passed'
 $settings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 $before = Get-ItemProperty $settings
 try {
+    if ((Get-PortShuntState).settings.restoreSystemProxy) { throw 'Proxy restore must be opt-in' }
     Invoke-PortShuntPost 'api/system-proxy' @{action='mode';mode='direct'} | Out-Null
     Invoke-PortShuntPost 'api/system-proxy' @{action='enable'} | Out-Null
     $state = Get-PortShuntState
@@ -145,7 +147,41 @@ try {
 $after = Get-ItemProperty $settings
 if ([int]$before.ProxyEnable -ne [int]$after.ProxyEnable -or [string]$before.ProxyServer -ne [string]$after.ProxyServer -or [string]$before.ProxyOverride -ne [string]$after.ProxyOverride) {throw 'Original Windows settings were not restored'}
 Write-Host 'Windows system proxy enable / restore passed without any selected ports'
-# 关闭驻留后再发送关窗请求，调用方等待安装后的同一个进程真正退出。
+# 已安装程序正常退出后必须先归还 WinINet，再启动时才可重新接管。测试只使用
+# 一次性 runner 上的直连模式，保持登录项原样，并检查主动关闭会清除恢复记录。
 Invoke-PortShuntPost 'api/settings/hide-on-close' $false | Out-Null
 if ((Get-PortShuntState).settings.hideOnClose) { throw 'Background preference was not disabled' }
-Invoke-PortShuntPost 'window?close' | Out-Null
+Invoke-PortShuntPost 'api/system-proxy' @{action='enable'} | Out-Null
+try {
+    Invoke-PortShuntPost 'api/settings/restore-system-proxy' $true | Out-Null
+    foreach ($expectedOn in @($true,$false)) {
+        Invoke-PortShuntPost 'window?close' | Out-Null
+        if (!$process.WaitForExit(12000)) { throw 'Application did not exit cleanly' }
+        $returned = Get-ItemProperty $settings
+        if ([int]$before.ProxyEnable -ne [int]$returned.ProxyEnable -or [string]$before.ProxyServer -ne [string]$returned.ProxyServer) { throw 'Exit did not return WinINet to its previous owner' }
+        $process = Start-Process -FilePath $installedPath -PassThru
+        for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if ($process.HasExited) { throw 'Startup restore test exited' }
+            try {
+                $state = Get-PortShuntState
+                if ((Invoke-PortShuntPost 'window?status').visible -and ([bool]$state.systemProxy.nodeId -eq $expectedOn)) { break }
+            } catch { continue }
+        }
+        if ($i -eq 60 -or !$state.settings.restoreSystemProxy -or $state.tun.enabled -or $state.running -or $state.systemEntry.lanIp) { throw 'Unexpected proxy restore state' }
+        if ((Invoke-PortShuntPost 'api/autostart').enabled -ne $loginBefore) { throw 'Restoring the proxy changed login registration' }
+        if ($expectedOn) {
+            $active = Get-ItemProperty $settings
+            if ($active.ProxyEnable -ne 1 -or $active.ProxyServer -ne '127.0.0.1:7890' -or $state.systemProxy.message) { throw 'Proxy not restored in WinINet' }
+            Invoke-PortShuntPost 'api/system-proxy' @{action='disable'} | Out-Null
+        } elseif ($state.systemEntry) { throw 'Manual disable did not survive restart' }
+    }
+    Write-Host 'Installed app restored only the system proxy and respected manual disable on the next launch'
+} finally {
+    if (!$process.HasExited) {
+        Invoke-PortShuntPost 'api/system-proxy' @{action='disable'} | Out-Null
+        Invoke-PortShuntPost 'api/settings/restore-system-proxy' $false | Out-Null
+        Invoke-PortShuntPost 'window?close' | Out-Null
+        if (!$process.WaitForExit(12000)) { throw 'Final shutdown failed' }
+    }
+}

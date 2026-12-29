@@ -86,9 +86,10 @@ fn main() {
             // 一个新进程不继承磁盘里的运行状态，防止崩溃重启后界面误报代理仍在运行。
             store.data.write().expect("state lock poisoned").running = false;
             let cores = CoreManager::new(store.clone());
-            if let Err(e) = cores.disable_system() {
+            let resume_proxy = cores.prepare_proxy_startup().unwrap_or_else(|e| {
                 store.log(format!("[系统代理] 上次设置未能恢复：{e}"));
-            }
+                false
+            });
             let (listener, address) = bind_local_server().expect("无法启动 PortShunt 本地接口");
             let context = AppContext {
                 store: store.clone(),
@@ -153,6 +154,10 @@ fn main() {
                 .build()?;
             #[cfg(windows)]
             app_icon::sync_window(&_main_window);
+            // 窗口和本地接口均已成功建立后才自动接管。启动失败时仍可在界面检查并重试。
+            if resume_proxy && let Err(e) = cores.resume_proxy_on_startup() {
+                store.log(format!("[系统代理] 启动时未能开启系统代理：{e}"));
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

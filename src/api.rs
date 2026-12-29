@@ -131,6 +131,10 @@ pub fn router(context: AppContext, address: SocketAddr) -> Router {
             }),
         )
         .route("/api/settings/hide-on-close", post(save_hide_on_close))
+        .route(
+            "/api/settings/restore-system-proxy",
+            post(save_proxy_restore),
+        )
         .route("/api/settings/theme", post(save_theme))
         .route("/api/settings/rules", post(save_rules))
         .route("/api/settings/port-rules", post(save_port_rules))
@@ -739,6 +743,17 @@ async fn save_hide_on_close(
     Ok(Json(enabled))
 }
 
+async fn save_proxy_restore(
+    State(context): State<AppContext>,
+    Json(enabled): Json<bool>,
+) -> Result<Json<bool>, ApiError> {
+    tokio::task::spawn_blocking(move || context.cores.set_proxy_restore(enabled))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?
+        .map_err(ApiError::internal)?;
+    Ok(Json(enabled))
+}
+
 // 脚本可能带内部域名，单独走已授权的编辑器入口。通用状态接口不返回它，
 // 定时刷新和偏好保存也不会覆盖未提交的草稿。
 async fn pac_settings(
@@ -827,10 +842,11 @@ async fn save_settings(
                     .check_port_change(state, payload.system_port)?;
             }
             let rules = std::mem::take(&mut state.settings.rules);
-            // 关窗行为与规则均有独立保存入口。即使表单请求晚到，也不能撤销已经生效的选择。
+            // 启动与关窗行为、规则均有独立保存入口，旧表单不能撤销已经生效的选择。
             state.settings = AppSettings {
                 rules,
                 hide_on_close: state.settings.hide_on_close,
+                restore_system_proxy: state.settings.restore_system_proxy,
                 ..payload
             };
             Ok(())
@@ -2230,6 +2246,9 @@ mod tests {
         let _ = save_hide_on_close(State(context.clone()), Json(false))
             .await
             .unwrap();
+        let _ = save_proxy_restore(State(context.clone()), Json(true))
+            .await
+            .unwrap();
         let rules = vec![crate::routing::Rule {
             kind: crate::routing::Kind::Domain,
             value: "example.org".into(),
@@ -2254,6 +2273,8 @@ mod tests {
         let result = StateStore::from_file(file.clone()).snapshot();
         assert!(result.settings.network.geo_auto);
         assert!(!result.settings.hide_on_close);
+        assert!(result.settings.restore_system_proxy);
+        assert!(!result.resume_system_proxy);
         assert!(result.close_preference_set);
         assert_eq!(result.settings.rules, rules);
         drop(_downloading);
