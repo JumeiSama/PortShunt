@@ -61,7 +61,7 @@
         "about": {
           "@id": "https://portshunt.luxsylva.tech/#app"
         },
-        "dateModified": "2026-12-26",
+        "dateModified": "2026-12-30",
         "image": "https://portshunt.luxsylva.tech/assets/share.png?v=3848dc072c"
       }
     </script>
@@ -189,22 +189,22 @@
             需要接管忽略系统代理的应用时，再阅读<a href="../tun/">TUN 设置与网络恢复指南</a>。切换系统代理组不会改变固定端口绑定的节点。
           </p>
           <figure>
-            <a class="shot" href="../assets/system.png?v=1.0.16">
+            <a class="shot" href="../assets/system.png?v=1.0.17">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="../assets/system-dark.png?v=1.0.16" />
+                <source media="(prefers-color-scheme: dark)" srcset="../assets/system-dark.png?v=1.0.17" />
                 <img
                   loading="lazy"
-                  src="../assets/system.png?v=1.0.16"
+                  src="../assets/system.png?v=1.0.17"
                   alt="Windows 版 PortShunt 的代理组、定位与闪电测速按钮"
                   width="1300"
                   height="1000"
                 />
               </picture> </a
             ><noscript
-              ><a class="night-link shot" href="../assets/system-dark.png?v=1.0.16"
+              ><a class="night-link shot" href="../assets/system-dark.png?v=1.0.17"
                 ><img
                   loading="lazy"
-                  src="../assets/system-dark.png?v=1.0.16"
+                  src="../assets/system-dark.png?v=1.0.17"
                   alt="Windows 版 PortShunt 的代理组、定位与闪电测速按钮"
                   width="1300"
                   height="1000" /></a
@@ -213,9 +213,10 @@
           </figure>
           <h2 id="tray">关掉窗口后代理还在运行吗？</h2>
           <p>
-            在「应用设置 → 启动与后台运行」检查「关闭窗口后继续在后台运行」。开启后，关窗仍保留已启动的端口。
+            在「应用设置 → 常规 → 启动与后台运行」检查「关闭窗口后继续在后台运行」。开启后，关窗仍保留已启动的端口。
             左键单击托盘图标可以恢复窗口，右键选择「退出 PortShunt」会停止服务。退出前记得还原依赖这些端口的应用设置。
           </p>
+          <p>希望重启电脑后恢复系统代理，可同时开启「登录时启动 PortShunt」和「启动时恢复系统代理」。退出前系统代理已开启，登录后才会尝试恢复。主动关闭后再退出，下次保持关闭。TUN、局域网共享和多端口代理仍需手动开启。</p>
           <p>
             <a href="../multiportproxy/">多端口代理入门</a>
             <a href="../browser-proxy/#address">填写浏览器代理</a>

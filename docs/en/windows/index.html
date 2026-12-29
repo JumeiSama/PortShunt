@@ -61,7 +61,7 @@
         "about": {
           "@id": "https://portshunt.luxsylva.tech/#app"
         },
-        "dateModified": "2026-12-26",
+        "dateModified": "2026-12-30",
         "image": "https://portshunt.luxsylva.tech/assets/en-share.png?v=cdd311d119"
       }
     </script>
@@ -144,6 +144,7 @@
           <p>For apps that follow Windows proxy settings, choose the subscription, mode and group under System proxy. Turn on the system proxy in the sidebar. If an app ignores system settings, review <a href="../tun/">TUN routing</a>. Changing the system group does not reassign fixed ports.</p>
           <h2 id="tray">What happens when the window closes?</h2>
           <p>If background operation is enabled in Settings, the listeners stay active. Click the tray icon to reopen the window. To stop the services, first restore the apps’ original proxy settings, then right-click the tray icon and choose Quit PortShunt.</p>
+          <p>To resume after a restart, open Settings → General → Startup and background activity. Enable both Open PortShunt at login and Restore system proxy on startup. PortShunt restores the system proxy only if it was on when you quit. TUN, LAN sharing and multi-port proxy stay off.</p>
           <p class="next"><a href="../browser-ip/">Edge and Firefox</a><a href="../multiportproxy/">Port setup</a><a href="../#download">Windows downloads</a></p>
         </article>
       </div>

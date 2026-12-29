@@ -1,6 +1,6 @@
 {
   "home": {
-    "modified": "2026-12-27",
+    "modified": "2026-12-30",
     "zh": ["首页", "PortShunt 多端口代理 | Clash 多节点分流与客户端下载", "PortShunt 是 Windows、macOS 和 Linux 上的开源多端口代理工具。导入 Clash 订阅，为每个浏览器或应用分配独立的 HTTP 或 SOCKS5 端口。查看分流演示、下载和配置教程。"],
     "en": ["Home", "PortShunt | Multiport Proxy for Clash on Windows, macOS and Linux", "Run multiple Clash nodes at once with PortShunt, an open-source multiport proxy manager. Assign a local HTTP or SOCKS5 port to each browser or app. Download and set up your first two routes."]
   },
@@ -45,7 +45,7 @@
     "en": ["Port troubleshooting", "What is a proxy port? Find and test HTTP and SOCKS5 ports | PortShunt", "Choose the right proxy address and port for your app. Compare ports 7890 and 20001, check the local listener and test HTTP and SOCKS5 connections with curl."]
   },
   "windows": {
-    "modified": "2026-12-26",
+    "modified": "2026-12-30",
     "zh": ["Windows 安装", "Windows 多端口代理下载与配置 | PortShunt x64 和 ARM64", "选择 Windows 安装包并核对 SHA-256，导入 Clash 订阅，配置两个本地代理端口。检查端口占用、出站连接、系统代理和托盘状态。"],
     "en": ["Windows installation", "Windows multiport proxy download and setup | PortShunt", "Choose the x64 or ARM64 installer, verify the file in PowerShell, set up two local proxy ports and check whether the app is still running in the tray."]
   },
@@ -60,7 +60,7 @@
     "en": ["Linux installation", "Multiport proxy on Linux | Install and test PortShunt DEB packages", "Choose a Debian package for amd64 or arm64, verify the checksum and test a fixed proxy port. Check WebKitGTK, GNOME proxy settings and TUN requirements."]
   },
   "preview": {
-    "modified": "2026-12-26",
+    "modified": "2026-12-30",
     "zh": ["界面预览", "PortShunt 界面预览 | 多端口代理、订阅与连接诊断", "查看 PortShunt 的明暗界面示例，了解如何按订阅选择节点、检查固定端口健康、查看代理链和实时连接详情。"],
     "en": ["Screenshots", "PortShunt screenshots | Proxy ports, subscriptions and diagnostics", "Explore the English interface in light and dark mode. See port assignments, node selection, traffic, proxy chains and connection diagnostics with sample data."]
   }

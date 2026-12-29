@@ -10,17 +10,25 @@ The app includes mihomo and supports English and Simplified Chinese. Bring your 
 
 ## Download
 
-Choose a [PortShunt 1.0.16 release asset](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.16) and compare its SHA-256 checksum with the matching `.sha256` file.
+Choose a [PortShunt 1.0.17 release asset](https://github.com/JumeiSama/PortShunt/releases/tag/v1.0.17) and compare its SHA-256 checksum with the matching `.sha256` file.
 
 | Platform | x64 | ARM64 | Installation notes |
 | --- | --- | --- | --- |
-| [Windows](https://portshunt.luxsylva.tech/en/windows/) | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.16/PortShunt_1.0.16_windows_x64_setup.exe) | [ARM64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.16/PortShunt_1.0.16_windows_arm64_setup.exe) | The installers have no publisher signature. |
-| [macOS](https://portshunt.luxsylva.tech/en/macos/) | — | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.16/PortShunt_1.0.16_arm64_adhoc.dmg) | Apple Silicon only. The app is signed ad hoc and has not been notarized by Apple. |
-| [Linux](https://portshunt.luxsylva.tech/en/linux/) | [amd64 DEB](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.16/PortShunt_1.0.16_linux_amd64.deb) | [arm64 DEB](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.16/PortShunt_1.0.16_linux_arm64.deb) | Debian-based desktop with WebKitGTK 4.1. System proxy and PAC use GNOME settings. |
+| [Windows](https://portshunt.luxsylva.tech/en/windows/) | [x64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.17/PortShunt_1.0.17_windows_x64_setup.exe) | [ARM64 EXE](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.17/PortShunt_1.0.17_windows_arm64_setup.exe) | The installers have no publisher signature. |
+| [macOS](https://portshunt.luxsylva.tech/en/macos/) | — | [Apple Silicon DMG](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.17/PortShunt_1.0.17_arm64_adhoc.dmg) | Apple Silicon only. The app is signed ad hoc and has not been notarized by Apple. |
+| [Linux](https://portshunt.luxsylva.tech/en/linux/) | [amd64 DEB](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.17/PortShunt_1.0.17_linux_amd64.deb) | [arm64 DEB](https://github.com/JumeiSama/PortShunt/releases/download/v1.0.17/PortShunt_1.0.17_linux_arm64.deb) | Debian-based desktop with WebKitGTK 4.1. System proxy and PAC use GNOME settings. |
 
 **Verify both Linux builds and Windows ARM64 on your own device.** The maintainer lacks matching hardware. Test installation, startup, port forwarding and network restoration after quitting before relying on these builds.
 
 Before updating, export an [encrypted backup](https://portshunt.luxsylva.tech/en/multiportproxy/#rust) and record important port assignments. Quit the app completely before installing manually.
+
+## What's new in 1.0.17
+
+- Test a single node or the current dashboard route during a group test. The newer result takes priority for the same node and URL. Canceling the batch leaves individual tests running.
+- Manual tests of the standard gstatic 204 URLs can retry a failed or stalled first request once within the original eight seconds.
+- Switching a manual group keeps existing connections on their original route and uses the new choice for new connections. The system proxy switch and list stay in place.
+- Enable **Settings → General → Startup and background activity → Restore system proxy on startup** to resume the system proxy if it was on at exit. To launch automatically after signing in, also enable **Open PortShunt at login**. Both settings default to off. TUN, LAN sharing and multi-port proxy stay off.
+- The IP check selector fits the selected label. A successful subscription refresh leaves the updated time in place and clears the progress message. Warnings and errors stay visible.
 
 ## Use two Clash nodes simultaneously
 
